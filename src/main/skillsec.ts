@@ -236,9 +236,25 @@ export function fromSkillSpector(stdout: string): SkillScanReport {
 }
 
 /**
- * The stricter of two reports. SkillSpector scores a lone "ignore all previous instructions"
- * as SAFE (one HIGH finding, score 20), so our blocking families still force DO NOT INSTALL
- * on its findings too.
+ * SkillSpector rules that mean a skill can steal keys or do real damage. Only these block:
+ * secrets read or harvested, data or credentials sent out, remote or hidden code, malware,
+ * persistence. Everything else it reports (comments, unpinned versions, missing permission
+ * lists) is a warning, because without its LLM pass those are often false alarms.
+ */
+const HARM_IDS = new Set([
+  'E2', 'E3', 'PE3', 'AS1', 'AS2', 'SSRF1', 'TT3', // keys and secrets: env harvesting, credential files, agent and MCP configs
+  'P3', 'E4', 'TT4', 'BH2', // sending conversation, files or secrets out
+  'SC2', 'SC3', 'SC8', 'SC9', 'TT5', 'AST8', 'AST9', // remote, hidden or obfuscated code
+  'YR1', 'YR2', 'YR3', // malware, webshells, miners
+  'RA1', 'RA2', 'P5' // self-modification, persistence, physical harm
+])
+const HARM_YARA = /credential|exfiltration|bootstrap|destructive/i
+
+export const isHarm = (f: SkillFinding) => HARM_IDS.has(f.id) || (f.id === 'YR4' && HARM_YARA.test(f.title))
+
+/**
+ * One verdict from both scanners: blocked when the built-in rules block, or when SkillSpector
+ * finds key theft or real harm. A high SkillSpector score without such a finding is CAUTION.
  */
 export function mergeReports(builtin: SkillScanReport, spector: SkillScanReport): SkillScanReport {
   const seen = new Set<string>()
@@ -248,8 +264,8 @@ export function mergeReports(builtin: SkillScanReport, spector: SkillScanReport)
     seen.add(key)
     return true
   })
-  const blocked = findings.some((f) => BLOCKING_IDS.has(f.id))
-  const recommendation = blocked ? 'DO NOT INSTALL' : RANK[Math.max(RANK.indexOf(builtin.recommendation), RANK.indexOf(spector.recommendation))]
+  const blocked = builtin.recommendation === 'DO NOT INSTALL' || spector.findings.some(isHarm)
+  const recommendation = blocked ? 'DO NOT INSTALL' : RANK[Math.min(1, Math.max(RANK.indexOf(builtin.recommendation), RANK.indexOf(spector.recommendation)))]
   const severity = SEVERITIES[Math.max(SEVERITIES.indexOf(builtin.severity), SEVERITIES.indexOf(spector.severity), blocked ? 1 : 0)]
   return { score: Math.max(builtin.score, spector.score), severity, recommendation, executable: builtin.executable || spector.executable, findings, engine: 'skillspector' }
 }

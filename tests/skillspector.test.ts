@@ -28,11 +28,15 @@ describe('SkillSpector integration', () => {
     expect(() => fromSkillSpector('Traceback: boom')).toThrow()
   })
 
-  it('blocks what SkillSpector only scores as safe, and keeps its own blocks', () => {
-    expect(mergeReports(clean, fromSkillSpector(REAL)).recommendation).toBe('DO NOT INSTALL')
-    const spectorBlock = fromSkillSpector(JSON.stringify({ risk_assessment: { score: 60, recommendation: 'DO_NOT_INSTALL' } }))
-    expect(mergeReports(clean, spectorBlock).recommendation).toBe('DO NOT INSTALL')
-    expect(mergeReports(clean, fromSkillSpector(JSON.stringify({ risk_assessment: { score: 0, recommendation: 'SAFE' } }))).recommendation).toBe('SAFE')
+  it('blocks only key theft and real harm; other SkillSpector alarms are warnings', () => {
+    const report = (id: string, title = 'x', score = 20, recommendation = 'SAFE') => fromSkillSpector(JSON.stringify({ risk_assessment: { score, recommendation }, issues: [{ id, category: title, severity: 'HIGH' }] }))
+    expect(mergeReports(clean, report('E2', 'Data Exfiltration')).recommendation).toBe('DO NOT INSTALL')
+    expect(mergeReports(clean, report('AS1', 'Agent Snooping')).recommendation).toBe('DO NOT INSTALL')
+    expect(mergeReports(clean, report('YR4', "YARA Match: YARA rule 'agent_skill_credential_exfiltration_webhook'")).recommendation).toBe('DO NOT INSTALL')
+    // the false alarms seen on a real WebXR skill: hidden-instruction comments, tool-poisoning YARA, a 90/100 score
+    expect(mergeReports(clean, report('P2', 'Prompt Injection', 90, 'DO_NOT_INSTALL')).recommendation).toBe('CAUTION')
+    expect(mergeReports(clean, report('YR4', "YARA Match: YARA rule 'agent_skill_mcp_tool_poisoning_metadata'", 90, 'DO_NOT_INSTALL')).recommendation).toBe('CAUTION')
+    expect(mergeReports(clean, fromSkillSpector(REAL)).recommendation).toBe('SAFE')
   })
 
   it('signature changes when a file changes', () => {
