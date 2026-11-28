@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -27,6 +29,7 @@ export interface SkillScanReport {
   recommendation: Recommendation
   executable: boolean
   findings: SkillFinding[]
+  engine?: 'skillspector' | 'builtin'
 }
 
 const WEIGHT: Record<Severity, number> = { LOW: 5, MEDIUM: 10, HIGH: 25, CRITICAL: 50 }
@@ -196,6 +199,76 @@ export function scanSkill(dir: string): SkillScanReport {
     severity: blocked ? (severity === 'LOW' ? 'MEDIUM' : severity) : severity,
     recommendation: finalRec,
     executable,
-    findings: unique
+    findings: unique,
+    engine: 'builtin'
   }
+}
+
+// ── NVIDIA SkillSpector (Apache-2.0), the real scanner, run when its CLI is installed ──
+
+interface SpectorJson {
+  execution_successful?: boolean
+  analysis_completeness?: { is_complete?: boolean }
+  risk_assessment?: { score?: number; recommendation?: string }
+  issues?: Array<{ id?: string; category?: string; pattern?: string; severity?: string; location?: { file?: string; start_line?: number }; explanation?: string; finding?: string }>
+}
+
+const RANK: Recommendation[] = ['SAFE', 'CAUTION', 'DO NOT INSTALL']
+const SEVERITIES: Severity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
+
+/** SkillSpector's `--format json` output as our report. Throws on output that is not its JSON. */
+export function fromSkillSpector(stdout: string): SkillScanReport {
+  const j = JSON.parse(stdout) as SpectorJson
+  if (!j.risk_assessment) throw new Error('Not a SkillSpector report')
+  const findings = (j.issues ?? []).map((i): SkillFinding => ({
+    id: i.id ?? 'SS',
+    severity: SEVERITIES.includes(i.severity as Severity) ? (i.severity as Severity) : 'MEDIUM',
+    title: [i.category, i.pattern].filter(Boolean).join(': ') || 'SkillSpector finding',
+    location: `${i.location?.file ?? 'SKILL.md'}:${i.location?.start_line ?? 1}`,
+    detail: `${i.explanation ?? ''}${i.finding ? ` Matched: ${i.finding.slice(0, 80)}` : ''}`.trim()
+  }))
+  const score = Number(j.risk_assessment.score ?? 0)
+  const said = j.risk_assessment.recommendation
+  let recommendation: Recommendation = said === 'DO_NOT_INSTALL' || said === 'DO NOT INSTALL' ? 'DO NOT INSTALL' : said === 'CAUTION' ? 'CAUTION' : 'SAFE'
+  // A scan that did not finish is never a clean bill of health.
+  if (recommendation === 'SAFE' && (j.execution_successful === false || j.analysis_completeness?.is_complete === false)) recommendation = 'CAUTION'
+  return { score, severity: severityOf(score).severity, recommendation, executable: false, findings, engine: 'skillspector' }
+}
+
+/**
+ * The stricter of two reports. SkillSpector scores a lone "ignore all previous instructions"
+ * as SAFE (one HIGH finding, score 20), so our blocking families still force DO NOT INSTALL
+ * on its findings too.
+ */
+export function mergeReports(builtin: SkillScanReport, spector: SkillScanReport): SkillScanReport {
+  const seen = new Set<string>()
+  const findings = [...spector.findings, ...builtin.findings].filter((f) => {
+    const key = `${f.id}|${f.location}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const blocked = findings.some((f) => BLOCKING_IDS.has(f.id))
+  const recommendation = blocked ? 'DO NOT INSTALL' : RANK[Math.max(RANK.indexOf(builtin.recommendation), RANK.indexOf(spector.recommendation))]
+  const severity = SEVERITIES[Math.max(SEVERITIES.indexOf(builtin.severity), SEVERITIES.indexOf(spector.severity), blocked ? 1 : 0)]
+  return { score: Math.max(builtin.score, spector.score), severity, recommendation, executable: builtin.executable || spector.executable, findings, engine: 'skillspector' }
+}
+
+/** Changes whenever any file in the skill changes, so a ~10 s SkillSpector run happens once per version. */
+export function skillSignature(dir: string): string {
+  const hash = createHash('sha1')
+  for (const file of walkFiles(dir).sort()) {
+    try { const st = statSync(file); hash.update(`${file}:${st.size}:${st.mtimeMs}|`) } catch { /* vanished mid-walk */ }
+  }
+  return hash.digest('hex')
+}
+
+/** Static scan only (--no-llm): skill text never leaves the machine. Null when it could not run. */
+export function runSkillSpector(exe: string, dir: string): Promise<SkillScanReport | null> {
+  return new Promise((resolve) => {
+    execFile(exe, ['scan', dir, '--no-llm', '--format', 'json'], { timeout: 180_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+      // Exit 1 only means a high score; the report is still on stdout.
+      try { resolve(fromSkillSpector(String(stdout))) } catch { resolve(null) }
+    })
+  })
 }

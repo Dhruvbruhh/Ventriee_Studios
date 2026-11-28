@@ -607,6 +607,8 @@ export interface SkillScanReport {
   recommendation: 'SAFE' | 'CAUTION' | 'DO NOT INSTALL'
   executable: boolean
   findings: Array<{ id: string; severity: string; title: string; location: string; detail: string }>
+  /** Which scanner produced the verdict: NVIDIA SkillSpector merged with the built-in rules, or the built-in rules alone. */
+  engine?: 'skillspector' | 'builtin'
 }
 
 export interface SkillRecord {
