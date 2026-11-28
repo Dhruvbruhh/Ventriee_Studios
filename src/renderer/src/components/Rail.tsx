@@ -166,7 +166,7 @@ function Activity({ snapshot, onSelect }: { snapshot: NonNullable<ReturnType<typ
       {events.map((event) => {
         const agent = event.agentId ? snapshot.agents.find((a) => a.id === event.agentId) : null
         return (
-          <div key={event.id} className={`log-row ${event.type}`}>
+          <div key={event.id} className={`log-row is-${event.type}`}>
             <span className="log-time">{time(event.createdAt)}</span>
             <span className="log-msg">
               {agent ? (

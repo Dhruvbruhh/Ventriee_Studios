@@ -659,17 +659,17 @@
 
   .log { display: flex; flex-direction: column; gap: 1px; }
   .log-row {
-    display: grid; grid-template-columns: 44px 1fr; gap: 8px;
+    display: flex; align-items: baseline; gap: 8px;
     padding: 4px 5px; border-radius: 5px; font-size: 11px; line-height: 1.45;
     color: var(--text-dim);
   }
   .log-row:hover { background: var(--panel); }
-  .log-time { color: var(--faint); font-family: var(--mono); font-size: 11px; padding-top: 2px; }
-  .log-msg { min-width: 0; overflow-wrap: anywhere; }
-  .log-row.error .log-msg { color: var(--err); }
-  .log-row.review .log-msg { color: var(--info); }
-  .log-row.approval .log-msg { color: var(--warn); }
-  .log-row.memory .log-msg { color: var(--ok); }
+  .log-time { flex: 0 0 44px; color: var(--faint); font-family: var(--mono); font-size: 11px; }
+  .log-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .log-row.is-error .log-msg { color: var(--err); }
+  .log-row.is-review .log-msg { color: var(--info); }
+  .log-row.is-approval .log-msg { color: var(--warn); }
+  .log-row.is-memory .log-msg { color: var(--ok); }
 
   .mail {
     border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel);
@@ -2199,7 +2199,7 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
   transition: filter 200ms var(--ease), transform 200ms var(--ease);
 }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.1); }
-.btn.primary:active:not(:disabled) { transform: scale(0.95) rotate(1deg); }
+.btn.primary:active:not(:disabled) { transform: scale(0.97); }
 .btn.primary::after {
   content: ""; position: absolute; top: 1px; right: 10%; width: 60%; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
@@ -2221,7 +2221,6 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
   background: conic-gradient(from var(--glow-angle), var(--accent-deep), var(--accent), #f2c4dc, transparent 40%, transparent 60%, var(--accent-deep));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: glow-spin 6s linear infinite;
 }
 
 /* Search-modal rows for the command palette and quick open */
@@ -2341,3 +2340,34 @@ body.dragging-size { user-select: none; cursor: inherit; }
 .code-welcome-symbol { color: var(--accent); opacity: .7; font: inherit; }
 .code-welcome kbd, .code-keys kbd { font: 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-3); color: var(--text-dim); }
 .code-keys { display: flex; gap: 16px; }
+
+/* the voice pill floats above the command bar instead of covering Run */
+body:has(.command) .vx-pill { bottom: 206px; }
+
+/* ── Glass dock (after Vengeance UI's GlassDock, MIT): the workspace switcher. Quiet until pointed at. ── */
+.dock {
+  position: relative; display: flex; align-items: center; gap: 4px; padding: 4px;
+  border-radius: 14px; background: rgb(255 255 255 / 0.62); backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 8px 24px -12px rgb(80 40 110 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.dock-item {
+  position: relative; display: grid; place-items: center; width: 36px; height: 32px; border-radius: 10px;
+  color: var(--muted);
+  transition: transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1), color 160ms, background 160ms;
+}
+.dock-item:hover { color: var(--text); transform: translateY(-2px) scale(1.08); }
+.dock-item:active { transform: scale(0.95); }
+.dock-item.on { color: var(--accent-deep); background: #fff; box-shadow: 0 2px 8px -3px rgb(80 40 110 / 0.35); }
+.dock-item .ws-live { position: absolute; top: 5px; right: 6px; }
+.dock-tip {
+  position: absolute; left: 0; top: calc(100% + 8px); z-index: 60; pointer-events: none; white-space: nowrap;
+  padding: 4px 10px; border-radius: 8px; font-size: var(--fs-xs); font-weight: 600;
+  background: var(--text); color: #fff; box-shadow: 0 8px 20px -10px rgb(30 10 50 / 0.6);
+  opacity: 0; transition: transform 300ms cubic-bezier(0.34, 1.3, 0.64, 1), opacity 160ms;
+}
+.dock-tip.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .dock-item, .dock-tip { transition: opacity 160ms, color 160ms, background 160ms; }
+  .dock-item:hover { transform: none; }
+}

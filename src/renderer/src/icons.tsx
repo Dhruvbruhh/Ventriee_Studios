@@ -1,7 +1,7 @@
 import {
   AppWindow, ArrowClockwise, ArrowSquareOut, CaretDown, ChartBar, Check, Clock, Coins, Copy, Cpu, Database, DotsSixVertical, Folder,
   GearSix, Key, Lightning, ListBullets, ListChecks, MagnifyingGlass, Notebook, PaperPlaneRight, Pause, PencilSimple, Play,
-  Plug, Plus, Pulse, PushPin, SidebarSimple, ShieldCheck, SignOut, SlidersHorizontal, Sparkle, SquaresFour, Star, Stop, TerminalWindow,
+  ChatCircleDots, Code, Plug, Plus, Pulse, PushPin, SidebarSimple, ShieldCheck, SignOut, SlidersHorizontal, Sparkle, SquaresFour, Star, Stop, TerminalWindow,
   Trash, Tray, UsersThree, X, Briefcase, Books, FlowArrow, Microphone, Palette, GithubLogo, Globe, PuzzlePiece, CloudArrowUp, Storefront, Question, type Icon, type IconProps
 } from '@phosphor-icons/react'
 
@@ -29,6 +29,8 @@ export const IconGrip = make(DotsSixVertical)
 export const IconTerminal = make(TerminalWindow)
 export const IconSpark = make(Sparkle)
 export const IconGrid = make(SquaresFour)
+export const IconChat = make(ChatCircleDots)
+export const IconCode = make(Code)
 export const IconList = make(ListBullets)
 export const IconExternal = make(ArrowSquareOut)
 export const IconRefresh = make(ArrowClockwise)

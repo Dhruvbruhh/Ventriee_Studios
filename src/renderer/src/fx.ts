@@ -32,7 +32,7 @@ export async function initFx() {
   }, true)
 }
 
-const on = () => Boolean(FX) && useStore.getState().snapshot?.settings.effects !== false
+const on = () => Boolean(FX) && useStore.getState().snapshot?.settings.clickEffects === true
 
 /** Something finished well (a task done, tests passing): burst, crystals and ドン!. */
 export function impact(el: Element | null) {
