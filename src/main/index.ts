@@ -62,6 +62,7 @@ import { parseManifest, toManifest } from '../shared/agents'
 import { parseProviderManifest, parseWorkflowManifest, providersToManifest, workflowsToManifest } from '../shared/manifests'
 import { scanProject } from './securityScan'
 import { scanComplianceProject } from './complianceScan'
+import { runA11yAudit } from './a11yAudit'
 import { isJurisdiction } from '../shared/compliance'
 import { runMediaJob, mediaWriter, type MediaDeps } from './media'
 import { mediaProviders, MEDIA_ADAPTERS, type MediaJobRequest } from '../shared/media'
@@ -645,6 +646,14 @@ function registerIpc() {
   const mediaKey = (envName: string) => (envName === 'OPENAI_API_KEY' ? creds.get('api-openai') : process.env[envName]?.trim() || null)
   const mediaDeps = (): MediaDeps => ({ key: mediaKey, write: mediaWriter })
   handle(IPC.mediaProviders, () => mediaProviders(Object.fromEntries(MEDIA_ADAPTERS.flatMap((a) => (a.envKey ? [[a.envKey, mediaKey(a.envKey) ?? undefined]] : [])))))
+  // Accessibility is read-only on the rendered page, so it needs no spending cap or approval.
+  handle(IPC.a11yAudit, async (_e, projectId: string) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before auditing it')
+    // An audit is only meaningful against a page that is actually served.
+    const state = preview.stateForProject(project)
+    return runA11yAudit(browser, state.url ?? '')
+  })
   handle(IPC.mediaBrief, async (_e, projectId: string, job: MediaJobRequest) => {
     const project = store.project(String(projectId))
     if (!project) throw new Error('Open a project first')
@@ -1854,7 +1863,13 @@ function bootstrapData() {
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
-    browser
+    browser,
+    a11yAudit: (id) => {
+      const p = store.project(id)
+      const s = p ? preview.stateForProject(p) : null
+      const url = s?.status === 'ready' || s?.status === 'external' ? s.url : null
+      return runA11yAudit(browser, url ?? '')
+    }
   })
 
   // Mark anything that was mid-flight at shutdown, so the UI never shows a stale spinner.

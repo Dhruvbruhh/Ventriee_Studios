@@ -46,6 +46,7 @@ import type {
 import type { Resource } from './resources'
 import type { SecurityReport } from './security'
 import type { ComplianceReport } from './compliance'
+import type { A11yReport } from './a11y'
 import type { MediaJobRequest, MediaJobResult, MediaProviderInfo } from './media'
 import type { AgentCatalogue, AgentTemplate, Department } from './agents'
 import type { Catalog, LspEvent, LspStatus } from './catalog'
@@ -171,6 +172,7 @@ export const IPC = {
   resources: 'resources:list',
   securityScan: 'security:scan',
   complianceScan: 'compliance:scan',
+  a11yAudit: 'a11y:audit',
   mediaProviders: 'media:providers',
   mediaBrief: 'media:brief',
   mediaGenerate: 'media:generate',
@@ -483,6 +485,8 @@ export interface VentrieeApi {
   securityScan(projectId: string): Promise<SecurityReport>
   /** Read-only legal/compliance risk screen. Evidence only, never legal advice. */
   complianceScan(projectId: string): Promise<ComplianceReport>
+  /** Audit the running preview's rendered DOM for accessibility failures. */
+  a11yAudit(projectId: string): Promise<A11yReport>
   /** Media providers, their capabilities and whether their key is configured. No network. */
   mediaProviders(): Promise<MediaProviderInfo[]>
   /** The brief and the capability decision for a job, with no network call and no file written. */

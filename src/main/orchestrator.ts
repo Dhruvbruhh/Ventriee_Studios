@@ -33,6 +33,7 @@ import { scanComplianceProject } from './complianceScan'
 import { securityDigest } from '../shared/security'
 import { complianceDigest } from '../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
+import { a11yDigest, type A11yReport } from '../shared/a11y'
 import type {
   Clarification,
   Agent,
@@ -72,6 +73,8 @@ export interface OrchestratorDeps {
   previewUrl?: (projectId: string) => string | null
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
   browser?: VisualQaBrowser
+  /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
+  a11yAudit?: (projectId: string) => Promise<A11yReport>
 }
 
 /** The real automation class satisfies the structural shape the QA loop needs. */
@@ -1153,11 +1156,25 @@ JSON shape:
       }
     }
 
+    // Runtime accessibility: the source screen cannot see what JavaScript built,
+    // so frontend deliverables also get their rendered DOM audited. Evidence for
+    // the reviewer, not a gate: an audit pass is not conformance.
+    let a11y = ''
+    if (agent.role === 'frontend' && this.deps.a11yAudit) {
+      try {
+        const report: A11yReport = await this.deps.a11yAudit(project.id)
+        a11y = a11yDigest(report)
+        this.log(project.id, agent.id, task.id, 'review', `Accessibility: ${a11y.split('\n')[0]}`)
+      } catch (error) {
+        this.log(project.id, agent.id, task.id, 'error', `Accessibility audit skipped: ${(error as Error).message}`)
+      }
+    }
+
     this.deps.store.updateTask(task.id, { status: 'review', review: visual?.ok ? `Visual QA passed: ${visual.summary}` : undefined })
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }

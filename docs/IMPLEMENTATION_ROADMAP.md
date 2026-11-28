@@ -19,22 +19,9 @@ Status of each item lives in `docs/FACTORY_STATUS.md`, which is the live tracker
 | R7 | Legal and compliance risk review | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
 | R8 | Creative media provider adapters, capability checks, dry-run brief | `shared/media.ts`, `media.ts`, `panels/MediaPanel.tsx` |
 | R9 | Jurisdiction-aware compliance rules, per-finding sources | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
+| R10 | Runtime accessibility audit of the rendered preview | `shared/a11y.ts`, `a11yAudit.ts`, `panels/CompliancePanel.tsx` |
 
 ## Next, in order
-
-### R10. Runtime accessibility audit
-
-`compliance.ts` already counts missing `alt` attributes statically. Next: run the preview in
-the existing sandboxed browser and audit the rendered DOM for the failures that only appear
-at runtime: missing accessible names on buttons and links, form controls without labels,
-heading order, and colour contrast of rendered text.
-
-- Reuse `BrowserAutomation` and the `visualQa.ts` shape (structural interface so tests fake it).
-- Report WCAG level per finding and state that a passing audit is not conformance.
-- No new dependency: the checks are DOM walks, not a third-party engine.
-
-Tests: a fake page result with known violations, colour-contrast maths, and the "no preview,
-so nothing was audited" path.
 
 ### R11. Pre-run cost forecast
 

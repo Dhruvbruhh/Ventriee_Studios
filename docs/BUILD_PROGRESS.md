@@ -587,3 +587,29 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Tests: `tests/compliance-jurisdiction.test.ts` (15), `tests/project-jurisdiction.test.ts`
   (4). Gates: both tsc configs clean, vitest 644 passed / 1 skipped.
 
+### Round 4 — 2026-11-29 — runtime accessibility audit (Part 15/16, R10)
+
+- `src/shared/a11y.ts`: the decision half, pure and dependency-free. Six rules over a page
+  snapshot: interactive elements with no accessible name (WCAG 2.4.4 links, 4.1.2 controls),
+  form fields with no label (3.3.2), `<img>` with no alt attribute at all (1.1.1), empty
+  headings and skipped heading levels (1.3.1, advisory where it is only a jump), a page with
+  no `lang` (3.1.1), and text contrast (1.4.3 AA) computed from the colours the browser
+  actually painted.
+- Accessible names follow HTML-AAM order for the subset that can be checked: aria-labelledby,
+  aria-label, native name (input submit value, img alt, element text), then title. Form
+  fields are reported under the label rule only, so one defect is not counted twice.
+- Contrast is real maths: `parseColor`, source-over `composite`, WCAG relative luminance, the
+  4.5 / 3 / 7 thresholds, and the 24px or 18.66px-bold large-text rule. Text over an image,
+  a gradient or an unparseable colour is counted as unmeasured, never as passing.
+- `src/main/a11yAudit.ts` opens the running preview in the existing sandboxed browser and
+  injects `WALK`, a read-only DOM walk. `BrowserAutomation.evaluate` is the one new method
+  (page-context JSON). Nothing is fetched outside the browser and nothing is written.
+- `runA11yAudit` never throws: no preview, an unreachable page and an unreadable payload each
+  come back as `ran: false` with the reason, so a non-audit can never look like a pass.
+- Wired as IPC `a11y:audit` + preload method, into the orchestrator as reviewer evidence for
+  frontend deliverables (`a11yDigest`, capped at 10 lines, never a gate), and into
+  `CompliancePanel` as a "Audit rendered page" button, since it is the same kind of screen.
+- Tests: `tests/a11y.test.ts` (29) and `tests/a11y-audit.test.ts` (6), 35 together. They
+  caught one real bug: a field with no name was reported twice (name and label). Gates: both
+  tsc configs clean, vitest 679 passed / 1 skipped.
+

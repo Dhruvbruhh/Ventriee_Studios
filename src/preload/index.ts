@@ -254,6 +254,7 @@ const api: VentrieeApi = {
   resources: (projectId) => ipcRenderer.invoke(IPC.resources, projectId),
   securityScan: (projectId) => ipcRenderer.invoke(IPC.securityScan, projectId),
   complianceScan: (projectId) => ipcRenderer.invoke(IPC.complianceScan, projectId),
+  a11yAudit: (projectId) => ipcRenderer.invoke(IPC.a11yAudit, projectId),
   mediaProviders: () => ipcRenderer.invoke(IPC.mediaProviders),
   mediaBrief: (projectId, job) => ipcRenderer.invoke(IPC.mediaBrief, projectId, job),
   mediaGenerate: (projectId, job) => ipcRenderer.invoke(IPC.mediaGenerate, projectId, job),

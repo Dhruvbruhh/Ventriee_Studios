@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Completed R9, jurisdiction-aware compliance rules (master prompt Part 17). Everything is
+Completed R10, the runtime accessibility audit (master prompt Parts 15/16). Everything is
 committed and green.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 644 passed, 1 skipped (117 files, 116 passed, 1 skipped)
+- `npx vitest run`: 679 passed, 1 skipped (119 files, 118 passed, 1 skipped)
 
 ## Round log
 
@@ -104,19 +104,42 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R7 Legal and compliance risk review (Part 17)
 - [x] R8 Creative media provider adapters (Part 12)
 - [x] R9 Jurisdiction-aware compliance rules
-- [ ] R10 Runtime accessibility audit
+- [x] R10 Runtime accessibility audit
 - [ ] R11 Pre-run cost forecast
+
+## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
+
+- `src/shared/a11y.ts`: pure decision layer over a page snapshot. Six rules, each naming the
+  WCAG 2.2 criterion and level: links and controls with no accessible name (2.4.4 A, 4.1.2 A),
+  form fields with no label (3.3.2 A), `<img>` rendered with no alt attribute (1.1.1 A), empty
+  headings and skipped levels (1.3.1, advisory for a jump), a page with no `lang` (3.1.1 A),
+  and text contrast (1.4.3 AA).
+- The contrast check is real maths, not a heuristic: `parseColor` (hex, rgb/rgba,
+  transparent), source-over `composite`, WCAG relative luminance, the 4.5/3/7 thresholds and
+  the 24px or 18.66px-bold large-text rule. Backdrops are composited down to the white canvas;
+  text over an image, gradient or unparseable colour counts as unmeasured, never as passing.
+- Accessible names use the HTML-AAM order for the subset that can be checked (labelledby,
+  aria-label, native name, title). `input type=submit` takes its name from its value; a
+  decorative `alt=""` is a name but a missing attribute is a finding.
+- `src/main/a11yAudit.ts` opens the running preview in the existing sandboxed browser and
+  injects a read-only DOM walk. `BrowserAutomation.evaluate` is the only new browser method.
+  The walker collects facts only, so every judgement is testable without a DOM.
+- Never throws, and never lets a non-audit look like a pass: no preview, an unreachable page
+  or an unreadable payload comes back as `ran: false` with the reason.
+- Wired as IPC `a11y:audit` + preload, into the orchestrator as reviewer evidence for frontend
+  deliverables (capped digest, not a gate; a clean audit never claims conformance), and into
+  `CompliancePanel` as an "Audit rendered page" button.
+- Tests: `tests/a11y.test.ts` (29) + `tests/a11y-audit.test.ts` (6). One real bug caught: a
+  form field with no name was reported twice (name rule and label rule).
 
 ## Next round starts here
 
-**R10, runtime accessibility audit.** `compliance.ts` already counts missing `alt`
-attributes statically. Next: run the preview in the existing sandboxed browser and audit
-the rendered DOM for failures that only appear at runtime: controls and links with no
-accessible name, form inputs with no label, heading order, and contrast of rendered text.
-Reuse `BrowserAutomation` with the `visualQa.ts` shape (a structural interface so tests
-fake it), report the WCAG level per finding, and state that a passing audit is not
-conformance. Checks are DOM walks, so no new dependency. Tests: a fake page with known
-violations, the contrast maths, and "no preview, so nothing was audited".
+**R11, pre-run cost forecast.** `costEstimate.ts` estimates a job, but a run can still
+surprise the owner. Next: before dispatch, sum the plan's estimated cost per task at the
+chosen engine's rates, show the forecast in the plan card, and refuse with a clear message if
+it exceeds the remaining daily or project budget. Record forecast vs actual in the outcome
+report so the estimate is checkable. Unknown prices must show as unknown, never as zero.
+Tests: forecast arithmetic, cap refusal, unknown-price handling, forecast-vs-actual.
 
 ## Needs the owner
 
@@ -134,7 +157,11 @@ violations, the contrast maths, and "no preview, so nothing was audited".
   findings by regime; every finding keeps its `legalJudgement` flag where a lawyer is needed.
 - The jurisdiction list is coarse (EU/EEA, UK, US-CA, US-federal, elsewhere). It separates
   blocs, not member states, and no rule is cited to a state-level text beyond California.
-- Accessibility is checked statically (alt text only); R10 adds the runtime audit.
+- Accessibility is now checked twice: statically for alt text (`compliance.ts`) and at
+  runtime for names, labels, heading order, page language and rendered contrast
+  (`a11yAudit.ts`). The runtime pass covers one viewport of one rendering, and automated
+  checks catch a minority of real barriers: keyboard traps, focus order and screen-reader
+  announcements still need a person.
 - No licence verification against real registries; static headers and symbols only.
 - Media: only OpenAI images is implemented. Video, audio and 3D adapters are registered
   as incapable, which is honest but means Part 12's cinematic workflow is not reachable
