@@ -527,3 +527,24 @@ Not started · In progress · In review (PR open) · Done (merged) · Blocked
   ("Why is the build slow?" is a question, not a build order).
 - Regression tests added for stopped-run wording, the moondream floor, and
   the intent reorder. Gates: tsc clean, vitest 567/1, builds green, CI green.
+
+## Factory (autonomous loop)
+
+This section is owned by the factory loop. It appends one entry per round and never
+rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
+
+### Round 1 — 2026-11-29 — audit + legal/compliance risk review (Part 17)
+
+- Part 1 audit written: `docs/CODEBASE_AUDIT.md`, `docs/VENTRIEE_VISION.md`,
+  `docs/MASTER_ARCHITECTURE.md`, `docs/IMPLEMENTATION_ROADMAP.md`. The audit
+  corrects two stale claims in `ARCHITECTURE.md` (213 IPC handlers, not 400+;
+  the Supabase cloud client exists).
+- Legal and compliance risk review department: `src/shared/compliance.ts`
+  screens licensing, privacy, consent, third-party assets and fonts, payment
+  terms, trademark symbols and accessibility, with evidence, risk, corrective
+  action and a `legalJudgement` flag. `src/main/complianceScan.ts` is the only
+  disk-touching part and reuses `collectFiles`. Panel, IPC and a per-run
+  reviewer digest are wired.
+- The screen states its own limits in every report: it is not legal advice, and a
+  clean result is not a compliance claim.
+- Gates: both tsc configs clean, vitest 601 passed / 1 skipped, 27 new tests (24 unit + 3 filesystem).

@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Modal } from '../shell'
+import { cleanError, useStore } from '../store'
+import { SEVERITY_ORDER } from '../../../shared/security'
+import type { ComplianceFinding, ComplianceReport } from '../../../shared/compliance'
+
+const STATE_COLOR: Record<string, string> = { critical: '#b42318', high: '#b0600f', medium: '#8a6d00', low: 'var(--text-dim, #667085)' }
+
+function Item({ finding }: { finding: ComplianceFinding }) {
+  return (
+    <div className="security-finding">
+      <div className="security-finding-head">
+        <span className="security-sev" style={{ color: STATE_COLOR[finding.severity] }}>{finding.severity}</span>
+        <span className="resource-card-name">{finding.title}</span>
+      </div>
+      <div className="dim text-xs">
+        {finding.area}
+        {finding.file ? ` · ${finding.file}${finding.line ? `:${finding.line}` : ''}` : ''}
+        {finding.legalJudgement ? ' · needs a human decision' : ''}
+      </div>
+      {finding.evidence ? <code className="resource-install">{finding.evidence}</code> : null}
+      <div className="text-xs" style={{ marginTop: 4 }}><strong>Risk:</strong> {finding.risk}</div>
+      <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
+    </div>
+  )
+}
+
+/**
+ * Read-only compliance screen over the active project: licensing, privacy and
+ * consent, third-party assets, payment terms and marketing claims. It names the
+ * questions; it never answers them and never changes the project.
+ */
+export function CompliancePanel({ onClose }: { onClose: () => void }) {
+  const snapshot = useStore((s) => s.snapshot)
+  const project = snapshot?.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const [report, setReport] = useState<ComplianceReport | null>(null)
+  const [error, setError] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [severity, setSeverity] = useState<string>('all')
+
+  const scan = useCallback(async () => {
+    if (!project || scanning) return
+    setScanning(true)
+    setError('')
+    try {
+      setReport(await window.ventriee.complianceScan(project.id))
+    } catch (e) {
+      setError(cleanError(e))
+    } finally {
+      setScanning(false)
+    }
+  }, [project, scanning])
+
+  useEffect(() => {
+    if (project) void scan()
+    // Screen once when the panel opens; the button re-runs it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id])
+
+  const findings = report ? [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)) : []
+  const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
+
+  return (
+    <Modal title="Compliance Review" subtitle={project ? `Risk screen of ${project.name}. Not legal advice; nothing is changed.` : 'Open a project to screen it.'} onClose={onClose} wide>
+      {!project ? <p className="dim text-sm">Select a project first.</p> : (
+        <>
+          <div className="resources-toolbar">
+            <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Screening…' : 'Screen again'}</button>
+            {report ? (
+              <div className="seg" role="group" aria-label="Filter by severity">
+                <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
+                {SEVERITY_ORDER.filter((s) => report.summary[s] > 0).map((s) => (
+                  <button key={s} className={severity === s ? 'on' : ''} onClick={() => setSeverity(s)} style={{ color: STATE_COLOR[s] }}>{s} {report.summary[s]}</button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
+          {scanning && !report ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Reading the project for licences, data collection, third-party assets, payment terms and claims…</div> : null}
+          {report ? (
+            <>
+              <p className="dim text-xs" style={{ margin: '8px 0' }}>
+                {report.files} files read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
+              </p>
+              {findings.length === 0 ? (
+                <p className="text-sm" style={{ padding: '8px 0' }}>
+                  These checks found nothing to flag. That is not a compliance claim; see the limits below.
+                </p>
+              ) : (
+                <div className="security-list">
+                  {shown.map((f) => <Item key={f.id} finding={f} />)}
+                </div>
+              )}
+              <div className="dim text-xs" style={{ marginTop: 12 }}>
+                {report.limits.map((l) => <div key={l}>· {l}</div>)}
+              </div>
+            </>
+          ) : null}
+        </>
+      )}
+    </Modal>
+  )
+}

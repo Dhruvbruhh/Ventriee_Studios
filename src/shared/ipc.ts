@@ -45,6 +45,7 @@ import type {
 } from './types'
 import type { Resource } from './resources'
 import type { SecurityReport } from './security'
+import type { ComplianceReport } from './compliance'
 import type { AgentCatalogue, AgentTemplate, Department } from './agents'
 import type { Catalog, LspEvent, LspStatus } from './catalog'
 import type { FileEntry, TextFile, GitState, GitAction, LineChange, BlameLine, ProjectTypes, GithubAction, ProjectTask, TestEvent, ExtensionContributions, FileIconTheme, NotebookEvent, ExtensionInfo, ExtensionSearchHit, DebugEvent, DebugBreakpoint, DebugStartInput, DebugVariable, LintMessage, SearchResult, CodeAskInput, CodeAskResult, CodeChangeInput, CodeChangeResult, CodeCompleteInput, EditorConfig } from './workspace'
@@ -168,6 +169,7 @@ export const IPC = {
   pluginRemove: 'plugin:remove',
   resources: 'resources:list',
   securityScan: 'security:scan',
+  complianceScan: 'compliance:scan',
   agentCatalogue: 'agents:catalogue',
   agentTemplateSave: 'agents:save',
   agentTemplateDelete: 'agents:delete',
@@ -475,6 +477,8 @@ export interface VentrieeApi {
   resources(projectId: string | null): Promise<Resource[]>
   /** Read-only security scan of the project (secrets, patterns, npm audit, .env). */
   securityScan(projectId: string): Promise<SecurityReport>
+  /** Read-only legal/compliance risk screen. Evidence only, never legal advice. */
+  complianceScan(projectId: string): Promise<ComplianceReport>
   /** Agent catalogue: built-in and owner templates grouped by department. */
   agentCatalogue(): Promise<AgentCatalogue>
   /** Create (create=true) or edit a template. */

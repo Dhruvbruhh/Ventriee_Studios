@@ -253,6 +253,7 @@ const api: VentrieeApi = {
   pluginRemove: (id) => ipcRenderer.invoke(IPC.pluginRemove, id),
   resources: (projectId) => ipcRenderer.invoke(IPC.resources, projectId),
   securityScan: (projectId) => ipcRenderer.invoke(IPC.securityScan, projectId),
+  complianceScan: (projectId) => ipcRenderer.invoke(IPC.complianceScan, projectId),
   agentCatalogue: () => ipcRenderer.invoke(IPC.agentCatalogue),
   agentTemplateSave: (template, create) => ipcRenderer.invoke(IPC.agentTemplateSave, template, create),
   agentTemplateDelete: (role) => ipcRenderer.invoke(IPC.agentTemplateDelete, role),

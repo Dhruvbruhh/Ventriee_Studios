@@ -61,6 +61,7 @@ import { listResources } from './resources'
 import { parseManifest, toManifest } from '../shared/agents'
 import { parseProviderManifest, parseWorkflowManifest, providersToManifest, workflowsToManifest } from '../shared/manifests'
 import { scanProject } from './securityScan'
+import { scanComplianceProject } from './complianceScan'
 import { RemoteJobs, E2BProvider } from './remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './workflows'
 import { BrowserAutomation } from './browserAutomation'
@@ -630,6 +631,11 @@ function registerIpc() {
     const project = store.project(String(projectId))
     if (!project) throw new Error('Open a project before scanning it')
     return scanProject(project.path)
+  })
+  handle(IPC.complianceScan, async (_e, projectId: string) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before screening it')
+    return scanComplianceProject(project.path)
   })
   handle(IPC.mcpSearch,(_e, query: string, cursor?: string) => searchRegistry(String(query ?? ''), typeof cursor === 'string' ? cursor : ''))
   handle(IPC.mcpInstall, (_e, server: RegistryServer, option: number, values: Record<string, string>) => {

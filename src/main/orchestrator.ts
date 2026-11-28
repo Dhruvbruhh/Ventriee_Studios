@@ -29,7 +29,9 @@ import { newId } from './store'
 import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
 import { scanProject } from './securityScan'
+import { scanComplianceProject } from './complianceScan'
 import { securityDigest } from '../shared/security'
+import { complianceDigest } from '../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import type {
   Clarification,
@@ -226,6 +228,8 @@ export class Orchestrator {
 
   /** Incremental code index + retrieval; stateless across projects, keyed by project path. */
   private intel = new IntelligenceEngine()
+  /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
+  private compliance = new Map<string, string>()
 
   constructor(private deps: OrchestratorDeps) {}
 
@@ -502,6 +506,7 @@ JSON shape:
       this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
       this.log(job.projectId, null, null, 'error', `Run failed: ${(error as Error).message}`)
     } finally {
+      this.compliance.delete(project.id)
       this.stopping.delete(project.id)
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
@@ -1409,6 +1414,23 @@ ${rules}
       endedAt: null
     })
 
+    // Part 17: a compliance screen the reviewer reasons over, instead of a legal opinion from nothing.
+    let complianceBlock = ''
+    try {
+      let digest = this.compliance.get(project.id)
+      if (digest === undefined) {
+        digest = complianceDigest(scanComplianceProject(project.path))
+        this.compliance.set(project.id, digest)
+      }
+      complianceBlock = `
+Read-only compliance screen (already run for you):
+${digest}
+Flag anything here this task made worse or newly introduced. Items that need a human decision are the owner's to answer: name them, do not rule on them, and never state that the project is compliant.
+`
+    } catch (error) {
+      this.log(project.id, reviewer.id, taskId, 'error', `Compliance screen skipped: ${(error as Error).message}`)
+    }
+
     const result = await runEngine(
       {
         engine: reviewer.engine,
@@ -1424,7 +1446,7 @@ Worker: ${worker.name} (${worker.role})
 Reported evidence: ${evidence.summary}
 Files this task changed: ${evidence.changed.length ? evidence.changed.join(', ') : 'none'}
 Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ') : 'none'}
-
+${complianceBlock}
 Judge only what this task was asked to deliver. Read those files and check them against the
 acceptance criteria. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
