@@ -43,21 +43,27 @@ export function Sidebar({ onNewProject }: { onNewProject: () => void }) {
       <button className="btn side-new-project" onClick={onNewProject} aria-label="New project" title="New project"><IconFolder /></button>
     </div>
     <div className="side-nav">
-      <NavItem icon={<IconGrid width={15} height={15} />} label="Dashboard" active={workspace === 'home' && panel === 'none'} onClick={() => { setPanel('none'); useStore.getState().setWorkspace('home') }} />
-      <NavItem icon={<IconPulse width={15} height={15} />} label="Runs" active={panel === 'runs'} onClick={() => open('runs')} />
-      <NavItem icon={<IconUsers width={15} height={15} />} label="Agents" active={panel === 'agents'} onClick={() => open('agents')} />
-      <NavItem icon={<IconSkill width={15} height={15} />} label="Skills" active={panel === 'skills'} onClick={() => open('skills')} />
-      <NavItem icon={<IconMemory width={15} height={15} />} label="Memory" active={panel === 'memory'} onClick={() => open('memory')} />
-      <NavItem icon={<IconClock width={15} height={15} />} label="Automations" active={panel === 'automations'} onClick={() => open('automations')} />
-      <NavItem icon={<IconFlow width={15} height={15} />} label="Workflows" active={panel === 'workflows'} onClick={() => open('workflows')} />
-      <NavItem icon={<IconGlobe width={15} height={15} />} label="Browser" active={panel === 'browser'} onClick={() => open('browser')} />
-      <NavItem icon={<IconCloud width={15} height={15} />} label="Remote agents" active={panel === 'remote'} onClick={() => open('remote')} />
-      <NavItem icon={<IconStore width={15} height={15} />} label="Marketplace" active={panel === 'marketplace'} onClick={() => open('marketplace')} />
-      <NavItem icon={<IconBriefcase width={15} height={15} />} label="Clients" active={panel === 'clients'} onClick={() => open('clients')} />
-      <NavItem icon={<IconBooks width={15} height={15} />} label="Resources" active={panel === 'resources'} onClick={() => open('resources')} />
-<NavItem icon={<IconShield width={15} height={15} />} label="Security" active={panel === 'security'} onClick={() => open('security')} />
-      <NavItem icon={<IconChartBar width={15} height={15} />} label="Analytics" active={panel === 'analytics'} onClick={() => open('analytics')} />
-      <NavItem icon={<IconHelp width={15} height={15} />} label="Help" active={panel === 'help'} onClick={() => open('help')} />
+      <div className="side-nav-group" role="group" aria-label="Work"><div className="side-nav-label">Work</div>
+        <NavItem icon={<IconGrid width={15} height={15} />} label="Dashboard" active={workspace === 'home' && panel === 'none'} onClick={() => { setPanel('none'); useStore.getState().setWorkspace('home') }} />
+        <NavItem icon={<IconPulse width={15} height={15} />} label="Runs" active={panel === 'runs'} onClick={() => open('runs')} />
+        <NavItem icon={<IconUsers width={15} height={15} />} label="Agents" active={panel === 'agents'} onClick={() => open('agents')} />
+        <NavItem icon={<IconChartBar width={15} height={15} />} label="Analytics" active={panel === 'analytics'} onClick={() => open('analytics')} />
+      </div>
+      <div className="side-nav-group" role="group" aria-label="Build"><div className="side-nav-label">Build</div>
+        <NavItem icon={<IconSkill width={15} height={15} />} label="Skills" active={panel === 'skills'} onClick={() => open('skills')} />
+        <NavItem icon={<IconMemory width={15} height={15} />} label="Memory" active={panel === 'memory'} onClick={() => open('memory')} />
+        <NavItem icon={<IconClock width={15} height={15} />} label="Automations" active={panel === 'automations'} onClick={() => open('automations')} />
+        <NavItem icon={<IconFlow width={15} height={15} />} label="Workflows" active={panel === 'workflows'} onClick={() => open('workflows')} />
+        <NavItem icon={<IconGlobe width={15} height={15} />} label="Browser" active={panel === 'browser'} onClick={() => open('browser')} />
+        <NavItem icon={<IconCloud width={15} height={15} />} label="Remote agents" active={panel === 'remote'} onClick={() => open('remote')} />
+      </div>
+      <div className="side-nav-group" role="group" aria-label="Studio"><div className="side-nav-label">Studio</div>
+        <NavItem icon={<IconBriefcase width={15} height={15} />} label="Clients" active={panel === 'clients'} onClick={() => open('clients')} />
+        <NavItem icon={<IconStore width={15} height={15} />} label="Marketplace" active={panel === 'marketplace'} onClick={() => open('marketplace')} />
+        <NavItem icon={<IconBooks width={15} height={15} />} label="Resources" active={panel === 'resources'} onClick={() => open('resources')} />
+        <NavItem icon={<IconShield width={15} height={15} />} label="Security" active={panel === 'security'} onClick={() => open('security')} />
+        <NavItem icon={<IconHelp width={15} height={15} />} label="Help" active={panel === 'help'} onClick={() => open('help')} />
+      </div>
     </div>
 
     <div className="side-projects" aria-label="Projects">

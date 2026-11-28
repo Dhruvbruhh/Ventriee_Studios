@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import { AuthRoot } from './auth'
 import { initFx } from './fx'
+import { SkyGradient } from './components/SkyGradient'
 
 void initFx()
 
@@ -12,6 +13,7 @@ window.addEventListener('unhandledrejection', (e) => void window.ventriee?.error
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <SkyGradient />
     <AuthRoot />
   </StrictMode>
 )

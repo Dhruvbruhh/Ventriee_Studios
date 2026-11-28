@@ -68,7 +68,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
               </div>
             ) : null}
           </div>
-          {error ? <div className="text-sm" style={{ color: '#b42318', padding: '8px 0' }}>{error}</div> : null}
+          {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
           {scanning && !report ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Walking the project, checking secrets, patterns and dependencies…</div> : null}
           {report ? (
             <>
