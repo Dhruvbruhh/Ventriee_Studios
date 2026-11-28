@@ -613,3 +613,33 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   caught one real bug: a field with no name was reported twice (name and label). Gates: both
   tsc configs clean, vitest 679 passed / 1 skipped.
 
+### Round 5 — 2026-11-29 — pre-run cost forecast (R11)
+
+- `src/main/costEstimate.ts` now owns the one pricing rule the app uses: `forecastPlan` sums
+  one task per planned role at that role's measured average cost, read from real sessions
+  (`store.roleCostStats()`, joining `sessions.costUsd` to `tasks.role`). No rate table is
+  invented, because no provider in this repo publishes per-token prices; a model carries a
+  `free` flag, not a rate.
+- Unknown stays unknown. A role with no history is named in `unknownRoles` and left out of the
+  total; when nothing is priced, `estimatedUsd` is `null` and the card says so. `$0.00` is
+  never printed as a stand-in for "no idea". Totals and cap comparisons are done in cents, so
+  float drift cannot decide a refusal.
+- Hard stop before dispatch on all three paths (`executeJob`, `executeAssignedJob`, manual
+  `assignPrompt`): an over-budget plan queues nothing, the job is marked failed with the
+  reason, and an unread blocker message explains it in dollars. Equality passes (spending
+  exactly what is left is allowed) and a cap of 0 still means off. Unknown tasks are never
+  used to prove an overshoot, and the existing per-task cap check in `runQueue` still applies.
+- `src/main/spend.ts` gained `headroom(...)` so the gate and the preview read the same caps
+  and the same spend rather than each computing it.
+- Shown before the owner commits: IPC `run:forecast` + preload `costForecast(projectId,
+  roles)`, read-only and network-free, in `SimpleMode`'s plan card and `AssignDialog` (which
+  also disables and relabels the assign button to "Over budget"). Dispatch re-costs the real
+  plan, so the card is a labelled preview.
+- Forecast vs actual is recorded, which is what makes the estimate checkable:
+  `forecastVsActual` sums the new `store.taskCost(taskId)` and prints "Cost: forecast ~$X,
+  actual $Y" in the outcome report. When no engine reported a cost it says the actual is
+  unknown rather than zero; when the forecast itself was unknown the line is omitted.
+- Tests: `tests/cost-forecast.test.ts` (11) and `tests/orchestrator-forecast.test.ts` (7)
+  against a real store, plus 2 new cases in `tests/outcome.test.ts`. They caught a real bug:
+  a $1.20 forecast against $1.20 left was refused by floating-point drift. Gates: both tsc
+  configs clean, vitest 699 passed / 1 skipped.

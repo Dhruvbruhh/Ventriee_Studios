@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   ChatTemplate,
   Conversation,
+  CostForecastView,
   CreateAgentInput,
   EngineKind,
   MemoryDoc,
@@ -126,6 +127,7 @@ export const IPC = {
   promptEnhance: 'prompt:enhance',
   promptSave: 'prompt:save',
   assignPrompt: 'prompt:assign',
+  costForecast: 'run:forecast',
   chatAdvisor: 'chat:advisor',
   attachmentSave: 'attachment:save',
   screenshots: 'screenshots:list',
@@ -405,6 +407,8 @@ export interface VentrieeApi {
   promptEnhance(input: { projectId: string; promptId: string; engine: EngineKind; model: string; endpoint: string }): Promise<PromptDoc>
   promptSave(input: { projectId: string; promptId: string; body: string; source: 'edited' | 'restored' }): Promise<PromptDoc>
   assignPrompt(input: AssignPromptInput): Promise<{ jobId: string; taskCount: number }>
+  /** Pre-dispatch cost forecast for a set of worker roles; unknown prices stay unknown. */
+  costForecast(projectId: string, roles: string[]): Promise<CostForecastView>
   /** Advisor side-chat: talk with a model that sees the current project state. */
   chatAdvisor(input: { projectId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; images?: string[] }): Promise<{ reply: string; model: string }>
   /** Saves a pasted or dropped image in the project; returns its project-relative path. */

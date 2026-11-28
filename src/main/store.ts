@@ -404,6 +404,12 @@ export class Store {
     return Number(row?.total ?? 0)
   }
 
+  /** Reported cost of one task; 0 when its engines reported none. */
+  taskCost(taskId: string): number {
+    const row = this.db.get<{ total: number | null }>('SELECT SUM(costUsd) AS total FROM sessions WHERE taskId = ?', taskId)
+    return Number(row?.total ?? 0)
+  }
+
   insertSession(s: SessionRecord) {
     this.db.run(
       `INSERT INTO sessions(id,projectId,agentId,taskId,engine,model,cwd,reasoning,status,exitCode,inputTokens,

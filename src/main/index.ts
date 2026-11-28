@@ -1440,6 +1440,14 @@ function registerIpc() {
     return result
   })
 
+  // Pre-dispatch forecast: read-only, so the plan card can show the number and
+  // the refusal before the owner commits. The dispatch path re-costs it anyway.
+  handle(IPC.costForecast, (_e, projectId: string, roles: string[]) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before forecasting its cost')
+    return orchestrator.costForecast(project.id, Array.isArray(roles) ? roles.map(String) : [])
+  })
+
   /**
    * Advisor side-chat: answers on the planner engine, with a summary of the
    * current project so it can give concrete improvement advice.

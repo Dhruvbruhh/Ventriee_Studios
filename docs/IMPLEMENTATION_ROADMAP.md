@@ -20,20 +20,17 @@ Status of each item lives in `docs/FACTORY_STATUS.md`, which is the live tracker
 | R8 | Creative media provider adapters, capability checks, dry-run brief | `shared/media.ts`, `media.ts`, `panels/MediaPanel.tsx` |
 | R9 | Jurisdiction-aware compliance rules, per-finding sources | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
 | R10 | Runtime accessibility audit of the rendered preview | `shared/a11y.ts`, `a11yAudit.ts`, `panels/CompliancePanel.tsx` |
+| R11 | Pre-run cost forecast, budget hard stop, forecast vs actual | `costEstimate.ts`, `spend.ts`, `outcome.ts`, `orchestrator.ts`, `AssignDialog.tsx`, `SimpleMode.tsx` |
 
 ## Next, in order
 
-### R11. Pre-run cost forecast
+Nothing left. Every roadmap item is implemented and verified. New items belong here when
+the owner adds them, with tests named in the same shape as above.
 
-`costEstimate.ts` estimates a job; a run can still surprise the owner.
+## Later, not scoped
 
-- Before dispatch, sum the plan's estimated cost per task with the chosen engine's rates.
-- Show the forecast in the plan card with a hard stop if it exceeds the remaining daily or
-  project budget.
-- Record forecast vs actual in the outcome report, so the estimate is checkable.
-- Unknown prices must show as unknown, never as zero.
-
-Tests: forecast arithmetic, cap refusal, unknown-price handling, forecast-vs-actual.
+- A real provider rate card, so a first-ever run can be priced before any history exists.
+- A video media adapter (see "Needs the owner").
 
 ## Needs the owner (not code)
 

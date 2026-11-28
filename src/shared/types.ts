@@ -423,6 +423,19 @@ export interface AssignPromptInput {
   clarifications?: Clarification[]
 }
 
+/** Pre-dispatch cost forecast, shaped for the plan card. */
+export interface CostForecastView {
+  /** Sum of the priced roles; null when nothing has been measured, never 0 as a stand-in. */
+  estimatedUsd: number | null
+  samples: number
+  /** Roles with no recorded cost; their part is unknown, not free. */
+  unknownRoles: string[]
+  /** One or two sentences to show as-is. */
+  text: string
+  /** Why the run would be refused at dispatch, or null when it fits. */
+  refusal: string | null
+}
+
 /** A planner question and the owner's answer (the model's suggested default until edited). */
 export interface Clarification {
   question: string

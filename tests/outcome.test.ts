@@ -50,4 +50,21 @@ describe('outcome report (W49)', () => {
     expect(text).toContain('Run stopped before every task was done.')
     expect(text).not.toContain('Run complete')
   })
+
+  it('appends the forecast-versus-actual cost line so the estimate is checkable (R11)', () => {
+    const text = outcomeReport({
+      ended: 'done',
+      failed: [],
+      done: [t('Setup')],
+      skipped: [],
+      where: '',
+      forecast: 'Cost: forecast ~$0.40, actual $0.53.'
+    })
+    expect(text).toContain('Cost: forecast ~$0.40, actual $0.53.')
+  })
+
+  it('omits the cost line when the run has no forecast', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', forecast: null })
+    expect(text).not.toContain('Cost:')
+  })
 })

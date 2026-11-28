@@ -1,5 +1,5 @@
 import { withRules } from './rules'
-import { spendBlock, startOfToday } from './spend'
+import { spendBlock, startOfToday, headroom } from './spend'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, readdirSync, statSync } from 'node:fs'
@@ -19,7 +19,7 @@ import { roleByName, MANDATORY_SKILLS, WEBSITE_ROLES, type Phase } from './roles
 import { scopeToRole, DELIVERABLE_BY_ROLE } from './brief'
 import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify'
 import { researchBriefUrls } from './urlResearch'
-import { estimatePlanCost } from './costEstimate'
+import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
 import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, type Plan } from './planner'
 import { promotable } from './queue'
@@ -40,6 +40,7 @@ import type {
   RunProfile,
   AssignPromptInput,
   Assignment,
+  CostForecastView,
   EngineKind,
   Job,
   ModelOption,
@@ -465,6 +466,13 @@ JSON shape:
     try {
       const plan = await this.makePlan(project, instruction, roster)
       this.deps.store.updateJob(job.id, { planSource: plan.source })
+      // R11: forecast before dispatch, and do not queue a plan that cannot fit in
+      // what is left of today's budget. A refusal is a recorded stop, not a crash.
+      const forecast = this.forecast(plan.tasks, project.id)
+      if (forecast.refusal) {
+        this.refuseRun(job, project, plan, forecast)
+        return
+      }
       const assigned = this.persistPlan(project, plan, roster)
       this.deps.store.addMessage({
         projectId: project.id,
@@ -472,7 +480,7 @@ JSON shape:
         sender: 'orchestrator',
         recipient: 'owner',
         type: 'note',
-        content: `${plan.summary}\n\n${assigned} tasks queued (${plan.source} plan).${plan.skipped.length ? `\nSkipped: ${plan.skipped.join('; ')}` : ''}\n\n${estimatePlanCost(plan.tasks, this.deps.store.roleCostStats()).text}`.trimEnd(),
+        content: `${plan.summary}\n\n${assigned} tasks queued (${plan.source} plan).${plan.skipped.length ? `\nSkipped: ${plan.skipped.join('; ')}` : ''}\n\n${forecast.text}`.trimEnd(),
         status: 'read'
       })
       const ended = await this.runQueue(job, project)
@@ -501,7 +509,8 @@ JSON shape:
           failed,
           done: allTasks.filter((t) => t.status === 'done'),
           skipped: plan.skipped,
-          where: preview ? `open ${preview}` : 'the result is in the project folder'
+          where: preview ? `open ${preview}` : 'the result is in the project folder',
+          forecast: this.forecastVsActual(forecast, allTasks)
         }),
         status: 'read'
       })
@@ -516,6 +525,45 @@ JSON shape:
       }
       this.deps.notify()
     }
+  }
+
+  /** What is left of today's caps, in the shape the forecast reads. */
+  private headroom(projectId: string): BudgetHeadroom {
+    return headroom(this.deps.store.settings(), (projectId?: string) => this.deps.store.spendSince(startOfToday(), projectId), projectId)
+  }
+
+  /** Pre-dispatch forecast for the plan card: one role per task, no network, no writes. */
+  costForecast(projectId: string, roles: string[]): CostForecastView {
+    const f = this.forecast(roles.map((role) => ({ role })), projectId)
+    return { estimatedUsd: f.estimatedUsd, samples: f.samples, unknownRoles: f.unknownRoles, text: f.text, refusal: f.refusal }
+  }
+
+  private forecast(tasks: ReadonlyArray<{ role: string }>, projectId: string): PlanForecast {
+    return forecastPlan(tasks, this.deps.store.roleCostStats(), this.headroom(projectId))
+  }
+
+  /** The plan was blocked by its own forecast: record why, queue nothing. */
+  private refuseRun(job: Job, project: Project, plan: Plan, forecast: PlanForecast) {
+    const why = forecast.refusal ?? 'The plan does not fit the remaining budget'
+    this.deps.store.updateJob(job.id, { status: 'failed', error: why })
+    this.deps.store.addMessage({
+      projectId: project.id,
+      taskId: null,
+      sender: 'orchestrator',
+      recipient: 'owner',
+      type: 'blocker',
+      content: `${plan.summary}\n\nNothing was started. ${why}\n\n${forecast.text}`,
+      status: 'unread'
+    })
+    this.log(project.id, null, null, 'error', why)
+  }
+
+  /** Forecast against what the run actually cost, so the estimate is checkable. */
+  private forecastVsActual(forecast: PlanForecast, tasks: Task[]): string | null {
+    if (forecast.estimatedUsd === null) return null
+    const actual = tasks.reduce((n, t) => n + this.deps.store.taskCost(t.id), 0)
+    const money = (v: number) => `$${v.toFixed(2)}`
+    return `Cost: forecast ~${money(forecast.estimatedUsd)}, actual ${money(actual)}${actual > 0 ? '' : ' (no engine reported a cost, so actual is unknown rather than zero)'}.`
   }
 
   private persistPlan(project: Project, plan: Plan, roster: Agent[]): number {
@@ -1785,7 +1833,24 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
     if (input.mode === 'orchestrator') {
       void this.executeAssignedJob(job, project, roster, prompt.body, input.note, routed)
     } else {
-      this.queueAssignedTasks(project, job, routed, prompt, input.note)
+      // R11: manual mode picks real workers before planning, so the forecast can
+      // run here. Nothing is queued when the priced team cannot fit today's caps.
+      const forecast = this.forecast(routed.map((r) => ({ role: r.agent.role })), project.id)
+      if (forecast.refusal) {
+        this.deps.store.updateJob(job.id, { status: 'failed', error: forecast.refusal })
+        this.deps.store.addMessage({
+          projectId: project.id,
+          taskId: null,
+          sender: 'orchestrator',
+          recipient: 'owner',
+          type: 'blocker',
+          content: `Nothing was started. ${forecast.refusal}`,
+          status: 'unread'
+        })
+        this.log(project.id, null, null, 'error', forecast.refusal)
+        return { jobId: job.id, taskCount: 0 }
+      }
+      this.queueAssignedTasks(project, job, routed, prompt, input.note, forecast.text)
       void this.runQueue(job, project)
         .then(() => {
           const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
@@ -1821,6 +1886,11 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
     try {
       const plan = await this.makePlan(project, note ? `${brief}\n\nOwner note: ${note}` : brief, roster)
       this.deps.store.updateJob(job.id, { planSource: plan.source })
+      const forecast = this.forecast(plan.tasks, project.id)
+      if (forecast.refusal) {
+        this.refuseRun(job, project, plan, forecast)
+        return
+      }
       const assigned = this.persistPlan(project, plan, roster)
       // Only the workers the owner actually picked participate.
       if (routed.length) {
@@ -1841,7 +1911,7 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
         sender: 'orchestrator',
         recipient: 'owner',
         type: 'note',
-        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).\n\n${estimatePlanCost(plan.tasks, this.deps.store.roleCostStats()).text}`.trimEnd(),
+        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).\n\n${forecast.text}`.trimEnd(),
         status: 'read'
       })
       await this.runQueue(job, project)
@@ -1849,6 +1919,21 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
       this.deps.store.updateJob(job.id, {
         status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
         error: failed.length ? `${failed.length} task(s) need attention` : null
+      })
+      this.deps.store.addMessage({
+        projectId: project.id,
+        taskId: null,
+        sender: 'orchestrator',
+        recipient: 'owner',
+        type: 'note',
+        content: outcomeReport({
+          ended: this.stopping.has(project.id) ? 'stopped' : 'done',          failed,
+          done: this.deps.store.tasks(project.id).filter((t) => t.status === 'done'),
+          skipped: plan.skipped,
+          where: this.deps.previewUrl?.(project.id) ?? 'the result is in the project folder',
+          forecast: this.forecastVsActual(forecast, this.deps.store.tasks(project.id))
+        }),
+        status: 'read'
       })
     } catch (error) {
       this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
@@ -1868,7 +1953,8 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
     job: Job,
     routed: Array<{ agent: Agent; engine: EngineKind; model: string; endpoint: string; routedBy: RoutingMode }>,
     prompt: { id: string; title: string; body: string },
-    note?: string
+    note?: string,
+    forecastText = ''
   ) {
     const previousTask: string | null = null
     for (const [index, item] of routed.entries()) {
@@ -1909,7 +1995,7 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
       sender: 'orchestrator',
       recipient: 'owner',
       type: 'note',
-      content: `Approved prompt assigned manually to ${routed.map((r) => r.agent.name).join(', ')}.`,
+      content: `Approved prompt assigned manually to ${routed.map((r) => r.agent.name).join(', ')}.${forecastText ? `\n\n${forecastText}` : ''}`,
       status: 'read'
     })
     void job

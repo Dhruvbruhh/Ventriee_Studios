@@ -1041,6 +1041,9 @@
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
   .hint { font-size: 11px; color: var(--faint); margin-top: 4px; line-height: 1.45; }
+  /* Pre-dispatch cost forecast: quiet when it fits, loud only when it blocks. */
+  .forecast { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.5; border-left: 2px solid var(--line); padding-left: 10px; }
+  .forecast-blocked { color: var(--err); border-left-color: var(--err); }
   .error-text { color: var(--err); font-size: 11px; }
 
   .kv-row {

@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: COMPLETE
 
 # Factory Status
 
@@ -9,14 +9,16 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Completed R10, the runtime accessibility audit (master prompt Parts 15/16). Everything is
-committed and green.
+Completed R11, the pre-run cost forecast. That was the last unimplemented item on the
+roadmap, so every achievable item is now implemented and verified. Remaining work is all
+under "Needs the owner" (credentials, accounts, money, provider choices, legal sign-off)
+and does not block completion.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 679 passed, 1 skipped (119 files, 118 passed, 1 skipped)
+- `npx vitest run`: 699 passed, 1 skipped (120 files passed, 1 skipped)
 
 ## Round log
 
@@ -105,7 +107,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R8 Creative media provider adapters (Part 12)
 - [x] R9 Jurisdiction-aware compliance rules
 - [x] R10 Runtime accessibility audit
-- [ ] R11 Pre-run cost forecast
+- [x] R11 Pre-run cost forecast
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -132,14 +134,57 @@ with a declared licence, and `poster` attributes were not treated as external me
 - Tests: `tests/a11y.test.ts` (29) + `tests/a11y-audit.test.ts` (6). One real bug caught: a
   form field with no name was reported twice (name rule and label rule).
 
+## Round 5 (2026-11-29): R11 pre-run cost forecast (§8)
+
+- `src/main/costEstimate.ts` gained `forecastPlan`, which is now the one pricing rule the app
+  uses. It sums one task per planned role at that role's measured average, taken from
+  `store.roleCostStats()` (real `sessions.costUsd` joined to `tasks.role`). No rate table is
+  invented because none exists: a provider publishes a `free` flag, not per-token prices.
+- Unknown prices stay unknown. A role with no recorded history is named in `unknownRoles` and
+  excluded from the total. When nothing at all is priced, `estimatedUsd` is `null` and the
+  text says "unknown, not zero"; `$0.00` is never printed as a stand-in. Money is summed and
+  compared in cents, so float noise cannot decide a refusal.
+- Hard stop before dispatch, in all three dispatch paths: `executeJob` (start a run),
+  `executeAssignedJob` (orchestrator-mode assignment) and `assignPrompt` manual mode. A plan
+  whose priced total exceeds what is left of today's daily or project cap queues nothing:
+  the job is marked `failed` with the reason, an unread `blocker` message explains it, and
+  the run log records it. Spending exactly what is left is allowed; a cap of 0 is off.
+  Unknown tasks cannot *prove* an overshoot, so they never trigger a refusal and are still
+  bounded by the existing per-task cap check in `runQueue`.
+- `src/main/spend.ts` gained `headroom(...)`, the shared shape for "caps plus today's spend",
+  used by both the gate and the IPC preview so they cannot disagree.
+- Visible in the plan card before the owner commits: IPC `run:forecast` + preload
+  `costForecast(projectId, roles)`, read-only and network-free, shown in `SimpleMode`'s plan
+  card and in `AssignDialog` (which also disables the assign button and relabels it
+  "Over budget"). The dispatch path re-costs the real plan, so the card is a preview.
+- Forecast vs actual lands in the outcome report: `forecastVsActual` sums
+  `store.taskCost(taskId)` (new per-task query) and prints
+  "Cost: forecast ~$X, actual $Y". When engines reported no cost it says the actual is
+  unknown rather than zero, and when the forecast was unknown the line is omitted.
+- Tests: `tests/cost-forecast.test.ts` (11: arithmetic, per-task counting, unknown roles,
+  unknown total, empty plan, cap refusal, equality pass, project cap, cap-offs, no refusal on
+  unknown) and `tests/orchestrator-forecast.test.ts` (7: real-store pricing, today's-spend
+  refusal, project-scope isolation, forecast-vs-actual, unreported cost, no forecast, and a
+  full manual-mode refusal that asserts no task was queued). `tests/outcome.test.ts` gained
+  2 for the cost line. A real bug was caught and fixed by these tests: `$1.20` against `$1.20`
+  left was refused because of floating-point drift, now compared in cents.
+
 ## Next round starts here
 
-**R11, pre-run cost forecast.** `costEstimate.ts` estimates a job, but a run can still
-surprise the owner. Next: before dispatch, sum the plan's estimated cost per task at the
-chosen engine's rates, show the forecast in the plan card, and refuse with a clear message if
-it exceeds the remaining daily or project budget. Record forecast vs actual in the outcome
-report so the estimate is checkable. Unknown prices must show as unknown, never as zero.
-Tests: forecast arithmetic, cap refusal, unknown-price handling, forecast-vs-actual.
+Nothing. The roadmap has no unimplemented item left. A future round should start by
+re-reading `docs/IMPLEMENTATION_ROADMAP.md`; if the owner adds items there, take the first
+one exactly as written.
+
+Two honest gaps carried forward from R11:
+
+- The forecast prices a plan from measured per-role history, not from a provider rate card.
+  No provider in this repository publishes per-token rates, so a role with no history is
+  reported as unknown. A first-ever run therefore shows "unknown, not zero" and is bounded
+  only by the per-task cap check already in `runQueue`.
+- The plan-card forecast shown before dispatch prices the selected team (one task per
+  selected role), while an orchestrator plan may expand into more tasks. The dispatch path
+  re-forecasts the real plan and refuses there, so the card is a preview and the gate is
+  authoritative.
 
 ## Needs the owner
 

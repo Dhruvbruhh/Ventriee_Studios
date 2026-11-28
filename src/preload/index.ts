@@ -196,6 +196,7 @@ const api: VentrieeApi = {
   promptEnhance: (input) => ipcRenderer.invoke(IPC.promptEnhance, input),
   promptSave: (input) => ipcRenderer.invoke(IPC.promptSave, input),
   assignPrompt: (input) => ipcRenderer.invoke(IPC.assignPrompt, input),
+  costForecast: (projectId, roles) => ipcRenderer.invoke(IPC.costForecast, projectId, roles),
   chatAdvisor: (input) => ipcRenderer.invoke(IPC.chatAdvisor, input),
   attachmentSave: (id, name, data) => ipcRenderer.invoke(IPC.attachmentSave, id, name, data),
   screenshots: (id) => ipcRenderer.invoke(IPC.screenshots, id),

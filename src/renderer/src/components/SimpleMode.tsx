@@ -7,7 +7,7 @@ import { useAttachments, useVoice } from './Attachments'
 import { useClarify } from './Clarify'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, PromptDoc, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, CostForecastView, PromptDoc, Task } from '../../../shared/types'
 
 /**
  * Simple mode: a chat-first surface for non-technical owners. It drives the
@@ -46,8 +46,24 @@ export function SimpleMode() {
 
   const clarify = useClarify(project?.id)
   const [stack, setStack] = useState<StackPick>(STACK_PRESETS[0].pick)
+
+  // R11: show the cost of the team that will do this work, before the owner
+  // presses build. The orchestrator re-forecasts at dispatch, so this is a preview.
+  const [forecast, setForecast] = useState<CostForecastView | null>(null)
+  const roles = snapshot.agents.filter((a) => a.enabled && a.role !== 'orchestrator').map((a) => a.role)
+  const rolesKey = roles.join(',')
+  useEffect(() => {
+    if (!project || !plan) { setForecast(null); return }
+    let alive = true
+    void window.ventriee
+      .costForecast(project.id, rolesKey ? rolesKey.split(',') : [])
+      .then((f) => { if (alive) setForecast(f) })
+      .catch(() => { if (alive) setForecast(null) })
+    return () => { alive = false }
+  }, [project?.id, plan?.id, rolesKey])
+
   const build = () => {
-    if (!project || !plan || busy || clarify.checking) return
+    if (!project || !plan || busy || clarify.checking || forecast?.refusal) return
     // The stack pick rides with the clarifications so the planner sees it as part of the brief.
     const clarifications: Clarification[] = [{ question: 'Which technology stack should this use?', answer: stackToAnswer(stack) }]
     void clarify.ask(plan.body, async (fromClarify) => {
@@ -112,8 +128,13 @@ export function SimpleMode() {
               <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
               <div className="simple-plan-body"><RichText text={plan.body} /></div>
               <StackPicker pick={stack} onChange={setStack} />
+              {forecast ? (
+                <p className={`forecast${forecast.refusal ? ' forecast-blocked' : ''}`} role={forecast.refusal ? 'alert' : 'status'}>
+                  {forecast.refusal ? forecast.refusal : forecast.text}
+                </p>
+              ) : null}
               {clarify.pending ? null : <div className="simple-plan-actions">
-                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : 'Approve & build'}</button>
+                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal)}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
                 <span className="faint text-sm">Not quite right? Keep chatting below and press “Update the plan”.</span>
               </div>}
             </section>
