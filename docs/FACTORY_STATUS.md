@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Completed R7, the legal and compliance risk review (master prompt Part 17), and wrote the
-four Part 1 audit documents. Everything is committed and green.
+Completed R8, creative media provider adapters (master prompt Part 12). Everything is
+committed and green.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 601 passed, 1 skipped (113 files, 112 passed, 1 skipped)
+- `npx vitest run`: 625 passed, 1 skipped (115 files, 114 passed, 1 skipped)
 
 ## Round log
 
@@ -41,6 +41,32 @@ R7 shipped:
 Two real bugs were caught by those tests and fixed: the licence check flagged any package
 with a declared licence, and `poster` attributes were not treated as external media.
 
+### Round 2 (2026-11-29): R8 creative media provider adapters (Part 12)
+
+- `src/shared/media.ts`: the capability contract (`MediaCapability`, `MediaAdapter`), the
+  job request/result shape, the adapter registry, `checkMediaJob` (capability + key check
+  before anything is sent), `mediaBrief` (what is produced and why, including why it is
+  refused), `mediaProviders` (configured state without the key), `aspectOf`,
+  `withExtension`.
+- `src/main/media.ts`: `runMediaJob` is check -> brief -> produce. Only one request is
+  written, OpenAI's image endpoint (`gpt-image-1`), behind an injectable `fetch` and an
+  injectable writer. Luma and Runway are registered as `produces: false` with the real
+  reason (create-then-poll video jobs are not implemented), so they are refused in words
+  rather than faked.
+- The output path is validated against the project guard **before** the paid request, so
+  a bad destination cannot burn money. Provider, request and disk failures come back as
+  `error` with the HTTP status and the provider's own message; refusals never throw.
+- Dry run (`mediaBrief`) produces the brief and the decision with no network call and no
+  file. `mediaGenerate` runs the same check then produces, and sits behind the existing
+  spending cap.
+- IPC `media:providers`, `media:brief`, `media:generate`, preload methods, and a minimal
+  `MediaPanel` (providers and their real capabilities, the job form, Preview the brief,
+  Generate) reachable from the launcher.
+- Tests: `tests/media.test.ts` (14, contract and decisions) and
+  `tests/media-adapter.test.ts` (10, real writer and fake transport). One real bug was
+  caught by them and fixed: an out-of-project output path was only rejected after the
+  image had been paid for.
+
 ## Roadmap checklist
 
 - [x] R1 Intent, clarify, planning, planner critique
@@ -50,22 +76,25 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R5 Visual QA
 - [x] R6 Memory, intelligence, outcome, spend
 - [x] R7 Legal and compliance risk review (Part 17)
-- [ ] R8 Creative media provider adapters (Part 12)
+- [x] R8 Creative media provider adapters (Part 12)
 - [ ] R9 Jurisdiction-aware compliance rules
 - [ ] R10 Runtime accessibility audit
 - [ ] R11 Pre-run cost forecast
 
 ## Next round starts here
 
-**R8, creative media provider adapters.** Start with `src/shared/media.ts`: the capability
-contract, the job request/result shape, and the adapter registry. Keep it network-free until
-an adapter is explicitly chosen, then add one real adapter behind a fake transport in tests.
-No new dependency is expected; the existing provider code uses plain `fetch`.
+**R9, jurisdiction-aware compliance rules.** Extend `src/shared/compliance.ts`: a
+`Jurisdiction` record the owner sets per project, optional `appliesIn` and a `source`
+citation on each finding, and inapplicable findings shown separately as "not applicable
+where you operate" rather than dropped. The screen still never decides; it only stops
+asking an EU question of an owner who sells only in the US. No new dependency.
 
 ## Needs the owner
 
-- A first media provider to connect (and its key), before any real generation can be tested
-  end to end.
+- An OpenAI API key (or another provider's key) to generate a real image end to end. The
+  image adapter is implemented and tested against a fake transport; the live HTTP call is
+  the only untested part. Video is not implemented: confirm whether Luma or Runway is the
+  first video provider to write an adapter for.
 - A Supabase project and keys if cloud sync or remote should be exercised for real.
 - Paid provider keys and a budget decision for any non-local model work.
 - Legal sign-off on every finding marked `legalJudgement`.
@@ -75,3 +104,7 @@ No new dependency is expected; the existing provider code uses plain `fetch`.
 - The compliance screen is jurisdiction-neutral by design; it never decides which law applies.
 - Accessibility is checked statically (alt text only); R10 adds the runtime audit.
 - No licence verification against real registries; static headers and symbols only.
+- Media: only OpenAI images is implemented. Video, audio and 3D adapters are registered
+  as incapable, which is honest but means Part 12's cinematic workflow is not reachable
+  until a video adapter is written. Per-output prices are shown as unknown: no adapter
+  publishes one yet.

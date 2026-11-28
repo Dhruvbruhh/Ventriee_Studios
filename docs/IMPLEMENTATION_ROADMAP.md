@@ -16,35 +16,10 @@ Status of each item lives in `docs/FACTORY_STATUS.md`, which is the live tracker
 | R4 | Security review (secrets, patterns, audit, env) | `shared/security.ts`, `securityScan.ts` |
 | R5 | Visual QA in a real browser | `visualQa.ts` |
 | R6 | Memory, project intelligence, outcome report, spend caps | `memory.ts`, `intelligence/`, `outcome.ts`, `spend.ts` |
-| R7 | Legal and compliance risk review (this round) | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
+| R7 | Legal and compliance risk review | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
+| R8 | Creative media provider adapters, capability checks, dry-run brief | `shared/media.ts`, `media.ts`, `panels/MediaPanel.tsx` |
 
 ## Next, in order
-
-### R8. Creative media provider adapters (Part 12)
-
-The largest absent part. The prompt asks for image, video, 3D and audio production through
-a **provider adapter architecture**, with capability checks and fallbacks.
-
-Scope for one round, done honestly:
-
-1. A provider-agnostic media contract in `src/shared/media.ts`: what a provider can do
-   (modalities, aspect ratios, durations, max resolution, cost per unit), a job request, a
-   job result. Data only.
-2. An adapter registry with **one** real adapter and room for more, so no single provider is
-   hardcoded into the pipeline.
-3. A capability check that refuses a job the provider cannot do, before any request is made,
-   and a clear fallback order when the chosen provider is unavailable.
-4. A media brief generator: given a task and the project's visual direction, state what is
-   being produced and why.
-5. A dry-run path that produces the brief and the capability decision with no network call,
-   so the whole thing is testable and useful before the owner connects a provider.
-
-Tests: capability refusal, fallback ordering, dry-run produces no request, adapter contract
-conformance with a fake transport.
-
-Needs the owner: a key for whichever provider is connected, and a decision on the first
-provider to implement against. Also confirm no new npm package is acceptable (the existing
-code talks to HTTP APIs with plain `fetch`, so likely none is needed).
 
 ### R9. Jurisdiction-aware compliance rules
 

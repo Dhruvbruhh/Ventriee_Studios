@@ -548,3 +548,24 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - The screen states its own limits in every report: it is not legal advice, and a
   clean result is not a compliance claim.
 - Gates: both tsc configs clean, vitest 601 passed / 1 skipped, 27 new tests (24 unit + 3 filesystem).
+
+### Round 2 — 2026-11-29 — creative media provider adapters (Part 12)
+
+- `src/shared/media.ts` defines the provider-agnostic media contract: modalities,
+  capability (aspect ratios, pixel limits, duration range, published price), a job
+  request/result, and the adapter registry in fallback order.
+- `checkMediaJob` refuses a job before any request: wrong modality, unsupported ratio,
+  oversized output, out-of-range duration, or a missing key named explicitly. Every
+  adapter considered is reported with its reason, so a refusal is never a mystery.
+- One adapter's HTTP request is implemented for real: OpenAI images (`gpt-image-1`) via
+  an injectable `fetch` and an injectable writer. Luma and Runway are registered as
+  `produces: false` with their real reason (create-then-poll video is not written yet).
+  No video, audio or 3D capability is claimed.
+- `runMediaJob` is check -> brief -> produce. `mediaBrief` is the dry run: brief and
+  decision, no network call, no file. The output path is validated inside the project
+  before the paid request. Generation sits behind the existing spending cap.
+- IPC `media:providers`, `media:brief`, `media:generate`; preload methods; `MediaPanel`
+  in the launcher showing each provider's real capability and configured state.
+- Gates: both tsc configs clean, vitest 625 passed / 1 skipped, 24 new tests
+  (14 contract + 10 adapter/writer).
+
