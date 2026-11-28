@@ -1,8 +1,8 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 // A glass dock, after Vengeance UI's GlassDock (MIT), in plain CSS: icons lift on hover and one
 // label glides above whichever icon you point at or focus.
-export interface DockItem { id: string; label: string; icon: ReactNode; active: boolean; onSelect: () => void; extra?: ReactNode }
+export interface DockItem { id: string; label: string; icon: ReactNode; active: boolean; onSelect: () => void; extra?: ReactNode; divider?: boolean }
 
 export function Dock({ items, label }: { items: DockItem[]; label: string }) {
   const [tip, setTip] = useState<{ x: number; text: string } | null>(null)
@@ -18,12 +18,13 @@ export function Dock({ items, label }: { items: DockItem[]; label: string }) {
   return (
     <div ref={bar} className="dock" role="tablist" aria-label={label} onKeyDown={keys} onMouseLeave={() => setTip(null)}>
       <span className={`dock-tip${tip ? ' show' : ''}`} style={{ transform: `translateX(calc(${tip?.x ?? 0}px - 50%))` }} aria-hidden>{tip?.text}</span>
-      {items.map((item) => (
-        <button key={item.id} role="tab" aria-selected={item.active} aria-label={item.label} className={`dock-item${item.active ? ' on' : ''}`}
+      {items.map((item) => (<Fragment key={item.id}>
+        {item.divider ? <span className="dock-divider" aria-hidden /> : null}
+        <button role="tab" aria-selected={item.active} aria-label={item.label} className={`dock-item${item.active ? ' on' : ''}`}
           onClick={item.onSelect} onMouseEnter={(e) => show(e.currentTarget, item.label)} onFocus={(e) => show(e.currentTarget, item.label)} onBlur={() => setTip(null)}>
           {item.icon}{item.extra}
         </button>
-      ))}
+      </Fragment>))}
     </div>
   )
 }

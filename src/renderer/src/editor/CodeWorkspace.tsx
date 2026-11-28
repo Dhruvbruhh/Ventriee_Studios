@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
-import { IconChevron, IconClose, IconEdit, IconFolder, IconTrash } from '../icons'
+import { IconCheck, IconChevron, IconClock, IconClose, IconEdit, IconFlow, IconFolder, IconGithub, IconGlobe, IconList, IconPuzzle, IconSearch, IconTrash, IconUsers } from '../icons'
 import { monaco, languageFor, editorLanguages } from './monaco'
 import { SourceControl } from './SourceControl'
 import { findConflicts, resolveConflict } from './conflicts'
@@ -17,6 +17,9 @@ import { applyKeybindings, chordOf } from './keybindings'
 import { TestsPanel, testAt, useTests } from './TestsPanel'
 import { loadExtensions } from './extensions'
 import { iconFor, loadIconTheme, useIconTheme } from './fileicons'
+
+// One quiet icon row instead of two rows of words; the name shows on hover and to screen readers.
+const SIDE_TABS = [['files', 'Explorer', IconFolder], ['search', 'Search', IconSearch], ['git', 'Source control', IconFlow], ['graph', 'Knowledge graph', IconGlobe], ['agents', 'Agent changes', IconUsers], ['outline', 'Outline', IconList], ['history', 'Local history', IconClock], ['github', 'GitHub', IconGithub], ['tests', 'Tests', IconCheck], ['extensions', 'Extensions', IconPuzzle]] as const
 import { NotebookView } from './NotebookView'
 import type { LspStatus } from '../../../shared/catalog'
 import { Preview } from '../components/Preview'
@@ -862,7 +865,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const runCommand = (c: Command) => { setPalette(false); c.run() }
   const grouped = found ? [...found.hits.reduce((map, hit) => map.set(hit.path, [...(map.get(hit.path) ?? []), hit]), new Map<string, SearchResult['hits']>())] : []
   return <div className={`code-workspace${preview || ask ? ' with-preview' : ''}`} style={{ display: visible ? undefined : 'none', ...sizeVar('--code-side-w', sideW), ...sizeVar('--code-panel-h', panelH) }}>
-    <aside className="code-sidebar"><div className="code-sidebar-tabs"><button className={sidebar === 'files' ? 'on' : ''} onClick={() => setSidebar('files')}>Explorer</button><button className={sidebar === 'search' ? 'on' : ''} onClick={() => setSidebar('search')}>Search</button><button className={sidebar === 'git' ? 'on' : ''} onClick={() => setSidebar('git')} aria-label="Source Control" title="Source Control">Git</button><button className={sidebar === 'graph' ? 'on' : ''} onClick={() => setSidebar('graph')} aria-label="Knowledge graph" title="Knowledge graph (graphify)">Graph</button><button className={sidebar === 'agents' ? 'on' : ''} onClick={() => setSidebar('agents')} aria-label="Agent changes" title="Files changed by agent tasks">Agents</button><button className={sidebar === 'outline' ? 'on' : ''} onClick={() => setSidebar('outline')} aria-label="Outline" title="Symbols in this file">Outline</button><button className={sidebar === 'history' ? 'on' : ''} onClick={() => setSidebar('history')} aria-label="Local history" title="Saved versions of this file">History</button><button className={sidebar === 'github' ? 'on' : ''} onClick={() => setSidebar('github')} aria-label="GitHub" title="Pull requests and issues">GitHub</button><button className={sidebar === 'tests' ? 'on' : ''} onClick={() => setSidebar('tests')} aria-label="Tests" title="Run and see tests">Tests</button><button className={sidebar === 'extensions' ? 'on' : ''} onClick={() => setSidebar('extensions')} aria-label="Extensions" title="Extensions from Open VSX">Ext</button></div>
+    <aside className="code-sidebar"><div className="code-sidebar-tabs" role="tablist" aria-label="Side panel">{SIDE_TABS.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={sidebar === id} className={sidebar === id ? 'on' : ''} onClick={() => setSidebar(id)} aria-label={label} title={label}><Icon width={17} height={17} /></button>)}</div>
       {sidebar === 'files' ? <><div className="code-section-head"><strong title={project.path}>{project.name}</strong><button className="btn tiny" onClick={() => setRevision((v) => v + 1)}>Refresh</button></div>
         <div className="code-file-actions"><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('file') }}>New file</button><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('folder') }}>New folder</button><button className="btn tiny" onClick={() => setQuick(true)}>Find file</button></div>
         <div className="file-tree" aria-label="Project files"><Directory projectId={project.id} path="" depth={0} revision={revision} onOpen={(path) => void open(path)} onRename={(entry) => { setNewPath(entry.path); setMoving(entry) }} onDelete={(entry) => void trash(entry)} /></div></>

@@ -2344,30 +2344,57 @@ body.dragging-size { user-select: none; cursor: inherit; }
 /* the voice pill floats above the command bar instead of covering Run */
 body:has(.command) .vx-pill { bottom: 206px; }
 
-/* ── Glass dock (after Vengeance UI's GlassDock, MIT): the workspace switcher. Quiet until pointed at. ── */
+/* ── Dock: the only navigation. Floats at the bottom like a macOS dock; pages end above it. ── */
+.dock-bar { flex: none; display: grid; place-items: center; padding: 8px 0 10px; background: color-mix(in srgb, var(--panel) 55%, transparent); }
 .dock {
-  position: relative; display: flex; align-items: center; gap: 4px; padding: 4px;
-  border-radius: 14px; background: rgb(255 255 255 / 0.62); backdrop-filter: blur(24px) saturate(170%);
-  border: 1px solid rgb(255 255 255 / 0.7);
-  box-shadow: 0 8px 24px -12px rgb(80 40 110 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  position: relative; z-index: 50;
+  display: flex; align-items: center; gap: 6px; padding: 6px;
+  border-radius: 20px; background: rgb(255 255 255 / 0.55); backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  box-shadow: 0 12px 32px -14px rgb(80 40 110 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.9);
 }
 .dock-item {
-  position: relative; display: grid; place-items: center; width: 36px; height: 32px; border-radius: 10px;
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px;
   color: var(--muted);
-  transition: transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1), color 160ms, background 160ms;
+  transition: transform 280ms cubic-bezier(0.34, 1.5, 0.64, 1), color 160ms, background 160ms;
 }
-.dock-item:hover { color: var(--text); transform: translateY(-2px) scale(1.08); }
-.dock-item:active { transform: scale(0.95); }
-.dock-item.on { color: var(--accent-deep); background: #fff; box-shadow: 0 2px 8px -3px rgb(80 40 110 / 0.35); }
-.dock-item .ws-live { position: absolute; top: 5px; right: 6px; }
+.dock-item:hover { color: var(--text); transform: translateY(-4px) scale(1.12); }
+.dock-item:active { transform: scale(0.94); }
+.dock-item.on { color: var(--accent-deep); background: #fff; box-shadow: 0 2px 10px -4px rgb(80 40 110 / 0.4); }
+.dock-item.on::after { content: ""; position: absolute; bottom: -4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-deep); }
+.dock-item .ws-live { position: absolute; top: 7px; right: 8px; }
+.dock-divider { width: 1px; height: 28px; margin: 0 4px; background: rgb(80 40 110 / 0.15); }
 .dock-tip {
-  position: absolute; left: 0; top: calc(100% + 8px); z-index: 60; pointer-events: none; white-space: nowrap;
+  position: absolute; left: 0; bottom: calc(100% + 10px); pointer-events: none; white-space: nowrap;
   padding: 4px 10px; border-radius: 8px; font-size: var(--fs-xs); font-weight: 600;
   background: var(--text); color: #fff; box-shadow: 0 8px 20px -10px rgb(30 10 50 / 0.6);
   opacity: 0; transition: transform 300ms cubic-bezier(0.34, 1.3, 0.64, 1), opacity 160ms;
 }
 .dock-tip.show { opacity: 1; }
+
+.launcher-scrim { position: fixed; inset: 0; z-index: 48; }
+.launcher {
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 49;
+  display: grid; grid-template-columns: repeat(4, 96px); gap: 4px; padding: 12px;
+  border-radius: 22px; background: rgb(255 255 255 / 0.72); backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.8); box-shadow: 0 24px 48px -24px rgb(80 40 110 / 0.5);
+  animation: launcher-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.launcher-item { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; font-size: var(--fs-xs); color: var(--text); }
+.launcher-item:hover, .launcher-item:focus-visible { background: rgb(255 255 255 / 0.8); }
+.launcher-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #fff; color: var(--accent-deep); box-shadow: 0 2px 8px -4px rgb(80 40 110 / 0.35); }
+@keyframes launcher-in { from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.98); } }
+
+/* quiet top bar: title on the left, nothing competing */
+.topbar { border-bottom-color: transparent; }
+/* Code side panel: one icon row */
+.code-sidebar-tabs { flex-wrap: nowrap; justify-content: space-between; padding: 6px 8px; gap: 2px; border-bottom: 1px solid var(--line); }
+.code-sidebar-tabs button { flex: 1 1 0; min-width: 0; display: grid; place-items: center; height: 28px; padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: none; }
+.code-sidebar-tabs button:hover { color: var(--text); background: rgb(255 255 255 / 0.6); }
+.code-sidebar-tabs button.on { color: var(--accent-deep); background: #fff; border: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .dock-item, .dock-tip { transition: opacity 160ms, color 160ms, background 160ms; }
   .dock-item:hover { transform: none; }
+  .launcher { animation: none; }
 }
