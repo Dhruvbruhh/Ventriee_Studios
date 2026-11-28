@@ -245,7 +245,7 @@ function BuildView({ tasks, running, done, onStartOver }: {
     <div className="simple-stage build">
       <section className="simple-progress">
         <div className="simple-progress-head">
-          {done ? <h1>All done 🎉</h1>
+          {done ? <h1>All done</h1>
             : finishedWithIssues ? <h1>Finished — a few steps need a look</h1>
             : <h1>Building your project…</h1>}
           <div className="simple-counts">
@@ -255,7 +255,7 @@ function BuildView({ tasks, running, done, onStartOver }: {
             <span className="faint">of {total}</span>
           </div>
           <div className="simple-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={total} aria-label="Build progress">
-            <span style={{ width: total ? `${(doneCount / total) * 100}%` : '0%' }} />
+            <span style={{ transform: `scaleX(${total ? doneCount / total : 0})` }} />
           </div>
         </div>
 

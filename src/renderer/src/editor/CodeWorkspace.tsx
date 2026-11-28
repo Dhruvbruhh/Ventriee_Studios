@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
-import { IconChevron, IconClose, IconEdit, IconTrash } from '../icons'
+import { IconChevron, IconClose, IconEdit, IconFolder, IconTrash } from '../icons'
 import { monaco, languageFor, editorLanguages } from './monaco'
 import { SourceControl } from './SourceControl'
 import { findConflicts, resolveConflict } from './conflicts'
@@ -908,7 +908,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         {!splitPath && active && !diff ? <div className="split-drop" aria-hidden {...tabDrop((path) => setSplitPath(path))}>Drop here to split</div> : null}
         {splitPath && !diff ? <div className="split-pane" {...tabDrop((path) => setSplitPath(path))}><div className="split-head"><select aria-label="File in the split editor" value={splitPath} onChange={(e) => setSplitPath(e.target.value)}>{[...tabs.current.keys()].map((p) => <option key={p} value={p}>{p}</option>)}</select>
           <button className="tab-close" aria-label="Close split editor" onClick={() => setSplitPath(null)}><IconClose width={12} height={12} aria-hidden /></button></div><div ref={splitHost} className="split-surface" key={splitPath} /></div> : null}
-        {diff ? <DiffView diff={diff} /> : !active ? <div className="code-welcome"><span className="code-welcome-symbol">{'{ }'}</span><h2>Your code, in one place</h2><p>Open a file in Explorer or press Ctrl+P.</p><p>Ctrl+S to save · Ctrl+F to find · Ctrl+H to replace</p><p>UTF-8 text files up to 2 MB. Language runtimes are installed separately.</p></div> : null}
+        {diff ? <DiffView diff={diff} /> : !active ? <div className="code-welcome"><IconFolder className="code-welcome-symbol" width={44} height={44} aria-hidden /><h2>No file open</h2><p>Pick one in Explorer, or press <kbd>Ctrl+P</kbd> to find it by name.</p><p className="code-keys"><span><kbd>Ctrl+S</kbd> save</span><span><kbd>Ctrl+F</kbd> find</span><span><kbd>Ctrl+H</kbd> replace</span></p><p>Opens UTF-8 text files up to 2 MB. Language runtimes are installed separately.</p></div> : null}
         {loading ? <div className="editor-loading" role="status">Opening file…</div> : null}</div>
       {panel || run ? <section className="code-panel" aria-label="Panel" style={{ display: panel ? undefined : 'none' }}>
         {panel ? <ResizeHandle axis="y" label="Resize the bottom panel" size={panelH} dragging={panelDragging} onPointerDown={panelDown} onNudge={panelNudge} onReset={panelReset} /> : null}
