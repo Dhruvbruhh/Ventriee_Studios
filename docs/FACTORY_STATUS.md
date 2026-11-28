@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN_PROGRESS
 
 # Factory Status
 
@@ -187,6 +187,8 @@ Two honest gaps carried forward from R11:
   authoritative.
 
 ## Needs the owner
+
+- Jev + RAG: the owner wants retrieval paired with TypeSafe AI's Jev decision model (filtering, reranking, answerability gating, routing with structured probabilities). Which Jev package or API to use is the owner's choice; until then keep retrieval pluggable so a Jev scorer can sit in front of it.
 
 - An OpenAI API key (or another provider's key) to generate a real image end to end. The
   image adapter is implemented and tested against a fake transport; the live HTTP call is

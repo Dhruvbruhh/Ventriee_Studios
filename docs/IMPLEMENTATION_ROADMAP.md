@@ -24,8 +24,61 @@ Status of each item lives in `docs/FACTORY_STATUS.md`, which is the live tracker
 
 ## Next, in order
 
-Nothing left. Every roadmap item is implemented and verified. New items belong here when
-the owner adds them, with tests named in the same shape as above.
+Added by the owner after round 4. These are the core of the master prompt and are required
+before STATUS: COMPLETE. Do them in order, one per round, each with tests.
+
+### R12. Autopilot: one message to a finished result
+Today the chat stops at every step (Chat, Prompt, Enhance, Assign) and waits for a click.
+Add an autopilot path (on by default, a Settings switch turns it off) that runs intent,
+clarify (only when something critical is missing), URL research, prompt enhancement,
+planning, team and model assignment, build, QA, security, compliance and the outcome
+report without per-step clicks. It stops only for: missing credentials, spend over the
+cap, destructive or legally sensitive actions, and genuine blockers. The chat shows one
+calm progress line per stage instead of the step bar when autopilot is on.
+
+### R13. Dynamic team per project
+The planner decides the roster for each project (roles, count, skills, model tier) from
+the specification, instead of always using the seeded team. Reuse the worker records and
+roles.ts; persist the generated team; the owner can still edit it.
+
+### R14. Prompt improvement at every hop
+Every task prompt the orchestrator dispatches passes through a constraint-preserving
+improvement step (reuse planning.ts enhancement) with a token budget, and the original
+requirement text is kept verbatim inside it. Human and AI prompts alike.
+
+### R15. Context compiler
+Before every engine call, build the smallest sufficient context package: the task, the
+relevant memory, intelligence-index hits, prior decisions, relevant skills and files,
+with a token estimate and a hard budget. Use it on model switches so the new model does
+not reread the project. Reuse memory.ts and intelligence/.
+
+### R16. Parallel code work in isolated worktrees
+Independent code tasks in one project run in parallel, each in its own git worktree
+(reuse worktrees.ts), merged by a controlled integration step that runs the checks and
+stops on conflicts.
+
+### R17. Lean-code gate
+After a code task, check the diff for bloat: duplicated logic, dead code, unneeded new
+dependencies, oversized changes for the task. A failing diff goes back for rework with
+the specific findings. Deterministic checks first; model review only for what they miss.
+
+### R18. Self-repair loop on the built project
+After delivery, run the project's own typecheck, tests, build and visual QA. Each failure
+becomes a fix task with evidence, routed to a suitable worker, retested, with retry
+limits and a final report of anything still failing.
+
+### R19. Model escalation
+When a task fails verification twice, or the model reports low confidence, route the
+retry one tier up (routing.ts), within the budget. Record each escalation.
+
+### R20. Relevant skills only
+Each task gets only the skills that match it (by name and description against the task),
+never blocked skills, capped by a token budget.
+
+### R21. Keep the interface minimal
+New pages (Compliance, Media and any later ones) are reachable only from the All pages
+grid, never as dock items. Background checks report in the chat outcome, not as new
+screens.
 
 ## Later, not scoped
 
