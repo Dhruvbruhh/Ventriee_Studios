@@ -19,7 +19,7 @@ import { loadExtensions } from './extensions'
 import { iconFor, loadIconTheme, useIconTheme } from './fileicons'
 
 // One quiet icon row instead of two rows of words; the name shows on hover and to screen readers.
-const SIDE_TABS = [['files', 'Explorer', IconFolder], ['search', 'Search', IconSearch], ['git', 'Source control', IconFlow], ['graph', 'Knowledge graph', IconGlobe], ['agents', 'Agent changes', IconUsers], ['outline', 'Outline', IconList], ['history', 'Local history', IconClock], ['github', 'GitHub', IconGithub], ['tests', 'Tests', IconCheck], ['extensions', 'Extensions', IconPuzzle]] as const
+const SIDE_TABS = [['files', 'Explorer', IconFolder], ['search', 'Search', IconSearch], ['git', 'Source Control', IconFlow], ['graph', 'Knowledge graph', IconGlobe], ['agents', 'Agent changes', IconUsers], ['outline', 'Outline', IconList], ['history', 'Local history', IconClock], ['github', 'GitHub', IconGithub], ['tests', 'Tests', IconCheck], ['extensions', 'Extensions', IconPuzzle]] as const
 import { NotebookView } from './NotebookView'
 import type { LspStatus } from '../../../shared/catalog'
 import { Preview } from '../components/Preview'
