@@ -5,6 +5,18 @@ import { runCli } from './cli'
 import type { Credentials } from './credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../shared/types'
 
+/** A provider's HTTP failure in words the owner can act on, keeping the status and the provider's own message. */
+export function httpError(status: number, body: string): string {
+  let said = body.trim()
+  try { const j = JSON.parse(body); said = j?.error?.message ?? j?.message ?? (typeof j?.error === 'string' ? j.error : said) } catch { /* not JSON */ }
+  said = String(said).slice(0, 300)
+  const tail = said ? `: ${said}` : ''
+  if (status === 401 || status === 403) return `The provider rejected the API key (HTTP ${status})${tail}. Check the key in Settings → Engines.`
+  if (status === 429) return `Rate limit or quota reached (HTTP 429)${tail}. Wait a moment or switch model.`
+  if (status >= 500) return `The provider had a server error (HTTP ${status})${tail}. Try again or switch model.`
+  return `HTTP ${status}${tail}`
+}
+
 export interface EngineRunInput {
   engine: EngineKind
   model: string
@@ -462,7 +474,7 @@ async function openaiCompatible(
       })
     })
     if (!res.ok || !res.body) {
-      return fail(`HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`, `${input.engine} ${input.model}`)
+      return fail(httpError(res.status, await res.text()), `${input.engine} ${input.model}`)
     }
     await readSse(res.body, (payload) => {
       if (payload === '[DONE]') return
@@ -543,7 +555,7 @@ async function anthropic(
         messages: [{ role: 'user', content: userContent(input, 'anthropic') }]
       })
     })
-    if (!res.ok || !res.body) return fail(`HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`, 'anthropic')
+    if (!res.ok || !res.body) return fail(httpError(res.status, await res.text()), 'anthropic')
     await readSse(res.body, (payload) => {
       try {
         const ev = JSON.parse(payload) as {
@@ -601,7 +613,7 @@ async function gemini(
         generationConfig: { maxOutputTokens: input.maxTokens }
       })
     })
-    if (!res.ok || !res.body) return fail(`HTTP ${res.status}: ${(await res.text()).slice(0, 400)}`, 'gemini')
+    if (!res.ok || !res.body) return fail(httpError(res.status, await res.text()), 'gemini')
     await readSse(res.body, (payload) => {
       try {
         const ev = JSON.parse(payload) as {
