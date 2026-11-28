@@ -54,6 +54,11 @@ export function App() {
   const [showAdvisor, setShowAdvisor] = useState(false)
   const [sidebar, setSidebar] = useState(false)
   const [apps, setApps] = useState(false)
+  // The dock hides until the pointer reaches the bottom edge, then lingers a moment after it leaves.
+  const [dockShown, setDockShown] = useState(false)
+  const dockTimer = useRef<number>(0)
+  const showDock = () => { window.clearTimeout(dockTimer.current); setDockShown(true) }
+  const hideDock = () => { window.clearTimeout(dockTimer.current); dockTimer.current = window.setTimeout(() => setDockShown(false), 1200) }
   // A task that turns done while you watch gets the impact effect, on the task counter or the open view's tab.
   const statuses = useRef(new Map<string, string>())
   useEffect(() => {
@@ -207,7 +212,7 @@ export function App() {
         <CodeWorkspace key={project.id} project={project} visible={workspace === 'code'} onNavigate={setWorkspace} />
       </Suspense> : workspace === 'code' && !project ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
 
-      <div className="dock-bar"><Dock label="Navigate" items={[
+      <div className={`dock-bar${dockShown || apps ? ' show' : ''}`} onMouseEnter={showDock} onMouseLeave={hideDock} onFocus={showDock} onBlur={hideDock}><Dock label="Navigate" items={[
         { id: 'plan', label: 'Chat', icon: <IconChat width={22} height={22} />, active: workspace === 'plan' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('plan') } },
         { id: 'code', label: 'Code', icon: <IconCode width={22} height={22} />, active: workspace === 'code' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('code') } },
         { id: 'home', label: 'Dashboard', icon: <IconGrid width={22} height={22} />, active: workspace === 'home' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('home') } },
