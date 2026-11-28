@@ -70,7 +70,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   vimMode: false,
   autoSave: false,
   formatOnSave: false,
-  effects: true,
+  clickEffects: false,
   keybindings: [],
   errorReports: false,
   iconTheme: '',

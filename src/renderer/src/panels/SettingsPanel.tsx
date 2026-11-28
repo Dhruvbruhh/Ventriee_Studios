@@ -723,7 +723,7 @@ function SyncAndReports() {
         <div className="kv-row-title">Anime effects</div>
         <div className="kv-row-sub">Impact bursts, puffs and manga lettering when you send, confirm, finish a task or pass your tests. Off automatically when your system asks for reduced motion.</div>
       </div>
-      <Switch on={settings.effects !== false} onClick={() => void guard(() => window.ventriee.saveSettings({ effects: settings.effects === false }))} label="Anime effects" />
+      <Switch on={settings.clickEffects === true} onClick={() => void guard(() => window.ventriee.saveSettings({ clickEffects: settings.clickEffects !== true }))} label="Anime effects" />
     </div>
 
     <div className="section-label space-above">Problems and crashes</div>

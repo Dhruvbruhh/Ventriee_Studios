@@ -30,7 +30,8 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconSidebar, IconSpark } from './icons'
+import { IconChat, IconCode, IconGrid, IconSidebar, IconSpark, IconUsers } from './icons'
+import { Dock } from './components/Dock'
 import { Sidebar } from './components/Sidebar'
 import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
 import { UpdateNotice } from './components/UpdateNotice'
@@ -61,7 +62,7 @@ export function App() {
       if (task.status === 'done' && before && before !== 'done') finished = true
       statuses.current.set(task.id, task.status)
     }
-    if (finished) impact(document.querySelector('[data-fx-anchor="tasks"]') ?? document.querySelector('.ws-tab.on'))
+    if (finished) impact(document.querySelector('[data-fx-anchor="tasks"]') ?? document.querySelector('.dock-item.on'))
   }, [snapshot?.tasks])
   useEffect(() => {
     const keys = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'b' && useStore.getState().workspace !== 'code') { event.preventDefault(); setSidebar((v) => !v) } }
@@ -171,21 +172,13 @@ export function App() {
           {project ? <span className="tb-project">{project.name}</span> : null}
         </div>
         <div className="tb-spacer" />
-        <div className="ws-toggle" role="tablist" aria-label="Workspace" onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-          const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-          const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
-          event.preventDefault(); buttons[next]?.focus(); buttons[next]?.click()
-        }}>
-          <button data-fx="tab" className={`ws-tab${workspace === 'plan' ? ' on' : ''}`} role="tab" aria-selected={workspace === 'plan'} onClick={() => setWorkspace('plan')} title="Talk through the idea, write and approve the prompt">Chat</button>
-          <button data-fx="tab" className={`ws-tab${workspace === 'code' ? ' on' : ''}`} role="tab" aria-selected={workspace === 'code'} onClick={() => setWorkspace('code')} title="Edit project files and manage Git">Code</button>
-          <button data-fx="tab" className={`ws-tab${workspace === 'home' ? ' on' : ''}`} role="tab" aria-selected={workspace === 'home'} onClick={() => setWorkspace('home')} title="Project overview">Dashboard</button>
-          <button data-fx="tab" className={`ws-tab${workspace === 'office' ? ' on' : ''}`} role="tab" aria-selected={workspace === 'office'} onClick={() => setWorkspace('office')} title="Watch the team work">
-            Office
-            {working > 0 ? <span className="ws-live" aria-label={`${working} working`} /> : null}
-          </button>
-        </div>
+        <Dock label="Workspace" items={[
+          { id: 'plan', label: 'Chat', icon: <IconChat width={20} height={20} />, active: workspace === 'plan', onSelect: () => setWorkspace('plan') },
+          { id: 'code', label: 'Code', icon: <IconCode width={20} height={20} />, active: workspace === 'code', onSelect: () => setWorkspace('code') },
+          { id: 'home', label: 'Dashboard', icon: <IconGrid width={20} height={20} />, active: workspace === 'home', onSelect: () => setWorkspace('home') },
+          { id: 'office', label: working > 0 ? `Office, ${working} working` : 'Office', icon: <IconUsers width={20} height={20} />, active: workspace === 'office', onSelect: () => setWorkspace('office'),
+            extra: working > 0 ? <span className="ws-live" aria-hidden /> : null }
+        ]} />
         <UpdateNotice />
         <div className="health" title={`${configured} of ${snapshot.providers.length} engines ready`}>
           <span className={`health-dot${working > 0 ? ' on' : configured > 0 ? ' warn' : ''}`} />
