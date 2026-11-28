@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { homepage } from '../../shared/auth-config'
-import { guard, useStore } from './store'
+import { guard, useStore, type Panel } from './store'
 import { Modal, NewProjectDialog, Toast } from './shell'
 import { Floor } from './components/Floor'
 import { Rail } from './components/Rail'
@@ -30,7 +30,7 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconChat, IconCode, IconGrid, IconSidebar, IconSpark, IconUsers } from './icons'
+import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconSettings, IconShield, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
 import { Dock } from './components/Dock'
 import { Sidebar } from './components/Sidebar'
 import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
@@ -52,7 +52,8 @@ export function App() {
   const selectedAgentId = useStore((s) => s.selectedAgentId)
   const [newProject, setNewProject] = useState(false)
   const [showAdvisor, setShowAdvisor] = useState(false)
-  const [sidebar, setSidebar] = useState(true)
+  const [sidebar, setSidebar] = useState(false)
+  const [apps, setApps] = useState(false)
   // A task that turns done while you watch gets the impact effect, on the task counter or the open view's tab.
   const statuses = useRef(new Map<string, string>())
   useEffect(() => {
@@ -172,23 +173,8 @@ export function App() {
           {project ? <span className="tb-project">{project.name}</span> : null}
         </div>
         <div className="tb-spacer" />
-        <Dock label="Workspace" items={[
-          { id: 'plan', label: 'Chat', icon: <IconChat width={20} height={20} />, active: workspace === 'plan', onSelect: () => setWorkspace('plan') },
-          { id: 'code', label: 'Code', icon: <IconCode width={20} height={20} />, active: workspace === 'code', onSelect: () => setWorkspace('code') },
-          { id: 'home', label: 'Dashboard', icon: <IconGrid width={20} height={20} />, active: workspace === 'home', onSelect: () => setWorkspace('home') },
-          { id: 'office', label: working > 0 ? `Office, ${working} working` : 'Office', icon: <IconUsers width={20} height={20} />, active: workspace === 'office', onSelect: () => setWorkspace('office'),
-            extra: working > 0 ? <span className="ws-live" aria-hidden /> : null }
-        ]} />
         <UpdateNotice />
-        <div className="health" title={`${configured} of ${snapshot.providers.length} engines ready`}>
-          <span className={`health-dot${working > 0 ? ' on' : configured > 0 ? ' warn' : ''}`} />
-          <span className="health-label">
-            {working > 0 ? `${working} active` : configured > 0 ? `${configured} engines` : 'no engines'}
-          </span>
-        </div>
-        <CloudSyncBadge />
         <OrgPicker />
-        <button className="btn ghost" onClick={() => void guard(() => window.ventriee.saveSettings({ simpleMode: true }))} title="Switch to the chat-first Simple mode">Simple mode</button>
         <button className={`icon-btn${showAdvisor ? ' active' : ''}`} onClick={() => setShowAdvisor((v) => !v)} title="Side chat" aria-label="Side chat">
           <IconSpark />
         </button>
@@ -221,6 +207,16 @@ export function App() {
         <CodeWorkspace key={project.id} project={project} visible={workspace === 'code'} onNavigate={setWorkspace} />
       </Suspense> : workspace === 'code' && !project ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
 
+      <div className="dock-bar"><Dock label="Navigate" items={[
+        { id: 'plan', label: 'Chat', icon: <IconChat width={22} height={22} />, active: workspace === 'plan' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('plan') } },
+        { id: 'code', label: 'Code', icon: <IconCode width={22} height={22} />, active: workspace === 'code' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('code') } },
+        { id: 'home', label: 'Dashboard', icon: <IconGrid width={22} height={22} />, active: workspace === 'home' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('home') } },
+        { id: 'office', label: working > 0 ? `Office, ${working} working` : 'Office', icon: <IconUsers width={22} height={22} />, active: workspace === 'office' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('office') },
+          extra: working > 0 ? <span className="ws-live" aria-hidden /> : null },
+        { id: 'apps', label: 'All pages', icon: <IconSkill width={22} height={22} />, active: apps || !['none', 'settings'].includes(panel), onSelect: () => setApps((v) => !v), divider: true },
+        { id: 'settings', label: 'Settings', icon: <IconSettings width={22} height={22} />, active: panel === 'settings', onSelect: () => { setApps(false); setPanel(panel === 'settings' ? 'none' : 'settings') } }
+      ]} /></div>
+      {apps ? <Launcher onClose={() => setApps(false)} onOpen={(p) => { setApps(false); setPanel(p) }} onProjects={() => { setApps(false); setSidebar(true) }} /> : null}
       {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
       {panel === 'settings' ? <SettingsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'runs' ? <RunsPanel onClose={() => setPanel('none')} /> : null}
@@ -287,4 +283,27 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
       </div>
     </Modal>
   )
+}
+
+const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
+  { panel: 'runs', label: 'Runs', icon: <IconPulse /> }, { panel: 'agents', label: 'Agents', icon: <IconUsers /> },
+  { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> },
+  { panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> },
+  { panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'browser', label: 'Browser', icon: <IconGlobe /> },
+  { panel: 'remote', label: 'Remote', icon: <IconCloud /> }, { panel: 'clients', label: 'Clients', icon: <IconBriefcase /> },
+  { panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> },
+  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
+  { panel: 'help', label: 'Help', icon: <IconHelp /> }
+]
+
+/** Every page that is not in the dock, as one quiet grid above it. */
+function Launcher({ onClose, onOpen, onProjects }: { onClose: () => void; onOpen: (panel: Panel) => void; onProjects: () => void }) {
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [onClose])
+  return <>
+    <div className="launcher-scrim" onClick={onClose} aria-hidden />
+    <div className="launcher" role="dialog" aria-label="All pages">
+      <button className="launcher-item" onClick={onProjects} autoFocus><span className="launcher-icon"><IconSidebar /></span>Projects</button>
+      {PAGES.map((p) => <button key={p.panel} className="launcher-item" onClick={() => onOpen(p.panel)}><span className="launcher-icon">{p.icon}</span>{p.label}</button>)}
+    </div>
+  </>
 }

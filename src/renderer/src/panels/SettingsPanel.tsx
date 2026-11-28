@@ -720,6 +720,14 @@ function SyncAndReports() {
     <div className="section-label space-above">Look and feel</div>
     <div className="kv-row">
       <div className="kv-row-main">
+        <div className="kv-row-title">Simple mode</div>
+        <div className="kv-row-sub">One chat, no panels. Turn it off from the same place.</div>
+      </div>
+      <Switch on={settings.simpleMode === true} onClick={() => void guard(() => window.ventriee.saveSettings({ simpleMode: !settings.simpleMode }))} label="Simple mode" />
+    </div>
+
+    <div className="kv-row">
+      <div className="kv-row-main">
         <div className="kv-row-title">Anime effects</div>
         <div className="kv-row-sub">Impact bursts, puffs and manga lettering when you send, confirm, finish a task or pass your tests. Off automatically when your system asks for reduced motion.</div>
       </div>
