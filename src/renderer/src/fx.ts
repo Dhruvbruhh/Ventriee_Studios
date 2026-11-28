@@ -20,7 +20,7 @@ export async function initFx() {
   // Retinted to the studio theme: colours come from the tokens in styles.css.
   const css = getComputedStyle(document.documentElement)
   const t = (name: string) => css.getPropertyValue(name).trim()
-  Object.assign(FX.P, { fill: t('--text'), shade: t('--accent'), line: t('--accent-deep'), accent: t('--warn'), ink: t('--accent-ink'), sfx: [t('--accent-ink'), t('--text')] })
+  Object.assign(FX.P, { fill: t('--accent-ink'), shade: t('--accent'), line: t('--accent-deep'), accent: t('--accent'), ink: t('--accent-ink'), sfx: [t('--accent-ink'), t('--accent-deep')] })
   // Buttons opt in by markup: data-fx="send" | "tab", and every primary button gets the small confirm.
   document.addEventListener('click', (e) => {
     const el = (e.target as Element | null)?.closest?.('[data-fx], .btn.primary')
