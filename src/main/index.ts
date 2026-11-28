@@ -1200,7 +1200,7 @@ function registerIpc() {
     const parent = BrowserWindow.fromWebContents(event.sender)
     const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths[0]) return null
-    const installed = skills.installFrom(result.filePaths[0])
+    const installed = await skills.vetImport(skills.installFrom(result.filePaths[0]))
     if (!installed.skill && !installed.removed) throw new Error('That folder has no SKILL.md')
     debouncedNotify()
     return { skill: installed.skill, report: installed.report, removed: installed.removed }
@@ -1209,6 +1209,7 @@ function registerIpc() {
   handle(IPC.toggleSkill, async (_e, id: string) => {
     const skill = skills.scan().find((s) => s.id === id)
     if (!skill) return
+    if (!skill.enabled && skill.scan?.recommendation === 'DO NOT INSTALL') throw new Error(`"${skill.name}" is blocked by the skill security scan (${skill.scan.findings[0]?.title ?? 'serious findings'}). Fix it and rescan.`)
     store.setSkillEnabled(id, !skill.enabled)
     debouncedNotify()
   })
@@ -1783,6 +1784,7 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
+  skills.onChange = debouncedNotify
   plugins = new PluginService(store, skills, userData, app.getVersion(), {
     // Plugin-supplied MCP env/header values get the same encrypted-at-rest
     // treatment as owner-typed ones; envOf reads them back for updates.

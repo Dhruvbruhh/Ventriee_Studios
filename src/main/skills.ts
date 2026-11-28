@@ -1,11 +1,14 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
 import { join, basename } from 'node:path'
-import { scanSkill, type SkillScanReport } from './skillsec'
+import { mergeReports, runSkillSpector, scanSkill, skillSignature, type SkillScanReport } from './skillsec'
+import { findExecutable } from './lsp'
 import type { Store } from './store'
 import type { SkillRecord } from '../shared/types'
 
 /** Registry keys for stored scan reports: skillsec:<skillId>. */
 export const scanKey = (id: string) => `skillsec:${id}`
+/** SkillSpector's own report for one version of a skill: skillspector:<skillId> -> { sig, report }. */
+const spectorKey = (id: string) => `skillspector:${id}`
 
 /**
  * Skills are plain directories with a SKILL.md plus optional scripts and
@@ -14,6 +17,9 @@ export const scanKey = (id: string) => `skillsec:${id}`
  */
 export class SkillService {
   readonly root: string
+  /** Called when a background SkillSpector pass changed a verdict, so the UI refreshes. */
+  onChange?: () => void
+  private deep: Promise<void> | null = null
 
   constructor(private store: Store, userData: string) {
     this.root = join(userData, 'skills')
@@ -23,6 +29,7 @@ export class SkillService {
   scan(): SkillRecord[] {
     if (!existsSync(this.root)) return this.store.skills()
     const out: SkillRecord[] = []
+    let stale = false
     for (const entry of readdirSync(this.root)) {
       const dir = join(this.root, entry)
       if (!statSync(dir).isDirectory()) continue
@@ -40,11 +47,54 @@ export class SkillService {
       // Scan every known, on rescan and on boot. The report is cheap (static
       // regex over small text files) and is persisted so the panel can show it
       // without re-scanning on every snapshot.
-      const report = scanSkill(dir)
+      const builtin = scanSkill(dir)
+      const cached = this.spector(rec.id)
+      const fresh = cached?.sig === skillSignature(dir)
+      if (!fresh) stale = true
+      const report = fresh && cached.report ? mergeReports(builtin, cached.report) : builtin
       this.store.db.kvSet(scanKey(rec.id), JSON.stringify(report))
+      // The filter: a skill the scan blocks is switched off and never reaches an agent.
+      if (report.recommendation === 'DO NOT INSTALL' && rec.enabled) { this.store.setSkillEnabled(rec.id, false); rec.enabled = false }
       out.push({ ...rec, scan: report })
     }
+    if (stale) void this.deepScan()
     return out
+  }
+
+  private spector(id: string): { sig: string; report: SkillScanReport | null } | null {
+    try { return JSON.parse(this.store.db.kvGet(spectorKey(id)) ?? 'null') } catch { return null }
+  }
+
+  /**
+   * Run NVIDIA SkillSpector over every skill whose files changed since its last run, one at a time
+   * in the background (about 10 s each). Without the CLI the built-in rules stand alone.
+   * shortcut: a skill dropped straight into the folder is judged by the built-in rules until this pass finishes; imports wait for it.
+   */
+  deepScan(): Promise<void> {
+    if (this.deep) return this.deep
+    const exe = findExecutable('skillspector')
+    if (!exe) return Promise.resolve()
+    this.deep = (async () => {
+      for (const skill of this.store.skills()) {
+        if (!existsSync(skill.path)) continue
+        const sig = skillSignature(skill.path)
+        if (this.spector(skill.id)?.sig === sig) continue
+        // A failed run is stored too (report null) so it is not retried until the files change.
+        this.store.db.kvSet(spectorKey(skill.id), JSON.stringify({ sig, report: await runSkillSpector(exe, skill.path) }))
+      }
+    })().finally(() => { this.deep = null; this.scan(); this.onChange?.() })
+    return this.deep
+  }
+
+  /** After an import, wait for SkillSpector and drop the skill if it blocks it. */
+  async vetImport(result: { skill: SkillRecord | null; report: SkillScanReport; removed: boolean }) {
+    if (!result.skill) return result
+    await this.deepScan()
+    const report = (this.scan().find((s) => s.id === result.skill!.id)?.scan as SkillScanReport | undefined) ?? result.report
+    if (report.recommendation !== 'DO NOT INSTALL') return { ...result, report }
+    rmSync(result.skill.path, { recursive: true, force: true })
+    this.store.db.run('DELETE FROM skills WHERE id = ?', result.skill.id)
+    return { skill: null, report, removed: true }
   }
 
   /** Scan a single installed skill, persisting the report. */
@@ -109,8 +159,7 @@ export class SkillService {
       // Allow simple directory-URL or bare git URL
       const cleanUrl = url.trim()
       await run('git', ['clone', '--depth', '1', cleanUrl, tmpDir], { timeout: 60_000 })
-      const result = this.installFrom(tmpDir)
-      return result
+      return await this.vetImport(this.installFrom(tmpDir))
     } catch (e) {
       throw new Error(`Could not install skill from URL: ${(e as Error).message}`)
     } finally {
