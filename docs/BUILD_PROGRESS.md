@@ -569,3 +569,21 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Gates: both tsc configs clean, vitest 625 passed / 1 skipped, 24 new tests
   (14 contract + 10 adapter/writer).
 
+### Round 3 — 2026-11-29 — jurisdiction-aware compliance rules (Part 17)
+
+- `shared/compliance.ts` now knows where the owner operates. `Jurisdiction` covers EU/EEA,
+  UK, US-California, US-federal and elsewhere; the value is stored per project and
+  validated on write and on read, so a hand-edited or newer value reads as unset.
+- Findings may carry `appliesIn` and `sources` (name + URL). Eight rules cite their real
+  primary text: GNU licence pages, GDPR, ePrivacy, PECR, CCPA, the Consumer Rights
+  Directive, the UK Consumer Contracts Regulations and WCAG 2.2. Rules that are practice
+  questions (claims, trademark, fonts, third-party assets) carry no citation, and the panel
+  says so rather than inventing a statute.
+- Findings for another regime are listed separately as "not applicable where you operate",
+  never dropped. Unset, or "elsewhere", filters nothing at all. The report states how many
+  were set aside and for where; nothing claims a use is lawful.
+- `CompliancePanel` gained a place picker that rescans and re-groups, a collapsed
+  set-aside section, and source links that open in the browser.
+- Tests: `tests/compliance-jurisdiction.test.ts` (15), `tests/project-jurisdiction.test.ts`
+  (4). Gates: both tsc configs clean, vitest 644 passed / 1 skipped.
+

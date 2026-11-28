@@ -18,24 +18,9 @@ Status of each item lives in `docs/FACTORY_STATUS.md`, which is the live tracker
 | R6 | Memory, project intelligence, outcome report, spend caps | `memory.ts`, `intelligence/`, `outcome.ts`, `spend.ts` |
 | R7 | Legal and compliance risk review | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
 | R8 | Creative media provider adapters, capability checks, dry-run brief | `shared/media.ts`, `media.ts`, `panels/MediaPanel.tsx` |
+| R9 | Jurisdiction-aware compliance rules, per-finding sources | `shared/compliance.ts`, `complianceScan.ts`, `panels/CompliancePanel.tsx` |
 
 ## Next, in order
-
-### R9. Jurisdiction-aware compliance rules
-
-Extend `shared/compliance.ts` from jurisdiction-neutral to jurisdiction-aware without ever
-inventing a requirement:
-
-- A `Jurisdiction` record the owner sets per project (EU/EEA, UK, US-CA, US-federal, other).
-- Each finding may carry `appliesIn: Jurisdiction[]` and a `source` citation (name + URL) to
-  a primary source. Findings that apply everywhere stay universal.
-- Findings inapplicable to the configured jurisdiction are shown separately as "not
-  applicable where you operate", never silently dropped.
-- Nothing is decided: the screen still says a lawyer must answer. It only stops asking the
-  owner a EU question when they sell only in the US.
-
-Tests: a rule applies and does not apply by jurisdiction; an unset jurisdiction keeps every
-finding; a finding without a source is still surfaced.
 
 ### R10. Runtime accessibility audit
 

@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Completed R8, creative media provider adapters (master prompt Part 12). Everything is
+Completed R9, jurisdiction-aware compliance rules (master prompt Part 17). Everything is
 committed and green.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 625 passed, 1 skipped (115 files, 114 passed, 1 skipped)
+- `npx vitest run`: 644 passed, 1 skipped (117 files, 116 passed, 1 skipped)
 
 ## Round log
 
@@ -67,6 +67,32 @@ with a declared licence, and `poster` attributes were not treated as external me
   caught by them and fixed: an out-of-project output path was only rejected after the
   image had been paid for.
 
+### Round 3 (2026-11-29): R9 jurisdiction-aware compliance rules (Part 17)
+
+- `src/shared/compliance.ts`: `Jurisdiction` (`eu`, `uk`, `us-ca`, `us-fed`, `other`) with
+  `JURISDICTIONS` labels and an `isJurisdiction` guard. Findings gained optional
+  `appliesIn` and `sources` (name + URL to the primary text). The report now carries
+  `jurisdiction` and a separate `notApplicable` list.
+- Eight rules cite real sources (GNU licence pages, GDPR, ePrivacy, PECR, CCPA, Consumer
+  Rights Directive, UK Consumer Contracts Regulations, WCAG 2.2). Rules that are practice
+  questions rather than breaches (marketing claims, trademark, fonts, third-party assets)
+  deliberately carry no citation, and the panel says why instead of inventing a statute.
+- `splitByJurisdiction` keeps universal findings, sets aside the ones that belong to
+  another regime, and treats an unset or `other` jurisdiction as "filter nothing", so no
+  finding ever disappears by default.
+- The report states what it did: how many findings were set aside and for where, or that
+  no jurisdiction is recorded and every regime is shown. A real gap was caught and fixed
+  during testing: a set jurisdiction with nothing set aside printed "0 further findings
+  were screened out".
+- Stored per project (`db.ts` migration, `store.ts` validated on write and on read so a
+  hand-edited or newer value reads as unset). `CompliancePanel` gained a place picker that
+  rescans and re-groups, plus a collapsed "not applicable where you operate" section and
+  source links.
+- Still no decision: nothing claims a use is lawful, and every finding keeps its
+  `legalJudgement` flag.
+- Tests: `tests/compliance-jurisdiction.test.ts` (15) and `tests/project-jurisdiction.test.ts`
+  (4). Gates: both tsc configs clean, vitest 644 passed / 1 skipped.
+
 ## Roadmap checklist
 
 - [x] R1 Intent, clarify, planning, planner critique
@@ -77,17 +103,20 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R6 Memory, intelligence, outcome, spend
 - [x] R7 Legal and compliance risk review (Part 17)
 - [x] R8 Creative media provider adapters (Part 12)
-- [ ] R9 Jurisdiction-aware compliance rules
+- [x] R9 Jurisdiction-aware compliance rules
 - [ ] R10 Runtime accessibility audit
 - [ ] R11 Pre-run cost forecast
 
 ## Next round starts here
 
-**R9, jurisdiction-aware compliance rules.** Extend `src/shared/compliance.ts`: a
-`Jurisdiction` record the owner sets per project, optional `appliesIn` and a `source`
-citation on each finding, and inapplicable findings shown separately as "not applicable
-where you operate" rather than dropped. The screen still never decides; it only stops
-asking an EU question of an owner who sells only in the US. No new dependency.
+**R10, runtime accessibility audit.** `compliance.ts` already counts missing `alt`
+attributes statically. Next: run the preview in the existing sandboxed browser and audit
+the rendered DOM for failures that only appear at runtime: controls and links with no
+accessible name, form inputs with no label, heading order, and contrast of rendered text.
+Reuse `BrowserAutomation` with the `visualQa.ts` shape (a structural interface so tests
+fake it), report the WCAG level per finding, and state that a passing audit is not
+conformance. Checks are DOM walks, so no new dependency. Tests: a fake page with known
+violations, the contrast maths, and "no preview, so nothing was audited".
 
 ## Needs the owner
 
@@ -101,7 +130,10 @@ asking an EU question of an owner who sells only in the US. No new dependency.
 
 ## Known limits carried forward
 
-- The compliance screen is jurisdiction-neutral by design; it never decides which law applies.
+- The compliance screen still never decides which law applies. Jurisdiction only groups
+  findings by regime; every finding keeps its `legalJudgement` flag where a lawyer is needed.
+- The jurisdiction list is coarse (EU/EEA, UK, US-CA, US-federal, elsewhere). It separates
+  blocs, not member states, and no rule is cited to a state-level text beyond California.
 - Accessibility is checked statically (alt text only); R10 adds the runtime audit.
 - No licence verification against real registries; static headers and symbols only.
 - Media: only OpenAI images is implemented. Video, audio and 3D adapters are registered
