@@ -23,6 +23,7 @@ import { ClientsPanel } from './panels/ClientsPanel'
 import { ResourcesPanel } from './panels/ResourcesPanel'
 import { SecurityPanel } from './panels/SecurityPanel'
 import { CompliancePanel } from './panels/CompliancePanel'
+import { MediaPanel } from './panels/MediaPanel'
 import { AgentsPanel } from './panels/AgentsPanel'
 import { AnalyticsPanel } from './panels/AnalyticsPanel'
 import { WorkflowsPanel } from './panels/WorkflowsPanel'
@@ -31,7 +32,7 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconSettings, IconShield, IconScale, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
+import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconSettings, IconShield, IconScale, IconMedia, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
 import { Dock } from './components/Dock'
 import { Sidebar } from './components/Sidebar'
 import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
@@ -234,6 +235,7 @@ export function App() {
       {panel === 'resources' ? <ResourcesPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'security' ? <SecurityPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'compliance' ? <CompliancePanel onClose={() => setPanel('none')} /> : null}
+      {panel === 'media' ? <MediaPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'agents' ? <AgentsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'analytics' ? <AnalyticsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'workflows' ? <WorkflowsPanel onClose={() => setPanel('none')} /> : null}
@@ -299,7 +301,7 @@ const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
   { panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'browser', label: 'Browser', icon: <IconGlobe /> },
   { panel: 'remote', label: 'Remote', icon: <IconCloud /> }, { panel: 'clients', label: 'Clients', icon: <IconBriefcase /> },
   { panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> },
-  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
+  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }, { panel: 'media', label: 'Media', icon: <IconMedia /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
   { panel: 'help', label: 'Help', icon: <IconHelp /> }
 ]
 

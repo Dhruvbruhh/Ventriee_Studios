@@ -62,6 +62,8 @@ import { parseManifest, toManifest } from '../shared/agents'
 import { parseProviderManifest, parseWorkflowManifest, providersToManifest, workflowsToManifest } from '../shared/manifests'
 import { scanProject } from './securityScan'
 import { scanComplianceProject } from './complianceScan'
+import { runMediaJob, mediaWriter, type MediaDeps } from './media'
+import { mediaProviders, MEDIA_ADAPTERS, type MediaJobRequest } from '../shared/media'
 import { RemoteJobs, E2BProvider } from './remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './workflows'
 import { BrowserAutomation } from './browserAutomation'
@@ -636,6 +638,22 @@ function registerIpc() {
     const project = store.project(String(projectId))
     if (!project) throw new Error('Open a project before screening it')
     return scanComplianceProject(project.path)
+  })
+  // Media production costs money per output and uploads the brief to a provider,
+  // so both go through the same spending cap as any other paid work.
+  const mediaKey = (envName: string) => (envName === 'OPENAI_API_KEY' ? creds.get('api-openai') : process.env[envName]?.trim() || null)
+  const mediaDeps = (): MediaDeps => ({ key: mediaKey, write: mediaWriter })
+  handle(IPC.mediaProviders, () => mediaProviders(Object.fromEntries(MEDIA_ADAPTERS.flatMap((a) => (a.envKey ? [[a.envKey, mediaKey(a.envKey) ?? undefined]] : [])))))
+  handle(IPC.mediaBrief, async (_e, projectId: string, job: MediaJobRequest) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project first')
+    return runMediaJob(project.path, job, mediaDeps(), { dryRun: true })
+  })
+  handle(IPC.mediaGenerate, async (_e, projectId: string, job: MediaJobRequest) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project first')
+    capCheck(project.id)
+    return runMediaJob(project.path, job, mediaDeps())
   })
   handle(IPC.mcpSearch,(_e, query: string, cursor?: string) => searchRegistry(String(query ?? ''), typeof cursor === 'string' ? cursor : ''))
   handle(IPC.mcpInstall, (_e, server: RegistryServer, option: number, values: Record<string, string>) => {

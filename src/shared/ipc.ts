@@ -46,6 +46,7 @@ import type {
 import type { Resource } from './resources'
 import type { SecurityReport } from './security'
 import type { ComplianceReport } from './compliance'
+import type { MediaJobRequest, MediaJobResult, MediaProviderInfo } from './media'
 import type { AgentCatalogue, AgentTemplate, Department } from './agents'
 import type { Catalog, LspEvent, LspStatus } from './catalog'
 import type { FileEntry, TextFile, GitState, GitAction, LineChange, BlameLine, ProjectTypes, GithubAction, ProjectTask, TestEvent, ExtensionContributions, FileIconTheme, NotebookEvent, ExtensionInfo, ExtensionSearchHit, DebugEvent, DebugBreakpoint, DebugStartInput, DebugVariable, LintMessage, SearchResult, CodeAskInput, CodeAskResult, CodeChangeInput, CodeChangeResult, CodeCompleteInput, EditorConfig } from './workspace'
@@ -170,6 +171,9 @@ export const IPC = {
   resources: 'resources:list',
   securityScan: 'security:scan',
   complianceScan: 'compliance:scan',
+  mediaProviders: 'media:providers',
+  mediaBrief: 'media:brief',
+  mediaGenerate: 'media:generate',
   agentCatalogue: 'agents:catalogue',
   agentTemplateSave: 'agents:save',
   agentTemplateDelete: 'agents:delete',
@@ -479,6 +483,12 @@ export interface VentrieeApi {
   securityScan(projectId: string): Promise<SecurityReport>
   /** Read-only legal/compliance risk screen. Evidence only, never legal advice. */
   complianceScan(projectId: string): Promise<ComplianceReport>
+  /** Media providers, their capabilities and whether their key is configured. No network. */
+  mediaProviders(): Promise<MediaProviderInfo[]>
+  /** The brief and the capability decision for a job, with no network call and no file written. */
+  mediaBrief(projectId: string, job: MediaJobRequest): Promise<MediaJobResult>
+  /** Check, then produce the media. Requires a configured provider key. */
+  mediaGenerate(projectId: string, job: MediaJobRequest): Promise<MediaJobResult>
   /** Agent catalogue: built-in and owner templates grouped by department. */
   agentCatalogue(): Promise<AgentCatalogue>
   /** Create (create=true) or edit a template. */
