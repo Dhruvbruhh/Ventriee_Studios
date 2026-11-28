@@ -13,6 +13,27 @@ export type ComplianceArea = 'licensing' | 'privacy' | 'consent' | 'assets' | 'c
 
 export const COMPLIANCE_AREAS: ComplianceArea[] = ['licensing', 'privacy', 'consent', 'assets', 'claims', 'payments', 'trademark', 'accessibility']
 
+/** Where the owner sells or operates. 'other' means unstated: nothing is filtered out. */
+export type Jurisdiction = 'eu' | 'uk' | 'us-ca' | 'us-fed' | 'other'
+
+export const JURISDICTIONS: Array<{ id: Jurisdiction; label: string }> = [
+  { id: 'eu', label: 'EU / EEA' },
+  { id: 'uk', label: 'United Kingdom' },
+  { id: 'us-ca', label: 'United States, California' },
+  { id: 'us-fed', label: 'United States, federal' },
+  { id: 'other', label: 'Elsewhere, or not decided' }
+]
+
+export function isJurisdiction(value: unknown): value is Jurisdiction {
+  return JURISDICTIONS.some((j) => j.id === value)
+}
+
+/** A primary source for a rule, so the owner can check the screen instead of trusting it. */
+export interface ComplianceSource {
+  name: string
+  url: string
+}
+
 export interface ComplianceFinding {
   id: string
   area: ComplianceArea
@@ -25,6 +46,10 @@ export interface ComplianceFinding {
   fix: string
   /** True when resolving it needs a jurisdiction-specific legal decision, not an edit. */
   legalJudgement: boolean
+  /** The regimes whose rules make this a finding. Absent means it applies wherever the project is sold. */
+  appliesIn?: Jurisdiction[]
+  /** The instruments that make this a finding. Absent when the finding is a practice question, not a cited rule. */
+  sources?: ComplianceSource[]
 }
 
 export interface ComplianceReport {
@@ -34,8 +59,13 @@ export interface ComplianceReport {
   files: number
   /** True when the walker stopped at its cap; the report is partial. */
   truncated: boolean
+  /** The owner's stated jurisdiction, or null when unset. */
+  jurisdiction: Jurisdiction | null
+  /** Severity counts over the applicable findings only. */
   summary: Record<Severity, number> & { total: number }
   findings: ComplianceFinding[]
+  /** Screened but asked about rules of another place: shown apart, never dropped. */
+  notApplicable: ComplianceFinding[]
   areasChecked: ComplianceArea[]
   limits: string[]
 }
@@ -45,6 +75,22 @@ export const COMPLIANCE_LIMITS = [
   'It does not verify the licence of files it cannot read, of media behind a URL, or of transitive dependencies.',
   'A clean result means these checks found nothing. It does not mean the project is compliant.'
 ]
+
+/**
+ * Primary sources for the rules that are actually cited. Each one is the
+ * instrument itself, so the owner can read the rule rather than trust a summary.
+ */
+const SRC = {
+  agpl: { name: 'GNU AGPL-3.0', url: 'https://www.gnu.org/licenses/agpl-3.0.html' },
+  gpl: { name: 'GNU GPL-3.0', url: 'https://www.gnu.org/licenses/gpl-3.0.html' },
+  gdpr: { name: 'GDPR (Regulation (EU) 2016/679)', url: 'https://eur-lex.europa.eu/eli/reg/2016/679/oj' },
+  ccpa: { name: 'California Consumer Privacy Act', url: 'https://oag.ca.gov/privacy/ccpa' },
+  eprivacy: { name: 'ePrivacy Directive 2002/58/EC, Art. 5(3)', url: 'https://eur-lex.europa.eu/eli/dir/2002/58/oj' },
+  pecr: { name: 'UK Privacy and Electronic Communications Regulations 2003', url: 'https://www.legislation.gov.uk/uksi/2003/2426/contents' },
+  consumerRights: { name: 'Consumer Rights Directive 2011/83/EU', url: 'https://eur-lex.europa.eu/eli/dir/2011/83/oj' },
+  ukConsumer: { name: 'UK Consumer Contracts Regulations 2013', url: 'https://www.legislation.gov.uk/uksi/2013/3134/contents' },
+  wcag: { name: 'WCAG 2.2', url: 'https://www.w3.org/TR/WCAG22/' }
+} satisfies Record<string, ComplianceSource>
 
 /** Files whose text can hold markup, styles or copy worth checking. */
 const MARKUP = /\.(?:html?|tsx?|jsx?|vue|svelte|astro|css|mdx?|txt)$/i
@@ -113,7 +159,8 @@ function declaredCopyleft(files: ScannedFile[]): ComplianceFinding[] {
       ? 'Serving this project over a network can require offering its complete source to every user, including modifications.'
       : 'Distributing builds can require releasing the source under the same licence, which may conflict with a closed product.',
     fix: 'Confirm the intended distribution model with the owner, or relicense the project before shipping.',
-    legalJudgement: true
+    legalJudgement: true,
+    sources: [network ? SRC.agpl : SRC.gpl]
   }]
 }
 
@@ -215,7 +262,9 @@ function privacyAndConsent(files: ScannedFile[]): ComplianceFinding[] {
       evidence: 'Form field or sign-up wording found; no privacy policy page or text anywhere in the project',
       risk: 'Collecting names, emails, phone numbers or credentials generally requires a lawful basis, a privacy notice and a stated retention period.',
       fix: 'Add a privacy policy covering what is collected, why, where it is stored, how long it is kept and how to request deletion.',
-      legalJudgement: true
+      legalJudgement: true,
+      appliesIn: ['eu', 'uk'],
+      sources: [SRC.gdpr]
     })
   }
   const tracking = files.find((f) => TRACKING.test(f.text))
@@ -229,7 +278,9 @@ function privacyAndConsent(files: ScannedFile[]): ComplianceFinding[] {
       evidence: tracking.text.split(/\r?\n/).find((l) => TRACKING.test(l))?.trim().slice(0, 160) ?? 'tracking script reference found',
       risk: 'In the EU/UK and similar regimes, non-essential cookies and trackers need prior consent; loading them on page view can be a breach.',
       fix: 'Load trackers only after consent, offer a refuse option, and document what each tracker collects.',
-      legalJudgement: true
+      legalJudgement: true,
+      appliesIn: ['eu', 'uk'],
+      sources: [SRC.eprivacy, SRC.pecr]
     })
   }
   return out
@@ -249,7 +300,9 @@ function retention(files: ScannedFile[]): ComplianceFinding[] {
     evidence: 'A privacy policy and data collection were found, but no retention or deletion wording',
     risk: 'Privacy regimes generally require a storage period, or the criteria used to set one, and a way to have data deleted.',
     fix: 'Add a retention period per data type and the process for deletion requests.',
-    legalJudgement: true
+    legalJudgement: true,
+    appliesIn: ['eu', 'uk', 'us-ca'],
+    sources: [SRC.gdpr, SRC.ccpa]
   }]
 }
 
@@ -302,7 +355,8 @@ function accessibility(files: ScannedFile[]): ComplianceFinding[] {
       evidence: sample.slice(0, 160),
       risk: 'Public sector and many commercial buyers require WCAG conformance; missing alt text is a Level A failure and hides images from screen-reader users.',
       fix: 'Add descriptive alt text, or alt="" for purely decorative images.',
-      legalJudgement: false
+      legalJudgement: false,
+      sources: [SRC.wcag]
     })
   }
   return out
@@ -321,7 +375,9 @@ function payments(files: ScannedFile[]): ComplianceFinding[] {
     evidence: 'Payment provider or checkout call found; no terms or refund wording in the project',
     risk: 'Charging money usually requires published terms, a refund/cancellation policy, and the business identity and contact details.',
     fix: 'Publish terms of service, a refund policy and the trader identity before taking payments.',
-    legalJudgement: true
+    legalJudgement: true,
+    appliesIn: ['eu', 'uk'],
+    sources: [SRC.consumerRights, SRC.ukConsumer]
   }]
 }
 
@@ -379,18 +435,52 @@ export function summarizeCompliance(findings: ComplianceFinding[]): ComplianceRe
   return summary
 }
 
-export function buildComplianceReport(root: string, files: ScannedFile[], truncated: boolean): ComplianceReport {
-  const findings = scanCompliance(files)
+/**
+ * Splits screened findings by the owner's stated jurisdiction. Nothing is decided:
+ * a finding whose rule only applies elsewhere is kept and labelled, never dropped.
+ * An unset jurisdiction (null) or 'other' filters nothing.
+ */
+export function splitByJurisdiction(findings: ComplianceFinding[], jurisdiction: Jurisdiction | null | undefined): {
+  findings: ComplianceFinding[]
+  notApplicable: ComplianceFinding[]
+} {
+  if (!jurisdiction || jurisdiction === 'other') return { findings: [...findings], notApplicable: [] }
+  const applies: ComplianceFinding[] = []
+  const notApplicable: ComplianceFinding[] = []
+  for (const finding of findings) {
+    if (!finding.appliesIn || finding.appliesIn.includes(jurisdiction)) applies.push(finding)
+    else notApplicable.push(finding)
+  }
+  return { findings: applies, notApplicable }
+}
+
+/** A place name for copy, without the "elsewhere" label the picker uses. */
+export function jurisdictionLabel(id: Jurisdiction | null | undefined): string {
+  const found = JURISDICTIONS.find((j) => j.id === id)
+  return found && id !== 'other' ? found.label : ''
+}
+
+export function buildComplianceReport(root: string, files: ScannedFile[], truncated: boolean, jurisdiction: Jurisdiction | null = null): ComplianceReport {
+  const screened = scanCompliance(files)
+  const split = splitByJurisdiction(screened, jurisdiction)
+  const place = jurisdictionLabel(jurisdiction)
   return {
     generatedAt: Date.now(),
     root,
     files: files.length,
     truncated,
-    summary: summarizeCompliance(findings),
-    findings,
+    jurisdiction: jurisdiction ?? null,
+    summary: summarizeCompliance(split.findings),
+    findings: split.findings,
+    notApplicable: split.notApplicable,
     areasChecked: [...COMPLIANCE_AREAS],
     limits: [
       ...COMPLIANCE_LIMITS,
+      ...(place
+        ? split.notApplicable.length
+          ? [`${split.notApplicable.length} further finding(s) were screened out as not applicable where you operate (${place}); they are still listed under that heading, not deleted.`]
+          : [`No finding fell outside the rules of ${place}. Rules of other regimes were not screened for.`]
+        : ['No jurisdiction is recorded for this project, so findings for every regime are shown. Set one in the project settings to separate the rules that do not apply to you.']),
       ...(truncated ? [`File cap reached: the report covers only the first ${files.length} files.`] : [])
     ]
   }
@@ -401,9 +491,13 @@ const ORDER: Severity[] = ['critical', 'high', 'medium', 'low']
 /** Compact text for a reviewer prompt. Text only, no secrets, plus the disclaimer. */
 export function complianceDigest(report: ComplianceReport): string {
   const top = [...report.findings].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity)).slice(0, 12)
+  const place = jurisdictionLabel(report.jurisdiction)
   return [
-    `Read-only compliance screen: ${report.summary.total} item(s) (${report.summary.high} high, ${report.summary.medium} medium, ${report.summary.low} low) across ${report.files} files.`,
-    ...top.map((f) => `- [${f.severity}] ${f.area} ${f.file ?? ''}${f.line ? `:${f.line}` : ''} ${f.title}${f.legalJudgement ? ' (needs the owner or a lawyer)' : ''}`),
+    `Read-only compliance screen: ${report.summary.total} item(s) (${report.summary.high} high, ${report.summary.medium} medium, ${report.summary.low} low) across ${report.files} files${place ? `, for ${place}` : ''}.`,
+    ...top.map((f) => `- [${f.severity}] ${f.area} ${f.file ?? ''}${f.line ? `:${f.line}` : ''} ${f.title}${f.legalJudgement ? ' (needs the owner or a lawyer)' : ''}${f.sources?.length ? ` [${f.sources.map((s) => s.name).join('; ')}]` : ''}`),
+    ...(report.notApplicable.length && place
+      ? [`${report.notApplicable.length} further item(s) belong to regimes that do not apply in ${place} and are not counted above.`]
+      : []),
     ...report.limits
   ].join('\n')
 }

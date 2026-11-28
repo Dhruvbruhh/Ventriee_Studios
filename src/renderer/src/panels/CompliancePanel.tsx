@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../shell'
 import { cleanError, useStore } from '../store'
 import { SEVERITY_ORDER } from '../../../shared/security'
-import type { ComplianceFinding, ComplianceReport } from '../../../shared/compliance'
+import { JURISDICTIONS, isJurisdiction, jurisdictionLabel, type ComplianceFinding, type ComplianceReport } from '../../../shared/compliance'
 
 const STATE_COLOR: Record<string, string> = { critical: '#b42318', high: '#b0600f', medium: '#8a6d00', low: 'var(--text-dim, #667085)' }
 
@@ -21,6 +21,18 @@ function Item({ finding }: { finding: ComplianceFinding }) {
       {finding.evidence ? <code className="resource-install">{finding.evidence}</code> : null}
       <div className="text-xs" style={{ marginTop: 4 }}><strong>Risk:</strong> {finding.risk}</div>
       <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
+      {finding.sources?.length ? (
+        <div className="dim text-xs" style={{ marginTop: 2 }}>
+          Source: {finding.sources.map((s, i) => (
+            <span key={s.url}>
+              {i ? ', ' : ''}
+              <button className="ghost-link" onClick={() => void window.ventriee.openExternal(s.url)}>{s.name} ↗</button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div className="dim text-xs" style={{ marginTop: 2 }}>No single statute makes this a finding: it is a practice question, and the owner decides it.</div>
+      )}
     </div>
   )
 }
@@ -59,6 +71,8 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
 
   const findings = report ? [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)) : []
   const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
+  const place = report ? jurisdictionLabel(report.jurisdiction) : ''
+  const current = isJurisdiction(project?.jurisdiction) ? project.jurisdiction : ''
 
   return (
     <Modal title="Compliance Review" subtitle={project ? `Risk screen of ${project.name}. Not legal advice; nothing is changed.` : 'Open a project to screen it.'} onClose={onClose} wide>
@@ -66,6 +80,21 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
         <>
           <div className="resources-toolbar">
             <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Screening…' : 'Screen again'}</button>
+            <label className="dim text-xs" htmlFor="compliance-jurisdiction">Where you sell</label>
+            <select
+              id="compliance-jurisdiction"
+              className="select"
+              value={current}
+              disabled={scanning}
+              onChange={async (e) => {
+                const next = e.target.value
+                const saved = await window.ventriee.updateProject(project.id, { jurisdiction: next || null }).then(() => true).catch((err) => { setError(cleanError(err)); return false })
+                if (saved) await scan()
+              }}
+            >
+              <option value="">Not set</option>
+              {JURISDICTIONS.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
+            </select>
             {report ? (
               <div className="seg" role="group" aria-label="Filter by severity">
                 <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
@@ -91,6 +120,17 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
                   {shown.map((f) => <Item key={f.id} finding={f} />)}
                 </div>
               )}
+              {report.notApplicable.length ? (
+                <details style={{ marginTop: 12 }}>
+                  <summary className="dim text-xs" style={{ cursor: 'pointer' }}>
+                    {report.notApplicable.length} finding{report.notApplicable.length === 1 ? '' : 's'} not applicable where you operate
+                    {place ? ` (${place})` : ''}. Shown, not deleted.
+                  </summary>
+                  <div className="security-list" style={{ marginTop: 8 }}>
+                    {report.notApplicable.map((f) => <Item key={f.id} finding={f} />)}
+                  </div>
+                </details>
+              ) : null}
               <div className="dim text-xs" style={{ marginTop: 12 }}>
                 {report.limits.map((l) => <div key={l}>· {l}</div>)}
               </div>

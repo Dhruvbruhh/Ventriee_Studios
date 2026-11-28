@@ -453,6 +453,8 @@ export interface Project {
   orgId?: string | null
   /** Environment variables applied to new terminal sessions for this project. */
   envVars?: Record<string, string>
+  /** Where the owner sells or operates, used to separate the compliance rules that do not apply. */
+  jurisdiction?: string | null
   createdAt: number
   updatedAt: number
 }

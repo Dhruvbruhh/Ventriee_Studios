@@ -62,6 +62,7 @@ import { parseManifest, toManifest } from '../shared/agents'
 import { parseProviderManifest, parseWorkflowManifest, providersToManifest, workflowsToManifest } from '../shared/manifests'
 import { scanProject } from './securityScan'
 import { scanComplianceProject } from './complianceScan'
+import { isJurisdiction } from '../shared/compliance'
 import { runMediaJob, mediaWriter, type MediaDeps } from './media'
 import { mediaProviders, MEDIA_ADAPTERS, type MediaJobRequest } from '../shared/media'
 import { RemoteJobs, E2BProvider } from './remote'
@@ -637,7 +638,7 @@ function registerIpc() {
   handle(IPC.complianceScan, async (_e, projectId: string) => {
     const project = store.project(String(projectId))
     if (!project) throw new Error('Open a project before screening it')
-    return scanComplianceProject(project.path)
+    return scanComplianceProject(project.path, isJurisdiction(project.jurisdiction) ? project.jurisdiction : null)
   })
   // Media production costs money per output and uploads the brief to a provider,
   // so both go through the same spending cap as any other paid work.

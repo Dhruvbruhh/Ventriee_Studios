@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Db } from './db'
 import { builtinTemplates } from './roles'
 import { applyImport, checkDepartment, checkTemplate, mergeCatalogue, type AgentCatalogue, type AgentTemplate, type Department, type ParsedManifest, type StoredCatalogue } from '../shared/agents'
+import { isJurisdiction } from '../shared/compliance'
 import type {
   Agent,
   AppSettings,
@@ -198,6 +199,7 @@ export class Store {
       clientId: input.clientId ?? null,
       orgId: input.orgId ?? null,
       envVars: {},
+      jurisdiction: null,
       createdAt: now,
       updatedAt: now
     }
@@ -215,9 +217,11 @@ export class Store {
     const clientId = 'clientId' in patch ? patch.clientId : cur.clientId
     const orgId = 'orgId' in patch ? patch.orgId : cur.orgId
     const envVars = 'envVars' in patch ? validEnvVars(patch.envVars) : cur.envVars ?? {}
+    // An unrecognised value is stored as "unset" rather than echoed back as a real jurisdiction.
+    const jurisdiction = 'jurisdiction' in patch ? (isJurisdiction(patch.jurisdiction) ? patch.jurisdiction : null) : cur.jurisdiction ?? null
     this.db.run(
-      'UPDATE projects SET name=?, path=?, description=?, client_id=?, org_id=?, envVars=?, updatedAt=? WHERE id=?',
-      patch.name ?? cur.name, patch.path ?? cur.path, patch.description ?? cur.description, clientId ?? null, orgId ?? null, JSON.stringify(envVars), Date.now(), id
+      'UPDATE projects SET name=?, path=?, description=?, client_id=?, org_id=?, envVars=?, jurisdiction=?, updatedAt=? WHERE id=?',
+      patch.name ?? cur.name, patch.path ?? cur.path, patch.description ?? cur.description, clientId ?? null, orgId ?? null, JSON.stringify(envVars), jurisdiction, Date.now(), id
     )
     this.onChange?.('project', id)
   }
@@ -1214,7 +1218,14 @@ function safeJson<T>(raw: string, fallback: T): T {
 type ProjectRow = Omit<Project, 'clientId' | 'orgId'> & { client_id?: string | null; org_id?: string | null; envVars?: string }
 
 function mapProject({ client_id, org_id, envVars, ...rest }: ProjectRow): Project {
-  return { ...rest, clientId: client_id ?? null, orgId: org_id ?? null, envVars: safeJson<Record<string, string>>(envVars as string, {}) }
+  return {
+    ...rest,
+    clientId: client_id ?? null,
+    orgId: org_id ?? null,
+    envVars: safeJson<Record<string, string>>(envVars as string, {}),
+    // A value written by a newer build, or typed by hand, is treated as unset rather than trusted.
+    jurisdiction: isJurisdiction(rest.jurisdiction) ? rest.jurisdiction : null
+  }
 }
 
 /** Terminal env vars: sane names, bounded size. Values are kept as typed. */

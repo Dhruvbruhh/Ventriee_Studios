@@ -224,6 +224,11 @@ const MIGRATIONS: string[] = [
   // Per-project environment variables for new terminal sessions.
   `
   ALTER TABLE projects ADD COLUMN envVars TEXT NOT NULL DEFAULT '{}';
+  `,
+  // Where the owner sells or operates, so the compliance screen can separate
+  // the rules of other regimes instead of asking everyone an EU question.
+  `
+  ALTER TABLE projects ADD COLUMN jurisdiction TEXT;
   `
 ]
 
