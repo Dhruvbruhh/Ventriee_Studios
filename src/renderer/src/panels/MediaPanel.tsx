@@ -72,7 +72,7 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
           )}
           {configured.length === 0 ? (
             <p className="dim text-xs" style={{ margin: '8px 0' }}>
-              No provider can produce anything yet. Add an OpenAI key in Settings → Connectors to generate images. The brief below still works and states why it cannot run.
+              No provider can produce anything yet. Add an OpenAI key in Settings → Connectors for images, or set RUNWAY_API_KEY, LUMA_AGENTS_API_KEY or HIGGSFIELD_API_KEY (<code>key id:secret</code>) in the environment for video. The brief below still works and states why it cannot run.
             </p>
           ) : null}
 

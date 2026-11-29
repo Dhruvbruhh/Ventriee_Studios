@@ -29,6 +29,12 @@ export interface MediaCapability {
   durationOptionsSec?: number[]
   /** USD per output as the provider publishes it; null when unpublished, never shown as free. */
   unitCostUsd: number | null
+  /**
+   * USD per second of output, for a provider that publishes a per-second rate
+   * instead of a per-output one (Runway: 12 credits/s at $0.01 a credit). Used
+   * only when `unitCostUsd` is null and the job states its length.
+   */
+  perSecondUsd?: number
 }
 
 export interface MediaAdapter {
@@ -43,8 +49,8 @@ export interface MediaAdapter {
 
 /**
  * Adapters in fallback order. The first one that can do the job, and has its key,
- * is chosen. Luma and Runway are registered so their real limits are reported
- * instead of imagined; neither is claimed to work.
+ * is chosen. Every provider here has a request written against its official API;
+ * a provider that cannot do a job says so in words rather than pretending.
  */
 export const MEDIA_ADAPTERS: MediaAdapter[] = [
   {
@@ -69,11 +75,35 @@ export const MEDIA_ADAPTERS: MediaAdapter[] = [
   },
   {
     id: 'runway-video',
-    label: 'Runway video (not connected)',
+    // Runway Dev API: POST /v1/text_to_video with gen4.5, then GET /v1/tasks/{id}.
+    // Credits are $0.01 each on their published rate, so 12 credits a second is
+    // a real published price and can be shown, unlike Luma's plan-dependent one.
+    label: 'Runway video (Gen-4.5)',
     envKey: 'RUNWAY_API_KEY',
-    note: 'Video generation is a create-then-poll job; no adapter is written for it yet.',
+    note: 'Text-to-video with gen4.5. Billed in Runway credits at $0.01 each; 12 credits per second of output.',
     capabilities: [
-      { modality: 'video', produces: false, aspectRatios: [], maxWidth: null, maxHeight: null, durationsSec: null, unitCostUsd: null }
+      { modality: 'video', produces: true, aspectRatios: ['16:9', '9:16'], maxWidth: 1280, maxHeight: 1280, durationsSec: [2, 10], unitCostUsd: null, perSecondUsd: 0.12 }
+    ]
+  },
+  {
+    id: 'higgsfield-image',
+    // Higgsfield: POST /higgsfield-ai/soul/standard, then poll /requests/{id}/status.
+    // Publishes no per-image dollar rate, so the price stays unknown.
+    label: 'Higgsfield images (SOUL)',
+    envKey: 'HIGGSFIELD_API_KEY',
+    note: 'Text-to-image with SOUL. Billed in Higgsfield credits; no per-image rate is published for this endpoint.',
+    capabilities: [
+      { modality: 'image', produces: true, aspectRatios: ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16'], maxWidth: 1920, maxHeight: 1080, durationsSec: null, unitCostUsd: null }
+    ]
+  },
+  {
+    id: 'higgsfield-video',
+    // Higgsfield: POST /bytedance/seedance-2.5/text-to-video, same status poll.
+    label: 'Higgsfield video (Seedance 2.5)',
+    envKey: 'HIGGSFIELD_API_KEY',
+    note: 'Text-to-video with Seedance 2.5. Billed in Higgsfield credits; the per-second rate is not published on the endpoint.',
+    capabilities: [
+      { modality: 'video', produces: true, aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'], maxWidth: 1920, maxHeight: 1080, durationsSec: [4, 30], unitCostUsd: null }
     ]
   }
 ]
@@ -133,11 +163,21 @@ function refusal(job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'd
   if (cap.durationsSec) {
     const [min, max] = cap.durationsSec
     if (job.durationSec === null || job.durationSec < min || job.durationSec > max) return `needs ${min}-${max}s of footage`
+    // Every timed provider here takes whole seconds; silently rounding would
+    // deliver a shorter clip than the owner asked for.
+    if (!Number.isInteger(job.durationSec)) return `needs a whole number of seconds, not ${job.durationSec}s`
   }
   if (cap.durationOptionsSec && !cap.durationOptionsSec.includes(Number(job.durationSec))) {
     return `only makes ${cap.durationOptionsSec.map((d) => `${d}s`).join(' or ')} clips, not ${job.durationSec ?? 'no'}s`
   }
   return null
+}
+
+/** What the chosen adapter would charge: a published per-output price, else its per-second rate. */
+export function mediaPriceUsd(cap: MediaCapability, durationSec: number | null): number | null {
+  if (cap.unitCostUsd !== null) return cap.unitCostUsd
+  if (cap.perSecondUsd === undefined || durationSec === null || !Number.isFinite(durationSec) || durationSec <= 0) return null
+  return Math.round(cap.perSecondUsd * durationSec * 100) / 100
 }
 
 /**
@@ -167,7 +207,7 @@ export function checkMediaJob(
       if (!needsKey.includes(adapter.envKey)) needsKey.push(adapter.envKey)
       continue
     }
-    return { ok: true, adapter: adapter.id, tried, needsKey, estimatedUsd: cap.unitCostUsd }
+    return { ok: true, adapter: adapter.id, tried, needsKey, estimatedUsd: mediaPriceUsd(cap, job.durationSec) }
   }
   return { ok: false, adapter: null, tried, needsKey, estimatedUsd: null }
 }

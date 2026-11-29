@@ -58,7 +58,8 @@ describe('runMediaJob', () => {
     const d = deps({ key: () => null })
     const result = await runMediaJob(root, JOB, d)
     expect(result.ok).toBe(false)
-    expect(result.check.needsKey).toEqual(['OPENAI_API_KEY'])
+    // Every image provider is named, not just the first one tried.
+    expect(result.check.needsKey).toEqual(['OPENAI_API_KEY', 'HIGGSFIELD_API_KEY'])
     expect(d.calls).toEqual([])
   })
 

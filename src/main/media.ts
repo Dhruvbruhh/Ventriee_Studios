@@ -135,9 +135,137 @@ async function lumaVideo(job: MediaJobRequest, key: string, fetchImpl: typeof fe
 }
 
 /**
- * Check, brief, then (unless dry) produce. Never throws for a refusal: the
- * brief carries the reasons. A provider or disk failure is reported in `error`.
+ * Fetch the finished asset. The URL is signed by the provider, so the key is not
+ * sent with it: it would leak into a third-party CDN's logs for no benefit.
+ *
+ * The served type wins over what the provider promised, because the extension is
+ * decided from it: an mp4 named `.png` is a real defect, not a cosmetic one.
  */
+async function download(url: string, fetchImpl: typeof fetch, fallbackMime: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(300_000) })
+  if (!res.ok) throw new Error(`The generated file could not be downloaded (HTTP ${res.status})`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  const served = (res.headers?.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  return { bytes, mime: /^(image|video)\//.test(served) ? served : fallbackMime }
+}
+
+/**
+ * Runway Dev API, gen4.5 text-to-video. Submit a task, poll it, then download the
+ * output. Every generation endpoint is asynchronous and reports its own credits.
+ */
+async function runwayVideo(job: MediaJobRequest, key: string, fetchImpl: typeof fetch, clock: NonNullable<MediaDeps['clock']>): Promise<{ bytes: Uint8Array; mime: string; cost: string | null }> {
+  interface Task { id?: string; status?: string; failure?: string; failureCode?: string; output?: string[]; cost?: { credits?: number } }
+  // The version header is required by every Runway endpoint.
+  const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json', 'X-Runway-Version': '2024-11-06' }
+
+  const read = async (res: Response): Promise<Task> => {
+    const text = await res.text().catch(() => '')
+    let body: Task & { error?: string; message?: string } = {}
+    try { body = JSON.parse(text) } catch { /* not JSON */ }
+    if (res.ok) return body
+    const said = body?.error || body?.message || text.trim().slice(0, 300)
+    if (res.status === 401 || res.status === 403) throw new Error(`Runway rejected the API key (HTTP ${res.status}). Check RUNWAY_API_KEY in the environment.`)
+    if (res.status === 429) throw new Error(`Runway's rate limit or credit balance was reached (HTTP 429)${said ? `: ${said}` : ''}`)
+    throw new Error(`Runway request failed (HTTP ${res.status})${said ? `: ${said}` : ''}`)
+  }
+
+  const polled = await createThenPoll<Task>({
+    submit: async () => {
+      const res = await fetchImpl('https://api.dev.runwayml.com/v1/text_to_video', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: 'gen4.5',
+          promptText: job.style.trim() ? `${job.prompt}. Visual direction: ${job.style.trim()}` : job.prompt,
+          // gen4.5 accepts only these two pixel ratios; the size is the ratio.
+          ratio: job.aspectRatio === '9:16' ? '720:1280' : '1280:720',
+          duration: Math.round(job.durationSec ?? 5)
+        }),
+        signal: AbortSignal.timeout(120_000)
+      })
+      const created = await read(res)
+      if (!created.id) throw new Error('Runway accepted the request but returned no task id')
+      return { id: created.id }
+    },
+    poll: async (id) => read(await fetchImpl(`https://api.dev.runwayml.com/v1/tasks/${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(60_000) })),
+    state: (t) => (t.status === 'SUCCEEDED' ? 'done' : t.status === 'FAILED' || t.status === 'CANCELLED' ? 'failed' : 'pending'),
+    failure: (t) => (t.failure ? `${t.failure}${t.failureCode ? ` (${t.failureCode})` : ''}` : null),
+    // Runway refunds a cancelled task, so this really does stop the spend.
+    cancel: async (id) => { await fetchImpl(`https://api.dev.runwayml.com/v1/tasks/${encodeURIComponent(id)}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(30_000) }) },
+    timing: VIDEO_TIMING
+  }, clock)
+
+  if (!polled.ok) throw new Error(polled.error ?? 'Runway did not produce the video')
+  const url = polled.job?.output?.find(Boolean)
+  if (!url) throw new Error('Runway reported the task as succeeded but returned no output URL')
+  const credits = polled.job?.cost?.credits
+  const downloaded = await download(url, fetchImpl, 'video/mp4')
+  return { ...downloaded, cost: typeof credits === 'number' ? `${credits} Runway credits` : null }
+}
+
+/**
+ * Higgsfield: one asynchronous request lifecycle for every model. The credential
+ * is a key id and secret pair sent as `Key <id>:<secret>`, so the single stored
+ * variable holds both.
+ */
+async function higgsfield(job: MediaJobRequest, key: string, fetchImpl: typeof fetch, clock: NonNullable<MediaDeps['clock']>): Promise<{ bytes: Uint8Array; mime: string; cost: string | null }> {
+  interface Status { status?: string; request_id?: string; status_url?: string; cancel_url?: string; error?: string; images?: Array<{ url?: string }>; video?: { url?: string } }
+  const headers = { authorization: `Key ${key}`, 'content-type': 'application/json', accept: 'application/json' }
+  const video = job.modality === 'video'
+  const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
+
+  const read = async (res: Response): Promise<Status> => {
+    const text = await res.text().catch(() => '')
+    let body: Status & { detail?: unknown } = {}
+    try { body = JSON.parse(text) } catch { /* not JSON */ }
+    if (res.ok) return body
+    const said = typeof body?.detail === 'string' ? body.detail : text.trim().slice(0, 300)
+    if (res.status === 401) throw new Error(`Higgsfield rejected the credentials (HTTP 401). HIGGSFIELD_API_KEY must be "<key id>:<secret>".`)
+    if (res.status === 403) throw new Error('Higgsfield refused the request because the account has insufficient credit (HTTP 403).')
+    if (res.status === 429) throw new Error(`Higgsfield's queue is full (HTTP 429)${said ? `: ${said}` : ''}`)
+    throw new Error(`Higgsfield request failed (HTTP ${res.status})${said ? `: ${said}` : ''}`)
+  }
+
+  const polled = await createThenPoll<Status>({
+    submit: async () => {
+      const url = video
+        ? 'https://api.higgsfield.ai/bytedance/seedance-2.5/text-to-video'
+        : 'https://api.higgsfield.ai/higgsfield-ai/soul/standard'
+      const body = video
+        ? {
+            prompt,
+            duration: Math.round(job.durationSec ?? 5),
+            // Both endpoints name the same tiers, so the job's height decides it.
+            resolution: job.height > 720 ? '1080p' : '720p',
+            aspect_ratio: job.aspectRatio
+          }
+        : { prompt, aspect_ratio: job.aspectRatio, resolution: job.height > 720 ? '1080p' : '720p', batch_size: 1 }
+      const created = await read(await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(120_000) }))
+      if (!created.request_id) throw new Error('Higgsfield accepted the request but returned no request id')
+      return { id: created.request_id }
+    },
+    // Poll the documented status URL: the submission returns the same one, and
+    // only the request id is needed to rebuild it.
+    poll: async (id) => read(await fetchImpl(statusUrl(id), { headers, signal: AbortSignal.timeout(60_000) })),
+    state: (s) => (s.status === 'completed' ? 'done' : s.status === 'failed' || s.status === 'nsfw' || s.status === 'canceled' ? 'failed' : 'pending'),
+    failure: (s) => s.error ?? (s.status === 'nsfw' ? 'content moderation rejected it' : null),
+    // Only a queued request can be cancelled; anything later returns 400, which
+    // the runner swallows so the real reason survives.
+    cancel: async (id) => { await fetchImpl(cancelUrl(id), { method: 'POST', headers, signal: AbortSignal.timeout(30_000) }) },
+    timing: VIDEO_TIMING
+  }, clock)
+
+  if (!polled.ok) throw new Error(polled.error ?? 'Higgsfield did not produce the asset')
+  const url = video ? polled.job?.video?.url : polled.job?.images?.find((i) => i.url)?.url
+  if (!url) throw new Error('Higgsfield reported the request as completed but returned no output URL')
+  const downloaded = await download(url, fetchImpl, video ? 'video/mp4' : 'image/png')
+  return { ...downloaded, cost: null }
+}
+
+/** The documented status URL, for the one call that cannot use the returned one. */
+const statusUrl = (id: string) => `https://api.higgsfield.ai/requests/${encodeURIComponent(id)}/status`
+const cancelUrl = (id: string) => `https://api.higgsfield.ai/requests/${encodeURIComponent(id)}/cancel`
+
 export async function runMediaJob(root: string, request: unknown, deps: MediaDeps, options: { dryRun?: boolean } = {}): Promise<MediaResult> {
   const job = validJob(request)
   const env = Object.fromEntries(MEDIA_ADAPTERS.flatMap((a) => (a.envKey ? [[a.envKey, deps.key(a.envKey) ?? undefined]] : [])))
@@ -154,6 +282,8 @@ export async function runMediaJob(root: string, request: unknown, deps: MediaDep
     let produced: { bytes: Uint8Array; mime: string; cost?: string | null }
     if (check.adapter === 'openai-images') produced = await openAiImage(job, deps.key('OPENAI_API_KEY')!, deps.fetchImpl ?? fetch)
     else if (check.adapter === 'luma-video') produced = await lumaVideo(job, deps.key('LUMA_AGENTS_API_KEY')!, deps.fetchImpl ?? fetch, clock)
+    else if (check.adapter === 'runway-video') produced = await runwayVideo(job, deps.key('RUNWAY_API_KEY')!, deps.fetchImpl ?? fetch, clock)
+    else if (check.adapter === 'higgsfield-image' || check.adapter === 'higgsfield-video') produced = await higgsfield(job, deps.key('HIGGSFIELD_API_KEY')!, deps.fetchImpl ?? fetch, clock)
     else throw new Error(`${adapter?.label ?? check.adapter} has no request implemented`)
     const path = deps.write(root, withExtension(job.path, produced.mime), produced.bytes)
     return { ...base, path, cost: produced.cost ?? null }

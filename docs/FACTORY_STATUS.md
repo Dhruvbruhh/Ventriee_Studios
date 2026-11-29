@@ -9,16 +9,15 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 17 was a driver fix, not a roadmap item: the reported gate failure was the
-suite, not the product. The dispatch test the driver saw time out passes in 434ms
-here, and the suite is green under 10x CPU contention. R23 to R30 remain, R23 next.
+Round 18 shipped R23: Runway's official API and Higgsfield (image and video) on the R22
+create-then-poll runner, with per-second pricing where a provider publishes it. R24 (3D) is
+next, then R25 to R30 in order.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 890 passed, 1 skipped (143 files passed, 1 skipped), also
-  green with ten busy-loops saturating every core
+- `npx vitest run`: 920 passed, 1 skipped (145 files passed, 1 skipped)
 
 ## Round log
 
@@ -122,7 +121,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 ## Gaps pass checklist (owner-added after R21)
 
 - [x] R22 Video adapter: create-then-poll jobs
-- [ ] R23 Second video adapter (Runway) and Higgsfield
+- [x] R23 Second video adapter (Runway) and Higgsfield
 - [ ] R24 3D assets
 - [ ] R25 Lean-code gate that blocks bloat
 - [ ] R26 Skill matching by ranking, pluggable scorer
@@ -568,11 +567,44 @@ Both were load artifacts, and both were real enough to fix.
 - No roadmap item was started this round, deliberately. A round that leaves the
   gate red poisons every round after it.
 
+## Round 18 (2026-11-29): R23 second video adapter and Higgsfield
+
+- `src/main/media.ts`: two real adapters on the R22 runner. **Runway** (`gen4.5`):
+  `POST /v1/text_to_video`, poll `GET /v1/tasks/{id}`, download `output[0]`, with the
+  required `X-Runway-Version: 2024-11-06` header on every call. gen4.5 only makes
+  `1280:720` or `720:1280`, so the requested ratio picks one instead of pretending to
+  honour 1:1; 2-10 whole seconds; `DELETE /v1/tasks/{id}` cancels a timed-out job and
+  Runway refunds it. **Higgsfield**: one lifecycle for both modalities, credential as
+  `Authorization: Key <id>:<secret>` (one variable holds both), images to
+  `/higgsfield-ai/soul/standard`, video to `/bytedance/seedance-2.5/text-to-video`, polled
+  at `/requests/{id}/status` and cancelled at `/requests/{id}/cancel`. Its four terminal
+  states are all handled: `nsfw` is reported as content moderation, 403 as an empty
+  balance, 429 as a full queue.
+- `src/shared/media.ts`: `MediaCapability.perSecondUsd` + `mediaPriceUsd` price a timed job
+  from a published per-second rate, so a 5s Runway clip shows `$0.60` (12 credits/s at
+  $0.01) in the brief and forecast. Higgsfield publishes no dollar rate, so it stays
+  unknown, never free. Two adapters replaced their "not connected" entries; the registry
+  now has five (`openai-images`, `luma-video`, `runway-video`, `higgsfield-image`,
+  `higgsfield-video`).
+- A real bug was caught while testing: `refusal` bounded a duration but never checked it
+  was whole, so `4.5s` was accepted and then rounded to `5`. It is refused in words now.
+  The download also takes the extension from the served `content-type`, so a webm served
+  for an mp4 request is written as `.webm` rather than mislabelled.
+- `MediaPanel`'s empty state names the three video variables and Higgsfield's key shape.
+- Tests: `tests/media-runway.test.ts` (15) and `tests/media-higgsfield.test.ts` (16).
+  Two assertions in `tests/media.test.ts` and `tests/media-adapter.test.ts` were updated
+  for the five-adapter registry, not weakened.
+- Gates: both tsc configs clean, vitest 920 passed / 1 skipped.
+- Honest limits: no live HTTP round trip for either provider (both need the owner's key;
+  the transport is faked). Runway's output URLs expire in 24-48 hours, so the download
+  happens inside the same run. Higgsfield can only cancel a queued request; a running one
+  answers 400, which the runner swallows so the real reason survives.
+
 ## Next round starts here
 
-R23: Runway's official API on the R22 runner, then Higgsfield. If an API is not public or
-needs terms the owner must accept, register it as incapable with that exact reason instead
-of guessing endpoints. Then R24 (3D on the same runner), R25 to R30 in order.
+R24: a 3D adapter (text or image to GLB) on the same runner for one provider with an
+official API, plus the build side: the frontend worker gets the GLB path and the relevant
+3D skills, and visual QA checks the canvas renders. Then R25 to R30 in order.
 
 Two honest gaps carried forward from R11:
 
@@ -592,10 +624,10 @@ Two honest gaps carried forward from R11:
 - An OpenAI API key (or another provider's key) to generate a real image end to end. The
   image adapter is implemented and tested against a fake transport; the live HTTP call is
   the only untested part.
-- A Luma API key in `LUMA_AGENTS_API_KEY` to generate a real video end to end. The video
-  adapter (submit, poll, download) is implemented and tested against a fake transport; the
-  live HTTP round trip is the only untested part. Confirm whether Runway is the second
-  video provider to write an adapter for (R23).
+- A Luma API key in `LUMA_AGENTS_API_KEY`, a Runway key in `RUNWAY_API_KEY`, or Higgsfield
+  credentials in `HIGGSFIELD_API_KEY` (as `key id:secret`) to generate real video or a
+  Higgsfield image end to end. All four adapters are implemented and tested against a fake
+  transport; the live HTTP round trip is the only untested part.
 - A Supabase project and keys if cloud sync or remote should be exercised for real.
 - Paid provider keys and a budget decision for any non-local model work.
 - Legal sign-off on every finding marked `legalJudgement`.
@@ -612,11 +644,12 @@ Two honest gaps carried forward from R11:
   checks catch a minority of real barriers: keyboard traps, focus order and screen-reader
   announcements still need a person.
 - No licence verification against real registries; static headers and symbols only.
-- Media: OpenAI images and Luma video (Ray 3.2) are implemented; audio and 3D adapters are
-  registered as incapable. Video is a multi-minute job, so a generate request holds the IPC
-  call until the provider finishes or the 10-minute deadline cancels the wait. Per-output
-  prices are shown as unknown: Luma bills in credits whose dollar value depends on the plan,
-  and OpenAI publishes no per-image rate here.
+- Media: OpenAI images, Luma video (Ray 3.2), Runway video (Gen-4.5) and Higgsfield (SOUL
+  images, Seedance 2.5 video) are implemented; audio and 3D adapters are still registered as
+  incapable. Video is a multi-minute job, so a generate request holds the IPC call until the
+  provider finishes or the 10-minute deadline cancels the wait. Prices are shown as unknown
+  where the provider publishes none (Luma credits, Higgsfield, OpenAI per-image); Runway is
+  the only one with a published dollar rate, 12 credits a second at $0.01 a credit.
 - The lean-code gate proves duplication and nothing else. Dead declarations, unmentioned
   new dependencies and oversized changes are advisory for the reviewer. A copied block
   whose identifiers were all renamed is invisible to it, and the gate does not judge

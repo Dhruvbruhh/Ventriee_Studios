@@ -125,6 +125,12 @@ Runway's official API on the R22 runner, then Higgsfield's official API (image a
 if it documents one. If an API is not public or needs terms the owner must accept,
 register it as incapable with that exact reason instead of guessing endpoints.
 
+**Done.** Runway `gen4.5` (submit, poll, refund-cancelling delete) and Higgsfield (one
+request lifecycle for SOUL images and Seedance 2.5 video) in `src/main/media.ts`; a
+published per-second rate for Runway in `mediaPriceUsd`. Tests: `tests/media-runway.test.ts`,
+`tests/media-higgsfield.test.ts`. Limits: no live round trip without the owner's keys;
+Higgsfield can only cancel a queued request.
+
 ### R24. 3D assets
 A 3D adapter (text or image to GLB) on the same runner for one provider with an official
 API, plus the build side: when a plan needs 3D, the frontend worker gets the GLB path and

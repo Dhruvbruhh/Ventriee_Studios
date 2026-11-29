@@ -46,7 +46,7 @@ describe('checkMediaJob', () => {
     const check = checkMediaJob(job(), {})
     expect(check.ok).toBe(false)
     expect(check.adapter).toBeNull()
-    expect(check.needsKey).toEqual(['OPENAI_API_KEY'])
+    expect(check.needsKey).toEqual(['OPENAI_API_KEY', 'HIGGSFIELD_API_KEY'])
     expect(check.tried[0]).toEqual({ adapter: 'openai-images', reason: 'needs OPENAI_API_KEY, which is not configured' })
   })
 
@@ -114,7 +114,7 @@ describe('mediaBrief', () => {
 describe('mediaProviders', () => {
   it('reports configured state without ever exposing the key', () => {
     const list = mediaProviders({ OPENAI_API_KEY: 'sk-secret-value' })
-    expect(list.map((p) => p.id)).toEqual(['openai-images', 'luma-video', 'runway-video'])
+    expect(list.map((p) => p.id)).toEqual(['openai-images', 'luma-video', 'runway-video', 'higgsfield-image', 'higgsfield-video'])
     expect(list[0].configured).toBe(true)
     expect(list[1].configured).toBe(false)
     expect(JSON.stringify(list)).not.toContain('sk-secret-value')

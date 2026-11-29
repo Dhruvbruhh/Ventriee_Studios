@@ -1010,3 +1010,45 @@ real, and one of them was a product bug.
   found by watching the first version pass without the fix.
 - Gates: both tsc configs clean, `vitest run` 890 passed / 1 skipped, also green under 10x
   CPU contention. No roadmap item this round on purpose: the gate had to be green first.
+
+## Factory round 18: R23 second video adapter and Higgsfield
+
+Two providers were registered as "not connected" with invented reasons. Both now have a
+request written against their official API, on the R22 create-then-poll runner.
+
+- **Runway** (`runwayVideo`): `POST /v1/text_to_video` with `gen4.5`, poll `GET
+  /v1/tasks/{id}`, download `output[0]`. Runway requires an `X-Runway-Version: 2024-11-06`
+  header on every call, so it is sent on submit, poll and cancel. gen4.5 accepts only
+  `1280:720` and `720:1280`, so the requested ratio picks one of the two instead of
+  pretending to honour a 1:1. Duration is 2-10 whole seconds. `DELETE /v1/tasks/{id}` really
+  cancels and Runway refunds it, so a timed-out job is stopped rather than left spending.
+  `cost.credits` is recorded as reported.
+- **Higgsfield** (`higgsfield`): one lifecycle for both modalities. The credential is a key
+  id and secret pair sent as `Authorization: Key <id>:<secret>`, so one variable holds both
+  and a rejected 401 says so. Images go to `/higgsfield-ai/soul/standard`, video to
+  `/bytedance/seedance-2.5/text-to-video`, both polled at `/requests/{id}/status` and
+  cancelled at `/requests/{id}/cancel`. Its lifecycle has four terminal states, not two:
+  `failed`, `nsfw` and `canceled` are all refusals, and `nsfw` is reported as what it is
+  (content moderation) rather than as a generic failure. 403 means an empty balance and
+  429 a full queue; both are named instead of surfacing as "request failed".
+- **Pricing became honest in two directions.** `MediaCapability.perSecondUsd` plus
+  `mediaPriceUsd` price a timed job from a published per-second rate: Runway is 12 credits
+  a second at $0.01 a credit, so a 5s clip shows `$0.60` in the brief and the forecast.
+  Higgsfield publishes no per-output or per-second dollar rate here, so its price stays
+  `null` and prints as unknown, not free. The old `unitCostUsd` path is unchanged.
+- **A silent rounding bug was closed.** Every timed provider takes whole seconds, but
+  `refusal` only bounded the range, so `4.5s` was accepted and then `Math.round`ed to `5`.
+  It is now refused in words. Found while writing the Runway 2-10s test.
+- `MediaPanel`'s empty-state text named only OpenAI; it now names the three video
+  variables and the `key id:secret` shape Higgsfield needs.
+- Tests: `tests/media-runway.test.ts` (15) and `tests/media-higgsfield.test.ts` (16).
+  Two existing assertions in `tests/media.test.ts` and `tests/media-adapter.test.ts` were
+  updated because the registry now has five adapters rather than three, so `needsKey` lists
+  both image providers.
+- Gates: both tsc configs clean, `vitest run` 920 passed / 1 skipped (145 files).
+- Honest limits: the live HTTP round trip for Runway and Higgsfield is untested, because
+  both need the owner's key; the transport is tested against a fake. Runway output URLs
+  expire after 24-48 hours, so the download happens inside the same run. Higgsfield cancels
+  only a queued request; a running one returns 400, which the runner swallows so the real
+  reason survives. The output extension now follows the served `content-type`, because an
+  mp4 written as `.png` would make the preview and the browser window disagree.
