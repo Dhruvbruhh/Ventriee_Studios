@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   completionModel: '',
   editorTheme: 'ventriee',
   vimMode: false,
-  autoSave: false,
+  autoSave: 'off',
   formatOnSave: false,
   clickEffects: false,
   keybindings: [],

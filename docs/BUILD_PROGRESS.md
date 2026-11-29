@@ -1505,3 +1505,176 @@ router/planner, so a bad reply never breaks a run.
 `sanitizePlanNeeds`, `recoverGuard`, idle unload with fake timers, missing-model
 path, and a real-model test guarded with `describe.skipIf(!existsSync(model))`
 that also asserts RSS after unload returns within 150 MB of the baseline.
+
+## 2026-11-29 — VS Code-style code UI (branch vscode-ui)
+
+Goal: the Office page has no terminals, and the Code page works like VS Code
+(same layout/UI/shortcuts) without copying Microsoft branding; the app theme stays.
+
+- V1: removed the two left terminal panes (Terminal 1 / Terminal 2) from the Office
+  page; the floor now spans that area. Dead `.office-terminals` / `.with-terminals`
+  CSS removed; App.tsx dropped its now-unused TerminalView import.
+- V2: terminal escape replies (`[?1;2c` and similar device-attributes responses) no
+  longer render as text. `src/shared/terminalClean.ts` strips DA request/reply
+  escapes from terminal output in the display path; `tests/terminal.test.ts` covers it.
+- V3: Code workspace layout reworked toward VS Code:
+  - Activity bar: thin vertical icon column (Explorer → Search → Source Control → Run
+    and Debug → Extensions → Testing, then Graph/Agents/Outline/History/GitHub; bottom
+    Accounts/Manage). Active item has a left accent bar; clicking the active view
+    collapses the sidebar; Ctrl+B toggles it.
+  - Sidebar: resizable (drag), caps view title header; views unchanged.
+  - Editor tabs: preview tab (italic, replaced on single click, pinned by double-click
+    or edit), dirty dot that becomes an X on hover, middle-click close, split right,
+    breadcrumbs under tabs, title-action icons (save/reload/save-copy/ask/preview) at
+    the right of the tab row instead of the old toolbar strip; Save stays Ctrl+S.
+    Clean empty-state watermark with shortcut keys.
+  - Bottom panel: Problems / Output / Debug Console / Terminal tabs, maximise button,
+    plus multi-terminal (a "＋ New terminal" picker per terminal slot).
+  - Status bar: left = branch + sync, errors/warnings count (opens Problems), terminal/
+    tasks/commands/saved; right = Ln/Col, Spaces/Tabs, EOL, encoding, language mode,
+    notifications bell. Items are clickable.
+- V4: shortcuts added in the code keydown map: Ctrl+Shift+P (already), Ctrl+P
+  (already), Ctrl+B, Ctrl+J, Ctrl+`, Ctrl+\, Ctrl+W, Ctrl+Tab, Ctrl+Shift+E/F/G/D/X,
+  Ctrl+, (palette stand-in for settings), F1.
+- V5: reused existing views, Monaco setup, terminal component, git/github panels,
+  debugger and tests panel; no new dependencies. `src/shared/vscode.ts` holds the pure
+  activity/shortcut/preview data so it can be tested without mounting the UI.
+- V6: `tests/vscode-layout.test.ts` (activity order/labels, caps titles, shortcut map,
+  preview rule) and `tests/code-ui.test.ts` gained a rendered activity-bar check.
+- Gates: node + web tsc clean; relevant vitest green (code-ui, resize, keybindings,
+  vscode-layout, terminal escape, minimal-ui, simple-mode, office-moods,
+  preview-lifecycle, r30-chat-page).
+
+## 2026-11-29 — VS Code UI Round 2 (branch vscode-ui, V8-V14)
+
+- V8: the Code page's Terminal tab rendered an empty xterm with no prompt. Root cause:
+  a spawn race. The shell prints its prompt in the same burst that spawns it, which is
+  sent before the `termOpen` IPC reply resolves and `slot.id` is set, so the first chunk
+  was discarded. Fixed by buffering output by pty id (`pending`) until the slot claims
+  it, then replaying it. Also filtered DA replies in the input path (`onData` → `termWrite`)
+  so they are never sent to the shell to be echoed. Tests: `tests/terminal.test.ts` adds a
+  "normal prompt passes through unchanged" case (real ConPTY + PowerShell burst) and a
+  stripped-DA-before-prompt case. Verified empirically that `cleanTerminalOutput` does not
+  alter a real PowerShell startup burst.
+- V9: activity bar highlighted two items after switching views (Run and Debug + GitHub).
+  Extracted `activityActive(id, sidebar, panel)` so exactly one item is active and it
+  matches the shown view. Test added in `tests/vscode-layout.test.ts`.
+- V10: Explorer rebuilt (`src/renderer/src/editor/Explorer.tsx`): pill buttons removed;
+  hover icon actions (New File, New Folder, Refresh, Collapse All) in the section header;
+  collapsible OPEN EDITORS + FOLDER sections; indent guides via `--guide-left`; file icons;
+  F2 rename; Delete key delete (confirm); right-click context menu (New File, New Folder,
+  Rename, Delete, Copy Path, Reveal in System Explorer, Open in Integrated Terminal).
+  Reveal reuses `revealFile`; Open in Integrated Terminal reuses the Run panel with
+  `cd "<folder>"`.
+- V11: tabs now drag to reorder (reorders the `tabs` Map, whose insertion order is the
+  visible order) and have a right-click menu (Close, Close Others, Close to the Right,
+  Close Saved, Copy Path). Preview single-click/double-click pin, dirty dot → x on hover,
+  Ctrl+W, Ctrl+Tab and middle-click were already present.
+- V12: the panel now remembers its last tab; Ctrl+J restores it and Ctrl+` opens Terminal.
+  Problems lists real Monaco diagnostics with click-to-go; Output shows run/agent output;
+  panel drag-resize was already present.
+- V13: status bar EOL is now a clickable CRLF/LF toggle (`nextEol`); the git branch button
+  opens Source Control; the "TS: N files, N packages" count only shows for a project with
+  TypeScript/JavaScript sources.
+- V14: the Explorer has collapsible OPEN EDITORS + FOLDER sections; Source Control already
+  renders STAGED CHANGES + CHANGES.
+- Gates: node + web tsc clean; relevant vitest green (terminal, vscode-layout, code-ui,
+  resize). Not clicked through in the running app.
+
+
+## Round 4 — complete the IDE (V19–V26)
+
+- V19: Search view committed earlier (match/whole-word/regex toggles, include/exclude,
+  grouped counts, click-to-open at line, Replace / Replace All in open tabs).
+- V20: Source Control finalised: per-file stage/unstage plus a discard action (↶), the
+  commit box commits on Ctrl+Enter, clicking a change opens a side-by-side Monaco diff
+  (`gitDiff` → `DiffView`), and the branch picker (switch/create) lives in the view.
+- V21: Settings editor (`SettingsView.tsx`) opens in the editor area on Ctrl+; searchable,
+  live-applying rows for font size, tab size, word wrap, minimap, theme, auto save
+  (off/afterDelay) and format on save, with a Modified marker. `autoSave` became
+  `'off' | 'afterDelay'` in `AppSettings` (main sync, palette toggle and editor honour it).
+  Note: a JSX parser quirk (`value={a ?? 13}` combined with an inline arrow using
+  `e.target`) threw TS1005; fixed by extracting handlers and a `clamp` helper.
+- V22: Monaco editor essentials (Ctrl+F/H/G/D, Ctrl+Shift+O, Shift+Alt+F, Alt+Up/Down,
+  Shift+Alt+Down, Ctrl+/, Alt+Click) are left to Monaco; `tests/vscode-layout.test.ts`
+  now pins that our shortcut map never claims them.
+- V23: auto save (afterDelay) and format on save are honoured; dirty state survives tab
+  switches (models stay alive in the tab map).
+- V24: Ctrl+K then Ctrl+S opens the keyboard-shortcuts page (chord in the keydown
+  handler). The page lists every command + keybinding, searchable, with record/reset/import.
+- V25: toasts moved to the bottom-right (VS Code style); the bell already opened the
+  notifications list.
+- V26: welcome page when no file is open: New File (reuses the create-file modal), Open
+  Folder (`pickFolder` → `createProject` with the empty template on the existing folder),
+  Clone Git Repository (new `project:clone` IPC: `git clone --depth 1` into a chosen
+  parent, then opens it as a project) and recent projects (`selectProject`), plus shortcut
+  hints.
+- Gates: node + web tsc clean; vitest green (vscode-layout, keybindings, code-ui,
+  terminal). Clone and the welcome page are not clicked through in the running app.
+
+## Round 5 — review of V19–V26 in the running app (V27–V31)
+
+- V27: Settings and Keyboard Shortcuts now open as editor-area tabs, not overlays. Both
+  render inside `.code-editor-body` with an opaque background (Welcome hidden; Monaco
+  hidden), appear as "Settings" / "Keyboard Shortcuts" pseudo-tabs in the tab strip
+  (active accent bar, close X), and close on Ctrl+W. `KeybindingsModal` was converted
+  from a Modal to the same full-bleed `settings-view` layout used by Settings.
+- V28: Search redesigned like VS Code: Match Case (Aa) / Whole Word (ab) / Regex (.*)
+  toggles are icon buttons inside the right end of the search input; a chevron at the
+  left toggles a Replace row with Replace / Replace All (Replace All is a project-wide
+  `FileService.replaceAll` over all matching files, with a confirm showing match/file
+  counts); include/exclude globs are full-width inputs under a "…" toggle, empty by
+  default; search runs as you type (debounced 300 ms). Tests: `tests/files.test.ts`
+  covers replace-across-files (counts, matchCase, include).
+- V29: Source Control matches VS Code: commit message box + Commit (Ctrl+Enter) at the
+  top, then STAGED CHANGES and CHANGES. Fetch/Pull/Push, Set Remote… and Create Branch…
+  moved into a "…" menu in the view title bar; the branch dropdown/forms were removed
+  from the body. The status-bar branch item now opens a quick pick to switch branches or
+  create one (guarded when the working tree is dirty).
+- V30: Welcome "Recent" now shows each project as the project name with its path after a
+  space in a dimmer, smaller style; capped at 5.
+- V31: sidebar views keep consistent padding; the search view uses the same 10px left
+  padding as the explorer/other views.
+- Gates: node + web tsc clean; vitest green (files, vscode-layout, code-ui).
+
+## 2026-11-29 — VS Code-style IDE complete (branch vscode-ui)
+
+- Code page is a complete VS Code-class IDE: vertical activity bar with single-active
+  highlight, resizable side bar with collapsible sections, preview-tab editor (italic
+  preview, double-click/edit pins, dirty dot, Ctrl+W, Ctrl+Tab, middle-click, drag
+  reorder, right-click menu with role=menu/menuitem), breadcrumbs, bottom panel
+  (Problems/Output/Debug Console/Terminal, multi-terminal, maximise, drag-resize),
+  and a status bar (branch, Errors/Warnings count, Ln/Col, Spaces, encoding, EOL,
+  language mode, bell).
+- Views: Explorer (hover icon actions, F2 rename, Delete with confirm, context menu,
+  indent guides, file icons, 22px rows), Search (Aa/ab/.* toggles, replace-all
+  across files with count confirm, include/exclude globs, debounced 300ms), Source
+  Control (commit box Ctrl+Enter, STAGED/CHANGES, per-file stage/unstage/discard,
+  side-by-side Monaco diff, "…" menu), Settings editor (Ctrl+,) and Keyboard
+  Shortcuts (Ctrl+K Ctrl+S) opened as editor tabs, Welcome page with Recent.
+- Shortcuts follow VS Code (command palette, quick open, Ctrl+B/J/`/\/W/Tab,
+  Ctrl+Shift+E/F/G/D/X, Ctrl+,); Monaco essentials stay Monaco-owned (a test pins
+  our map never claims them). Auto save (off/afterDelay) and format-on-save honoured.
+- Terminal prompt bug fixed at the source: a pending buffer replays the first chunk
+  after termOpen resolves; device-attributes replies are filtered in the input path.
+- Gates: node + web tsc clean; vitest 1065 passed / 1 skipped (full suite); the
+  vscode-layout, code-ui, terminal, resize and r31-renderer suites all green.
+
+## Round 6 — review of V19–V26 in the running app (V32–V34)
+
+- V32: Settings and Keyboard Shortcuts previously were two independent booleans, so both
+  could be true and both rendered stacked on top of each other. They are now a single
+  `specialTab: 'settings' | 'keys' | null` state, and every transition funnels through a
+  shared `nextSpecialTab` helper. Opening one replaces the other; activating a file editor
+  clears it. The monaco surface and Welcome gate on `!specialTab`. Tests pin the mutual-
+  exclusion, toggle and close rules.
+- V33: the Keyboard Shortcuts table is now built from the same canonical `SHORTCUTS` map the
+  key handler implements (via `shortcutTableRows`), so a working key can never show "–".
+  Keys were added for Explorer (Ctrl+Shift+E), Source Control (Ctrl+Shift+G), Extensions
+  (Ctrl+Shift+X), Close editor (Ctrl+W), Keyboard Shortcuts (Ctrl+K Ctrl+S); added the
+  missing "View: Toggle Panel" (Ctrl+J) and "View: Command Palette" (Ctrl+Shift+P) commands.
+  Tests: every handler-map key appears in the table, no key outside the map is shown, and no
+  command is listed twice.
+- V34: when a Settings or Keyboard Shortcuts tab is active the breadcrumb row shows the tab
+  name instead of "Open a file to begin".
+- Gates: node + web tsc clean; vitest green (vscode-layout — 24 tests).

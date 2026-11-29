@@ -726,8 +726,13 @@ export interface AppSettings {
   /** Monaco theme: 'ventriee' or an installed extension theme id. */
   editorTheme: string
   vimMode: boolean
-  /** Save edited files a second after typing stops. */
-  autoSave: boolean
+  /** Editor display settings; defaults match the built-in workspace. */
+  editorFontSize?: number
+  editorTabSize?: number
+  editorWordWrap?: boolean
+  editorMinimap?: boolean
+  /** Auto-save mode: 'off' or 'afterDelay' (a second after typing stops). */
+  autoSave: 'off' | 'afterDelay'
   /** Format with the project's Prettier (or the language's formatter) before each save. */
   formatOnSave: boolean
   /** Anime impact effects (Sakuga VFX) on sends, confirms, finished tasks and notices. */

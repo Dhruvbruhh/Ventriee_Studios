@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TerminalService, shells, spawnOptions, wslDistros } from '../src/main/terminal'
+import { cleanTerminalOutput } from '../src/shared/terminalClean'
 
 const service = new TerminalService()
 const dir = mkdtempSync(join(tmpdir(), 'ventriee-term-'))
@@ -66,8 +67,7 @@ describe('shells', () => {
     expect(stderr).not.toContain('AttachConsole failed')
   }, 40_000)
 
-  it('opens a picked shell, and only one from the detected list', async () => {
-    const list = shells()
+  it('opens a picked shell, and only one from the detected list', async () => {    const list = shells()
     expect(list[0].id).toBe('default')
     const bash = list.find((s) => s.id === 'git-bash')
     if (!bash) return
@@ -78,4 +78,24 @@ describe('shells', () => {
     expect(output).toContain('B_42')
     expect(() => service.open(1, dir, 80, 24, () => {}, () => {}, 'C:\evil.exe')).not.toThrow()
   }, 40_000)
+})
+
+describe('terminal escape replies', () => {
+  it('strips device-attributes replies and queries so they never render as text', () => {
+    expect(cleanTerminalOutput('PS C:\\> \u001b[?1;2c')).toBe('PS C:\\> ')
+    expect(cleanTerminalOutput('\u001b[>0;276;0c hi')).toBe(' hi')
+    expect(cleanTerminalOutput('\u001b[c')).toBe('')
+    expect(cleanTerminalOutput('keep \u001b[?1;0c \u001b[?62;c end')).toBe('keep   end')
+    expect(cleanTerminalOutput('plain text \r\n')).toBe('plain text \r\n')
+  })
+  it('passes a normal shell prompt through unchanged', () => {
+    // A real ConPTY + PowerShell startup burst ending in the prompt; no DA reply to strip.
+    const burst = '\u001b[?9001h\u001b[?1004h\u001b[?25l\u001b[2J\u001b[m\u001b[HPS D:\\Ventriee Studios-wt-vscode>\u001b[1C\u001b]0;powershell.exe\u0007\u001b[?25h'
+    expect(cleanTerminalOutput(burst)).toBe(burst)
+    expect(cleanTerminalOutput(burst)).toContain('PS D:\\Ventriee Studios-wt-vscode>')
+  })
+  it('strips a DA reply even when it precedes the prompt in the same chunk', () => {
+    const mixed = '\u001b[?1;2cPS C:\\> '
+    expect(cleanTerminalOutput(mixed)).toBe('PS C:\\> ')
+  })
 })

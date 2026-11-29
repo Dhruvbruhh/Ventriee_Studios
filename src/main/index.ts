@@ -10,7 +10,7 @@ import { CloudSync } from './cloud/sync'
 import { RemoteControl, ownsAttachedDevice, resolveRemoteProject, type Capability } from './remote'
 import { FileService, workspacePath } from './files'
 import { GitService } from './git'
-import type { TextFile, GitAction } from '../shared/workspace'
+import type { TextFile, GitAction, SearchOptions } from '../shared/workspace'
 import { registerRendererProtocol } from './renderer-protocol'
 import { supabaseUrl, supabaseKey, originOf, RENDERER_ORIGIN, RENDERER_SCHEME } from '../shared/auth-config'
 import { Store, newId } from './store'
@@ -450,7 +450,8 @@ function registerIpc() {
   handle(IPC.editorConfig, (event, id: string, path: string) => { const root = projectRoot(event, id); return editorConfigFor(root, workspacePath(root, path)) })
   handle(IPC.toolsLint, (event, id: string, path: string, text: string) => eslintFile(projectRoot(event, id), path, String(text)))
   handle(IPC.projectTypes, (event, id: string) => projectTypes(projectRoot(event, id), files))
-  handle(IPC.filesSearch, (event, id: string, query: string, caseSensitive: boolean) => files.search(projectRoot(event, id), query, caseSensitive === true))
+  handle(IPC.filesSearch, (event, id: string, query: string, options?: SearchOptions) => files.search(projectRoot(event, id), query, options))
+  handle(IPC.filesReplaceAll, (event, id: string, query: string, replacement: string, options?: SearchOptions) => files.replaceAll(projectRoot(event, id), query, replacement, options))
   handle(IPC.updateState, () => updater.state)
   handle(IPC.updateCheck, () => updater.check())
   handle(IPC.updateInstall, () => updater.install())
@@ -725,11 +726,13 @@ function registerIpc() {
   handle(IPC.browserClose, () => browser.close())
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
-  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string) => {
+  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string, cwd?: string) => {
     const sender = event.sender
     const send = (channel: string, payload: unknown) => { if (!sender.isDestroyed()) sender.send(channel, payload) }
     const project = store.project(id)
-    return terminals.open(sender.id, projectRoot(event, id), cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
+    const root = projectRoot(event, id)
+    const dir = typeof cwd === 'string' && cwd ? workspacePath(root, cwd) : root
+    return terminals.open(sender.id, dir, cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
   })
   handle(IPC.termWrite, (event, id: string, data: string) => terminals.write(event.sender.id, id, data))
   handle(IPC.termResize, (event, id: string, cols: number, rows: number) => terminals.resize(event.sender.id, id, cols, rows))
@@ -803,7 +806,7 @@ function registerIpc() {
     const data = (await auth.syncedData()).ventrieeSync as { editorTheme?: unknown; iconTheme?: unknown; vimMode?: unknown; autoSave?: unknown; formatOnSave?: unknown; clickEffects?: unknown; keybindings?: unknown; extensions?: unknown; syncedAt?: number } | undefined
     if (!data) return null
     const keybindings = Array.isArray(data.keybindings) ? data.keybindings.filter((b): b is { key: string; command: string } => typeof b?.key === 'string' && typeof b?.command === 'string').slice(0, 500) : []
-    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === true, formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
+    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === 'afterDelay' ? 'afterDelay' : 'off', formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
     debouncedNotify()
     const have = new Set(extensions.list().map((e) => e.id))
     return { syncedAt: Number(data.syncedAt ?? 0), missingExtensions: (Array.isArray(data.extensions) ? data.extensions : []).filter((x): x is string => typeof x === 'string' && !have.has(x)).slice(0, 100) }
@@ -961,6 +964,31 @@ function registerIpc() {
     const parent = BrowserWindow.fromWebContents(event.sender)
     const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openDirectory', 'createDirectory'] })
     return result.canceled ? null : result.filePaths[0] ?? null
+  })
+
+  handle(IPC.cloneProject, async (event, input: { url: string; parent: string }) => {
+    const url = input.url.trim()
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^git@/.test(url)) throw new Error('That does not look like a git repository URL.')
+    const parent = input.parent.trim()
+    if (!parent) throw new Error('Pick a folder to clone the repository into.')
+    if (!existsSync(parent)) mkdirSync(parent, { recursive: true })
+    const name = (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '')
+    const dest = join(parent, name)
+    await new Promise<void>((resolve, reject) => {
+      execFile('git', ['clone', '--depth', '1', '--', url, dest], { windowsHide: true, timeout: 300_000 }, (err, _out, stderr) => {
+        if (err) reject(new Error(`git clone failed: ${String(stderr || err.message).trim().split('\n').at(-1)}`))
+        else resolve()
+      })
+    })
+    const orgId = auth.session(event.sender.id)?.activeOrgId ?? null
+    const project = store.createProject({ name, path: dest, description: `Cloned from ${url}`, clientId: null, orgId })
+    store.setActiveProject(project.id)
+    const entry = windows.get(event.sender.id)
+    if (entry) entry.projectId = project.id
+    activateProject(project)
+    await refreshProviders()
+    debouncedNotify()
+    return project
   })
 
   handle(IPC.selectProject, async (event, id: string) => {

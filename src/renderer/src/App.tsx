@@ -12,7 +12,6 @@ import { Dashboard } from './components/Dashboard'
 import { SideChat } from './components/SideChat'
 import { SimpleMode } from './components/SimpleMode'
 import { OrgPicker } from './components/OrgPicker'
-import { TerminalView } from './components/Terminal'
 import { SettingsPanel } from './panels/SettingsPanel'
 import { MemoryPanel } from './panels/MemoryPanel'
 import { AutomationsPanel, SkillsPanel } from './panels/SkillsPanel'
@@ -193,11 +192,7 @@ export function App() {
         <Workspace />
       ) : workspace === 'office' ? (
         <>
-          <div className="main with-terminals">
-            {project ? <aside className="office-terminals" aria-label="Terminals">
-              <TerminalView projectId={project.id} slot="office-1" label="Terminal 1" />
-              <TerminalView projectId={project.id} slot="office-2" label="Terminal 2" />
-            </aside> : null}
+          <div className="main">
             <div className="floor-wrap">
               <Floor onNewProject={() => setNewProject(true)} />
               {selectedAgentId ? <Inspector agentId={selectedAgentId} /> : null}
