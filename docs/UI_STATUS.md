@@ -258,3 +258,54 @@ pixel sampling of screenshots (light and dark themes, 1466x779 and narrow
   review pass; this round used objective pixel sampling in place of image
   viewing.
 
+---
+
+## Round 7
+
+Verified against the running app via CDP computed-geometry audits and computed
+style checks (dark and light themes, 1466x779 and narrow 1024x700) after a clean
+bypass rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Full-page structural audit (horizontal overflow, zero-size controls, clipped
+  text, tiny fonts) across all four dock pages, all 18 launcher panels, and
+  Settings.
+- A new sibling-overlap audit to catch intra-page misalignment (the older audit
+  only caught viewport-edge overflow).
+- A source-level sweep for classes used in components that have no CSS rule
+  (unstyled elements), and for hardcoded colors bypassing tokens.
+- Launcher icon consistency across all pages.
+
+### Findings (audit-backed)
+
+- Sibling-overlap audit: every reported pair is benign layering (background
+  gradients, the sidebar resize handle, SVG icon paths). No real layout
+  collisions on any page/panel.
+- Structural audit is clean across all pages: no horizontal overflow, no
+  zero-size controls, no tiny text. The only flagged clip is the intentional
+  `.sr-only` screen-reader span (1px, off-screen) and Monaco's off-screen a11y
+  containers — both documented as harmless in earlier rounds.
+- **Unstyled component classes found and fixed**: `spinner` (preview "Starting"
+  state rendered an empty zero-size span, no spinner), `form-error` (MCP
+  plaintext-storage warning rendered as bare text), `empty-mini`, `run-undo`,
+  `plain-list`, `profile-editor`, `simple-stack`/`simple-stack-presets`/
+  `simple-stack-fields`, and `link`. Added minimal, token-consistent rules for
+  each. Verified live: `spinner` now animates (`ax-spin`), `form-error` gets the
+  danger-tinted callout treatment, empty states render as dashed cards, etc.
+- **Launcher icon inconsistency**: the Build page used a chat-bubble icon
+  (`IconChat`). Swapped to `IconPuzzle`, matching the page's build/plan purpose.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped.
+- New CSS rules confirmed live in the running app via computed-style checks;
+  launcher renders the Build item with an SVG icon.
+
+### Known / deferred
+
+- Light-theme accent (4.17) still just under AA as text (unchanged by design).
+- Visual confirmation of screenshots still needs a vision-capable review pass;
+  verification this round is structural + computed + source-review based.
+
