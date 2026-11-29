@@ -33,10 +33,10 @@
     --bg-raised: rgb(255 255 255 / 0.72);
     --status-bg: rgb(255 255 255 / 0.7);
     --status-ink: #4a2a6b;
-    --ok: #11815a;
-    --warn: #b0600f;
+    --ok: #0e6d4b;
+    --warn: #99520c;
     --err: #c0392b;
-    --info: #4f63c9;
+    --info: #4352b9;
     --radius-sm: 6px;
     --radius: 10px;
     --radius-lg: 14px;

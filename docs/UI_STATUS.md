@@ -44,3 +44,47 @@ visual review of screenshots.
   change; deferred unless the owner wants it.
 - Office floor intentionally uses a dark (ink-900) canvas palette; this is the
   design, not a bug.
+
+---
+
+## Round 2
+
+Verified against the running app via CDP geometry audits (this environment's model
+cannot render screenshots, so verification is structural + computed, not visual).
+
+### What I checked
+
+- Rebuilt the factory bypass build and launched on `--remote-debugging-port=9461`.
+- Geometry audit (1440x900) on: Code, Dashboard, Office, Chat, Settings modal,
+  and the "All pages" launcher. Also Code at a narrow 1024x700.
+- Token-level WCAG contrast for the light theme (authoritative values, not DOM
+  sampling).
+
+### Findings (audit-backed)
+
+- No overlaps, clipping, zero-size elements, or broken scroll on stable content
+  across the pages checked. The floating dock is auto-hide (slides up on show);
+  its hidden state is not a clip bug.
+- Low contrast (text on the common panel `rgb(249,228,239)`, need >= 4.5:1):
+  - `--ok #11815a` -> 4.03 FIXED -> `#0e6d4b` (5.25)
+  - `--warn #b0600f` -> 3.84 FIXED -> `#99520c` (4.87)
+  - `--info #4f63c9` -> 4.39 FIXED -> `#4352b9` (5.52)
+- `ResourcesPanel` error text used `var(--danger, #b42318)` (undefined token +
+  hardcoded color); changed to the app's `var(--err)`.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped.
+- New token values confirmed live in the running app.
+
+### Known / deferred
+
+- Dark theme still unimplemented (appearance selector sets `data-theme` with no
+  reacting CSS). Large, risky change; still deferred.
+- Pixel-level visual polish beyond structural/contrast checks cannot be
+  confirmed in this environment (no vision-capable model available). Recommend a
+  vision-capable review pass of the screenshots before claiming visual
+  completeness.
+- `--accent #7e57d0` (4.17 on panel) is just under AA as text; left unchanged to
+  avoid a global restyle that can't be visually verified here.
