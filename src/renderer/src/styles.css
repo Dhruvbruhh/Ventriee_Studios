@@ -1180,7 +1180,7 @@
   }
   .metric { padding: var(--s-4) var(--s-4) 14px; min-width: 0; }
   .metric + .metric { border-left: 1px solid var(--line-soft); }
-  .metric-value { font: 600 var(--fs-xl)/1.1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .metric-value { font: 600 var(--fs-xl)/1.15 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
   .metric-value small { font-size: var(--fs-md); color: var(--muted); font-weight: 500; letter-spacing: 0; }
   .metric-label { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; margin-top: 6px; }
   .metric-bar { height: 4px; margin-top: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
