@@ -25,7 +25,7 @@ import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpeciali
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
-import { routeModel, routeModels, type RouteChoice } from './routing'
+import { routeModel, routeModels, escalateModels, escalationReason, type RouteChoice } from './routing'
 import { newId } from './store'
 import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
@@ -970,9 +970,20 @@ Leave "team" out when the existing roles cover the brief.`
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
+      const routeInput = { role: task.role, models: this.deps.models(), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      // R19: a retry after two failed verifications, or after a review that was unsure,
+      // goes one cost/capability tier up instead of to the same model again.
+      const trigger = escalationReason(task.attempts, task.reviewConfidence)
+      const failedModel = (task.model ?? '').trim() || agent.model.trim()
       try {
-        // After two failed attempts, stop hoping a cheap model will do: route for strength.
-        chain = routeModels({ role: task.role, models: this.deps.models(), costPreference: settings.costPreference, difficulty: task.attempts >= 2 ? 'high' : task.difficulty, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() })
+        if (trigger && failedModel) {
+          const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
+          chain = escalated.chain
+          this.log(project.id, agent.id, task.id, 'escalation', escalated.escalation.text)
+        } else {
+          // After two failed attempts, stop hoping a cheap model will do: route for strength.
+          chain = routeModels({ ...routeInput, difficulty: task.attempts >= 2 ? 'high' : task.difficulty })
+        }
       } catch (err) {
         // Fail fast: burning three retries on a model that cannot code helps nobody.
         // 'failed' (not 'blocked'): promotable would re-promote a dependency-free
@@ -1774,7 +1785,8 @@ acceptance criteria. Other workers own other parts of this project: a failure el
 broken build caused by files this task did not touch, an unfinished feature) is not this
 task's failure, so do not fail it for one. If the task itself is incomplete or wrong, fail
 it and name the file and the problem.
-Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","blockers":["..."]}`,
+Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","blockers":["..."],"confidence":0.0-1.0}
+Confidence is your own certainty in the verdict. State it honestly: a low value on a pass means the work needs a stronger look on a retry.`,
         cwd: project.path,
         maxTokens: 16000,
         // A CLI reviewer reads files and runs the project's checks; 8 minutes cut
@@ -1840,7 +1852,9 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
     const passed = parsed.verdict === 'pass'
     this.deps.store.updateTask(taskId, {
       status: passed ? 'done' : 'rework',
-      review: `Reviewer ${reviewer.name}: ${passed ? 'pass' : 'fail'} — ${parsed.reasoning}${blockers}`.slice(0, 900)
+      review: `Reviewer ${reviewer.name}: ${passed ? 'pass' : 'fail'} — ${parsed.reasoning}${blockers}`.slice(0, 900),
+      // R19: a stated low certainty escalates the retry even on its first failure.
+      reviewConfidence: parsed.confidence
     })
     this.deps.memory.recordTaskOutcome(task, worker, project, passed, evidence.summary)
     this.deps.store.recordModelOutcome(taskId, worker.id, passed ? 'passed' : 'rework')

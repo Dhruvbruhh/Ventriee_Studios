@@ -9,13 +9,13 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R18 (self-repair loop on the built project) is done. R19 (model escalation) is next.
+R19 (model escalation) is done. R20 (relevant skills only) is next.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 819 passed, 1 skipped (134 files passed, 1 skipped)
+- `npx vitest run`: 836 passed, 1 skipped (136 files passed, 1 skipped)
 
 ## Round log
 
@@ -112,7 +112,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R16 Parallel code work in isolated worktrees
 - [x] R17 Lean-code gate
 - [x] R18 Self-repair loop on the built project
-- [ ] R19 Model escalation
+- [x] R19 Model escalation
 - [ ] R20 Relevant skills only
 - [ ] R21 Keep the interface minimal
 
@@ -396,12 +396,41 @@ conflicts back to rework, orphan recovery. What was missing from the roadmap sen
   (a missing dependency, a wrong architecture) is reported as still failing rather than
   escalated; R19 is the item that adds escalation.
 
+## Round 13 (2026-11-29): R19 model escalation
+
+- `src/shared/routing.ts` gained the tier ladder and the escalation rule. `TIER_LADDER`
+  is `free → low → medium → high`, the profile's existing `costTier`, which the owner
+  already overrides per model, so no model brand is hardcoded. `nextTier` steps one rung.
+- `escalationReason(attempts, confidence)` is the trigger: two failed verifications, or a
+  reviewer confidence below `LOW_CONFIDENCE` (0.5), which escalates even on the first
+  failure. A missing, out-of-range or non-numeric confidence is "did not say", never low.
+- `escalateModels` re-ranks the pool with the existing router and keeps only models on the
+  nearest tier strictly above the failed one; the failed model is never retried, and the
+  router's own ranking decides order inside the tier (so the owner's cost preference
+  still applies). At the top of the ladder, or when nothing above it exists, the strongest
+  other ranked model is used and the line says so instead of claiming a climb.
+- `src/main/review.ts`: the reviewer may state `confidence` in its JSON verdict (number or
+  numeric string, 0-1); the prompt now asks for it. Stored per task via a new
+  `tasks.reviewConfidence` column (migration, store read and write). So a low-confidence
+  review survives a restart and still escalates the retry.
+- `src/main/orchestrator.ts`: the trigger is computed from the stored `attempts` and
+  `reviewConfidence` before routing. An escalated retry takes the tier-up chain; one
+  `escalation` run-log event records the failed model, both tiers and the reason. A
+  confident first attempt keeps the previous routing unchanged.
+- Tests: `tests/escalation.test.ts` (14) and `tests/orchestrator-escalation.test.ts`
+  (3, real store and a scripted endpoint). Gates: both tsc configs clean, vitest 836
+  passed / 1 skipped.
+- Known limit: escalation moves up the cost tier because that is the only capability
+  ladder the profiles carry. Two models on one tier cannot be escalated between; the pool
+  fallback is used and named. Spending caps in `runQueue` still stop a paid escalation.
+
 ## Next round starts here
 
-R19, model escalation. Read only the roadmap entry and `routing.ts` / `routeModels` plus
-the retry path in `orchestrator.ts` (`task.attempts`, `runTask`'s routing call). Required
-shape: escalation after two failed verifications **or** a low-confidence report, one tier
-up within the budget, and every escalation recorded.
+R20, relevant skills only. Read only the roadmap entry, the skill selection in `runTask`
+(the `wanted` set and `compileContext`), `skills.ts` / `skillsec.ts` and the
+`Skill`/`SkillScanReport` shapes in `shared/types.ts`. Required shape: each task gets only
+the skills that match it, matched by name and description against the task text, blocked
+skills never offered, capped by the existing token budget.
 
 Two honest gaps carried forward from R11:
 
@@ -449,3 +478,6 @@ Two honest gaps carried forward from R11:
 - Self-repair only fixes what the project's own commands and a rendered page can show. It
   runs after a run finishes, so a project with no `typecheck`, `build` or `test` script
   and no preview gets no repair pass at all, and that is stated rather than passed over.
+- Escalation moves up the cost tier, the only capability ladder the model profiles carry.
+  A reviewer only escalates when it states a confidence; a reviewer that stays quiet is
+  treated as neutral, not as unsure.

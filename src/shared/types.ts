@@ -536,6 +536,8 @@ export interface Task {
   changedFiles?: Array<{ path: string; removed: boolean }>
   /** Planner's estimate; null when the plan did not say. */
   difficulty?: Difficulty | null
+  /** The last reviewer's own certainty (0-1), when it stated one. R19 uses a low value to escalate the retry. */
+  reviewConfidence?: number | null
   /** Specialist skill ids the planner picked for this task, added to the worker's own. */
   skills?: string[]
   createdAt: number

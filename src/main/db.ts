@@ -229,6 +229,10 @@ const MIGRATIONS: string[] = [
   // the rules of other regimes instead of asking everyone an EU question.
   `
   ALTER TABLE projects ADD COLUMN jurisdiction TEXT;
+  `,
+  // R19: the last reviewer's stated certainty, so a retry can escalate on a low one.
+  `
+  ALTER TABLE tasks ADD COLUMN reviewConfidence REAL;
   `
 ]
 

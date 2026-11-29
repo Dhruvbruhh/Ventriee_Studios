@@ -845,3 +845,33 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Known limit: repair is bounded by `selfRepairRounds`; a project whose failure needs a
   scope change (a missing dependency, a wrong architecture) is reported, not escalated.
   R19 (model escalation) is the next item and is the natural place for the second case.
+
+### Round 13 — 2026-11-29 — model escalation (R19)
+
+- `src/shared/routing.ts`: the tier ladder (`TIER_LADDER`, `nextTier`), the trigger
+  (`escalationReason`: two failed verifications, or a reviewer confidence below
+  `LOW_CONFIDENCE` = 0.5) and `escalateModels`, which re-ranks the pool and keeps only
+  models on the nearest tier strictly above the one that failed. The failed model is never
+  retried. At the top of the ladder, or when nothing higher exists, the strongest other
+  ranked model is used and the log says exactly that instead of claiming a climb. The
+  ladder is the profile's `costTier`, which the owner already overrides per model, so no
+  model brand is hardcoded.
+- `src/main/review.ts`: the reviewer may state `confidence` in its JSON verdict (number
+  or numeric string, 0-1). Out of range, absent or unparseable reads as "did not say",
+  never as low. Stored per task (`tasks.reviewConfidence`, migration plus store read and
+  write).
+- `src/main/orchestrator.ts`: `runTask` computes the trigger before routing. An escalated
+  retry gets the tier-up chain; every escalation writes one `escalation` run-log line
+  naming the model, both tiers and the reason, so it is recorded rather than silent.
+  Ordinary first attempts keep the previous routing.
+- Tests: `tests/escalation.test.ts` (14, contract: triggers, ladder steps, one-tier-not-
+  top movement, no retry of the failed model, the honest top-of-ladder and no-other-model
+  wordings, the reviewer-confidence parser) and `tests/orchestrator-escalation.test.ts`
+  (3, real store and a scripted endpoint: two failures escalate to the next tier and the
+  log records it, a low-confidence review escalates on the first failure, a confident
+  first attempt does not escalate). Gates: both tsc configs clean, vitest 836 passed /
+  1 skipped.
+- Known limit: escalation moves up the *cost* tier, which is the only capability ladder
+  the profiles carry. A provider that offers two models on one tier cannot be escalated
+  between them by tier; the pool fallback is used instead and says so, and the budget
+  caps still stop a paid escalation in `runQueue`.
