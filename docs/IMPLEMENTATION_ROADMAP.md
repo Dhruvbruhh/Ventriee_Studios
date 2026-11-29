@@ -36,6 +36,29 @@ report without per-step clicks. It stops only for: missing credentials, spend ov
 cap, destructive or legally sensitive actions, and genuine blockers. The chat shows one
 calm progress line per stage instead of the step bar when autopilot is on.
 
+Pass 2 spent three rounds only reading files. Do R12 as these steps, one per round, and do
+not re-read whole large files: read the line ranges named here.
+
+- **R12a** `src/main/autopilot.ts` (new, under ~120 lines): `runAutopilot(deps, input)`, a
+  sequencer with injected functions `{ clarify, createPrompt, enhance, assign, report }`.
+  Order: clarify (stop and return `{ stoppedAt: 'clarify', questions }` when it returns
+  questions), createPrompt, enhance, assign, then `report(stage)` after each stage. Any
+  thrown error stops with `{ stoppedAt, error }`. Unit tests with fakes in
+  `tests/autopilot.test.ts`. No wiring yet.
+- **R12b** Setting `autopilot: boolean`, default true: `src/shared/types.ts` (near
+  `simpleMode`, about line 742), the defaults in `src/main/store.ts`, and a Switch in
+  `src/renderer/src/panels/SettingsPanel.tsx` next to "Simple mode".
+- **R12c** Wire it in `src/main/index.ts`. The handlers to reuse are `IPC.clarifyBrief`
+  (about line 1045), `IPC.chatSend` (1401), `IPC.promptCreate` (1410),
+  `IPC.promptEnhance` (1418) and `IPC.assignPrompt` (1437). Move each handler body into a
+  named function the handler calls, then bind those functions as the autopilot deps.
+  `SimpleMode.tsx` lines 40 to 75 already chain promptCreate then assignPrompt in the
+  renderer: copy that order and its arguments. Run autopilot after the chat reply when
+  the setting is on and `intent.ts` classifies the message as a build request.
+- **R12d** Renderer: with autopilot on, `Workspace.tsx` hides the six-step bar and shows
+  the current stage as one line; clarify questions still appear and answering them
+  resumes the run.
+
 ### R13. Dynamic team per project
 The planner decides the roster for each project (roles, count, skills, model tier) from
 the specification, instead of always using the seeded team. Reuse the worker records and
