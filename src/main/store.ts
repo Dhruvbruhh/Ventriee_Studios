@@ -111,7 +111,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     e2bKey: ''
   },
   simpleMode: false,
-  autopilot: true
+  autopilot: true,
+  conductorEnabled: true,
+  conductorGpu: 'off'
 }
 
 export class Store {

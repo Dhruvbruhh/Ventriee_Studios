@@ -247,7 +247,8 @@ const api: VentrieeApi = {
   remoteStatus: () => ipcRenderer.invoke(IPC.remoteStatus),
   remoteSetEnabled: (on) => ipcRenderer.invoke(IPC.remoteSetEnabled, on),
   cloudSyncStatus: () => ipcRenderer.invoke(IPC.cloudSyncStatus),
-  cloudSyncKeepDesktop: (kind, localId) => ipcRenderer.invoke(IPC.cloudSyncKeepDesktop, kind, localId)
+  cloudSyncKeepDesktop: (kind, localId) => ipcRenderer.invoke(IPC.cloudSyncKeepDesktop, kind, localId),
+  conductorStatus: () => ipcRenderer.invoke(IPC.conductorStatus)
 }
 
 contextBridge.exposeInMainWorld('ventriee', api)

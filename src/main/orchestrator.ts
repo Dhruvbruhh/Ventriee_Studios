@@ -27,6 +27,7 @@ import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
 import { routeModel, routeModels, escalateModels, escalationReason, type RouteChoice } from './routing'
+import type { Conductor } from './conductor'
 import { newId } from './store'
 import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
@@ -85,6 +86,8 @@ export interface OrchestratorDeps {
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
   a11yAudit?: (projectId: string) => Promise<A11yReport>
+  /** The built-in conductor (tiny local planning model); optional so tests run without it. */
+  conductor?: Conductor
 }
 
 const STAR = '*'
@@ -992,6 +995,13 @@ Leave "team" out when the existing roles cover the brief.`
       code,
       budget: settings.contextBudget
     })
+    // The conductor may shrink a context so the big worker model gets a small prompt.
+    // Only accepted when it is genuinely shorter; otherwise the compiled context stands.
+    let contextText = context.text
+    if (settings.conductorEnabled !== false && this.deps.conductor?.available()) {
+      const compressed = await this.deps.conductor.compress(context.text, settings.contextBudget).catch(() => '')
+      if (compressed && compressed.length < contextText.length) contextText = compressed
+    }
     this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
@@ -1037,6 +1047,21 @@ Leave "team" out when the existing roles cover the brief.`
         Object.assign(run, runFromChoice(chain[0]))
         this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
         this.log(project.id, agent.id, task.id, 'plan', `Routed "${task.title}" to ${run.model}: ${chain[0].reason}${chain.length > 1 ? ` (+${chain.length - 1} fallback${chain.length > 2 ? 's' : ''})` : ''}`)
+      } else if (settings.conductorEnabled !== false && this.deps.conductor?.available()) {
+        // Routing found no usable model; let the conductor propose one before giving up.
+        try {
+          const picked = await this.deps.conductor.route(
+            { title: task.title, kind: task.role, prompt: task.description, needs: task.skills ?? [] },
+            this.deps.models()
+          )
+          const opt = picked && this.deps.models().find((m) => m.provider === picked.engine && m.model === picked.model)
+          if (opt) {
+            chain = [{ option: opt, reason: picked!.why }]
+            Object.assign(run, runFromChoice(chain[0]))
+            this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
+            this.log(project.id, agent.id, task.id, 'plan', `Conductor routed "${task.title}" to ${run.model}: ${picked!.why}`)
+          }
+        } catch { /* keep deterministic routing */ }
       }
     }
 
@@ -1089,7 +1114,7 @@ Leave "team" out when the existing roles cover the brief.`
       task,
       { ...agent, ...run },
       team,
-      context.text,
+      contextText,
       dependencyContext,
       inbox,
       context.skills,
@@ -1158,6 +1183,7 @@ Leave "team" out when the existing roles cover the brief.`
     // retries below stay per-model, so one model is never retried more than before.
     let result!: Awaited<ReturnType<typeof runOnce>>
     let whole = ''
+    const attemptedModels: string[] = []
     const attempts = Math.max(chain.length, 1)
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
@@ -1169,6 +1195,7 @@ Leave "team" out when the existing roles cover the brief.`
         this.log(project.id, agent.id, task.id, 'plan', `Escalated "${task.title}" to fallback ${run.model}: ${chain[ci]!.reason}`)
       }
 
+      attemptedModels.push(run.model)
       result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
       // Probes on Deploy: 'none' delivers files in seconds, while low/minimal/absent all
       // burn the whole budget thinking. Some models keep thinking even with it off (a
@@ -1250,10 +1277,17 @@ Leave "team" out when the existing roles cover the brief.`
 
     if (!result.ok) {
       const error = this.safe(result.error ?? 'Session failed')
+      // The conductor classifies the failure: retry (default rework), wait (keep
+      // it queued for when an engine is back) or ask (fail and get the owner).
+      // Deterministic recovery stands in when the conductor is unavailable.
+      const disposition = settings.conductorEnabled !== false && this.deps.conductor?.available()
+        ? await this.deps.conductor.recover({ title: task.title }, error, attemptedModels).catch(() => null)
+        : null
+      const ask = disposition?.action === 'ask'
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
       this.deps.store.updateTask(task.id, {
-        status: 'rework',
-        review: `Worker reported failure: ${error}. ${text.slice(-800)}`
+        status: ask ? 'failed' : 'rework',
+        review: ask ? `All engines failed and the conductor asked the owner: ${error}.` : `Worker reported failure: ${error}. ${text.slice(-800)}`
       })
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
@@ -1262,7 +1296,9 @@ Leave "team" out when the existing roles cover the brief.`
         sender: agent.id,
         recipient: 'orchestrator',
         type: 'blocker',
-        content: `Task "${task.title}" failed: ${error}. Output tail: ${text.slice(-500)}`,
+        content: ask
+          ? `Task "${task.title}" failed on every engine. ${disposition?.note ?? 'Ask the owner how to proceed.'} Output tail: ${text.slice(-500)}`
+          : `Task "${task.title}" failed: ${error}.${disposition?.action === 'wait' ? ` ${disposition.note}` : ''} Output tail: ${text.slice(-500)}`,
         status: 'unread'
       })
       this.log(project.id, agent.id, task.id, 'error', `${agent.name} failed: ${error}`)

@@ -25,6 +25,7 @@ import type {
   StartRunInput,
   RunSummary,
   UpdateState,
+  ConductorStatus,
   Client,
   AnalyticsOverview,
   McpInspectResult,
@@ -207,7 +208,8 @@ export const IPC = {
   remoteStatus: 'remote:status',
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
-  cloudSyncKeepDesktop: 'cloud:sync-keep-desktop'
+  cloudSyncKeepDesktop: 'cloud:sync-keep-desktop',
+  conductorStatus: 'conductor:status'
 } as const
 
 /** Desktop <-> cloud project/task sync (main/cloud/sync.ts). */
@@ -548,4 +550,6 @@ export interface VentrieeApi {
   cloudSyncStatus(): Promise<SyncStatus>
   /** Resolve a sync conflict by overwriting the cloud row with this desktop's version. */
   cloudSyncKeepDesktop(kind: 'project' | 'task', localId: string): Promise<SyncStatus>
+  /** Runtime state of the built-in conductor (model present, loaded, RAM, speed). */
+  conductorStatus(): Promise<ConductorStatus>
 }

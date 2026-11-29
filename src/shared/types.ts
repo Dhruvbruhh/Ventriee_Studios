@@ -768,6 +768,28 @@ export interface AppSettings {
   autopilot?: boolean
   /** Mirror projects and tasks to the cloud workspace while signed in; undefined means on. */
   cloudSync?: boolean
+  /** Built-in conductor (tiny local instruction model); undefined means on. */
+  conductorEnabled?: boolean
+  /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
+  conductorGpu: 'auto' | 'off'
+}
+
+/** Runtime state of the built-in conductor, for the Settings line and IPC. */
+export interface ConductorStatus {
+  /** The model file exists and the conductor can be used; false never breaks the app. */
+  available: boolean
+  /** Why it is unavailable (missing file, load error), when not available. */
+  reason?: string
+  /** The model is currently loaded into memory. */
+  loaded: boolean
+  modelPath: string | null
+  /** RSS before/after loading the model, in MB; null until loaded. */
+  rssMbBefore: number | null
+  rssMbAfter: number | null
+  /** Tokens per second of the last call, or null before the first call. */
+  tokensPerSec: number | null
+  /** The last job it ran, or null. */
+  lastJob: string | null
 }
 
 export type ArtifactKind =

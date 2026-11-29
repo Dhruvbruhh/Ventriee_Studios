@@ -19,6 +19,7 @@ import { MemoryService } from './memory'
 import { SkillService } from './skills'
 import { PreviewService } from './preview'
 import { Orchestrator } from './orchestrator'
+import { Conductor } from './conductor'
 import { foldClarifications } from './clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './autopilot'
 import { guessIntent } from './intent'
@@ -145,6 +146,7 @@ let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
 let orchestrator: Orchestrator
+let conductor: Conductor
 let planning: PlanningService
 let checkpoints: CheckpointService
 const updater = new Updater(
@@ -890,6 +892,7 @@ function registerIpc() {
     const commands = device ? await cloud.listCommands({ deviceId: device.id, limit: 20 }).catch(() => []) : []
     return { device, enabled, commands }
   })
+  handle(IPC.conductorStatus, () => conductor.status())
   handle(IPC.remoteSetEnabled, async (event, on: boolean) => {
     const session = auth.requireSession(event.sender.id)
     if (!ownsAttachedDevice(session.userId, remoteUserId)) throw new Error('Not signed in as this device\u2019s owner')
@@ -1909,12 +1912,17 @@ function bootstrapData() {
   if (activeProject) preview.rescan(activeProject)
 
   const worktrees = new WorktreeService(userData)
+  conductor = new Conductor({
+    modelPath: () => join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'models', 'conductor.gguf'),
+    gpu: () => store.settings().conductorGpu
+  })
   orchestrator = new Orchestrator({
     store,
     memory,
     creds,
     emit: bus,
     notify: debouncedNotify,
+    conductor,
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,

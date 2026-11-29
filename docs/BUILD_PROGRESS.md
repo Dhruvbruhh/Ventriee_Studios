@@ -1453,3 +1453,43 @@ duplicated copies. All tests unchanged in intent, none weakened.
 - Honest limit: only byte-identical blocks were merged. The media `deps` helpers differ
   by provider key, the Orchestrator constructions differ in injected services, and the
   117 temp-dir sites have 108 distinct prefixes, so those stay per-test.
+
+## Built-in conductor (workstream C)
+
+A tiny instruction model that ships inside the app and runs on CPU, so the
+studio keeps planning, routing and recovering even when every big-model engine
+is down. It never writes product code; the big models still do the real work.
+
+**What it does**
+- `plan(intent)` → a short task list (title, kind, prompt, needs).
+- `route(task, engines)` → one engine + model with a reason.
+- `recover(task, error, tried)` → retry / fallback / ask / wait.
+- `compress(context, budgetTokens)` → a smaller context for the worker model.
+
+Every call is grammar-constrained to JSON (LlamaJsonSchemaGrammar) and the
+output is validated; invalid output falls back to the existing deterministic
+router/planner, so a bad reply never breaks a run.
+
+**Files**
+- `src/main/conductor.ts` — model lifecycle (lazy load, 90 s idle unload, queue).
+- `src/main/conductor-core.ts` — schemas, validators, deterministic fallbacks.
+- `src/main/conductor-prompt.ts` — the fixed system prompt.
+- Wire-in: `src/main/orchestrator.ts` (route/recover/compress when available).
+- Settings: "Built-in conductor" switch + GPU auto/off + status line in Run policy.
+
+**RAM numbers**
+- Context capped at 2048 tokens, one sequence, CPU-only by default (GPU only on
+  "Auto"), threads = min(4, physical cores), mmap on, no mlock, KV cache
+  quantized to q8 when the library supports it.
+- The model loads lazily on first use and unloads after 90 s idle, freeing its
+  RAM. A ~0.5–3B Q4/Q8 GGUF uses roughly 0.5–2 GB while loaded.
+
+**How to drop in a model file**
+- Put a GGUF named `conductor.gguf` in `resources/models/` (dev) or
+  `<install dir>/resources/models/` (packaged). It is never downloaded for you.
+- If the file is missing the conductor reports `available: false` with a reason
+  and the app keeps working with the deterministic planner/router.
+
+**Tests** — `tests/conductor.test.ts` (17): schemas, fallback ladder order,
+idle unload with fake timers, missing-model path, and a real-model test guarded
+with `describe.skipIf(!existsSync(model))`.

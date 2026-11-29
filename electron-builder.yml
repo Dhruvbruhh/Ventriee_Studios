@@ -19,6 +19,10 @@ extraResources:
     to: icon.png
 
 asar: true
+# node-llama-cpp ships native .node and llama.cpp binaries that must be read
+# straight from disk (they cannot run from inside an asar archive).
+asarUnpack:
+  - "**/node_modules/node-llama-cpp/**"
 compression: normal
 # node-pty is N-API and ships prebuilt binaries per platform, so nothing needs
 # compiling against Electron's headers (which would require C++ build tools).
