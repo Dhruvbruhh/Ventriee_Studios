@@ -23,13 +23,14 @@ interface TreeProps {
   projectId: string; path: string; depth: number; revision: number
   active: string | null
   onOpen: (path: string) => void
+  onDoubleOpen?: (path: string) => void
   onCtx: (e: React.MouseEvent, entry: FileEntry) => void
   onRename: (entry: FileEntry) => void
   onTrash: (entry: FileEntry) => void
 }
 
 /** One directory level of the tree; children load when the folder is expanded. */
-function TreeNode({ projectId, path, depth, revision, active, onOpen, onCtx, onRename, onTrash }: TreeProps) {
+function TreeNode({ projectId, path, depth, revision, active, onOpen, onDoubleOpen, onCtx, onRename, onTrash }: TreeProps) {
   const [entries, setEntries] = useState<FileEntry[]>([])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
@@ -53,24 +54,26 @@ function TreeNode({ projectId, path, depth, revision, active, onOpen, onCtx, onR
       <div className={`file-tree-row${isActive ? ' on' : ''}`} role="treeitem" tabIndex={0} aria-expanded={isDir ? isOpen : undefined} title={entry.path}
         style={{ paddingLeft: depth * 14 + 10, '--guide-left': `${depth * 14 + 8}px` } as React.CSSProperties}
         onClick={() => { if (isDir) setExpanded((old) => { const n = new Set(old); if (n.has(entry.path)) n.delete(entry.path); else n.add(entry.path); return n }); else onOpen(entry.path) }}
+        onDoubleClick={() => { if (!isDir) onDoubleOpen?.(entry.path) }}
         onContextMenu={(e) => onCtx(e, entry)}
         onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); onRename(entry) } else if (e.key === 'Delete') { e.preventDefault(); onTrash(entry) } }}>
         {isDir ? <span className="file-glyph"><IconChevron width={12} height={12} aria-hidden style={{ transform: isOpen ? undefined : 'rotate(-90deg)' }} /></span> : <span className="file-glyph" />}
         {iconFor(icons, entry.name, isDir, isOpen) ? <img className="file-icon" src={iconFor(icons, entry.name, isDir, isOpen)} alt="" /> : null}
         <span>{entry.name}</span>
       </div>
-      {isDir && isOpen ? <TreeNode projectId={projectId} path={entry.path} depth={depth + 1} revision={revision} active={active} onOpen={onOpen} onCtx={onCtx} onRename={onRename} onTrash={onTrash} /> : null}
+      {isDir && isOpen ? <TreeNode projectId={projectId} path={entry.path} depth={depth + 1} revision={revision} active={active} onOpen={onOpen} onDoubleOpen={onDoubleOpen} onCtx={onCtx} onRename={onRename} onTrash={onTrash} /> : null}
     </div>
   })}</div>
 }
 
 /** The Explorer sidebar view: collapsible sections, hover icon actions, tree with indent guides and a context menu. */
-export function ExplorerView({ project, revision, activePath, openTabs, onOpen, onSelectTab, onCloseTab, onNew, onFolder, onRename, onTrash, onReveal, onCopyPath, onTerminal, onRefresh }: {
+export function ExplorerView({ project, revision, activePath, openTabs, onOpen, onDoubleOpen, onSelectTab, onCloseTab, onNew, onFolder, onRename, onTrash, onReveal, onCopyPath, onTerminal, onRefresh }: {
   project: { id: string; name: string; path: string }
   revision: number
   activePath: string | null
   openTabs: string[]
   onOpen: (path: string) => void
+  onDoubleOpen?: (path: string) => void
   onSelectTab: (path: string) => void
   onCloseTab: (path: string) => void
   onNew: (folder: string) => void
@@ -103,18 +106,18 @@ export function ExplorerView({ project, revision, activePath, openTabs, onOpen, 
       <button className="icon-action" onClick={() => { setOpen({}); setTreeKey((k) => k + 1) }} title="Collapse All" aria-label="Collapse All"><IconChevron width={13} height={13} style={{ transform: 'rotate(-90deg)' }} /></button>
       <button className="icon-action" onClick={onRefresh} title="Refresh" aria-label="Refresh"><IconRefresh width={13} height={13} /></button>
     </>}>
-      <div className="file-tree"><TreeNode key={treeKey} projectId={project.id} path="" depth={0} revision={revision} active={activePath} onOpen={onOpen} onCtx={menu} onRename={onRename} onTrash={onTrash} /></div>
+      <div className="file-tree"><TreeNode key={treeKey} projectId={project.id} path="" depth={0} revision={revision} active={activePath} onOpen={onOpen} onDoubleOpen={onDoubleOpen} onCtx={menu} onRename={onRename} onTrash={onTrash} /></div>
     </Section>
     {ctx ? <div className="ctx-overlay" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); setCtx(null) }}>
       <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()}>
-        <button onClick={() => { onNew(parentFolder(ctx.entry)); setCtx(null) }}>New File…</button>
-        <button onClick={() => { onFolder(parentFolder(ctx.entry)); setCtx(null) }}>New Folder…</button>
-        <button onClick={() => { onRename(ctx.entry); setCtx(null) }}>Rename…</button>
-        <button onClick={() => { onTrash(ctx.entry); setCtx(null) }}>Delete</button>
+        <button role="menuitem" onClick={() => { onNew(parentFolder(ctx.entry)); setCtx(null) }}>New File…</button>
+        <button role="menuitem" onClick={() => { onFolder(parentFolder(ctx.entry)); setCtx(null) }}>New Folder…</button>
+        <button role="menuitem" onClick={() => { onRename(ctx.entry); setCtx(null) }}>Rename…</button>
+        <button role="menuitem" onClick={() => { onTrash(ctx.entry); setCtx(null) }}>Delete</button>
         <div className="ctx-sep" />
-        <button onClick={() => { onCopyPath(ctx.entry.path); setCtx(null) }}>Copy Path</button>
-        <button onClick={() => { onReveal(ctx.entry); setCtx(null) }}>Reveal in System Explorer</button>
-        <button onClick={() => { onTerminal(ctx.entry); setCtx(null) }}>Open in Integrated Terminal</button>
+        <button role="menuitem" onClick={() => { onCopyPath(ctx.entry.path); setCtx(null) }}>Copy Path</button>
+        <button role="menuitem" onClick={() => { onReveal(ctx.entry); setCtx(null) }}>Reveal in System Explorer</button>
+        <button role="menuitem" onClick={() => { onTerminal(ctx.entry); setCtx(null) }}>Open in Integrated Terminal</button>
       </div>
     </div> : null}
   </div>

@@ -44,6 +44,9 @@ const TABS: Array<[Tab, string, ReactNode]> = [
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('subscriptions')
+  const snapshot = useStore((s) => s.snapshot)!
+  const settings = snapshot.settings
+  const update = async (patch: Parameters<typeof window.ventriee.saveSettings>[0]) => { await guard(() => window.ventriee.saveSettings(patch)) }
   return (
     <Modal
       title="Studio settings"
@@ -69,6 +72,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'voice' ? <VoiceTab /> : null}
       {tab === 'github' ? <GithubTab /> : null}
       {tab === 'appearance' ? <AppearanceTab /> : null}
+      <div className="section-label space-above">Built-in conductor</div>
+      <ConductorSection settings={settings} update={update} />
     </Modal>
   )
 }

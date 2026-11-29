@@ -256,7 +256,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       tabs.current.clear(); editor.current = null; useStore.setState({ editorDirty: false })
     }
   }, [])
-  const activate = (path: string) => {
+  const activate = (path: string, focusEditor = true) => {
     const tab = tabs.current.get(path)
     if (!tab) return
     setSpecialTab(null) // a file editor replaces any open Settings / Keyboard Shortcuts tab (V32)
@@ -267,11 +267,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     editor.current?.setModel(tab.model)
     editor.current?.updateOptions({ readOnly: Boolean(tab.readOnly) })
     if (tab.view) editor.current?.restoreViewState(tab.view)
-    editor.current?.focus()
+    // Opening from the explorer keeps keyboard focus in the tree so F2/Delete work there (VS Code behaviour).
+    if (focusEditor) editor.current?.focus()
   }
-  const open = async (path: string, focus = true) => {
+  const open = async (path: string, focus = true, focusEditor = true) => {
     const request = focus ? ++opening.current : opening.current
-    if (tabs.current.has(path)) { if (focus) activate(path); return }
+    if (tabs.current.has(path)) { if (focus) activate(path, focusEditor); return }
     setLoading(true)
     try {
       const file = await window.ventriee.filesRead(project.id, path)
@@ -301,7 +302,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           tab.model.updateOptions({ ...(config.indentStyle ? { insertSpaces: config.indentStyle === 'space' } : {}), ...(config.indentSize ? { tabSize: config.indentSize, indentSize: config.indentSize } : {}) })
         }, () => {})
       }
-      if (focus && request === opening.current) activate(path)
+      if (focus && request === opening.current) activate(path, focusEditor)
       changed()
     } catch (error) {
       // Over the edit limit: show it read-only instead of refusing (logs, data dumps, generated files).
@@ -309,7 +310,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       if (large && mounted.current && !tabs.current.has(path)) {
         const model = monaco.editor.createModel(large.text, languageFor(path), fileUri(project.id, path))
         tabs.current.set(path, { file: { path, text: '', version: '', bom: false }, model, saved: model.getValue(), subscription: { dispose() {} }, readOnly: true })
-        if (focus && request === opening.current) activate(path)
+        if (focus && request === opening.current) activate(path, focusEditor)
         changed()
         useStore.getState().notify(`${path} is ${(large.size / 1048576).toFixed(1)} MB, so it opened read-only${large.truncated ? ' (first 10 MB)' : ''}.`, 'info')
       } else useStore.getState().notify(String(error), 'error')
@@ -633,7 +634,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       else if (key === 't' && !event.shiftKey) { event.preventDefault(); setSymbolQuery(''); setSymbolPick(true) }
       else if (event.key === '\\') { event.preventDefault(); setSplitPath((s) => (s ? null : selected.current)) }
       else if (key === 'f' && event.shiftKey) { event.preventDefault(); setSidebar('search') }
-      else if (event.code === 'Backquote') { event.preventDefault(); toggleTerminal() }
+      else if (event.key === '`' || event.code === 'Backquote') { event.preventDefault(); toggleTerminal() }
     }
     window.addEventListener('keydown', keys, true)
     return () => window.removeEventListener('keydown', keys, true)
@@ -1059,7 +1060,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     </nav>
     {sidebar ? <aside className="code-sidebar" style={{ gridColumn: 2 }}><div className="code-sidebar-title">{VIEW_LABEL[sidebar]}</div>
       {sidebar === 'files' ? <ExplorerView project={project} revision={revision} activePath={active} openTabs={[...tabs.current.keys()]}
-        onOpen={(path) => void open(path)}
+        onOpen={(path) => void open(path, true, false)}
+        onDoubleOpen={(path) => { void open(path, true, false).then(() => { const t = tabs.current.get(path); if (t && t.preview) { t.preview = false; if (previewKey.current === path) previewKey.current = null; setRender((r) => r + 1) } }) }}
         onSelectTab={(path) => activate(path)}
         onCloseTab={(path) => close(path)}
         onNew={(folder) => { setNewPath(folder ? folder + '/' : ''); setCreate('file') }}
