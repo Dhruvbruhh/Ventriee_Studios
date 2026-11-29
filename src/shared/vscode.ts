@@ -41,3 +41,12 @@ export const SHORTCUTS = [
 /** VS Code preview-tab rule: a single click on a file opens it as a preview; opening
  *  another file replaces a clean preview; a dirty (edited) or pinned preview is kept. */
 export const shouldReplacePreview = (current: string | null, opening: string, dirty: boolean) => Boolean(current) && current !== opening && !dirty
+
+/**
+ * Whether an activity-bar item is the active view. Exactly one item is highlighted
+ * at a time: the sidebar view when one is open, otherwise the Debug item when the
+ * panel is on Debug. Accounts/Manage (and the extras) never highlight while a
+ * sidebar view owns the screen.
+ */
+export const activityActive = (id: string, sidebar: string | null, panel: string | null): boolean =>
+  id === 'debug' ? panel === 'debug' && !sidebar : sidebar === id

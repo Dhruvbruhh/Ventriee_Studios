@@ -88,4 +88,14 @@ describe('terminal escape replies', () => {
     expect(cleanTerminalOutput('keep \u001b[?1;0c \u001b[?62;c end')).toBe('keep   end')
     expect(cleanTerminalOutput('plain text \r\n')).toBe('plain text \r\n')
   })
+  it('passes a normal shell prompt through unchanged', () => {
+    // A real ConPTY + PowerShell startup burst ending in the prompt; no DA reply to strip.
+    const burst = '\u001b[?9001h\u001b[?1004h\u001b[?25l\u001b[2J\u001b[m\u001b[HPS D:\\Ventriee Studios-wt-vscode>\u001b[1C\u001b]0;powershell.exe\u0007\u001b[?25h'
+    expect(cleanTerminalOutput(burst)).toBe(burst)
+    expect(cleanTerminalOutput(burst)).toContain('PS D:\\Ventriee Studios-wt-vscode>')
+  })
+  it('strips a DA reply even when it precedes the prompt in the same chunk', () => {
+    const mixed = '\u001b[?1;2cPS C:\\> '
+    expect(cleanTerminalOutput(mixed)).toBe('PS C:\\> ')
+  })
 })

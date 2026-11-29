@@ -35,7 +35,7 @@ import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugF
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, shouldReplacePreview } from '../../../shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, shouldReplacePreview } from '../../../shared/vscode'
 
 interface Tab { file: TextFile; model: monaco.editor.ITextModel; saved: string; subscription: monaco.IDisposable; view?: monaco.editor.ICodeEditorViewState | null; readOnly?: boolean; config?: EditorConfig; preview?: boolean }
 type Change = CodeChangeResult['changes'][number]
@@ -927,7 +927,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   }
   return <div className={`code-workspace${preview || ask ? ' with-preview' : ''}`} style={{ display: visible ? undefined : 'none', ...sizeVar('--code-side-w', sideW), ...sizeVar('--code-panel-h', panelH), gridTemplateColumns: gridCols }}>
     <nav className="code-activity" aria-label="Activity bar" style={{ gridColumn: 1 }}>
-      <div className="code-activity-top">{ACTIVITY_TOP_IDS.map((id) => { const Icon = ACTIVITY_ICONS[id]; const label = ACTIVITY_LABELS[id]; return <button key={id} className={(sidebar === id || (id === 'debug' && panel === 'debug')) ? 'on' : ''} onClick={() => onActivity(id)} title={label} aria-label={label}><Icon width={20} height={20} /></button> })}</div>
+      <div className="code-activity-top">{ACTIVITY_TOP_IDS.map((id) => { const Icon = ACTIVITY_ICONS[id]; const label = ACTIVITY_LABELS[id]; return <button key={id} className={activityActive(id, sidebar, panel) ? 'on' : ''} onClick={() => onActivity(id)} title={label} aria-label={label}><Icon width={20} height={20} /></button> })}</div>
       <div className="code-activity-bottom">{ACTIVITY_BOTTOM_IDS.map((id) => { const Icon = ACTIVITY_ICONS[id]; const label = ACTIVITY_LABELS[id]; return <button key={id} onClick={() => onActivity(id)} title={label} aria-label={label}><Icon width={20} height={20} /></button> })}</div>
     </nav>
     {sidebar ? <aside className="code-sidebar" style={{ gridColumn: 2 }}><div className="code-sidebar-title">{VIEW_LABEL[sidebar]}</div>

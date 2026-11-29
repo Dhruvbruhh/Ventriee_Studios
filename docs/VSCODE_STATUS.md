@@ -1,3 +1,4 @@
+STATUS: IN PROGRESS
 # VS Code-style UI (branch vscode-ui)
 
 STATUS: COMPLETE

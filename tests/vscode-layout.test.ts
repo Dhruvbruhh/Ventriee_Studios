@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, shouldReplacePreview } from '../src/shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, shouldReplacePreview } from '../src/shared/vscode'
 
 describe('activity bar', () => {
   it('lists views in VS Code top order, with the extras after the core six', () => {
@@ -15,6 +15,16 @@ describe('activity bar', () => {
   it('gives every view a caps title', () => {
     expect(VIEW_LABEL.files).toBe('EXPLORER')
     for (const id of ACTIVITY_TOP_IDS) if (id !== 'debug') expect(VIEW_LABEL[id]).toBe(VIEW_LABEL[id].toUpperCase())
+  })
+  it('highlights exactly one activity item, matching the shown view', () => {
+    // Sidebar on GitHub while the panel is still on Debug: only GitHub is active.
+    for (const id of ACTIVITY_TOP_IDS) expect(activityActive(id, 'github', 'debug')).toBe(id === 'github')
+    // No sidebar, panel on Debug: only Run and Debug is active.
+    for (const id of ACTIVITY_TOP_IDS) expect(activityActive(id, null, 'debug')).toBe(id === 'debug')
+    // Sidebar on files, panel elsewhere: only Explorer.
+    for (const id of ACTIVITY_TOP_IDS) expect(activityActive(id, 'files', 'problems')).toBe(id === 'files')
+    // Bottom items never highlight.
+    for (const id of ACTIVITY_BOTTOM_IDS) expect(activityActive(id, null, 'debug')).toBe(false)
   })
 })
 

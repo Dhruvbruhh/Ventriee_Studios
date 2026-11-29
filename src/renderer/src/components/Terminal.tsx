@@ -10,6 +10,13 @@ const SCROLLBACK_CHARS = 200_000
 /** A slot ("office-1", "panel") keeps its shell and scrollback while its view is hidden or remounted. */
 interface Slot { projectId: string; id: string | null; buffer: string; exited: number | null; listeners: Set<(data: string) => void> }
 const slots = new Map<string, Slot>()
+/**
+ * Output that arrived for a pty whose id the renderer has not claimed yet. A shell
+ * prints its prompt in the same burst that spawns it, which is sent before the
+ * `termOpen` IPC reply resolves and `slot.id` is set; without this buffer that
+ * first chunk is dropped and the terminal looks empty.
+ */
+const pending = new Map<string, string>()
 /** Recent output of a terminal slot (for problem matchers); empty when it is gone. */
 export const terminalOutput = (projectId: string, slot: string) => slots.get(`${projectId}:${slot}`)?.buffer ?? ''
 let wired = false
@@ -19,10 +26,13 @@ function wire() {
   wired = true
   window.ventriee.onTermData(({ id, data }) => {
     const clean = cleanTerminalOutput(data)
+    let claimed = false
     for (const slot of slots.values()) if (slot.id === id) {
+      claimed = true
       slot.buffer = (slot.buffer + clean).slice(-SCROLLBACK_CHARS)
       for (const listener of slot.listeners) listener(clean)
     }
+    if (!claimed) pending.set(id, ((pending.get(id) ?? '') + clean).slice(-SCROLLBACK_CHARS))
   })
   window.ventriee.onTermExit(({ id, code }) => {
     for (const slot of slots.values()) if (slot.id === id) { slot.id = null; slot.exited = code; for (const listener of slot.listeners) listener(`\r\n[process exited with code ${code}]\r\n`) }
@@ -64,6 +74,9 @@ export function TerminalView({ projectId, slot: name, label, command, closeOnUnm
         const id = await window.ventriee.termOpen(projectId, term.cols, term.rows, shell)
         if (!alive && closeOnUnmount) { void window.ventriee.termClose(id).catch(() => {}); return }
         slot.id = id
+        // Replay anything the shell printed while `termOpen` was in flight (the prompt).
+        const pre = pending.get(id)
+        if (pre) { pending.delete(id); slot.buffer = (slot.buffer + pre).slice(-SCROLLBACK_CHARS); for (const listener of slot.listeners) listener(pre) }
         if (alive) setError('')
         // Give the shell a moment to print its prompt before typing the owner-chosen command.
         if (command) setTimeout(() => { if (slot.id === id) void window.ventriee.termWrite(id, `${command}\r`).catch(() => {}) }, 900)
@@ -71,7 +84,7 @@ export function TerminalView({ projectId, slot: name, label, command, closeOnUnm
       catch (reason) { if (alive) setError(cleanError(reason)) }
     }
     void start()
-    const input = term.onData((data) => { if (slot.id) void window.ventriee.termWrite(slot.id, data).catch(() => {}) })
+    const input = term.onData((data) => { const clean = cleanTerminalOutput(data); if (slot.id && clean) void window.ventriee.termWrite(slot.id, clean).catch(() => {}) })
     const observer = new ResizeObserver(() => { fitNow(); if (slot.id) void window.ventriee.termResize(slot.id, term.cols, term.rows).catch(() => {}) })
     observer.observe(host.current!)
     return () => {
