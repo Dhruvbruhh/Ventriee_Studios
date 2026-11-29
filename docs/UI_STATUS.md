@@ -349,3 +349,46 @@ After a clean bypass rebuild and relaunch on `--remote-debugging-port=9461`.
   computed + source-review based (consistent with rounds 2-7). A vision-capable
   review pass is still recommended before final visual sign-off.
 
+---
+
+## Round 9
+
+Verified against the running app via CDP geometry/computed audits (light and dark
+themes, 1440x900 and narrow 1024x700) after a clean bypass rebuild and relaunch
+on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Full-page structural audit across all four dock pages, Settings, and the
+  All-pages launcher at 1440x900, and again at 1024x700 in both themes.
+- Text-ink clipping measurement (range-rect vs element-box) for the Dashboard's
+  large display type.
+
+### Findings (audit-backed)
+
+- **Dashboard hero metric values were clipped.** `.metric-value` combined
+  `overflow:hidden` + ellipsis on a 26px display number at line-height 1.1, so
+  the glyph ink (34.4px tall) was sliced ~3px at the top and ~2.6px at the
+  bottom by its own box. FIXED: dropped `overflow:hidden`/ellipsis (metric
+  values are short, single-line numbers) and raised line-height to 1.15.
+  Verified live: the full glyph extent now sits comfortably inside the
+  `.dash-metrics` container, with no top/bottom slice.
+- Remaining flagged clips are benign: the status-bar labels (`Commands`,
+  `Saved`, `TS: …`, `Ln …, Col …`, encodings) truncate with ellipsis at
+  1024px width (expected), and the welcome RECENT path ellipsizes as designed.
+- No overlaps, no unintended viewport-edge overflow beyond scroll containers, no
+  zero-size controls, no missing button hover/focus states, and no error screens
+  on any page/theme/size.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Metric fix confirmed live via text-ink geometry on the running app.
+
+### Known / deferred
+
+- This model cannot render/read screenshots, so verification stays structural +
+  computed + source-review based. A vision-capable review pass is still
+  recommended before final visual sign-off.
+
