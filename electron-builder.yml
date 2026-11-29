@@ -1,6 +1,6 @@
 appId: com.ventriee.studios
-productName: Ventriee Studios
-copyright: Copyright © 2026 Ventriee Studios
+productName: Ventriee
+copyright: Copyright © 2026 Ventriee
 
 directories:
   output: dist
@@ -48,7 +48,7 @@ linux:
   icon: build/icon.png
   category: Development
   syncDesktopName: true
-  maintainer: Ventriee Studios <ventriee@example.com>
+  maintainer: Ventriee <ventriee@example.com>
   # AppImage and deb need a Linux machine (the release workflow builds them);
   # from Windows, `npm run dist:linux -- --linux tar.gz` still gives the portable tarball.
   target:
@@ -58,11 +58,11 @@ linux:
       arch: [x64]
     - target: tar.gz
       arch: [x64]
-  artifactName: Ventriee-Studios-${version}-${arch}.${ext}
+  artifactName: Ventriee-${version}-${arch}.${ext}
   executableName: ventriee-studios
   synopsis: Local-first multi-agent AI creation studio
   description: >-
-    Ventriee Studios is a private, local-first AI software studio. Plan in chat,
+    Ventriee is a private, local-first AI software studio. Plan in chat,
     generate works refine a development prompt, assign real CLI agents (OpenCode,
     Claude Code, Codex, Gemini, Ollama) and watch them work in a live office with
     an always-visible preview.
@@ -75,7 +75,7 @@ mac:
       arch: [x64, arm64]
     - target: zip
       arch: [x64, arm64]
-  artifactName: Ventriee-Studios-${version}-mac-${arch}.${ext}
+  artifactName: Ventriee-${version}-mac-${arch}.${ext}
   # Unsigned until there is an Apple Developer ID: set CSC_LINK / CSC_KEY_PASSWORD and
   # APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID, remove `identity: null`, and set notarize: true.
   identity: null
@@ -90,16 +90,16 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Ventriee Studios
+  shortcutName: Ventriee
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
   # No spaces: GitHub renames them in uploads, which would break the updater's download path.
-  artifactName: Ventriee-Studios-${version}-setup.${ext}
+  artifactName: Ventriee-${version}-setup.${ext}
   deleteAppDataOnUninstall: false
 
 portable:
-  artifactName: Ventriee-Studios-${version}-portable.${ext}
+  artifactName: Ventriee-${version}-portable.${ext}
 
 # Where installed copies look for updates (latest.yml is attached to each release).
 publish:

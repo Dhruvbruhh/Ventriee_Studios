@@ -53,7 +53,7 @@ export class Updater {
       this.set({ status: 'ready', version: info.version })
       if (this.notified !== info.version && Notification.isSupported()) {
         this.notified = info.version
-        new Notification({ title: `Ventriee Studios ${info.version} is ready`, body: 'It restarts to update in a few seconds, unless files are unsaved or you choose Later. Your projects and settings stay as they are.' }).show()
+        new Notification({ title: `Ventriee ${info.version} is ready`, body: 'It restarts to update in a few seconds, unless files are unsaved or you choose Later. Your projects and settings stay as they are.' }).show()
       }
     })
     // Offline or GitHub unreachable: say it quietly, keep working, try again later.

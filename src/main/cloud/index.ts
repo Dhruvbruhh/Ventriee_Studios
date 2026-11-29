@@ -22,7 +22,7 @@ export class SupabaseCloudClient implements CloudClient {
   private async rest<T>(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
     if (!this.url || !this.key) throw new Error('Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY')
     const token = this.token()
-    if (!token) throw new Error('Sign in to Ventriee Studios to use the cloud workspace')
+    if (!token) throw new Error('Sign in to Ventriee to use the cloud workspace')
     const response = await this.request(`${this.url}/rest/v1/${path}`, {
       method: init.method ?? 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: {

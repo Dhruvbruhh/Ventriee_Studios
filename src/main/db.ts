@@ -264,7 +264,7 @@ export class Db {
     // Data written by a newer app has columns this version does not know; running on it could lose them.
     if (from > MIGRATIONS.length) {
       this.db.close()
-      throw new NewerDataError(`Your studio data was saved by a newer version of Ventriee Studios (data version ${from}, this app understands ${MIGRATIONS.length}). Install the latest version to open it; your data has not been changed.`)
+      throw new NewerDataError(`Your studio data was saved by a newer version of Ventriee (data version ${from}, this app understands ${MIGRATIONS.length}). Install the latest version to open it; your data has not been changed.`)
     }
     // An update that changes the schema first keeps a copy of the data as it was.
     if (from > 0 && from < MIGRATIONS.length) this.backup(from)

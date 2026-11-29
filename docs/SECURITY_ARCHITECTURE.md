@@ -1,6 +1,6 @@
 # Security Architecture
 
-This document describes the security model of Ventriee Studios as of the
+This document describes the security model of Ventriee as of the
 W8 Security & RBAC pass (26 Nov 2026). It complements the audits in
 `docs/audits/AUDIT.md` (general studio audit, 2026-11-06) and
 `docs/audits/ECOSYSTEM-AUDIT-2026-11-26.md` (ecosystem vision audit, whose §20

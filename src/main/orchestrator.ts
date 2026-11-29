@@ -1604,7 +1604,7 @@ Only message when it changes their work.`
 
     return `# Task: ${task.title}
 
-You are ${agent.name}, ${agent.title} at Ventriee Studios, working on the project "${project.name}" inside ${project.path}.
+You are ${agent.name}, ${agent.title} at Ventriee, working on the project "${project.name}" inside ${project.path}.
 
 ${
   improved ||

@@ -629,7 +629,7 @@ function NewWorker({ engineDefault, onDone }: { engineDefault: EngineKind; onDon
                 engine: form.engine,
                 model: form.model,
                 endpoint: '',
-                instructions: form.instructions || `You are a ${form.role} at Ventriee Studios.`,
+                instructions: form.instructions || `You are a ${form.role} at Ventriee.`,
                 autonomy: form.autonomy,
                 reasoning: 'auto',
                 color: form.color,
@@ -1158,7 +1158,7 @@ function DataTab() {
       <div className="section-label">Updates</div>
       <div className="kv-row">
         <div className="kv-row-main">
-          <div className="kv-row-title">Ventriee Studios {update?.current ?? ''}</div>
+          <div className="kv-row-title">Ventriee {update?.current ?? ''}</div>
           <div className="kv-row-sub" role="status">{update ? statusText[update.status] : 'Loading…'} Updating never touches your projects, settings or sign-in; the studio database is backed up before a new version changes it.</div>
         </div>
         {update?.status === 'ready' ? <button className="btn primary" onClick={() => void installUpdate()}>Restart to update</button>

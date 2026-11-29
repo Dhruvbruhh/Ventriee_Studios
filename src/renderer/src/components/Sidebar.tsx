@@ -36,7 +36,7 @@ export function Sidebar({ onNewProject }: { onNewProject: () => void }) {
   }
 
   return <nav className="sidebar" aria-label="Studio">
-    <div className="side-brand"><div className="brand-mark" role="img" aria-label="" /><span>Ventriee Studios</span></div>
+    <div className="side-brand"><div className="brand-mark" role="img" aria-label="" /><span>Ventriee</span></div>
 
     <div className="side-actions">
       <button className="btn primary side-new" onClick={() => snapshot.activeProjectId ? void newSession(snapshot.activeProjectId) : onNewProject()}><IconPlus /> New session</button>

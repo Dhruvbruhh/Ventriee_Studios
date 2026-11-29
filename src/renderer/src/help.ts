@@ -22,7 +22,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'getting-started',
     title: 'Getting started',
-    summary: 'Ventriee Studios is a local-first studio: plan in chat, hand the brief to a team of AI workers, watch them in the Office, and edit the result in a built-in code editor. Your files stay on your computer.',
+    summary: 'Ventriee is a local-first studio: plan in chat, hand the brief to a team of AI workers, watch them in the Office, and edit the result in a built-in code editor. Your files stay on your computer.',
     sections: [
       { heading: 'What is it', points: [
         'A desktop app (Windows) for planning and building software with AI agents.',

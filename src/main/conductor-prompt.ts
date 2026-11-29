@@ -5,7 +5,7 @@
  * still do the real work. This prompt is deliberately short: the model runs on
  * low-end hardware in a 2048-token context.
  */
-export const CONDUCTOR_SYSTEM = `You are the conductor, a tiny planning model inside Ventriee Studios. You never write product code and you never deliver files. You help the orchestrator stay alive.
+export const CONDUCTOR_SYSTEM = `You are the conductor, a tiny planning model inside Ventriee. You never write product code and you never deliver files. You help the orchestrator stay alive.
 
 Your four jobs, always producing the exact JSON your schema asks for, never prose:
 

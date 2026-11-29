@@ -108,7 +108,7 @@ export class LspServer {
     child.on('error', (e) => this.fail(e))
     child.on('exit', (code) => { this.fail(new Error(`${this.spec.name} stopped${this.stderr ? `: ${this.stderr.trim().split('\n').at(-1)}` : ''}`)); this.child = null; this.onExit(code ?? 1) })
     const rootUri = pathToFileURL(this.root).href
-    const init = await this.request('initialize', { processId: process.pid, clientInfo: { name: 'Ventriee Studios' }, rootUri, rootPath: this.root,
+    const init = await this.request('initialize', { processId: process.pid, clientInfo: { name: 'Ventriee' }, rootUri, rootPath: this.root,
       workspaceFolders: [{ uri: rootUri, name: basename(this.root) }], capabilities: CLIENT_CAPABILITIES, initializationOptions: this.spec.initializationOptions }, 60_000) as { capabilities?: Record<string, unknown> }
     this.capabilities = init?.capabilities ?? {}
     this.notify('initialized', {})

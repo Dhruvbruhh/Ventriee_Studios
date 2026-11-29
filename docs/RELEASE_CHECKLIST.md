@@ -48,7 +48,7 @@ cd web; npm ci; npm run build
 ## 5. Backup and recovery
 
 - Database: Supabase daily backups (Pro plan) or a scheduled `supabase db dump`. Restore with `psql -f`.
-- Desktop data stays local in the user-data folder (SQLite). Back it up by copying `%APPDATA%/Ventriee Studios`.
+- Desktop data stays local in the user-data folder (SQLite). Back it up by copying `%APPDATA%/ventriee-studios`.
 - Migrations are additive. To undo 0006: `alter table public.commands alter column requested_by drop default, alter column expires_at drop default;`
 
 ## Release gate

@@ -21,7 +21,7 @@ import { classifyIntent, protocolFor } from './intent'
  * the owner can edit, enhance, and hand to the orchestrator explicitly.
  */
 
-const CHAT_SYSTEM = `You are the planning partner inside Ventriee Studios, a software studio.
+const CHAT_SYSTEM = `You are the planning partner inside Ventriee, a software studio.
 
 The owner is describing something they want built. Your job in this conversation is to plan, not to build.
 

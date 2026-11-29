@@ -1,4 +1,4 @@
-# Ventriee Studios — Feature Status
+# Ventriee — Feature Status
 
 Last updated: 2026-11-26
 

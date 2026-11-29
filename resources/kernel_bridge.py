@@ -1,4 +1,4 @@
-"""Runs one Jupyter kernel for Ventriee Studios and speaks JSON lines on stdin/stdout.
+"""Runs one Jupyter kernel for Ventriee and speaks JSON lines on stdin/stdout.
 
 In:  {"type": "execute", "id": "...", "code": "..."} | {"type": "interrupt"} | {"type": "restart"} | {"type": "shutdown"}
 Out: {"type": "ready"} | {"type": "output", "id", "output": <nbformat output>} | {"type": "done", "id", "count", "status"} | {"type": "error", "message"}

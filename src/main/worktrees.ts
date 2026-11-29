@@ -33,7 +33,7 @@ export class WorktreeService {
   constructor(private dataDir: string) {}
 
   private async git(cwd: string, args: string[]) {
-    const { stdout } = await run('git', ['-c', 'user.name=Ventriee Studios', '-c', 'user.email=worktrees@ventriee.local', '-c', 'commit.gpgsign=false', ...args],
+    const { stdout } = await run('git', ['-c', 'user.name=Ventriee', '-c', 'user.email=worktrees@ventriee.local', '-c', 'commit.gpgsign=false', ...args],
       { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
     return stdout
   }

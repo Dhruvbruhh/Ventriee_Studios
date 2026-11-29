@@ -1,8 +1,8 @@
-# Ventriee Studios — Architecture
+# Ventriee — Architecture
 
 ## Overview
 
-Ventriee Studios is a local-first, AI-native desktop IDE built with Electron. All project data, code, and agent execution run on the developer's machine. Cloud features (Phase 11) are designed but not yet implemented.
+Ventriee is a local-first, AI-native desktop IDE built with Electron. All project data, code, and agent execution run on the developer's machine. Cloud features (Phase 11) are designed but not yet implemented.
 
 ## Process model
 

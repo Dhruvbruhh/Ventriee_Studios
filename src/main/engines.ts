@@ -433,7 +433,7 @@ async function openaiCompatible(
   if (key) headers.authorization = `Bearer ${key}`
   if (input.engine === 'api-openrouter') {
     headers['HTTP-Referer'] = 'https://ventriee.local'
-    headers['X-Title'] = 'Ventriee Studios'
+    headers['X-Title'] = 'Ventriee'
   }
   let text = ''
   let reasoning = ''

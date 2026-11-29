@@ -25,6 +25,6 @@ export class ErrorLog {
 
 /** A prefilled GitHub "new issue" page; the owner reads and edits it in the browser before anything is posted. */
 export function issueUrl(repo: string, version: string, platform: string, log: string): string {
-  const body = `**What happened?**\n\n\n**Steps to reproduce**\n\n\n---\nVentriee Studios ${version} on ${platform}\n\n<details><summary>Recent errors (secrets removed)</summary>\n\n\`\`\`\n${log.slice(-5000)}\n\`\`\`\n</details>\n`
+  const body = `**What happened?**\n\n\n**Steps to reproduce**\n\n\n---\nVentriee ${version} on ${platform}\n\n<details><summary>Recent errors (secrets removed)</summary>\n\n\`\`\`\n${log.slice(-5000)}\n\`\`\`\n</details>\n`
   return `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: 'Problem report', body })}`
 }

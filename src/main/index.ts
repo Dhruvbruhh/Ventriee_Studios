@@ -160,7 +160,8 @@ let lastModels: ModelOption[] = []
 const isDev = !app.isPackaged
 
 // Isolated profile for automated runs, so tests never touch the owner's data.
-if (process.env.VENTRIEE_USERDATA) app.setPath('userData', process.env.VENTRIEE_USERDATA)
+// The data folder keeps its old name so renaming the product never loses projects.
+app.setPath('userData', process.env.VENTRIEE_USERDATA || join(app.getPath('appData'), 'ventriee-studios'))
 
 const rendererUrl = isDev && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : `${RENDERER_ORIGIN}/`
 const rendererOrigin = originOf(rendererUrl)!
@@ -304,10 +305,10 @@ function refreshTray() {
   const open = [...windows.values()].filter((w) => !w.win.isDestroyed())
   const running = store && auth.hasSession() ? store.projects().filter((p) => store.runningJob(p.id)).length : 0
   tray.setToolTip(
-    `Ventriee Studios — ${open.length} window${open.length === 1 ? '' : 's'}${running ? `, ${running} running` : ''}`
+    `Ventriee — ${open.length} window${open.length === 1 ? '' : 's'}${running ? `, ${running} running` : ''}`
   )
   const menu = Menu.buildFromTemplate([
-    { label: 'Ventriee Studios', enabled: false },
+    { label: 'Ventriee', enabled: false },
     { type: 'separator' },
     ...open.map(({ win }, index) => ({
       label: `${auth.session(win.webContents.id) ? store.project(windowProject(win) ?? '')?.name ?? 'No project' : 'Sign in'}${index === 0 ? '  (1)' : ''}`,
@@ -1542,7 +1543,7 @@ function registerIpc() {
     const tasks = store.tasks(project.id).slice(-12).map((t) => `- [${t.status}] ${t.title} (${t.role}${t.attempts ? `, attempt ${t.attempts}` : ''})`)
     const latestPrompt = store.prompts(project.id).at(-1)
     const job = store.runningJob(project.id)
-    const system = `You are the side chat inside Ventriee Studios, a local multi-agent AI studio. The owner can talk to you about anything: what to build or do next, ideas, how something works, or general questions. You also know the state of their current project "${project.name}" (${project.description || 'no description'}) and can advise on prompts, splitting tasks, choosing models or reading failures. Be concrete and brief. You cannot start work or change files; say so if asked. Do not invent credentials or claim things ran that did not.
+    const system = `You are the side chat inside Ventriee, a local multi-agent AI studio. The owner can talk to you about anything: what to build or do next, ideas, how something works, or general questions. You also know the state of their current project "${project.name}" (${project.description || 'no description'}) and can advise on prompts, splitting tasks, choosing models or reading failures. Be concrete and brief. You cannot start work or change files; say so if asked. Do not invent credentials or claim things ran that did not.
 
 Current project state:
 - Active run: ${job ? 'running' : 'none'}
@@ -2002,7 +2003,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     // Opening the data failed (newer data, or a migration that could not finish): say so and stop before anything writes.
     const dataDir = app.getPath('userData')
-    dialog.showErrorBox('Ventriee Studios cannot open your data', `${(error as Error).message}\n\nYour data folder is ${dataDir}. Backups taken before each update are next to ventriee.db (ventriee.db.v<N>.bak).`)
+    dialog.showErrorBox('Ventriee cannot open your data', `${(error as Error).message}\n\nYour data folder is ${dataDir}. Backups taken before each update are next to ventriee.db (ventriee.db.v<N>.bak).`)
     app.quit()
     return
   }

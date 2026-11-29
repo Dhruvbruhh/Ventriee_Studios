@@ -1,4 +1,4 @@
-# Working with Ventriee Studios
+# Working with Ventriee
 
 Practical notes. What to type, what you get, how to recover when something goes wrong.
 

@@ -152,7 +152,7 @@ export function App() {
   if (!ready || !snapshot) {
     return (
       <div className="app">
-        <div className="skeleton">Starting Ventriee Studios…</div>
+        <div className="skeleton">Starting Ventriee…</div>
       </div>
     )
   }
