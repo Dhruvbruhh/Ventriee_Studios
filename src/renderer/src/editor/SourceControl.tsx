@@ -54,7 +54,7 @@ export function SourceControl({ projectId, onDiff, onOpen, refreshKey }: {
       <div className="sc-commit"><textarea className="textarea" aria-label="Commit message" placeholder="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} rows={3} />
         <button className="btn primary" disabled={busy || !message.trim() || !state.changes.some((c) => c.index !== ' ' && c.index !== '?')} onClick={() => void run('commit', undefined, message)}>{busy ? 'Working…' : 'Commit staged changes'}</button></div>
       {group('STAGED CHANGES', state.changes.filter((c) => c.index !== ' ' && c.index !== '?'), true)}
-      {group('WORKING TREE', state.changes.filter((c) => c.working !== ' '), false)}
+      {group('CHANGES', state.changes.filter((c) => c.working !== ' '), false)}
       {!state.changes.length ? <p className="code-empty">Working tree clean</p> : null}
       {state.totalChanges ? <p className="tree-note" role="status">Showing {state.changes.length.toLocaleString()} of {state.totalChanges.toLocaleString()} changes. Add generated folders to .gitignore to see the rest.</p> : null}
       <form className="sc-new-branch" onSubmit={(e) => { e.preventDefault(); void run('branch', undefined, branch) }}><input className="input" aria-label="New branch name" placeholder="New branch name" value={branch} onChange={(e) => setBranch(e.target.value)} /><button className="btn" disabled={busy || !branch.trim()}>Create branch</button></form>

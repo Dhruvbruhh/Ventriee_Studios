@@ -158,6 +158,9 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [taskPick, setTaskPick] = useState<ProjectTask[] | null>(null)
   const [taskQuery, setTaskQuery] = useState('')
   const [palette, setPalette] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const toasts = useStore((s) => s.toasts)
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const [command, setCommand] = useState('')
   const [findText, setFindText] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -922,6 +925,17 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     const idx = active ? keys.indexOf(active) : -1
     activate(keys[(idx + 1) % keys.length])
   }
+  /** Drag a tab onto another tab to reorder; the editor surface still takes a drop to split (V11). */
+  const reorderTab = (from: string, to: string) => {
+    if (from === to) return
+    const keys = [...tabs.current.keys()]
+    const i = keys.indexOf(from); const j = keys.indexOf(to)
+    if (i < 0 || j < 0) return
+    keys.splice(i, 1); keys.splice(j, 0, from)
+    const ordered = new Map(keys.map((k) => [k, tabs.current.get(k)!]))
+    tabs.current.clear(); for (const [k, v] of ordered) tabs.current.set(k, v)
+    setRender((r) => r + 1)
+  }
   const eol = tab && !diff ? (tab.model.getEndOfLineSequence() === monaco.editor.EndOfLineSequence.CRLF ? 'CRLF' : 'LF') : ''
   const toggleEol = () => {
     const t = active ? tabs.current.get(active) : null
@@ -983,13 +997,23 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     </aside> : null}
     {sidebar ? <ResizeHandle axis="x" label="Resize the file sidebar" size={sideW} dragging={sideDragging} onPointerDown={sideDown} onNudge={sideNudge} onReset={sideReset} /> : null}
     <section className={`code-main${panel ? ' with-panel' : ''}`} aria-label="Code editor" style={{ gridColumn: sidebar ? 3 : 2, gridTemplateRows: panelFull ? '0 0 0 minmax(0, 1fr) 0' : undefined }}>
-      <div className="code-tabs" role="tablist" aria-label="Open files">{[...tabs.current].map(([path, value]) => <div className={`code-tab${path === active && !diff ? ' on' : ''}${value.preview ? ' preview' : ''}`} key={path} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); close(path) } }}>
+      <div className="code-tabs" role="tablist" aria-label="Open files">{[...tabs.current].map(([path, value]) => <div className={`code-tab${path === active && !diff ? ' on' : ''}${value.preview ? ' preview' : ''}`} key={path} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); close(path) } }}
+        onContextMenu={(e) => { e.preventDefault(); setTabMenu({ x: Math.min(e.clientX, window.innerWidth - 220), y: e.clientY, path }) }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
+        onDrop={(e) => { const from = e.dataTransfer.getData(TAB_DRAG); if (from) { e.preventDefault(); e.stopPropagation(); reorderTab(from, path) } }}>
         <button role="tab" aria-selected={path === active && !diff} title={path} onClick={() => activate(path)} onDoubleClick={() => { if (value.preview) { value.preview = false; if (previewKey.current === path) previewKey.current = null; setRender((r) => r + 1) } }} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'move'; document.body.classList.add('dragging-tab') }} onDragEnd={() => document.body.classList.remove('dragging-tab')}>{iconFor(icons, path.split('/').at(-1)!, false) ? <img className="file-icon" src={iconFor(icons, path.split('/').at(-1)!, false)} alt="" /> : null}{path.split('/').at(-1)}{value.saved !== value.model.getValue() ? <span className="tab-dot" aria-label="Unsaved" /> : null}</button><button className="tab-close" onClick={() => close(path)} aria-label={`Close ${path}`}><IconClose width={12} height={12} aria-hidden /></button></div>)}
         <span className="code-title-actions"><button className="tab-close" onClick={() => void save()} disabled={!tab || busy || tab.saved === tab.model.getValue()} title="Save (Ctrl+S)" aria-label="Save"><IconCheck width={14} height={14} /></button>
           <button className="tab-close" onClick={() => void reload()} disabled={!tab || busy} title="Reload from disk" aria-label="Reload from disk"><IconRefresh width={14} height={14} /></button>
           <button className="tab-close" onClick={() => { setNewPath(''); setCreate('copy') }} disabled={!tab} title="Save a copy" aria-label="Save a copy"><IconCopy width={14} height={14} /></button>
           <button className="tab-close" aria-pressed={ask} onClick={() => { setAsk(!ask); setPreview(false) }} title="Ask agent" aria-label="Ask agent"><IconSpark width={14} height={14} /></button>
           <button className="tab-close" aria-pressed={preview} onClick={() => { setPreview(!preview); setAsk(false) }} title={preview ? 'Hide preview' : 'Show preview'} aria-label={preview ? 'Hide preview' : 'Show preview'}><IconGlobe width={14} height={14} /></button></span></div>
+      {tabMenu ? <ContextMenu x={tabMenu.x} y={tabMenu.y} onClose={() => setTabMenu(null)} items={[
+        { label: 'Close', run: () => close(tabMenu.path) },
+        { label: 'Close Others', run: () => { for (const p of [...tabs.current.keys()]) if (p !== tabMenu.path) close(p) } },
+        { label: 'Close to the Right', run: () => { const ks = [...tabs.current.keys()]; const at = ks.indexOf(tabMenu.path); for (let k = at + 1; k < ks.length; k++) close(ks[k]) } },
+        { label: 'Close Saved', run: () => { for (const [p, t] of tabs.current) if (t.saved === t.model.getValue()) close(p) } },
+        { label: 'Copy Path', run: () => void navigator.clipboard?.writeText(tabMenu.path).catch(() => {}) },
+      ]} /> : null}
       <div className="code-toolbar"><span className="code-breadcrumb" title={diff?.path ?? active ?? project.path}>{diff ? `${diff.label ?? (diff.staged ? 'Staged' : 'Working tree')} / ${diff.path}` : active ? [active.split('/').join(' › '), ...crumbs.map((c) => c.name)].join(' › ') : 'Open a file to begin'}</span>
         {diff?.change ? <><button className="btn tiny" onClick={() => dropChange(diff.change!)}>Reject</button><button className="btn tiny primary" onClick={() => void acceptChange(diff.change!)}>Accept into editor</button></>
           : diff?.proposal && proposal ? <><button className="btn tiny" onClick={() => { setProposal(null); setDiff(null) }}>Reject</button><button className="btn tiny primary" onClick={acceptProposal}>Accept into editor</button></>
@@ -1070,7 +1094,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         <select aria-label="Editor language" value={tab?.model.getLanguageId() ?? 'plaintext'} disabled={!tab || Boolean(diff)} onChange={(e) => { if (tab) { monaco.editor.setModelLanguage(tab.model, e.target.value); changed() } }}>
           {editorLanguages().sort((a, b) => a.id.localeCompare(b.id)).map((lang) => <option value={lang.id} key={lang.id}>{lang.aliases?.[0] ?? lang.id}</option>)}
         </select>
-        <button className="status-btn" onClick={() => setPanel((open) => open === 'problems' ? null : 'problems')} aria-label="Notifications" title="Problems and diagnostics"><IconBell width={12} height={12} /></button></footer>
+        <span className="status-bell" style={{ position: 'relative' }}><button className="status-btn" onClick={() => setNotifOpen((o) => !o)} aria-label="Notifications" aria-expanded={notifOpen} title="Notifications"><IconBell width={12} height={12} /></button>
+          {notifOpen ? <div className="notif-popover" role="menu">
+            <div className="notif-head"><strong>Notifications</strong><button className="btn tiny" onClick={() => useStore.getState().clearToasts()}>Clear</button></div>
+            {toasts.length ? toasts.slice().reverse().map((t, i) => <div key={i} className={`notif-item ${t.kind}`}>{t.text}</div>) : <p className="notif-empty">No notifications.</p>}
+          </div> : null}
+        </span></footer>
     </section>
     {ask ? <aside className="code-ask" aria-label="Ask agent" style={{ gridColumn: hasRight ? (sidebar ? 4 : 3) : undefined }}>
       <div className="code-section-head"><strong>ASK AGENT</strong><button className="tab-close" aria-label="Close Ask agent" onClick={() => setAsk(false)}><IconClose width={12} height={12} aria-hidden /></button></div>

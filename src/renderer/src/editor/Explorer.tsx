@@ -45,7 +45,7 @@ function TreeNode({ projectId, path, depth, revision, onOpen, onCtx, onRename, o
     const isDir = entry.directory
     const isOpen = expanded.has(entry.path)
     return <div key={entry.path}>
-      <div className="file-tree-row" role="treeitem" aria-expanded={isDir ? isOpen : undefined} title={entry.path}
+      <div className="file-tree-row" role="treeitem" tabIndex={0} aria-expanded={isDir ? isOpen : undefined} title={entry.path}
         style={{ paddingLeft: depth * 14 + 10, '--guide-left': `${depth * 14 + 8}px` } as React.CSSProperties}
         onClick={() => { if (isDir) setExpanded((old) => { const n = new Set(old); if (n.has(entry.path)) n.delete(entry.path); else n.add(entry.path); return n }); else onOpen(entry.path) }}
         onContextMenu={(e) => onCtx(e, entry)}
@@ -79,6 +79,7 @@ export function ExplorerView({ project, revision, activePath, openTabs, onOpen, 
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ 'OPEN EDITORS': true, 'FOLDER': true })
   const [ctx, setCtx] = useState<Ctx | null>(null)
+  const [treeKey, setTreeKey] = useState(0)
   const icons = useIconTheme()
   const menu = (e: React.MouseEvent, entry: FileEntry) => { e.preventDefault(); e.stopPropagation(); setCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: e.clientY, entry }) }
   const parentFolder = (entry: FileEntry) => entry.directory ? entry.path : (entry.path.slice(0, entry.path.lastIndexOf('/')) || '')
@@ -95,7 +96,7 @@ export function ExplorerView({ project, revision, activePath, openTabs, onOpen, 
       <div className="code-section-actions">
         <button className="icon-action" onClick={() => onNew('')} title="New File…" aria-label="New File"><IconEdit width={13} height={13} /></button>
         <button className="icon-action" onClick={() => onFolder('')} title="New Folder…" aria-label="New Folder"><IconFolder width={13} height={13} /></button>
-        <button className="icon-action" onClick={() => setOpen((o) => o)} title="Collapse All" aria-label="Collapse All"><IconChevron width={13} height={13} style={{ transform: 'rotate(-90deg)' }} /></button>
+        <button className="icon-action" onClick={() => { setOpen({}); setTreeKey((k) => k + 1) }} title="Collapse All" aria-label="Collapse All"><IconChevron width={13} height={13} style={{ transform: 'rotate(-90deg)' }} /></button>
         <button className="icon-action" onClick={onRefresh} title="Refresh" aria-label="Refresh"><IconRefresh width={13} height={13} /></button>
       </div>
       <div className="file-tree"><TreeNode projectId={project.id} path="" depth={0} revision={revision} onOpen={onOpen} onCtx={menu} onRename={onRename} onTrash={onTrash} /></div>

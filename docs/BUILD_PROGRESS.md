@@ -1492,3 +1492,40 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
 - Gates: node + web tsc clean; relevant vitest green (code-ui, resize, keybindings,
   vscode-layout, terminal escape, minimal-ui, simple-mode, office-moods,
   preview-lifecycle, r30-chat-page).
+
+## 2026-11-29 — VS Code UI Round 2 (branch vscode-ui, V8-V14)
+
+- V8: the Code page's Terminal tab rendered an empty xterm with no prompt. Root cause:
+  a spawn race. The shell prints its prompt in the same burst that spawns it, which is
+  sent before the `termOpen` IPC reply resolves and `slot.id` is set, so the first chunk
+  was discarded. Fixed by buffering output by pty id (`pending`) until the slot claims
+  it, then replaying it. Also filtered DA replies in the input path (`onData` → `termWrite`)
+  so they are never sent to the shell to be echoed. Tests: `tests/terminal.test.ts` adds a
+  "normal prompt passes through unchanged" case (real ConPTY + PowerShell burst) and a
+  stripped-DA-before-prompt case. Verified empirically that `cleanTerminalOutput` does not
+  alter a real PowerShell startup burst.
+- V9: activity bar highlighted two items after switching views (Run and Debug + GitHub).
+  Extracted `activityActive(id, sidebar, panel)` so exactly one item is active and it
+  matches the shown view. Test added in `tests/vscode-layout.test.ts`.
+- V10: Explorer rebuilt (`src/renderer/src/editor/Explorer.tsx`): pill buttons removed;
+  hover icon actions (New File, New Folder, Refresh, Collapse All) in the section header;
+  collapsible OPEN EDITORS + FOLDER sections; indent guides via `--guide-left`; file icons;
+  F2 rename; Delete key delete (confirm); right-click context menu (New File, New Folder,
+  Rename, Delete, Copy Path, Reveal in System Explorer, Open in Integrated Terminal).
+  Reveal reuses `revealFile`; Open in Integrated Terminal reuses the Run panel with
+  `cd "<folder>"`.
+- V11: tabs now drag to reorder (reorders the `tabs` Map, whose insertion order is the
+  visible order) and have a right-click menu (Close, Close Others, Close to the Right,
+  Close Saved, Copy Path). Preview single-click/double-click pin, dirty dot → x on hover,
+  Ctrl+W, Ctrl+Tab and middle-click were already present.
+- V12: the panel now remembers its last tab; Ctrl+J restores it and Ctrl+` opens Terminal.
+  Problems lists real Monaco diagnostics with click-to-go; Output shows run/agent output;
+  panel drag-resize was already present.
+- V13: status bar EOL is now a clickable CRLF/LF toggle (`nextEol`); the git branch button
+  opens Source Control; the "TS: N files, N packages" count only shows for a project with
+  TypeScript/JavaScript sources.
+- V14: the Explorer has collapsible OPEN EDITORS + FOLDER sections; Source Control already
+  renders STAGED CHANGES + CHANGES.
+- Gates: node + web tsc clean; relevant vitest green (terminal, vscode-layout, code-ui,
+  resize). Not clicked through in the running app.
+
