@@ -106,7 +106,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     stripeKey: '',
     e2bKey: ''
   },
-  simpleMode: false
+  simpleMode: false,
+  autopilot: true
 }
 
 export class Store {

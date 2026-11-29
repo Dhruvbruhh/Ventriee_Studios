@@ -1216,6 +1216,18 @@
   .stage.done .stage-btn { color: var(--muted); }
   .stage.done .stage-n { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--ok); }
 
+  /* Autopilot: one line where the six-step bar would be. */
+  .stage-line {
+    display: flex; align-items: center; gap: 7px;
+    margin: 0; padding: 12px 20px 10px;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 11px; color: var(--muted);
+  }
+  .stage-dot {
+    width: 6px; height: 6px; border-radius: 99px; flex: none;
+    background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
   .chat-scroll { overflow-y: auto; min-height: 0; padding: 22px 20px 8px; }
   .chat-thread { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
   .chat-empty { max-width: 560px; margin: 8vh auto 0; text-align: center; }
@@ -2274,6 +2286,12 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
 .simple-plan-head { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; color: var(--accent-ink); }
 .simple-plan-body { color: var(--text); line-height: 1.6; max-height: 340px; overflow-y: auto; }
 .simple-plan-actions { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+
+/* Autopilot's single progress line: calm, no box, no colour until something fails. */
+.autopilot-line { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.autopilot-line svg { color: var(--ok); flex: none; }
+.autopilot-line-error { color: var(--danger, #c0564f); }
+.autopilot-line-error svg { color: currentColor; }
 
 .simple-progress { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); }
 .simple-progress-head h1 { font-family: var(--display); font-size: var(--fs-xl); color: var(--text); }

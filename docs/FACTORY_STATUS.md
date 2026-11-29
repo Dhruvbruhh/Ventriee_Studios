@@ -9,16 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Completed R11, the pre-run cost forecast. That was the last unimplemented item on the
-roadmap, so every achievable item is now implemented and verified. Remaining work is all
-under "Needs the owner" (credentials, accounts, money, provider choices, legal sign-off)
-and does not block completion.
+R12 (autopilot) is done in all four steps, R12a to R12d. The owner's R12 to R21 block is now
+the live queue: R13 is next, dynamic team per project.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 699 passed, 1 skipped (120 files passed, 1 skipped)
+- `npx vitest run`: 717 passed, 1 skipped (122 files passed, 1 skipped)
 
 ## Round log
 
@@ -108,6 +106,16 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R9 Jurisdiction-aware compliance rules
 - [x] R10 Runtime accessibility audit
 - [x] R11 Pre-run cost forecast
+- [x] R12 Autopilot: one message to a finished result (R12a-R12d)
+- [ ] R13 Dynamic team per project
+- [ ] R14 Prompt improvement at every hop
+- [ ] R15 Context compiler
+- [ ] R16 Parallel code work in isolated worktrees
+- [ ] R17 Lean-code gate
+- [ ] R18 Self-repair loop on the built project
+- [ ] R19 Model escalation
+- [ ] R20 Relevant skills only
+- [ ] R21 Keep the interface minimal
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -169,7 +177,43 @@ with a declared licence, and `poster` attributes were not treated as external me
   2 for the cost line. A real bug was caught and fixed by these tests: `$1.20` against `$1.20`
   left was refused because of floating-point drift, now compared in cents.
 
+## Round 6 (2026-11-29): R12 autopilot, one message to a build
+
+The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 whole.
+
+- **R12a** `src/main/autopilot.ts`: `runAutopilot(deps, input)` runs clarify, createPrompt,
+  enhance, assign in that order and calls `report(stage)` after each finished stage. It never
+  throws. A stop is a result: `{reason:'questions'}` with the questions and the brief (so an
+  answer resumes the same text), or `{reason:'error', stoppedAt, error, stages}` with the
+  stages that already ran. `autopilotLine` turns a result into one calm sentence, and
+  `autopilotAction(intent)` decides skip, fix or build, so a question is never turned into
+  work. An existing prompt doc can be passed in, so a hand-made prompt is enhanced rather
+  than duplicated.
+- **R12b** Setting `autopilot` in `AppSettings`, defaulting to true in `store.ts`, with a
+  Switch next to Simple mode. Read as `!== false` everywhere so an old settings row that
+  predates the field still means on.
+- **R12c** IPC `autopilot:run`. The handler is built from the same named functions the
+  existing `clarifyBrief`, `promptCreate`, `promptEnhance` and `assignPrompt` handlers use, so
+  the two paths cannot drift. It reads the local intent first: a question returns `skipped`
+  before any spend or provider call, a fix report is briefed as a repair of the existing
+  project, anything else as a build. It runs through `capCheck`, so a spent-out day stops it
+  before the first model call, and the assign step is the orchestrator's own plan path, which
+  re-forecasts cost and refuses an overshoot before anything is queued.
+- **R12d** Renderer: `useAutopilot` runs the chain from the composer and keeps a stopped run,
+  so answering resumes. `AutopilotStatus` shows one line, or the questions when there are any.
+  `Workspace`'s six-step bar becomes one line ("Step 3 of 6: Improving it") while autopilot is
+  on. Regenerating an old turn never starts a run.
+- Tests: `tests/autopilot.test.ts` (15: stage order, reports once per stage, resume from a
+  supplied prompt, questions stop before prompt, error staging, non-Error rejection, the
+  intent gate against the real classifier, and the line wording) and
+  `tests/autopilot-setting.test.ts` (3: on by default, survives a reopen, does not clobber
+  other settings).
+- Honest limit: the run does not survive an app restart mid-flight. A stopped run lives in
+  the renderer, so closing the window loses the staged brief. Re-asking reproduces it.
+
 ## Next round starts here
+
+R13, dynamic team per project. Read only the roadmap entry and the files it names.
 
 Nothing. The roadmap has no unimplemented item left. A future round should start by
 re-reading `docs/IMPLEMENTATION_ROADMAP.md`; if the owner adds items there, take the first

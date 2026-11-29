@@ -20,6 +20,8 @@ import { SkillService } from './skills'
 import { PreviewService } from './preview'
 import { Orchestrator } from './orchestrator'
 import { foldClarifications } from './clarify'
+import { runAutopilot, autopilotLine, autopilotAction } from './autopilot'
+import { guessIntent } from './intent'
 import { PlanningService } from './planning'
 import { isInside } from './paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
@@ -88,6 +90,7 @@ import type {
   ModelPrefs,
   Project,
   PromptDoc,
+  AutopilotView,
   ProviderConfig,
   ProviderStatus,
   SessionRecord,
@@ -1132,6 +1135,71 @@ function registerIpc() {
     } finally {
       clearTimeout(timer)
     }
+  })
+
+  // Autopilot (R12): one message runs the whole pre-build chain. Named steps first, so the
+  // IPC handlers and the sequencer call exactly the same functions.
+  const autopilotClarify = (projectId: string, brief: string) => orchestrator.clarify(projectId, brief)
+  const autopilotCreatePrompt = async (projectId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
+    const project = store.project(projectId)
+    if (!project) throw new Error('Project not found')
+    const doc = await planning.createPrompt(project, choice)
+    debouncedNotify()
+    return doc
+  }
+  const autopilotEnhance = async (projectId: string, promptId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
+    const project = store.project(projectId)
+    if (!project) throw new Error('Project not found')
+    const s = store.settings()
+    const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : choice
+    const doc = await planning.enhancePrompt(project, promptId, optimizer)
+    debouncedNotify()
+    return doc
+  }
+  const autopilotAssign = async (projectId: string, promptId: string) => {
+    // The planner's own build path: it splits the brief, picks roles and models, forecasts
+    // the cost and refuses over budget before anything is queued.
+    const result = await orchestrator.assignPrompt({ projectId, promptId, mode: 'orchestrator' })
+    debouncedNotify()
+    return result
+  }
+
+  /** The brief autopilot plans from: what the owner just said, plus the earlier ask so a short follow-up still has a subject. */
+  const autopilotBrief = (projectId: string, text: string): string => {
+    const said = text.trim()
+    const earlier = store.chatMessages(projectId).filter((m) => m.role === 'owner' && m.content.trim() && m.content.trim() !== said)
+    const first = earlier[0]
+    return first ? `${said}\n\nAsked earlier: ${first.content.slice(0, 600)}` : said
+  }
+
+  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView> => {
+    const project = store.project(input.projectId)
+    if (!project) throw new Error('Project not found')
+    // A question is answered in the chat; it is not a build request, so nothing is planned.
+    const intent = guessIntent(input.text)
+    if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
+    capCheck(project.id)
+    await refreshProviders()
+    // A report of something broken is planned for repair, not for a second build of it.
+    const brief = autopilotAction(intent) === 'fix' ? `${autopilotBrief(project.id, input.text)}\n\nWhat to do: fix the reported problem in the existing project. Do not rebuild it.` : autopilotBrief(project.id, input.text)
+    let taskCount = 0
+    const result = await runAutopilot<PromptDoc>(
+      {
+        clarify: () => autopilotClarify(project.id, brief),
+        createPrompt: () => autopilotCreatePrompt(project.id, input),
+        enhance: (doc) => autopilotEnhance(project.id, doc.id, input),
+        assign: async (doc) => {
+          taskCount = (await autopilotAssign(project.id, doc.id)).taskCount
+          return doc
+        },
+        report: () => debouncedNotify()
+      },
+      { brief }
+    )
+    const line = autopilotLine(result)
+    if (result.reason === 'questions') return { reason: 'questions', line, questions: result.questions, brief }
+    if (result.reason === 'error') return { reason: 'error', line, questions: [], brief }
+    return { reason: 'done', line, questions: [], brief, taskCount }
   })
 
   handle(IPC.stopRun, async (_e, projectId: string) => {

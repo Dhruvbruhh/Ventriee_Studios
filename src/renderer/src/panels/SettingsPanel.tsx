@@ -728,6 +728,14 @@ function SyncAndReports() {
 
     <div className="kv-row">
       <div className="kv-row-main">
+        <div className="kv-row-title">Autopilot</div>
+        <div className="kv-row-sub">One message runs the brief, plan and team through to the build. Stops only for missing credentials, budget, or a genuine blocker.</div>
+      </div>
+      <Switch on={settings.autopilot !== false} onClick={() => void guard(() => window.ventriee.saveSettings({ autopilot: settings.autopilot === false }))} label="Autopilot" />
+    </div>
+
+    <div className="kv-row">
+      <div className="kv-row-main">
         <div className="kv-row-title">Anime effects</div>
         <div className="kv-row-sub">Impact bursts, puffs and manga lettering when you send, confirm, finish a task or pass your tests. Off automatically when your system asks for reduced motion.</div>
       </div>

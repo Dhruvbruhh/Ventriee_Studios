@@ -423,6 +423,18 @@ export interface AssignPromptInput {
   clarifications?: Clarification[]
 }
 
+/** What an autopilot pass did, so the chat can show one calm line and the UI can offer a resume. */
+export interface AutopilotView {
+  /** `skipped` means the message was a question, so nothing was planned. */
+  reason: 'done' | 'questions' | 'error' | 'skipped'
+  line: string
+  /** Questions the brief cannot answer; answering them resumes the run. */
+  questions: Clarification[]
+  /** The staged brief, kept so a resume plans the same text. */
+  brief: string
+  taskCount?: number
+}
+
 /** Pre-dispatch cost forecast, shaped for the plan card. */
 export interface CostForecastView {
   /** Sum of the priced roles; null when nothing has been measured, never 0 as a stand-in. */
@@ -740,6 +752,8 @@ export interface AppSettings {
   }
   /** Chat-first surface for non-technical owners; false (default) keeps the full developer IDE. */
   simpleMode?: boolean
+  /** Run the whole pre-build chain from one message; undefined means on. */
+  autopilot?: boolean
   /** Mirror projects and tasks to the cloud workspace while signed in; undefined means on. */
   cloudSync?: boolean
 }

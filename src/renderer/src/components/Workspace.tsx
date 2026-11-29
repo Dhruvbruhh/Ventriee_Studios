@@ -7,6 +7,8 @@ import { AssignDialog, RecentAssignments } from './AssignDialog'
 import { BackgroundSection, EnvironmentSection } from './PlanSide'
 import { RichText } from './RichText'
 import { useAttachments, useVoice } from './Attachments'
+import { useAutopilot } from './useAutopilot'
+import { AutopilotStatus } from './AutopilotStatus'
 import type { ChatMessage, ChatTemplate, PromptDoc } from '../../../shared/types'
 
 /** Six stages, in order. Two of them leave this screen; the rest happen here. */
@@ -26,6 +28,7 @@ export function Workspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Owner message being edited: sending replaces it and every turn after it.
   const [editingId, setEditingId] = useState<string | null>(null)
+  const auto = useAutopilot(project?.id)
 
   const latest = prompts.length ? prompts[prompts.length - 1] : null
   const active = prompts.find((p) => p.id === selectedId) ?? latest
@@ -66,10 +69,11 @@ export function Workspace() {
   const send = async (text: string, images: string[] = [], replaceFrom = editingId ?? undefined) => {
     if (!project || !text.trim() || sending) return
     setSending(true)
+    const sent = text.trim()
     const result = await guard(() =>
       window.ventriee.chatSend({
         projectId: project.id,
-        text: text.trim(),
+        text: sent,
         images,
         engine: planner.engine,
         model: planner.model,
@@ -77,11 +81,17 @@ export function Workspace() {
         replaceFrom
       })
     )
-    setSending(false)
-    if (result && replaceFrom === (editingId ?? undefined)) {
+    if (!result) {
+      setSending(false)
+      return
+    }
+    if (replaceFrom === (editingId ?? undefined)) {
       useStore.getState().setChatDraft('')
       setEditingId(null)
     }
+    // A regenerated turn is a correction, not a new build, so it never starts a run.
+    if (!replaceFrom && settings.autopilot !== false) await auto.run(sent, planner)
+    setSending(false)
   }
 
   const startEdit = (m: ChatMessage) => {
@@ -138,6 +148,7 @@ export function Workspace() {
       <div className="plan-main">
         <StageStrip
           stage={stage}
+          autopilot={settings.autopilot !== false}
           onGoOffice={() => useStore.getState().setWorkspace('office')}
           onGoReview={() => {
             useStore.getState().setWorkspace('office')
@@ -153,6 +164,7 @@ export function Workspace() {
           </button>
         </div>
         <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
+        {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
         <ChatComposer
           editing={Boolean(editingId)}
           onCancelEdit={cancelEdit}
@@ -202,7 +214,16 @@ export function Workspace() {
 
 const STAGES = ['Chat', 'Prompt', 'Enhance', 'Assign', 'Execute', 'Review']
 
-function StageStrip({ stage, onGoOffice, onGoReview }: { stage: Stage; onGoOffice: () => void; onGoReview: () => void }) {
+export function StageStrip({ stage, autopilot = false, onGoOffice, onGoReview }: { stage: Stage; autopilot?: boolean; onGoOffice: () => void; onGoReview: () => void }) {
+  // Autopilot runs all six stages from one message, so a six-step bar would be a lie:
+  // one plain line says where the work is instead.
+  if (autopilot) {
+    return (
+      <p className="stage-line" role="status" aria-label="Progress">
+        <span className="stage-dot" aria-hidden /> Step {stage} of 6: {STAGES[stage - 1]}
+      </p>
+    )
+  }
   return (
     <ol className="stages" aria-label="Workflow">
       {STAGES.map((label, i) => {

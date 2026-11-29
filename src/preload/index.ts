@@ -146,6 +146,7 @@ const api: VentrieeApi = {
   duplicateAgent: (id) => ipcRenderer.invoke(IPC.duplicateAgent, id),
   startRun: (input) => ipcRenderer.invoke(IPC.startRun, input),
   clarifyBrief: (input) => ipcRenderer.invoke(IPC.clarifyBrief, input),
+  autopilotRun: (input) => ipcRenderer.invoke(IPC.autopilotRun, input),
   stopRun: (projectId) => ipcRenderer.invoke(IPC.stopRun, projectId),
   approveTask: (taskId) => ipcRenderer.invoke(IPC.approveTask, taskId),
   rejectTask: (taskId, reason) => ipcRenderer.invoke(IPC.rejectTask, taskId, reason),

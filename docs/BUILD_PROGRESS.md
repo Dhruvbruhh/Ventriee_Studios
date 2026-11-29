@@ -643,3 +643,24 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   against a real store, plus 2 new cases in `tests/outcome.test.ts`. They caught a real bug:
   a $1.20 forecast against $1.20 left was refused by floating-point drift. Gates: both tsc
   configs clean, vitest 699 passed / 1 skipped.
+
+### Round 6 — 2026-11-29 — autopilot: one message to a build (R12)
+
+- The owner's R12 to R21 block is now the live queue. R12 landed whole, in its four steps.
+- `src/main/autopilot.ts` is a sequencer, not a second pipeline: clarify, createPrompt,
+  enhance, assign, with `report(stage)` after each finished stage and an injected dependency
+  per step. It never throws. Questions stop the run and carry the staged brief, so an answer
+  resumes the same text; a failure stops with its stage and the stages that already ran.
+- `autopilotAction(guessIntent(text))` gates the run: a question is answered in chat and
+  never planned, a fix report is briefed as a repair of the existing project rather than a
+  rebuild, everything else is a build.
+- IPC `autopilot:run` reuses the same named functions as the existing clarify/prompt/enhance/
+  assign handlers, behind `capCheck`, and ends in the orchestrator's own assign path, so the
+  existing cost forecast and budget refusal still apply before anything is queued.
+- Setting `autopilot` is on by default with a Switch in Settings. Simple mode and the
+  developer Workspace both run the chain from the composer; the six-step bar collapses to one
+  line ("Step 3 of 6: Improving it"); a stopped run shows its questions and answering resumes.
+- Tests: `tests/autopilot.test.ts` (15) and `tests/autopilot-setting.test.ts` (3). Gates: both
+  tsc configs clean, vitest 717 passed / 1 skipped.
+- Known limit: a stopped run is renderer state, so closing the window mid-flight loses it.
+  Re-asking reproduces the same brief from the stored chat.

@@ -5,9 +5,11 @@ import { Preview } from './Preview'
 import { NewProjectDialog } from '../shell'
 import { useAttachments, useVoice } from './Attachments'
 import { useClarify } from './Clarify'
+import { useAutopilot, type AutopilotPick } from './useAutopilot'
+import { AutopilotStatus } from './AutopilotStatus'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, CostForecastView, PromptDoc, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, CostForecastView, EngineKind, PromptDoc, Task } from '../../../shared/types'
 
 /**
  * Simple mode: a chat-first surface for non-technical owners. It drives the
@@ -45,6 +47,7 @@ export function SimpleMode() {
   }
 
   const clarify = useClarify(project?.id)
+  const auto = useAutopilot(project?.id)
   const [stack, setStack] = useState<StackPick>(STACK_PRESETS[0].pick)
 
   // R11: show the cost of the team that will do this work, before the owner
@@ -123,6 +126,7 @@ export function SimpleMode() {
       ) : (
         <div className="simple-stage">
           <ChatThread chat={snapshot.chat} />
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
           {plan ? (
             <section className="simple-plan">
               <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
@@ -146,6 +150,8 @@ export function SimpleMode() {
             hasPlan={Boolean(plan)}
             onPlan={createPlan}
             noEngine={configured === 0}
+            autopilot={auto.run}
+            planner={planner}
           />
         </div>
       )}
@@ -188,8 +194,10 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
   )
 }
 
-function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
+function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner }: {
   busy: boolean; canPlan: boolean; hasPlan: boolean; onPlan: () => void; noEngine: boolean
+  autopilot: (text: string, pick: AutopilotPick) => Promise<unknown>
+  planner: { engine: EngineKind; model: string; endpoint: string }
 }) {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
@@ -211,12 +219,16 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
   const send = async () => {
     if (!project || !draft.trim() || sending) return
     setSending(true)
-    const result = await guard(() => window.ventriee.chatSend({
-      projectId: project.id, text: draft.trim(), images: attach.paths,
+    const text = draft.trim()
+    await guard(() => window.ventriee.chatSend({
+      projectId: project.id, text, images: attach.paths,
       engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint
     }))
+    setDraft(''); attach.clear()
+    // Autopilot carries the same message straight through to a running build. The reply
+    // is already in the chat, so the run reports in a line instead of asking for a click.
+    if (settings.autopilot !== false) await autopilot(text, planner)
     setSending(false)
-    if (result) { setDraft(''); attach.clear() }
   }
 
   return (

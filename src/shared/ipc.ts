@@ -3,6 +3,7 @@ import type {
   Agent,
   AppSettings,
   AssignPromptInput,
+  AutopilotView,
   Assignment,
   Automation,
   ChatMessage,
@@ -122,6 +123,8 @@ export const IPC = {
   revealFile: 'shell:reveal',
   chatSend: 'chat:send', chatSessionNew: 'chat:session-new', chatSessionSelect: 'chat:session-select',
   chatBranch: 'chat:branch',
+  /** Run the whole pre-build chain from the owner's last message, no click per step. */
+  autopilotRun: 'autopilot:run',
   chatTemplateSave: 'chat:template-save', chatTemplateDelete: 'chat:template-delete', chatExport: 'chat:export',
   promptCreate: 'prompt:create',
   promptEnhance: 'prompt:enhance',
@@ -349,6 +352,8 @@ export interface VentrieeApi {
   startRun(input: StartRunInput): Promise<{ jobId: string }>
   /** Questions the planner wants answered before planning this brief; [] when clear, off or no engine. */
   clarifyBrief(input: { projectId: string; brief: string }): Promise<Clarification[]>
+  /** Run the whole pre-build chain from the owner's last message, no click per step. */
+  autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView>
   stopRun(projectId: string): Promise<void>
   approveTask(taskId: string): Promise<void>
   rejectTask(taskId: string, reason: string): Promise<void>
