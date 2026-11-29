@@ -1,14 +1,18 @@
 /**
- * R20: relevant skills only. A worker is offered the skills that actually match its
- * task, not every skill bound to its role. Matching is by name and description
- * against the task text; a blocked or switched-off skill is never a candidate, and
- * the result is capped so one huge task cannot attach the whole registry. The
- * context compiler still owns the token budget.
+ * R20 + R26: relevant skills only, ranked. A worker is offered the skills that
+ * actually match its task, not every skill bound to its role. Ranking is BM25 over
+ * the skill's name and description (the same maths as the project index), so a
+ * match on a rare word beats a match on a word every skill uses, and a long
+ * description cannot win by sheer volume.
+ *
+ * The scorer is an interface: a different ranker (a decision model, say) can be
+ * passed in without touching the gate, the cap, or the caller.
  *
  * Pure, so the decision is testable without a store or a model.
  */
 
 import type { SkillRecord } from '../shared/types'
+import { bm25, docOf, stemToken } from './bm25'
 
 /** Hard ceiling on skills per task, whatever the task text says. */
 export const MAX_TASK_SKILLS = 6
@@ -36,55 +40,123 @@ const STOP = new Set([
 ])
 
 /**
- * Spellings people use for the same thing. Without this a skill called
+ * Spellings and names people use for the same thing. Without this a skill called
  * `threejs-webgl` never matches a task that says "three.js", because one token
  * is `threejs` and the other is `three`. Small and explicit on purpose: a
  * synonym list that grows quietly starts matching things nobody meant.
  */
-const ALIASES: Record<string, string> = { threejs: 'three' }
+const ALIASES: Record<string, string> = {
+  threejs: 'three',
+  navbar: 'navigation',
+  nav: 'navigation',
+  auth: 'authentication',
+  a11y: 'accessibility'
+}
 
-/** Words of four or more characters, lowercased, aliased, split on anything not a letter or digit. */
-function words(text: string): string[] {
+/** Query-side words: lowercased, aliased, stemmed, function words and short ones dropped. */
+function queryTokens(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9]+/g) ?? [])
     .map((w) => ALIASES[w] ?? w)
     .filter((w) => w.length >= 4 && !STOP.has(w))
+    .map(stemToken)
 }
 
-/** tests/test, pages/page: one trailing plural s is not a different word. */
-const stem = (w: string) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)
-
-/**
- * How well a skill fits: a task word in the skill's name is worth 3, in its
- * description 1. A name hit alone is enough. A description hit only counts for a
- * long word (six characters or more), so a generic "page" or "test" in a playbook
- * blurb cannot attach it to every task.
- * shortcut: word overlap and length, no embeddings; upgrade if picks turn noisy.
- */
-export function skillScore(taskText: string, skill: { id: string; name: string; description: string }): number {
-  return skillFit(taskText, skill).score
+/** The same treatment for skill text, so both sides always stem alike. */
+function docTokens(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .map((w) => ALIASES[w] ?? w)
+    .filter((w) => w.length >= 2 && !STOP.has(w))
+    .map(stemToken)
 }
 
 /** Longer than this, a description word is specific enough to stand on its own. */
 const DISTINCTIVE_WORD = 6
+/** How much a name token is worth against a description token, as repeated terms. */
+const NAME_WEIGHT = 3
 
-function skillFit(taskText: string, skill: { id: string; name: string; description: string }): { score: number; fits: boolean } {
-  const set = (text: string) => new Set(words(text).map(stem))
-  const task = set(taskText)
-  if (!task.size) return { score: 0, fits: false }
-  const name = set(`${skill.id} ${skill.name}`)
-  const description = set(skill.description)
-  let score = 0
-  let fits = false
-  for (const word of task) {
-    if (name.has(word)) {
-      score += 3
-      fits = true
-    } else if (description.has(word)) {
-      score += 1
-      if (word.length >= DISTINCTIVE_WORD) fits = true
-    }
+export interface SkillCandidate {
+  id: string
+  name: string
+  description: string
+}
+
+/**
+ * What a scorer sees: the task text and every candidate, in one call so it can weigh
+ * the set. A score of 0 means "this skill does not fit", which is why the scorer owns
+ * relevance as well as order: a ranker that knows synonyms can match where BM25
+ * cannot.
+ */
+export interface SkillScorer {
+  /** For the run log: which ranker decided. */
+  id: string
+  /** One score per candidate, same order. Higher is a better fit; equal scores are a tie. */
+  score(task: string, skills: readonly SkillCandidate[]): number[]
+}
+
+/**
+ * BM25 over each skill's name and description. A name token counts three times, so a
+ * skill named for the thing still outranks one that merely mentions it. A skill that
+ * fails `fits` scores 0, because BM25 alone would attach a playbook on one common word.
+ */
+export const bm25SkillScorer: SkillScorer = {
+  id: 'bm25',
+  score(task, skills) {
+    const query = queryTokens(task)
+    if (!query.length) return skills.map(() => 0)
+    const appliable = skills.map((s) => fits(task, s))
+    const docs = skills.map((s, i) => {
+      if (!appliable[i]) return docOf([])
+      const tokens = docTokens(s.description)
+      for (let n = 0; n < NAME_WEIGHT; n++) tokens.push(...docTokens(`${s.id} ${s.name}`))
+      return docOf(tokens)
+    })
+    const scores = bm25(query, docs)
+    return appliable.map((ok, i) => (ok ? scores[i] : 0))
   }
-  return { score, fits }
+}
+
+/**
+ * How well one skill fits: its BM25 score against the task on its own. Kept for the
+ * single-skill question; `matchSkills` ranks the whole set together, which is where
+ * idf can do its job.
+ */
+export function skillScore(taskText: string, skill: SkillCandidate, scorer: SkillScorer = bm25SkillScorer): number {
+  return scorer.score(taskText, [skill])[0] ?? 0
+}
+
+/** Raw task words before stemming, so distinctiveness is judged on what was written. */
+function taskWords(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).map((w) => ALIASES[w] ?? w).filter((w) => w.length >= 4 && !STOP.has(w))
+}
+
+/** Description stems that came from a six-letter-or-longer word. */
+function distinctiveStems(description: string): Set<string> {
+  const stems = new Set<string>()
+  for (const raw of description.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    const word = ALIASES[raw] ?? raw
+    if (word.length >= DISTINCTIVE_WORD && !STOP.has(word)) stems.add(stemToken(word))
+  }
+  return stems
+}
+
+/**
+ * Whether a skill has earned its place, as opposed to merely sharing a word. A name
+ * hit always counts. A description hit needs a distinctive (six-letter) word, so a
+ * generic "page" or "test" in a playbook blurb cannot attach it to every task.
+ * Length is measured before stemming: "spacing" is distinctive even though it stems
+ * to "spac".
+ */
+function fits(taskText: string, skill: SkillCandidate): boolean {
+  const task = taskWords(taskText)
+  if (!task.length) return false
+  const name = new Set(docTokens(`${skill.id} ${skill.name}`))
+  const distinctive = distinctiveStems(skill.description)
+  for (const word of task) {
+    const token = stemToken(word)
+    if (name.has(token)) return true
+    if (word.length >= DISTINCTIVE_WORD && distinctive.has(token)) return true
+  }
+  return false
 }
 
 export interface SkillMatchInput {
@@ -97,51 +169,70 @@ export interface SkillMatchInput {
   /** Ids the owner bound to this worker or the planner named for this task. */
   bound?: Iterable<string>
   limit?: number
+  /** The ranker. Defaults to BM25. */
+  scorer?: SkillScorer
 }
 
 export interface SkillMatch {
-  /** Best first: bound skills, then the rest by score. */
+  /** Best first: mandatory, then the rest by score. */
   picked: SkillRecord[]
   /** Enabled, unblocked skills the task did not match, by name. */
   unmatched: string[]
   /** Enabled skills refused by the scan or the owner, by name. */
   blocked: string[]
+  /** Which ranker decided, for the run log. */
+  scorer: string
 }
 
 /**
  * Choose the skills for one task. A mandatory skill is always in. A bound skill
- * must still match: an owner binding says "this worker may use it", not "use it on
- * every task". Skills come back best first so the token budget keeps the best one
- * when it has to cut.
+ * must still fit: an owner binding says "this worker may use it", not "use it on
+ * every task"; it only breaks a tie. Skills come back best first so the token
+ * budget keeps the best one when it has to cut.
  */
 export function matchSkills(input: SkillMatchInput): SkillMatch {
   const mandatory = new Set(input.mandatory ?? [])
   const bound = new Set(input.bound ?? [])
   const limit = Number.isFinite(input.limit) && (input.limit as number) > 0 ? Math.floor(input.limit as number) : MAX_TASK_SKILLS
+  const asked = input.scorer ?? bm25SkillScorer
 
-  const scored: Array<{ skill: SkillRecord; score: number; bound: boolean; mandatory: boolean }> = []
-  const unmatched: string[] = []
+  const always: SkillRecord[] = []
+  const candidates: SkillRecord[] = []
   const blocked: string[] = []
 
   for (const skill of input.skills) {
     if (mandatory.has(skill.id)) {
-      scored.push({ skill, score: Number.MAX_SAFE_INTEGER, bound: true, mandatory: true })
+      always.push(skill)
       continue
     }
     if (skillBlocked(skill)) {
       blocked.push(skill.name)
       continue
     }
-    const isBound = bound.has(skill.id)
-    const fit = skillFit(input.task, skill)
-    if (!fit.fits) {
-      unmatched.push(skill.name)
-      continue
-    }
-    // A binding breaks a tie but never beats a real name hit from an unbound skill.
-    scored.push({ skill, score: fit.score + (isBound ? 1 : 0), bound: isBound, mandatory: false })
+    candidates.push(skill)
   }
 
-  scored.sort((a, b) => b.score - a.score || Number(b.bound) - Number(a.bound) || a.skill.name.localeCompare(b.skill.name))
-  return { picked: scored.slice(0, limit).map((s) => s.skill), unmatched, blocked }
+  // The scorer decides both relevance (a score above 0) and order, so a ranker that
+  // knows synonyms can match where BM25 cannot. A ranker that throws must not cost
+  // the worker its skills, so the default scores instead and the log says so.
+  let scorer = asked
+  let scores: number[]
+  try {
+    scores = asked.score(input.task, candidates)
+  } catch {
+    scorer = bm25SkillScorer
+    scores = bm25SkillScorer.score(input.task, candidates)
+  }
+
+  const unmatched: string[] = []
+  const ranked: Array<{ skill: SkillRecord; score: number; bound: boolean }> = []
+  candidates.forEach((skill, i) => {
+    const score = Number.isFinite(scores[i]) && scores[i] > 0 ? scores[i] : 0
+    if (score > 0) ranked.push({ skill, score, bound: bound.has(skill.id) })
+    else unmatched.push(skill.name)
+  })
+  ranked.sort((a, b) => b.score - a.score || Number(b.bound) - Number(a.bound) || a.skill.name.localeCompare(b.skill.name))
+
+  const picked = [...always, ...ranked.map((r) => r.skill)].slice(0, limit)
+  return { picked, unmatched, blocked, scorer: scorer.id }
 }

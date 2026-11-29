@@ -114,7 +114,13 @@ export class LspServer {
     this.notify('initialized', {})
   }
 
-  request(method: string, params: unknown, timeout = 20_000): Promise<unknown> {
+  /**
+   * A cold language server answers its first hover only after it has indexed the
+   * workspace, which on a loaded machine can pass 20 s. The default is 30 s: long
+   * enough that a first request does not fail as if the server were broken, short
+   * enough that a genuinely dead server still surfaces an error.
+   */
+  request(method: string, params: unknown, timeout = 30_000): Promise<unknown> {
     if (!this.child?.stdin?.writable) return Promise.reject(new Error(`${this.spec.name} is not running`))
     const id = ++this.seq
     return new Promise((resolve, reject) => {

@@ -986,6 +986,7 @@ Leave "team" out when the existing roles cover the brief.`
     })
     const skills = matched.picked
     if (matched.blocked.length) this.log(project.id, agent.id, task.id, 'note', `Skills refused by the scan or the owner, not offered: ${matched.blocked.join(', ')}`)
+    if (skills.length) this.log(project.id, agent.id, task.id, 'note', `Skills matched by ${matched.scorer}, best first: ${skills.map((s) => s.name).join(', ')}`)
     if (matched.unmatched.length) this.log(project.id, agent.id, task.id, 'note', `${matched.unmatched.length} installed skill(s) did not match this task and were not offered: ${matched.unmatched.slice(0, 6).join(', ')}${matched.unmatched.length > 6 ? ' and more' : ''}`)
     // R15: one package, one budget. The task text is counted, decisions and memory
     // first, then skills, then code, because that is the order a worker needs them.

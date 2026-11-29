@@ -159,6 +159,21 @@ Replace word overlap with BM25 over each skill's name, description and headings 
 the intelligence index's BM25). Put it behind a `SkillScorer` interface so a Jev scorer
 can replace it later. Tests: a skill that shares no exact words but clearly fits ranks.
 
+**Done.** `src/main/bm25.ts` holds the maths (`bm25`, `docOf`, `stemToken`) and both the
+project index and skill matching now call it, so a tuning change reaches both instead of
+drifting into two copies. `SkillScorer` is the seam: `score(task, skills) -> number[]`,
+where a score of 0 means "does not fit", so a ranker that knows synonyms can match where
+BM25 cannot. `bm25SkillScorer` is the default. The relevance gate (a name hit, or a
+six-letter word in the description) stays, because BM25 alone attaches a playbook on one
+common word. A name token counts three times, so a skill named for the thing still
+outranks one that mentions it. A scorer that throws falls back to BM25 and the run log
+records which ranker decided. Tests: `tests/r26-skill-scorer.test.ts` (17), plus the
+existing `tests/skill-match.test.ts` and `tests/orchestrator-skills.test.ts` unchanged in
+intent. Limits: still lexical, not embeddings. A skill that shares no vocabulary even
+through the small alias table (`threejs`/`three`, `navbar`/`navigation`, `auth`/
+`authentication`, `a11y`/`accessibility`) is not offered; the alias table is deliberately
+short, because a synonym list that grows quietly starts matching things nobody meant.
+
 ### R27. Self-repair for projects without scripts
 When a project has no typecheck/build/test scripts, derive safe checks from what is
 installed and present: `tsc --noEmit` when a tsconfig exists, `node --check` for plain JS,

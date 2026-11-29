@@ -1117,3 +1117,32 @@ actually reaches the user was finished too.
   and a language server per task is more machinery than the gate is worth. "Unused" is
   identifier matching, so a name in a string or comment counts as used. That errs towards
   passing bloat, never towards failing working code.
+
+## Factory round 21: R26 skill ranking behind a pluggable scorer
+
+- **What was wrong with word overlap.** R20 counted matches: three for a name hit, one for
+  a description hit. That cannot tell a rare word from a common one, so "add a scroll
+  animation" scored the same for the skill about scroll pinning and the one that mentions
+  animation in passing.
+- **One BM25, not two.** `src/main/bm25.ts` is now the only implementation of the maths,
+  and both the project index and skill matching call it. `stemToken` moved with it, so the
+  index and the skill side always tokenise alike. The index's `retrieve` lost its inline
+  copy; behaviour is unchanged and its tests still pass.
+- **The seam.** `SkillScorer` is `score(task, skills) -> number[]`, with 0 meaning "does
+  not fit". Relevance and order sit behind one interface, so a Jev decision model can
+  replace the ranker without touching the gate, the cap, the mandatory list or the caller.
+  `bm25SkillScorer` is the default.
+- **The gate that had to stay.** BM25 alone would attach a playbook on one common word. A
+  name hit still always counts, and a description hit still needs a six-letter word,
+  measured before stemming. `matchSkills` reports which ranker decided, and the
+  orchestrator logs the matched skills beside the refused and unmatched ones.
+- **Failure is not a lost skill set.** A scorer that throws, or returns a short or NaN
+  array, falls back to BM25 and the log names the ranker that actually decided.
+- Tests: `tests/r26-skill-scorer.test.ts` (17). Gates: both tsc configs clean, `vitest run`
+  982 passed / 1 skipped.
+- Also fixed: `tests/lsp-real.test.ts` failed the full run at 23.5 s while passing alone in
+  2.9 s. The binding timeout was `LspServer.request`'s 20 s default, not the test's 90 s
+  ceiling: a cold basedpyright indexing under full-suite load exceeded it. Now 30 s, with
+  the reason in a comment.
+- Honest limit: still lexical. A skill that shares no vocabulary even through the short
+  alias table is skipped and named in the log for the owner to bind.

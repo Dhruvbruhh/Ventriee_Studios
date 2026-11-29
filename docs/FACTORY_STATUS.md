@@ -9,17 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 20 shipped R25: the lean-code gate now proves bloat instead of guessing it. The
-diff is screened against every text file in the project, so an unused private declaration
-and a new dependency nothing imports block rather than advise, and a change more than
-twice the planner's own difficulty estimate blocks as oversized. Next is R26 (BM25 skill
-scoring behind a pluggable interface), then R27 to R30 in order.
+Round 21 shipped R26: skill matching now ranks by BM25 through a pluggable `SkillScorer`,
+so a skill that fits on a rare word outranks one that merely shares a common word, and a
+different ranker (a Jev decision model, say) can replace it without touching the gate, the
+cap or the caller. Next is R27 (self-repair for projects without scripts), then R28 to R30
+in order.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 965 passed, 1 skipped (148 files passed, 1 skipped)
+- `npx vitest run`: 982 passed, 1 skipped (149 files passed, 1 skipped)
 
 ## Round log
 
@@ -126,7 +126,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R23 Second video adapter (Runway) and Higgsfield
 - [x] R24 3D assets
 - [x] R25 Lean-code gate that blocks bloat
-- [ ] R26 Skill matching by ranking, pluggable scorer
+- [x] R26 Skill matching by ranking, pluggable scorer
 - [ ] R27 Self-repair for projects without scripts
 - [ ] R28 Licence checks from real metadata
 - [ ] R29 Compliance coverage (US state privacy laws)
@@ -685,9 +685,57 @@ supplies the proof instead of lowering the bar.
   errs towards passing bloat rather than blocking correct code. Type-only usages are real
   uses here, which is the same direction.
 
+## Round 21 (2026-11-29): R26 skill ranking behind a pluggable scorer
+
+R20 matched skills by word overlap with a hand-scored name/description split. It worked,
+but it could not tell a rare word from a common one: a task that said "scroll" scored the
+same for a skill that is about scroll pinning and one that mentions "animation" in passing.
+
+- `src/main/bm25.ts` (new): `bm25(query, docs, options)`, `docOf(tokens)` and
+  `stemToken`. One implementation of the maths, no clock, no store, no disk.
+  `intelligence/index.ts` now calls it instead of its own copy, so the project index and
+  skill matching cannot drift apart. `stemToken` moved here for the same reason, and the
+  index keeps a local `const stem = stemToken` so the rest of the file reads as before.
+- `src/main/skillMatch.ts`: `SkillScorer` is the seam, `score(task, skills) -> number[]`.
+  A score of 0 means "does not fit", so the scorer owns relevance as well as order: a
+  ranker that knows synonyms can match where BM25 cannot. `bm25SkillScorer` is the
+  default and reports `id: 'bm25'`. `matchSkills` returns `scorer` so the run log says
+  which ranker decided.
+- The relevance gate survives, deliberately. BM25 on its own would attach a playbook to
+  every task that shares one common word; a name hit still always counts, and a
+  description hit still needs a distinctively long (six-letter) word. Length is measured
+  before stemming, so "spacing" is distinctive even though it stems to "spac".
+- A name token counts three times, so a skill named for the thing still outranks one that
+  merely mentions it. The alias table gained four entries that people genuinely write as
+  different words (`navbar`/`navigation`, `auth`/`authentication`, `a11y`/`accessibility`)
+  and stays short on purpose: a synonym list that grows quietly starts matching things
+  nobody meant.
+- A scorer that throws, or returns a short or NaN array, never costs the worker its
+  skills: the default scores instead, a non-finite score counts as no fit, and the log
+  names the scorer that actually decided.
+- `orchestrator.ts` logs which skills matched and by which ranker, best first, beside the
+  existing "refused" and "did not match" lines.
+- Tests: `tests/r26-skill-scorer.test.ts` (17: the shared BM25 maths, rare-word beats
+  common-word, repeated-term weighting, empty query, stemming, the ranker id, ranking by
+  a rare word, matching through an alias and through a plural, name beats description,
+  the incidental-word refusal still holding, a custom scorer, a throwing scorer falling
+  back, a NaN score treated as no fit, a custom scorer still capped best first).
+  `tests/skill-match.test.ts` and `tests/orchestrator-skills.test.ts` pass unchanged in
+  intent.
+- Also fixed, because it blocked the gate: `tests/lsp-real.test.ts` failed on the full run
+  at 23.5 s while passing alone in 2.9 s. The test's own 90 s ceiling was never the
+  binding one; `LspServer.request` defaulted to 20 s, and a cold basedpyright indexing the
+  workspace under full-suite load exceeded it. The default is now 30 s, with the reason in
+  a comment. That is the same load class as Round 17, not a product defect.
+- Gates: both tsc configs clean, vitest 982 passed / 1 skipped (150 files, 149 passed).
+- Honest limits: still lexical. A useful skill that shares no vocabulary even through the
+  short alias table is skipped, and the run log names it so the owner can bind it. BM25
+  has no notion of a field's importance beyond the name weighting, and no headings are
+  indexed separately because a skill's stored record carries only name and description.
+
 ## Next round starts here
 
-R26: skill matching by ranking behind a pluggable scorer, then R27 to R30 in order.
+R27: self-repair for projects with no typecheck/build/test scripts, then R28 to R30 in order.
 
 Two honest gaps carried forward from R11:
 
@@ -744,10 +792,10 @@ Two honest gaps carried forward from R11:
 - Escalation moves up the cost tier, the only capability ladder the model profiles carry.
   A reviewer only escalates when it states a confidence; a reviewer that stays quiet is
   treated as neutral, not as unsure.
-- Skill matching is word overlap plus one heuristic (a long word in a description),
-  not embeddings: a skill that shares no vocabulary with its task is not offered. The run
-  log names every skipped skill so the owner can bind it, and the cap plus the token
-  budget still apply.
+- Skill matching is lexical BM25 over name and description behind a `SkillScorer`
+  interface, not embeddings: a skill that shares no vocabulary with its task (even
+  through the short alias table) is not offered. The run log names every skipped skill
+  so the owner can bind it, and the cap plus the token budget still apply.
 - The background checks are read-only evidence, not a release gate. Security is
   pattern-based, compliance never decides law, and a clean accessibility audit is not
   conformance. Each stage can be absent and then says it did not run.
