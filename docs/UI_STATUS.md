@@ -211,3 +211,50 @@ themes, 1466x779 and narrow 1024x700).
 - `npx vitest run`: 1105 passed, 1 skipped.
 - Live computed checks confirm both CSS fixes against the running app,
 
+---
+
+## Round 6
+
+Verified against the running app via CDP geometry/computed audits and objective
+pixel sampling of screenshots (light and dark themes, 1466x779 and narrow
+1024x700).
+
+### What I checked
+
+- Rebuilt the factory bypass build, relaunched on `--remote-debugging-port=9461`.
+- Structural audit (overflow, zero-size/collapsed interactive elements, clipped
+  text, tiny fonts) on all four dock pages (Chat, Code, Dashboard, Office) and
+  all 18 launcher panels + Settings + the All-pages launcher, at 1466 wide, and
+  again on the four dock pages at narrow 1024x700.
+- Dark-theme token and surface sampling; light-theme pixel sampling; launcher
+  grid centering (set narrow).
+- Source review of panels/components for inline raw colors that bypass tokens,
+  unlabeled icon-only buttons, and empty states lacking guidance.
+
+### Findings (audit-backed)
+
+- **Dark mode backdrop was still the bright pink "Blossom sky".** The WebGL
+  `SkyGradient` and its CSS-gradient fallback always painted light-pink stops,
+  so dark glass panels floated over a neon-pink animated sky (confirmed by pixel
+  sampling: dark backdrop was ~rgb(246,230,247)). FIXED in `SkyGradient.tsx`:
+  the sky is now theme-aware (MutationObserver on `data-theme`) and renders dark
+  violet stops in dark mode. Verified by sampling: dark backdrop now
+  ~rgb(82,61,87); light unchanged ~rgb(250,230,247).
+- No overlaps, clipping, zero-size elements, or page-level horizontal overflow
+  across every checked page/theme/size (the lone 1px `.status-btn` right-edge
+  at 1024 is clipped by its `overflow:hidden` parent, not visible).
+- No inline raw colors bypassing tokens; no unlabeled icon-only buttons found;
+  empty states across panels already carry actionable guidance.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (160 files).
+
+### Known / deferred
+
+- Light-theme accent (4.17) still just under AA as text (unchanged by design).
+- Visual confirmation of final screenshots still benefits from a vision-capable
+  review pass; this round used objective pixel sampling in place of image
+  viewing.
+
