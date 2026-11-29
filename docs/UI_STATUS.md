@@ -392,3 +392,55 @@ on `--remote-debugging-port=9461`.
   computed + source-review based. A vision-capable review pass is still
   recommended before final visual sign-off.
 
+---
+
+## Round 10
+
+Verified against the running app via CDP computed-geometry audits (light and dark
+themes) after a clean bypass rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Re-ran the full structural audit (horizontal overflow, zero-size/collapsed
+  controls, clipped text, tiny fonts) across all four dock pages, all 22
+  launcher panels, and Settings at 1440 wide; and all four dock pages at narrow
+  1024x700. Result: clean everywhere (0 overflow, 0 collapsed controls); the
+  only clip reported is the intentional `.sr-only` screen-reader span (1px).
+- New this round: a typography-consistency scan (computed font sizes/weights vs
+  the token scale), an icon-sizing scan per control group, and a source sweep for
+  hardcoded colors / inline styles bypassing tokens and for emoji icons.
+
+### Findings (audit-backed)
+
+- **Dashboard hero progress percentage (`.dash-progress-pct`, 56px) used
+  line-height 0.9** — the tightest in the app, while every other display numeral
+  (`.metric-value` 26px, fixed in round 9) uses >=1.15. FIXED: 56px/0.9 ->
+  56px/1.1. Verified live: line box grew 50.4px -> 61.6px and glyph-ink overflow
+  dropped from ~13/12px to ~7/6px, with ink still fully inside the hero card
+  (no clipping). No layout regression (0 overflow, 0 collapsed controls).
+- Typography scan: the only off-scale sizes present are intentional and
+  documented (`.tb-session` 14px, `.chat-empty h2` 21px, `.drawer-name`
+  14px, 11.5px labels); all body/UI text sits on the token scale.
+- Icon scan: sizes are consistent within each control group (activity bar 20px,
+  dock 21px, tab-close 14px, file glyphs/section toggles 12px, topbar 15px);
+  variation is by hierarchy level, not inconsistency.
+- Source sweep: all inline styles use tokens (`var(--err)`, `var(--fs-xs)`,
+  `--who` avatar accents). The two hex values found (`#94a3b8`,
+  `#9aa4b2`) are agent-avatar data defaults, not styling. Status glyphs
+  (✓/✕/✗) accompany visible text with aria-labels/aria-hidden, not structural
+  emoji icons. No TODO/FIXME remnants.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Line-height fix confirmed live via computed style + text-ink geometry on the
+  running app.
+
+### Known / deferred
+
+- This model cannot render/read screenshots, so verification stays structural +
+  computed + source-review based (consistent with rounds 2-9). A vision-capable
+  review pass is still required before claiming visual completeness, and before
+  this status can be marked COMPLETE.
+
