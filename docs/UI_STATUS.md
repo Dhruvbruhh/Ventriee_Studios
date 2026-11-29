@@ -174,3 +174,40 @@ Verified against the running app via CDP geometry audits (1440x900 and narrow
 - These rounds still rely on structural/computed verification; a vision-capable
   review pass of `code-r4.png` and the Round-4 shots is recommended before
   claiming visual completeness.
+
+---
+
+## Round 5
+
+Verified against the running app via CDP geometry/computed audits (dark and light
+themes, 1466x779 and narrow 1024x700).
+
+### What I checked
+
+- Code, Chat, Dashboard, Office, Settings modal, and the "All pages" launcher,
+  in both themes and at narrow width.
+- Took a fresh bypass build and launched on `--remote-debugging-port=9461`;
+  a stale duplicate instance (loading a deleted CSS hash) was found and cleaned
+  up before verification.
+
+### Findings (audit-backed)
+
+- **Office command-bar composer: the run-profile `<select>` collapsed the brief
+  `<textarea>` to 0px wide.** The select inherited `width:100%` from the base
+  `.select` rule, so inside the flex `.composer` it claimed the whole row
+  (~962px) and squeezed the input to zero. FIXED: `.composer .select { width:
+  auto; flex: none }` — select sizes to content (~128px), textarea now ~646-834px
+  (verified at 1466 and 1024 widths, dark and light).
+- Source-control per-file action buttons (`.sc-action`) had no hover affordance.
+  FIXED: added a rounded hover fill (`--panel-3`).
+- No overlaps, clipping, or broken scroll across all checked pages/themes/sizes;
+  the only reported items were harmless Monaco off-screen a11y containers
+  (`-monaco-aria-container` / `-alert` / `-status`) and an intentional screen-
+  reader-only span.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped.
+- Live computed checks confirm both CSS fixes against the running app,
+
