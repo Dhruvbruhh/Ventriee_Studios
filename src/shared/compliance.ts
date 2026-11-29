@@ -72,7 +72,8 @@ export interface ComplianceReport {
 
 export const COMPLIANCE_LIMITS = [
   'This is a risk screen, not legal advice: it reads text, it cannot decide whether a use is lawful in your jurisdiction.',
-  'It does not verify the licence of files it cannot read, of media behind a URL, or of transitive dependencies.',
+  'Dependency licences are read from installed metadata and the lockfile, never from licence text; a package whose metadata states no licence is reported as unknown.',
+  'It does not verify the licence of files it cannot read, of media behind a URL, or whether a dependency\'s licence text matches what its metadata claims.',
   'A clean result means these checks found nothing. It does not mean the project is compliant.'
 ]
 
@@ -460,8 +461,8 @@ export function jurisdictionLabel(id: Jurisdiction | null | undefined): string {
   return found && id !== 'other' ? found.label : ''
 }
 
-export function buildComplianceReport(root: string, files: ScannedFile[], truncated: boolean, jurisdiction: Jurisdiction | null = null): ComplianceReport {
-  const screened = scanCompliance(files)
+export function buildComplianceReport(root: string, files: ScannedFile[], truncated: boolean, jurisdiction: Jurisdiction | null = null, extra: ComplianceFinding[] = []): ComplianceReport {
+  const screened = [...scanCompliance(files), ...extra]
   const split = splitByJurisdiction(screened, jurisdiction)
   const place = jurisdictionLabel(jurisdiction)
   return {
