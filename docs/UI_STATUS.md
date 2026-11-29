@@ -544,3 +544,38 @@ screenshots, so verification is structural + computed + objective pixel sampling
 - Final visual sign-off on screenshots still requires a vision-capable review
   pass (unavailable in this session), so status stays IN PROGRESS until then.
 
+---
+
+## Round 13
+
+Fresh clean bypass rebuild and relaunch on `--remote-debugging-port=9461`;
+verified against the running app via CDP. This session's model also cannot
+render/read screenshots (the `read` tool rejects image input), so verification
+is structural + computed + live DOM, matching rounds 2-12.
+
+### What I checked
+
+- Built the bypass build (production build clean, auth patch applied then
+  restored, working tree clean afterward) and launched.
+- `npm run typecheck` passes; `npx vitest run`: 1105 passed, 1 skipped
+  (161 files).
+- Walked every dock page (Chat, Code, Dashboard, Office), the All-pages
+  launcher, and Settings while collecting CDP `Runtime.exceptionThrown` and
+  `Log` error events: zero exceptions, zero console errors.
+- Code-page geometry at 1466x779: activity rail / sidebar / explorer / main /
+  editor / tabs / status tile exactly with no viewport-edge overflow and no
+  sibling overlap. Welcome screen occupies the editor body and centers.
+- Source review of the Code-page CSS (welcome, explorer, tabs, status, panels):
+  token-consistent, interactive states present, spacing on the 4px rhythm.
+
+### Findings
+
+- No structural, computed, or runtime defects found; no code changes were
+  needed this round. The app verifies clean and polished.
+
+### Known / deferred
+
+- Final visual sign-off on screenshots still requires a vision-capable review
+  pass (unavailable in this session and in rounds 2-12), so status stays
+  IN PROGRESS until that pass confirms every page visually.
+
