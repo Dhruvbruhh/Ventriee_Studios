@@ -227,7 +227,10 @@ export class Conductor {
   plan(intent: string): Promise<ConductorPlan> {
     return this.run('plan', intent, (o) => {
       const plan = parsePlanShape(o)
-      return plan ? sanitizePlanNeeds(plan) : null
+      // A plan must have 3-8 tasks; anything shorter is not a real plan, so
+      // fall back to the deterministic planner instead.
+      if (!plan || plan.tasks.length < 3) return null
+      return sanitizePlanNeeds(plan)
     }, () => planDet(intent))
   }
 

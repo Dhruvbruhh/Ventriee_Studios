@@ -23,6 +23,12 @@ describe('schemas and validators', () => {
     expect(PLAN_SCHEMA).toHaveProperty('required')
   })
 
+  it('plan schema requires 3-8 tasks', () => {
+    const tasks = (PLAN_SCHEMA.properties as Record<string, any>).tasks
+    expect(tasks.minItems).toBe(3)
+    expect(tasks.maxItems).toBe(8)
+  })
+
   it('rejects a plan with a bad kind', () => {
     const bad = { tasks: [{ title: 'x', kind: 'not-a-kind', prompt: 'p', needs: [] }] }
     expect(parsePlanShape(bad)).toBeNull()
@@ -204,6 +210,22 @@ describe('idle unload timer', () => {
   })
 })
 
+describe('C14: plan must have 3-8 tasks', () => {
+  it('falls back to the deterministic planner when the model returns <3 tasks', async () => {
+    const c = new Conductor({ modelPath: () => join(process.cwd(), 'nope.gguf'), gpu: () => 'off' })
+    // Stub a loaded session whose model answers with a single task (invalid).
+    ;(c as unknown as { load: () => Promise<boolean> }).load = async () => {
+      ;(c as unknown as { loaded: boolean }).loaded = true
+      ;(c as unknown as { session: object }).session = {
+        prompt: async () => JSON.stringify({ tasks: [{ title: 'Only Task', kind: 'build', prompt: 'p', needs: [] }] })
+      }
+      return true
+    }
+    const intent = 'Build a thing'
+    expect(await c.plan(intent)).toEqual(planDet(intent))
+  })
+})
+
 // Real-model test: only runs when a conductor.gguf is actually present. This is
 // the only test that loads the native library, so it is skipped everywhere else.
 const modelFile = join(process.cwd(), 'resources', 'models', 'conductor.gguf')
@@ -214,8 +236,9 @@ describe.skipIf(!existsSync(modelFile))('real conductor model', () => {
     const c = new Conductor({ modelPath: () => modelFile, gpu: () => 'off' })
     expect(c.available()).toBe(true)
 
-    const plan = await c.plan('A landing page with a signup form')
-    expect(plan.tasks.length).toBeGreaterThan(0)
+    const plan = await c.plan('Build a landing page for a boutique hotel in Goa with a booking form and a photo gallery')
+    expect(plan.tasks.length).toBeGreaterThanOrEqual(3)
+    expect(plan.tasks.length).toBeLessThanOrEqual(8)
     const titles = plan.tasks.map((t) => t.title)
     plan.tasks.forEach((t, i) => {
       for (const n of t.needs) expect(titles.slice(0, i)).toContain(n)

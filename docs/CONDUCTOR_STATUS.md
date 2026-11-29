@@ -1,4 +1,16 @@
-STATUS: COMPLETE
+STATUS: IN PROGRESS
+
+Round 3 plan quality (C14):
+
+- [x] C14 — plan now enforces 3–8 tasks: `PLAN_SCHEMA` sets `minItems 3`,
+      `maxItems 8`; system prompt tightened to "Plan 3 to 8 tasks covering
+      design, making the pieces, and review/QA" with a 3-task example; and the
+      conductor falls back to the deterministic planner when the model returns
+      fewer than 3 tasks. Reviewer's intent (boutique hotel landing page) now
+      plans 3–8 tasks with valid `needs`. Unit test for the <3 fallback and a
+      real-model assertion (3–8 tasks, valid needs) added; 25 conductor tests
+      pass. RAM unchanged (302 MB loaded, ~710 MB peak, ~191 MB after unload,
+      ~24 tok/s).
 
 Round 2 review fixes (C9–C13):
 

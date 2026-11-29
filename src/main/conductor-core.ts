@@ -37,7 +37,8 @@ export const PLAN_SCHEMA = {
   properties: {
     tasks: {
       type: 'array',
-      minItems: 1,
+      minItems: 3,
+      maxItems: 8,
       items: {
         type: 'object',
         properties: {
