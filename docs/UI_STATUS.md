@@ -579,3 +579,58 @@ is structural + computed + live DOM, matching rounds 2-12.
   pass (unavailable in this session and in rounds 2-12), so status stays
   IN PROGRESS until that pass confirms every page visually.
 
+---
+
+## Round 14
+
+Independent fresh verification (this session's model, Mercury 3) against a rebuilt
+bypass build launched on `--remote-debugging-port=9461`. This model also cannot
+render/read screenshots, so verification is structural + computed + live DOM +
+objective pixel sampling, matching rounds 2-13.
+
+### What I checked
+
+- Clean bypass rebuild (`bypass-build-factory.sh`); verified the auth patch leaves
+  the working tree clean (build restores `src/main/auth.ts` and
+  `src/renderer/src/auth.tsx`).
+- Full structural audit across all four dock pages (Chat, Code, Dashboard, Office)
+  and all 18 launcher panels + Settings via `visit-all2.mjs`: 0 horizontal
+  overflow, 0 collapsed/zero-size controls on every page.
+- Live `data-theme` switching: light -> dark -> light flips body ink correctly
+  (`rgb(34,21,47)` <-> `rgb(236,230,251)`); dark `--bg` = `#1b1426`.
+- Runtime health via CDP: zero `Runtime.exceptionThrown` and zero `Log` error
+  entries during the full walk (all pages + panels + Settings).
+- Interactive coverage: all 15 interactive classes checked carry a `pointer`
+  cursor; global `:focus-visible` and per-component hover/focus/disabled rules
+  present.
+- Source sweep: no hardcoded styling colors bypassing tokens (the only hex values
+  are office-map tile art in `animeTiles.ts` and the theme-aware
+  `SkyGradient.tsx`, both data/art, not styling). The `empty-state` match from a
+  class-name scan is actually the defined `.mp-empty-state` (ModelPicker).
+- Captured fresh screenshots for the record: `r14-{code,dash,office,chat}-light`,
+  `r14-code-dark`, `r14-launcher` (stored in the scratchpad). Pixel sampling
+  confirms real content renders on every page (no blank panels) and CSS dark
+  palette present.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Working tree clean; no auth patch committed. Bypass-launched Electron killed
+  (port 9461 clear).
+
+### Findings
+
+- No structural, computed, or runtime defects found; no code changes were needed
+  this round. The app verifies clean and polished.
+- Note: the captured "light" shots are actually dark-mode frames because the
+  persisted `vs-ui-profile` userdata opens the app in dark theme; the light/dark
+  flip was verified independently via the live body-color check, not via those
+  named files.
+
+### Known / deferred
+
+- Final visual sign-off on screenshots still requires a vision-capable review
+  pass (unavailable in this session and in rounds 2-13), so status stays
+  IN PROGRESS until that pass confirms every page visually.
+
