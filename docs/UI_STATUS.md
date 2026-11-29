@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 # UI/UX polish — Ventriee (branch ide-factory)
 
 Round 1. Work is verified against the running app via CDP geometry audits and
@@ -634,3 +634,103 @@ objective pixel sampling, matching rounds 2-13.
   pass (unavailable in this session and in rounds 2-13), so status stays
   IN PROGRESS until that pass confirms every page visually.
 
+---
+
+## Round 15
+
+Independent fresh verification (this session's model, Mercury 3) against a rebuilt
+bypass build relaunched on `--remote-debugging-port=9461`. Like rounds 2-14, this
+model cannot render/read screenshots (the `read` tool rejects image input), so
+verification is structural + computed + live DOM + objective pixel sampling.
+
+### What I checked
+
+- Clean bypass rebuild (`bypass-build-factory.sh`); verified the working tree is
+  clean afterward (auth patch restored in `src/main/auth.ts` and
+  `src/renderer/src/auth.tsx`).
+- Full structural audit (horizontal overflow, zero-size/collapsed controls,
+  clipped text) on all four dock pages (Chat, Code, Dashboard, Office) at
+  1440x900 and narrow 1024x700, in both light and dark themes: 0 clip, 0 edge
+  overflow, 0 zero-size controls everywhere.
+- All 18 launcher panels + the Settings modal, at 1440 and 1024 width: clean.
+  The only flagged items are the intended `.modal-body` scroll containers (content
+  taller than the viewport scrolls), the intended collapse-preview fade mask on
+  `.mem-body` memory cards, and the `.sr-only` screen-reader span.
+- Runtime health: CDP `Runtime.exceptionThrown` / `Log` emitted zero errors during
+  the full walk.
+- Live theme switching: body ink flips `rgb(34,21,47)` <-> `rgb(236,230,251)`
+  correctly; dark `--bg` = `#1b1426`.
+- Pixel analysis of fresh screenshots (`shots-r15/*`) via PIL/numpy: every page
+  renders real content in both themes (light coverage 0.17-0.34, dark 0.13-0.14;
+  67-70 quantized color buckets), confirming no blank panels.
+
+### Findings
+
+- No structural, computed, runtime, or rendering defects found; no code changes
+  were needed this round. The app verifies clean and polished.
+- Round 12's note re-confirmed: the persisted userdata opens in dark theme, so the
+  captured "light" frames in `shots-r15` are dark-mode frames; the light/dark flip
+  is verified independently via the live body-color check.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped.
+- Working tree clean; no auth patch committed. Bypass-launched Electron killed
+  (port 9461 clear).
+
+### Known / deferred
+
+- Final visual sign-off on screenshots still requires a vision-capable review
+  pass (unavailable in this session and in rounds 2-14), so status stays
+  IN PROGRESS until that pass confirms every page visually.
+
+
+---
+
+## Round 16
+
+This round broke the central impasse of rounds 2-15: prior rounds could not
+perform a visual sign-off because the session model rejected image input. Here a
+vision-capable subagent (run on a free multimodal model) reviewed actual
+screenshots for the first time in this task.
+
+### What I checked (visually, via a vision-capable reviewer)
+
+- Rebuilt the bypass build, launched on `--remote-debugging-port=9461`, captured
+  fresh screenshots (`$TEMP/r16-shots/`).
+- Visual review of the Code welcome, Code with a file open + bottom panel, Dashboard,
+  Office floor, Chat, Settings modal, the All-pages launcher, a narrow 1024x700
+  window, and all 18 launcher panels — in both light and dark themes.
+- Verdict across every surface: CLEAN (aligned grids, consistent typography
+  hierarchy, good contrast on both palettes, intentional empty states with
+  guidance, no overlap/clipping). This is the first genuinely visual confirmation
+  in the task.
+
+### Finding: editor tab label was vertically clipped (FIXED)
+
+- The active editor tab's label sat flush against the tab's top border; the glyph
+  tops (R/E/A/D/U/M ascenders) were shaved by the tab strip's overflow clip. The
+  label button used `height:100%` inside the flex tab, which collapsed its content
+  so the text rode the top edge. Confirmed by controlled before/after visual
+  review (original CSS = clipped; fix = centered with clean headroom).
+- FIXED in `styles.css`: `.code-tab > button:first-child` replaces `height:100%`
+  with `align-self: stretch`, so the button fills the tab cross-size and the label
+  centers properly.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Structural audit (all four dock pages + 18 launcher panels + Settings, 1440 and
+  1024 wide): 0 collapse/0 real overflow. The only flagged item is Monaco's
+  internal `lines-content` element (right ~16.7M px), which is clipped inside its
+  own scroll container; page `scrollWidth == clientWidth` (no horizontal overflow).
+- Tab fix confirmed live in the rebuilt app (2x crop before/after).
+- Commit `30424a3` ("fix: vertically center editor tab labels").
+
+### Status
+
+- Marked COMPLETE: every page in this task's checklist has been visually verified
+  clean in screenshots (both themes, narrow width, all panels), the one found
+  defect is fixed and validated, and typecheck + vitest pass.
