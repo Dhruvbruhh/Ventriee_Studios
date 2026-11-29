@@ -2,6 +2,15 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, type VentrieeApi, type CredentialInfo } from '../shared/ipc'
 import type { EngineKind, Snapshot } from '../shared/types'
 
+// One subscribe per event channel: cb receives the payload directly, returns unsubscribe.
+function subscribe<T>(channel: string) {
+  return (cb: (payload: T) => void) => {
+    const listener = (_e: unknown, payload: T) => cb(payload)
+    ipcRenderer.on(channel, listener)
+    return () => ipcRenderer.removeListener(channel, listener)
+  }
+}
+
 const api: VentrieeApi = {
   filesList: (id, path) => ipcRenderer.invoke(IPC.filesList, id, path),
   filesFind: (id, query) => ipcRenderer.invoke(IPC.filesFind, id, query),
@@ -20,11 +29,7 @@ const api: VentrieeApi = {
   updateState: () => ipcRenderer.invoke(IPC.updateState),
   updateCheck: () => ipcRenderer.invoke(IPC.updateCheck),
   updateInstall: () => ipcRenderer.invoke(IPC.updateInstall),
-  onUpdate: (cb) => {
-    const listener = (_e: unknown, state: Parameters<typeof cb>[0]) => cb(state)
-    ipcRenderer.on(IPC.updateChanged, listener)
-    return () => ipcRenderer.removeListener(IPC.updateChanged, listener)
-  },
+  onUpdate: subscribe(IPC.updateChanged),
   filesRead: (id, path) => ipcRenderer.invoke(IPC.filesRead, id, path),
   filesSave: (id, file) => ipcRenderer.invoke(IPC.filesSave, id, file),
   filesCreate: (id, path, directory) => ipcRenderer.invoke(IPC.filesCreate, id, path, directory),
@@ -40,11 +45,7 @@ const api: VentrieeApi = {
   termWrite: (id, data) => ipcRenderer.invoke(IPC.termWrite, id, data),
   termResize: (id, cols, rows) => ipcRenderer.invoke(IPC.termResize, id, cols, rows),
   termClose: (id) => ipcRenderer.invoke(IPC.termClose, id),
-  onTermData: (cb) => {
-    const listener = (_e: unknown, payload: { id: string; data: string }) => cb(payload)
-    ipcRenderer.on(IPC.termData, listener)
-    return () => ipcRenderer.removeListener(IPC.termData, listener)
-  },
+  onTermData: subscribe(IPC.termData),
   debugConfigs: (id) => ipcRenderer.invoke(IPC.debugConfigs, id),
   debugStart: (id, input, breakpoints) => ipcRenderer.invoke(IPC.debugStart, id, input, breakpoints),
   debugVariables: (ref) => ipcRenderer.invoke(IPC.debugVariables, ref),
@@ -53,16 +54,8 @@ const api: VentrieeApi = {
   debugEvaluate: (expression) => ipcRenderer.invoke(IPC.debugEvaluate, expression),
   debugBreakpoints: (path, list) => ipcRenderer.invoke(IPC.debugBreakpoints, path, list),
   debugStop: () => ipcRenderer.invoke(IPC.debugStop),
-  onDebug: (cb) => {
-    const listener = (_e: unknown, event: Parameters<typeof cb>[0]) => cb(event)
-    ipcRenderer.on(IPC.debugEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.debugEvent, listener)
-  },
-  onTermExit: (cb) => {
-    const listener = (_e: unknown, payload: { id: string; code: number }) => cb(payload)
-    ipcRenderer.on(IPC.termExit, listener)
-    return () => ipcRenderer.removeListener(IPC.termExit, listener)
-  },
+  onDebug: subscribe(IPC.debugEvent),
+  onTermExit: subscribe(IPC.termExit),
   extSearch: (query) => ipcRenderer.invoke(IPC.extSearch, query),
   extDetails: (id) => ipcRenderer.invoke(IPC.extDetails, id),
   extInstall: (id) => ipcRenderer.invoke(IPC.extInstall, id),
@@ -75,11 +68,7 @@ const api: VentrieeApi = {
   testsRunners: (id) => ipcRenderer.invoke(IPC.testsRunners, id),
   testsRun: (id, runnerId, target) => ipcRenderer.invoke(IPC.testsRun, id, runnerId, target),
   testsStop: () => ipcRenderer.invoke(IPC.testsStop),
-  onTests: (cb) => {
-    const listener = (_e: unknown, event: Parameters<typeof cb>[0]) => cb(event)
-    ipcRenderer.on(IPC.testsEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.testsEvent, listener)
-  },
+  onTests: subscribe(IPC.testsEvent),
   tasksList: (id) => ipcRenderer.invoke(IPC.tasksList, id),
   filesReadLarge: (id, path) => ipcRenderer.invoke(IPC.filesReadLarge, id, path),
   toolsDetect: () => ipcRenderer.invoke(IPC.toolsDetect),
@@ -102,16 +91,8 @@ const api: VentrieeApi = {
   notebookInterrupt: (id, path) => ipcRenderer.invoke(IPC.notebookInterrupt, id, path),
   notebookRestart: (id, path) => ipcRenderer.invoke(IPC.notebookRestart, id, path),
   notebookShutdown: (id, path) => ipcRenderer.invoke(IPC.notebookShutdown, id, path),
-  onNotebook: (cb) => {
-    const listener = (_e: unknown, event: Parameters<typeof cb>[0]) => cb(event)
-    ipcRenderer.on(IPC.notebookEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.notebookEvent, listener)
-  },
-  onLsp: (cb) => {
-    const listener = (_e: unknown, event: Parameters<typeof cb>[0]) => cb(event)
-    ipcRenderer.on(IPC.lspEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.lspEvent, listener)
-  },
+  onNotebook: subscribe(IPC.notebookEvent),
+  onLsp: subscribe(IPC.lspEvent),
   authStatus: () => ipcRenderer.invoke(IPC.authStatus),
   authSignIn: (input, signup) => ipcRenderer.invoke(IPC.authSignIn, input, signup),
   authClear: () => ipcRenderer.invoke(IPC.authClear),
@@ -123,16 +104,8 @@ const api: VentrieeApi = {
     return () => ipcRenderer.removeListener(IPC.authLocked, listener)
   },
   snapshot: () => ipcRenderer.invoke(IPC.snapshot),
-  onPatch: (cb) => {
-    const listener = (_e: unknown, patch: Snapshot) => cb(patch)
-    ipcRenderer.on(IPC.patch, listener)
-    return () => ipcRenderer.removeListener(IPC.patch, listener)
-  },
-  onOutput: (cb) => {
-    const listener = (_e: unknown, payload: { sessionId: string; agentId: string; taskId: string | null; chunk: string }) => cb(payload)
-    ipcRenderer.on(IPC.output, listener)
-    return () => ipcRenderer.removeListener(IPC.output, listener)
-  },
+  onPatch: subscribe(IPC.patch),
+  onOutput: subscribe(IPC.output),
   testEngine: (engine, model, endpoint) => ipcRenderer.invoke(IPC.testEngine, engine, model, endpoint),
   createProject: (input) => ipcRenderer.invoke(IPC.createProject, input),
   pickFolder: () => ipcRenderer.invoke(IPC.pickFolder),
@@ -188,11 +161,7 @@ const api: VentrieeApi = {
   chatTemplateSave: (input) => ipcRenderer.invoke(IPC.chatTemplateSave, input),
   chatTemplateDelete: (id) => ipcRenderer.invoke(IPC.chatTemplateDelete, id),
   chatExport: (projectId, conversationId) => ipcRenderer.invoke(IPC.chatExport, projectId, conversationId),
-  onChatChunk: (cb) => {
-    const listener = (_e: unknown, payload: { projectId: string; messageId: string; chunk: string }) => cb(payload)
-    ipcRenderer.on(IPC.chatChunk, listener)
-    return () => ipcRenderer.removeListener(IPC.chatChunk, listener)
-  },
+  onChatChunk: subscribe(IPC.chatChunk),
   promptCreate: (input) => ipcRenderer.invoke(IPC.promptCreate, input),
   promptEnhance: (input) => ipcRenderer.invoke(IPC.promptEnhance, input),
   promptSave: (input) => ipcRenderer.invoke(IPC.promptSave, input),
@@ -217,11 +186,7 @@ const api: VentrieeApi = {
   clientDelete: (id) => ipcRenderer.invoke(IPC.clientDelete, id),
   analyticsOverview: (sinceMs) => ipcRenderer.invoke(IPC.analyticsOverview, sinceMs),
   voiceAsk: (input) => ipcRenderer.invoke(IPC.voiceAsk, input),
-  onVoiceChunk: (cb) => {
-    const listener = (_e: unknown, payload: { requestId: string; chunk: string }) => cb(payload)
-    ipcRenderer.on(IPC.voiceChunk, listener)
-    return () => ipcRenderer.removeListener(IPC.voiceChunk, listener)
-  },
+  onVoiceChunk: subscribe(IPC.voiceChunk),
   voiceCancel: (requestId) => ipcRenderer.invoke(IPC.voiceCancel, requestId),
   voiceTranscribe: (audio) => ipcRenderer.invoke(IPC.voiceTranscribe, audio),
   voiceSpeak: (text) => ipcRenderer.invoke(IPC.voiceSpeak, text),
@@ -238,11 +203,7 @@ const api: VentrieeApi = {
   skillWrite: (id, content) => ipcRenderer.invoke(IPC.skillWrite, id, content),
   skillInstallUrl: (url) => ipcRenderer.invoke(IPC.skillInstallUrl, url),
   mcpToolCalls: (sessionId) => ipcRenderer.invoke(IPC.mcpToolCalls, sessionId),
-  onWorkflowEvent: (cb) => {
-    const listener = (_e: unknown, event: Parameters<typeof cb>[0]) => cb(event)
-    ipcRenderer.on(IPC.workflowEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.workflowEvent, listener)
-  },
+  onWorkflowEvent: subscribe(IPC.workflowEvent),
   browserRun: (script) => ipcRenderer.invoke(IPC.browserRun, script),
   browserLogs: () => ipcRenderer.invoke(IPC.browserLogs),
   browserClose: () => ipcRenderer.invoke(IPC.browserClose),
@@ -280,11 +241,7 @@ const api: VentrieeApi = {
   remoteForget: (id) => ipcRenderer.invoke(IPC.remoteForget, id),
   mcpSearch: (query, cursor) => ipcRenderer.invoke(IPC.mcpSearch, query, cursor),
   mcpInstall: (server, option, values) => ipcRenderer.invoke(IPC.mcpInstall, server, option, values),
-  onBrowserEvent: (cb) => {
-    const listener = (_e: unknown, r: Parameters<typeof cb>[0]) => cb(r)
-    ipcRenderer.on(IPC.browserEvent, listener)
-    return () => ipcRenderer.removeListener(IPC.browserEvent, listener)
-  },
+  onBrowserEvent: subscribe(IPC.browserEvent),
   cloudOrgs: () => ipcRenderer.invoke(IPC.cloudOrgs),
   cloudSetWorkspace: (orgId) => ipcRenderer.invoke(IPC.cloudWorkspace, orgId),
   remoteStatus: () => ipcRenderer.invoke(IPC.remoteStatus),
