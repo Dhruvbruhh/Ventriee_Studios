@@ -197,6 +197,22 @@ normalise to SPDX, and flag copyleft or unknown licences against the project's o
 licence. Fonts: flag fonts loaded from files with no licence file next to them. Only
 report what the metadata says; unknown stays unknown.
 
+**Done.** `src/shared/licenses.ts` is the pure screen: `licenceOf` normalises a real
+metadata string (`MIT`, `(MPL-2.0 OR Apache-2.0)`, `GPL-2.0+`, `Python-2.0`, the old
+array-shaped `licenses`) to one id and one class (permissive, weak copyleft, strong
+copyleft, network copyleft), where an `OR` takes the least restrictive branch and an `AND`
+with an unknown half is unknown. `dependencyLicenceFindings` compares each dependency with
+the project's own licence and reports only the stronger obligations, grouped by licence so
+forty GPL packages are one question. `fontLicenceFindings` reports a bundled font with no
+licence file beside it. `src/main/licenceScan.ts` is the disk half: installed
+`node_modules/*/package.json` per package (scoped names included), the lockfile only for
+packages that are not installed, and the project's own licence from `package.json` or a
+`LICENSE` SPDX tag / heading. Wired into `scanComplianceProject`, so the existing report,
+panel and reviewer digest carry it. Tests: `tests/r28-licences.test.ts` (25). Limits: no
+licence *text* is read, so a package whose metadata misstates its licence is believed;
+licence compatibility between dependencies is not analysed; transitive-only licences are
+not reconciled (the lockfile covers what is installed or pinned).
+
 ### R29. Compliance coverage
 Add the US state privacy laws you can cite precisely by statute name (Virginia, Colorado,
 Connecticut, Utah, Texas) to the jurisdiction rules, each with its source. Anything you

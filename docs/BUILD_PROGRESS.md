@@ -1183,3 +1183,38 @@ actually reaches the user was finished too.
   is covered by the page actually being looked at rather than by a parse. A project with a
   manifest but no scripts is derived from as well, which is the common case for a hand-made
   `package.json`.
+
+## Factory round 23: R28 licence checks from real metadata
+
+- **The gap.** The compliance screen's licensing checks read only the project's own
+  `package.json`. Every dependency it ships was unchecked, so a GPL or AGPL package inside
+  an MIT project (or a package granting no terms at all) was invisible.
+- **Metadata, not guesses.** `src/shared/licenses.ts` normalises a real metadata string to
+  one id and one class: permissive, weak copyleft (MPL/LGPL/EPL/CDDL), strong copyleft
+  (GPL), network copyleft (AGPL). `licenceOf('(MPL-2.0 OR Apache-2.0)')` is Apache-2.0,
+  because a dual licence lets the consumer choose the milder branch; `MIT AND SEE LICENSE
+  IN x` is unknown, because one branch states nothing. `-only`, `-or-later` and a trailing
+  `+` collapse to the same obligation. `UNLICENSED` and `SEE LICENSE IN` stay unknown, never
+  permissive.
+- **Compared, not merely listed.** `dependencyLicenceFindings` reports only obligations
+  stronger than the project's own declared licence, grouped by licence, so forty GPL
+  packages behind MIT are one question rather than forty findings. A dependency that
+  declares nothing is reported as unknown. When the project's own licence cannot be read,
+  weak copyleft is dropped (there is no comparison to make) but strong and network copyleft
+  are still raised, because they can force disclosure.
+- **The disk half** (`src/main/licenceScan.ts`) reads each package's installed
+  `node_modules/*/package.json` (scoped names included, the copy that actually ships),
+  falls back to `package-lock.json` for packages not installed, and reads the project's own
+  licence from `package.json` or from a `LICENSE` SPDX tag or heading line. It also reports
+  a bundled `.woff2`/`.ttf`/`.otf`/`.eot` with no licence file beside it.
+- **Wired, not duplicated.** `scanComplianceProject` passes the extra findings into
+  `buildComplianceReport`, so the existing panel, jurisdiction split, reviewer digest and
+  orchestrator evidence all carry them with no new screen.
+- Tests: `tests/r28-licences.test.ts` (25: normalisation, dual and conjunctive expressions,
+  unknown stays unknown, severity and citation per class, grouping, the cap, lockfile
+  fallback, installed-over-lockfile, LICENSE SPDX tag, LICENSE heading, font beside-file
+  licence, an unreadable manifest, and the real dependency tree of this repo).
+- Gates: both tsc configs clean, `vitest run` 1015 passed / 1 skipped.
+- Honest limits: no licence *text* is read, so a package whose metadata misstates its
+  licence is believed; compatibility between two dependencies is not analysed; a licence
+  that only appears transitively and is neither installed nor pinned is not seen.

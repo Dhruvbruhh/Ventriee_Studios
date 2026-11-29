@@ -9,17 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 22 shipped R27: a project with no typecheck/build/test scripts now gets checks derived
-from what is already installed and present (installed `tsc --noEmit`, `node --check` for
-CommonJS files, an inline `compile()` syntax check for Python, nothing installed and no
-bytecode written), and says plainly when nothing applies. Next is R28 (licence checks from
-real metadata), then R29, R30 and the R31 ponytail pass.
+Round 23 shipped R28: every dependency's licence is now read from its installed metadata
+(or the lockfile when it is not installed), normalised to one id and class, and compared
+with the project's own licence; bundled fonts with no licence file are reported too. Next is
+R29 (US state privacy statutes), then R30 (chat page when autopilot is on), then the R31
+ponytail pass area by area.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 990 passed, 1 skipped (150 files passed, 1 skipped)
+- `npx vitest run`: 1015 passed, 1 skipped (151 files passed, 1 skipped)
 
 ## Round log
 
@@ -128,7 +128,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R25 Lean-code gate that blocks bloat
 - [x] R26 Skill matching by ranking, pluggable scorer
 - [x] R27 Self-repair for projects without scripts
-- [ ] R28 Licence checks from real metadata
+- [x] R28 Licence checks from real metadata
 - [ ] R29 Compliance coverage (US state privacy laws)
 - [ ] R30 Chat page when autopilot is on
 
@@ -735,7 +735,7 @@ same for a skill that is about scroll pinning and one that mentions "animation" 
 
 ## Next round starts here
 
-R27: self-repair for projects with no typecheck/build/test scripts, then R28 to R30 in order.
+R29: US state privacy statutes with a citable text, then R30, then the R31 ponytail pass.
 
 Two honest gaps carried forward from R11:
 
@@ -774,7 +774,10 @@ Two honest gaps carried forward from R11:
   (`a11yAudit.ts`). The runtime pass covers one viewport of one rendering, and automated
   checks catch a minority of real barriers: keyboard traps, focus order and screen-reader
   announcements still need a person.
-- No licence verification against real registries; static headers and symbols only.
+- Dependency licences are now read from real metadata (installed `package.json`, else the
+  lockfile) and classified against the project's own licence. The licence *text* is never
+  read, so a package whose metadata misstates its licence is believed, and compatibility
+  between two dependencies is not analysed.
 - Media: OpenAI images, Luma video (Ray 3.2), Runway video (Gen-4.5) and Higgsfield (SOUL
   images, Seedance 2.5 video) are implemented; audio and 3D adapters are still registered as
   incapable. Video is a multi-minute job, so a generate request holds the IPC call until the
@@ -828,3 +831,40 @@ Two honest gaps carried forward from R11:
   rendered page, which visual QA already looks at and `withVisual` folds into the same
   repair loop, so that path is covered by looking rather than by parsing. Python is
   syntax-checked, not type-checked, because no type checker is assumed to be installed.
+
+## Round 23 (2026-11-29): R28 licence checks from real metadata
+
+- `src/shared/licenses.ts` (new, pure): `licenceOf` maps a real metadata string to one id
+  and one class (permissive, weak copyleft, strong copyleft, network copyleft).
+  `-only`, `-or-later` and a trailing `+` collapse to the same obligation;
+  `(MPL-2.0 OR Apache-2.0)` takes the milder branch because a consumer may choose, while
+  an `AND` with an unknown half is unknown. `UNLICENSED`, `SEE LICENSE IN x`, an empty
+  field and an unrecognised id stay unknown, never permissive. The old array-shaped
+  `licenses` field is read too, since old packages still publish it.
+- `dependencyLicenceFindings` compares each dependency with the project's own licence and
+  reports only stronger obligations, grouped by licence, so forty GPL packages are one
+  question with one citation. `fontLicenceFindings` reports a bundled font file with no
+  licence file beside it.
+- `src/main/licenceScan.ts` (new, the only part that touches disk): reads each package's
+  installed `node_modules/<name>/package.json` (scoped names included, because that is the
+  copy that ships), falls back to `package-lock.json` only for packages that are not
+  installed, and reads the project's own licence from `package.json`, an SPDX tag in
+  `LICENSE`, or the licence name in its heading. Capped at 400 packages and 60 fonts, so a
+  large tree cannot freeze the scan.
+- Wired into `scanComplianceProject`, which passes the findings to
+  `buildComplianceReport` as `extra`, so the existing panel, jurisdiction split, reviewer
+  digest and orchestrator evidence carry them with no new screen and no new IPC.
+- A real miss was caught by running it on this repository: the project's own licence lives
+  in a `LICENSE` file with no `package.json` field, so every dependency was compared
+  against nothing. `LICENSE` reading fixed that, and the screen now correctly reports one
+  real MPL-2.0 dev dependency (lightningcss) and nothing else.
+- Two judgement calls the tests pin down: weak copyleft in a project whose licence cannot
+  be read is dropped, because there is no comparison to make, while strong and network
+  copyleft are still raised because they can force source disclosure; and a permissive
+  dependency beside an unknown project licence is never a finding.
+- Tests: `tests/r28-licences.test.ts` (25). Gates: both tsc configs clean, vitest 1015
+  passed / 1 skipped.
+- Honest limits: metadata only, so a package that misstates its licence is believed;
+  licence compatibility between two dependencies is not analysed; a package that is neither
+  installed nor pinned in the lockfile is not seen; the review-before-merge gate does not
+  block on a licence finding, it reports it.
