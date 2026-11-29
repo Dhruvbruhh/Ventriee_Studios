@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: COMPLETE
 
 # Factory Status
 
@@ -9,18 +9,21 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 32 finished R31 area 6 (`src/preload`): the thirteen `onX` event-subscription blocks,
-each repeating the same listen/unsubscribe boilerplate, now call one generic `subscribe(channel)`
-helper that returns the `(cb) => unsubscribe` function. Contextual typing from `VentrieeApi`
-infers each payload type, so every IPC channel, payload shape and unsubscribe return is
-identical. `onAuthLocked` stays as-is (it takes no payload). Area 6 is done. Next: area 7
-(`tests`).
+Round 33 finished R31 area 7 (`tests`), the last R31 area, so every roadmap item
+R1-R31 is implemented and verified. What remains is owner-gated only: real provider
+keys, a Supabase session for the R30 screenshot script, Jev+RAG wiring, paid-model
+budget, and legal sign-off on `legalJudgement` findings. All are listed under
+"Needs the owner" below and do not block COMPLETE.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
 - `npx vitest run`: 1040 passed, 1 skipped (155 files passed, 1 skipped)
+- `git diff --shortstat` for this round: 10 files changed, 14 insertions(+),
+  52 deletions(-), a net 38 fewer lines across the touched files, plus two small
+  shared fixtures (`tests/fixtures/electron.ts`, `tests/fixtures/git.ts`) that
+  replace nine duplicated copies.
 
 ## Round log
 
@@ -139,7 +142,8 @@ with a declared licence, and `poster` attributes were not treated as external me
       (`src/renderer/src/components` and `panels`) done in round 29. Area 5 (rest of
       the renderer) done in rounds 30-31. Area 6 (`src/preload`) done in round 32:
       the thirteen `onX` listener blocks collapsed into one `subscribe` helper, a net
-      43 fewer lines. Area 7 (`tests`) remains.
+      43 fewer lines. Area 7 (`tests`) done in round 33, the last R31 area, so
+       every roadmap item R1-R31 is implemented and verified.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -742,6 +746,38 @@ same for a skill that is about scroll pinning and one that mentions "animation" 
   has no notion of a field's importance beyond the name weighting, and no headings are
   indexed separately because a skill's stored record carries only name and description.
 
+## Round 33 (2026-11-29): R31 area 7, tests
+
+Ponytail pass over `tests/`. No behaviour change, no test weakened. Tests are not
+covered by either tsc config, so the compiler cannot find dead imports there; a scan
+over all 154 test files found exactly one genuinely unused named import.
+
+- **One shared `vi.mock('electron', …)` block.** The orchestrator suites built a
+  Store, and each mocked `electron.safeStorage` with the identical ten-line factory.
+  `tests/fixtures/electron.ts` now exports `mockElectron()`; `orchestrator-context`,
+  `-improve`, `-skills` and `-threeD` call `vi.mock('electron', () => mockElectron())`.
+  The `credentials.test.ts` mock is different (it spies on a `storage` object), so it
+  stays as it is.
+- **One shared `git` helper.** Five suites ran real Git and each defined the identical
+  `git(cwd, ...args)` wrapper with the same name/email/signing options.
+  `tests/fixtures/git.ts` now exports it; `lean-gate`, `orchestrator-checkgate`,
+  `-leangate`, `-repair` and `-worktrees` import it, and each also drops the now-unused
+  `import { execFileSync } from 'node:child_process'`. `git.test.ts` keeps its
+  `new GitService()`, and `git-editor.test.ts` keeps its different local wrapper.
+- **`routing.test.ts`** imports `CODING_FLOOR_B` but never uses it; removed.
+- Net removal: 10 files changed, 14 insertions(+), 52 deletions(-), a net 38 fewer lines
+  across the touched files, plus the two small fixtures that replace nine duplicated
+  copies. `git diff --shortstat` over the whole commit is 12 files (10 modified + 2 new
+  fixtures), +19/-52.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+- Honest limits: consolidation stops at what is truly identical. The media suites'
+  `deps` functions differ only by provider key, the `new Orchestrator({...})` blocks
+  differ in their injected services (worktrees vs not, custom stores), and the remaining
+  repeated import headers are per-file requirements, so none of those are merged. The
+  temp-dir `mkdtempSync(join(tmpdir(), …))` idiom is 117 sites across 81 files with 108
+  distinct prefixes, so sharing a helper for it would save little and churn a lot; it is
+  left as the deliberate per-test fixture it is.
+
 ## Next round starts here
 
 R31, the ponytail pass, area by area in the brief's order, one area per round and each
@@ -753,7 +789,10 @@ round a net removal of lines:
 4. `src/renderer/src/components` and `panels`. Done, round 29.
 5. The rest of `src/renderer`. Done, rounds 30-31.
 6. `src/preload`. Done, round 32.
-7. `tests` (next).
+7. `tests`. Done, round 33.
+
+All roadmap items R1-R31 are now implemented and verified. Remaining work is the
+owner-gated items under "Needs the owner".
 
 R30 needs one owner-gated step: run `node scripts/r30-check.mjs` on a signed-in profile to
 capture the chat page under autopilot, the Build page, Compliance and Media. The script

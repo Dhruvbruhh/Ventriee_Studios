@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import { git } from './fixtures/git'
 
 /** A fake CLI worker that repairs the project's broken state when asked to. */
 vi.mock('../src/main/engines', () => ({
@@ -28,9 +28,6 @@ import { WorktreeService } from '../src/main/worktrees'
 import type { RepairReport } from '../src/main/repair'
 import type { Agent, Job } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
 
 /** A project whose own test script fails while broken.txt exists. */
 function makeProject() {

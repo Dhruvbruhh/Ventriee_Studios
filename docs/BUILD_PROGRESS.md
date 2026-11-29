@@ -1432,3 +1432,24 @@ identical behaviour. The preload surface is a flat map of every IPC channel to
 - **`onAuthLocked` stays as-is**: it takes no payload (`const listener = () => cb()`), so
   it does not fit the generic helper and was not forced into it.
 - Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 33: R31 area 7, tests
+
+Net removal: 10 files changed under `tests/`, 14 insertions(+), 52 deletions(-), a net
+38 fewer lines across the touched files plus two small shared fixtures that replace nine
+duplicated copies. All tests unchanged in intent, none weakened.
+
+- **One shared `vi.mock('electron', …)` block.** The orchestrator suites built a Store,
+  and each mocked `electron.safeStorage` with the identical ten-line factory.
+  `tests/fixtures/electron.ts` exports `mockElectron()`; `orchestrator-context`,
+  `-improve`, `-skills` and `-threeD` call `vi.mock('electron', () => mockElectron())`.
+  The `credentials.test.ts` mock spies on a `storage` object, so it stays as it is.
+- **One shared `git` helper.** Five suites ran real Git and each defined the identical
+  `git(cwd, ...args)` wrapper. `tests/fixtures/git.ts` exports it; `lean-gate`,
+  `orchestrator-checkgate`, `-leangate`, `-repair` and `-worktrees` import it and each
+  drops its now-unused `import { execFileSync }`.
+- **`routing.test.ts`** imported `CODING_FLOOR_B` without using it; removed.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+- Honest limit: only byte-identical blocks were merged. The media `deps` helpers differ
+  by provider key, the Orchestrator constructions differ in injected services, and the
+  117 temp-dir sites have 108 distinct prefixes, so those stay per-test.

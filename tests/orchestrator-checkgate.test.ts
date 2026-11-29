@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import { git } from './fixtures/git'
 
 /** A fake CLI worker: writes its file and a failing typecheck script, as a broken deliverable would. */
 vi.mock('../src/main/engines', () => ({
@@ -24,9 +24,6 @@ import { Orchestrator } from '../src/main/orchestrator'
 import { WorktreeService } from '../src/main/worktrees'
 import type { Agent, Job, Task } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
 
 async function runOne(checkFails: boolean) {
   const data = mkdtempSync(join(tmpdir(), 'ventriee-gateorch-'))

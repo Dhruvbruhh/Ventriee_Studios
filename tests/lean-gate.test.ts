@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { git } from './fixtures/git'
 import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/leanGate'
 
 const file = (path: string, lines: string[], from = 1): LeanFile => ({
@@ -138,8 +138,6 @@ describe('unified diff parsing', () => {
   })
 })
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
 const repo = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), 'ventriee-lean-'))
   for (const [name, body] of Object.entries(files)) {

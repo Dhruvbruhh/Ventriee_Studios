@@ -3,20 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import { mockElectron } from './fixtures/electron'
 
 /** Every prompt the fake worker was sent, and what the optimizer was asked. */
 const sent: string[] = []
 const optimizeAsk: string[] = []
 let optimizerAvailable = true
 
-vi.mock('electron', () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    getSelectedStorageBackend: () => 'gnome_libsecret',
-    encryptString: (v: string) => Buffer.from(v),
-    decryptString: (v: Buffer) => v.toString()
-  }
-}))
+vi.mock('electron', () => mockElectron())
 
 vi.mock('../src/main/engines', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/main/engines')>()
