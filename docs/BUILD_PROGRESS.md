@@ -919,3 +919,36 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Known limit: matching is word overlap, not embeddings. A skill whose description shares
   no vocabulary with the task is not offered even when it would help; the run log names
   every skill that was skipped, so the owner can see and bind it.
+
+### Round 15 — 2026-11-29 — stop the test suite filling the disk (driver fix)
+
+The driver reported the gates failing. Both typechecks were clean; `vitest run` failed 39
+files with `No space left on device`. The cause was not a broken test but the suite's own
+fixtures: every test makes an `mkdtempSync(join(tmpdir(), 'ventriee-…'))` folder and nothing
+deletes it, so 25,466 folders and about 13 GB had accumulated in the shared system temp and
+`C:` was 100% full with 960 KB free. Git and npm then failed mid-suite.
+
+- `tests/globalSetup.ts`, wired as `globalSetup` in `vitest.config.ts`: at the start of each
+  run it deletes `ventriee-*` folders in the system temp older than 30 minutes, so a run in
+  progress is never touched and the fixture backlog is bounded instead of growing forever.
+  Only this repo's own prefix is considered, because the temp folder and `node_modules` are
+  shared with other checkouts.
+- Fixtures deliberately stay in the real system temp. Moving them into the repo was tried
+  first and broke the premise of two honest tests (`worktrees.test.ts` asserts a folder is
+  "not a Git repository", `lean-gate.test.ts` asserts it did not run outside one); inside
+  the repo both folders are inside a working tree. The product behaviour was correct, so
+  the fixtures moved back rather than the assertions being loosened.
+- Cost control in the sweep: a stale folder is removed with `rmdirSync` first, which answers
+  in 0 ms, and only falls back to `rmSync` on `ENOTEMPTY`. On Windows `rmSync` retries for
+  about 100 ms on a directory another process still holds open, and one locked folder per
+  terminal test made a naive sweep cost 77 s. It now costs 73 ms. A folder that stays locked
+  is skipped, not retried; the next run gets it.
+- `tests/temp-sweep.test.ts` (3): a stale fixture is removed, a fresh one is kept, a foreign
+  prefix is untouched, and a stale folder with a file inside is still removed.
+- Gates after the fix: both tsc configs clean, `vitest run` 141 files passed / 1 skipped,
+  866 tests passed / 1 skipped. A run now leaves about 350 folders and 218 MB, which the
+  next run sweeps, instead of accumulating without limit.
+- Honest limit: the sweep is a timer, not leak-proofing. The underlying pattern (fixtures
+  never deleted by the test that made them) is unchanged, and a fixture still in use by a
+  process older than 30 minutes would be skipped rather than collected. Fixing the ~140
+  call sites was deliberately out of scope for a one-round driver fix.

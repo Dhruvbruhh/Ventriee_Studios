@@ -10,14 +10,16 @@ Last round: 2026-11-29.
 ## Where the last round stopped
 
 R20 (relevant skills only) and R21 (keep the interface minimal) are done, which closes
-every roadmap item from R1 to R21. Everything still open is blocked on the owner or is a
-documented limit, listed below.
+every roadmap item from R1 to R21. Round 15 was a driver fix, not a roadmap item: the
+reported gate failure was the test suite leaking temp fixtures until `C:` was full, and it
+is fixed. Everything still open is blocked on the owner or is a documented limit, listed
+below.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 863 passed, 1 skipped (140 files passed, 1 skipped)
+- `npx vitest run`: 866 passed, 1 skipped (141 files passed, 1 skipped)
 
 ## Round log
 
@@ -451,12 +453,39 @@ conflicts back to rework, orphan recovery. What was missing from the roadmap sen
 - Known limit: matching is word overlap, not embeddings. A useful skill that shares no
   vocabulary with the task is skipped, and the run log names it so the owner can bind it.
 
+## Round 15 (2026-11-29): stop the test suite filling the disk (driver fix)
+
+The driver reported a failing gate. Both typechecks were already clean; `vitest run` failed
+39 files with `No space left on device`. The cause was the suite itself: every test makes an
+`mkdtempSync(join(tmpdir(), 'ventriee-…'))` folder and nothing removes it, so 25,466
+folders and about 13 GB had piled up in the shared system temp and `C:` had 960 KB free.
+
+- `tests/globalSetup.ts`, wired as `globalSetup` in `vitest.config.ts`, deletes `ventriee-*`
+  folders in the system temp older than 30 minutes at the start of each run. Only this
+  repo's prefix is touched, because the temp folder and `node_modules` are shared with
+  other checkouts, and the window means a run in progress is never disturbed.
+- Fixtures stay in the real system temp on purpose. Moving them into the repo was tried and
+  broke two honest tests (`worktrees.test.ts` and `lean-gate.test.ts` both assert a folder
+  is outside a Git repository; inside the repo it is not). The product behaviour was
+  correct, so the fixtures went back rather than the assertions being weakened.
+- The sweep removes with `rmdirSync` first and only falls back to `rmSync` on `ENOTEMPTY`:
+  on Windows `rmSync` retries for ~100 ms on a directory another process still holds open,
+  and one locked folder per terminal test made a naive sweep cost 77 s against 73 ms.
+- Tests: `tests/temp-sweep.test.ts` (3: stale removed, fresh kept, foreign prefix kept,
+  stale-with-content removed). Gates: both tsc configs clean, vitest 866 passed / 1 skipped.
+- Honest limit: this bounds the leak, it does not remove it. Fixtures are still never
+  deleted by the test that made them, and a fixture held by a process older than 30 minutes
+  is skipped rather than collected. Fixing the ~140 call sites was out of scope for a
+  driver fix.
+
 ## Next round starts here
 
-Nothing. R1 to R21 are implemented and verified. The remaining work needs the owner (see
-below) or a roadmap item the owner has not added yet. A sensible next step, not scoped as
-a roadmap item: swap the word-overlap skill matcher for embeddings once a local model is
-available, and add a real provider rate card so a first run can be priced before history.
+Nothing. R1 to R21 are implemented and verified. Round 15 fixed the driver's gate failure:
+the suite was leaking temp fixtures until the disk filled (see the round log). The remaining
+work needs the owner (see below) or a roadmap item the owner has not added yet. A sensible
+next step, not scoped as a roadmap item: swap the word-overlap skill matcher for embeddings
+once a local model is available, and add a real provider rate card so a first run can be
+priced before history.
 
 Two honest gaps carried forward from R11:
 
