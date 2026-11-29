@@ -4,7 +4,7 @@
 // map JSON is parsed once at mount time, matching the original loader.
 
 import type { TiledMap } from './TiledMapRenderer'
-import { OFFICE_THEME, type ThemeConfig } from './themeRegistry'
+import type { ThemeConfig } from './themeRegistry'
 
 /** Parse the theme's raw Tiled JSON and patch its tileset array so
  *  texture[i] lines up with tilesets[i]. */
@@ -22,8 +22,4 @@ export function resolveThemeMap(theme: ThemeConfig): TiledMap {
 
 export function themeTilesetUrls(theme: ThemeConfig): string[] {
   return theme.tilesets.map((t) => t.url)
-}
-
-export function loadTheme(): ThemeConfig {
-  return OFFICE_THEME
 }

@@ -97,9 +97,7 @@ export class TiledMapRenderer {
   }
 
   getSpawnPoint(name: string): Point | undefined { return this.spawnPoints.get(name); }
-  getAllSpawnPoints(): Map<string, Point> { return this.spawnPoints; }
   getZone(name: string): ZoneRect | undefined { return this.zones.get(name); }
-  getAllZones(): Map<string, ZoneRect> { return this.zones; }
 
   /** The (flip-stripped) gid painted at a tile of a layer, 0 when empty.
    *  Lets the scene locate furniture by art — e.g. each desk's monitor block. */

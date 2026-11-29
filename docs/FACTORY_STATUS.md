@@ -9,15 +9,18 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 29 finished area 4 of the R31 ponytail pass: `src/renderer/src/components` and
-`src/renderer/src/panels`. The next area is the rest of the renderer (`App.tsx`, `shell.tsx`
-done, `store.ts`, `editor/`, `office/`, `styles.css`, helper hooks). After that:
-`src/preload`, `tests`.
+Round 30 started R31 area 5 (the rest of the renderer) with the `office/` subfolder and the
+store. Removed the dead office-life effects (cup carrying / watering / smoking), the unused
+portrait-bust pipeline, and a batch of uncalled `Character`/`Camera`/map/`Bubble` methods.
+Still to cover in area 5: `App.tsx`, `shell.tsx`, `store.ts` state remaining, `editor/`,
+`styles.css`, helper hooks. After that: `src/preload`, `tests`.
 
 Verified at the end of the round:
 
-- `npx tsc --noEmit -p tsconfig.web.json`: clean
+- `npx tsc --noEmit -p tsconfig.web.json` (incl. `--noUnusedLocals --noUnusedParameters`): clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
+- `npx vitest run`: 1040 passed, 1 skipped (155 files passed, 1 skipped)
+
 - `npx vitest run`: 1034 passed, 1 skipped (154 files passed, 1 skipped), plus the new
   `tests/r31-renderer.test.ts`
 
@@ -135,7 +138,9 @@ with a declared licence, and `poster` attributes were not treated as external me
       src/shared, renderer components+panels, rest of renderer, src/preload, tests)
       Area 1 (**src/main/orchestrator.ts**) done in round 26. Area 2 (rest of
       `src/main`) done in round 27. Area 3 (`src/shared`) done in round 28. Area 4
-      (`src/renderer/src/components` and `panels`) done in round 29. Three areas remain.
+      (`src/renderer/src/components` and `panels`) done in round 29. Area 5 (rest of
+      the renderer) started in round 30: the `office/` subfolder and store cleanup done,
+      `App.tsx`/`shell.tsx`/`editor/`/`styles.css`/hooks remain.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 

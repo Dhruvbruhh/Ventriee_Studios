@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Agent, Snapshot } from '../../shared/types'
+import type { Snapshot } from '../../shared/types'
 import type { VentrieeApi } from '../../shared/ipc'
 
 declare global {
@@ -93,11 +93,6 @@ export const useStore = create<UiState>((set, get) => ({
   },
   dismissToast: () => set({ toast: null })
 }))
-
-export function activeAgent(snapshot: Snapshot | null, id: string | null): Agent | null {
-  if (!snapshot || !id) return null
-  return snapshot.agents.find((a) => a.id === id) ?? null
-}
 
 export async function guard<T>(work: () => Promise<T>, success?: string): Promise<T | null> {
   try {

@@ -113,19 +113,6 @@ export class ToolBubble {
     this.reveal();
   }
 
-  /** Show plain text (no tool icon) — used for the "last prompt" card above a
-   *  seated agent. Stays put until replaced/hidden (no auto-linger). */
-  showText(text: string): void {
-    this.isThinking = false;
-    const display = text || '…';
-    // Word-wrap handles the horizontal fit; cap raw length to bound the height.
-    this.label.text = display.length > MAX_CHARS
-      ? display.slice(0, MAX_CHARS - 1).trimEnd() + '…'
-      : display;
-    this.redrawBg();
-    this.reveal();
-  }
-
   private reveal(): void {
     if (this.state === 'hidden' || this.state === 'fading-out') {
       this.state = 'fading-in';
@@ -159,10 +146,6 @@ export class ToolBubble {
     this.isThinking = false;
     this.container.alpha = 0;
     this.container.visible = false;
-  }
-
-  isHidden(): boolean {
-    return this.state === 'hidden';
   }
 
   update(dt: number): void {

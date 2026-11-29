@@ -1359,3 +1359,34 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
   deletions(-), a net 51 fewer lines with identical behaviour.
 - Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped (new
   `tests/r31-renderer.test.ts` added 6).
+
+## Factory round 30: R31 area 5 (part 1), the office subfolder and store
+
+Net removal: 9 files changed under `src/renderer/src/office/` and `store.ts`, 30
+insertions(+), 453 deletions(-), a net 423 fewer lines with identical behaviour. This was
+the office-life dead-code pass, the richest remaining vein in the renderer.
+
+- **Office-life effects deleted.** `Character` carried a full coffee-cup / watering / cigar
+  system that no code path ever started: `setCupSpot`, `setCarryingCup`, `setCupOnDesk`,
+  `hasCupOnDesk`, `isCarryingCup`, `startWatering`, `isWatering`, `stopWatering`,
+  `startSmoking`, `isSmoking`, `stopSmoking`, the `deskCup`/`cupSpot`/`carryingCup`/
+  `waterT`/`smokeT`/`steamT` state, `paintCup` (with its "clean-cup sideboard" docstring
+  for a scene that no longer exists), and the `drawCup`/`carryOffset`/`handOffset` helpers.
+  `updateFx` only renders the cheer now. The `cheer` path is untouched and still called by
+  `OfficeFloor`.
+- **Uncalled `Character` methods deleted.** `getAnimation`, `getDeskTile`, `sitInPlace`,
+  `isSitting`, `faceDirection`, `repositionTo`, `getThoughtLayout`, `isSittingAtDesk`,
+  `isCheering`, and the `pendingWork` field (its one consumer, `updateWalk`, only ever saw
+  it null because no caller set it). `CharacterAnimation` merged into `AnimState` from
+  `CharacterSprite` (same union).
+- **Portrait-bust pipeline deleted.** With `paintCastPortrait` gone (it had no callers),
+  the whole portrait-recipe compiler was dead: `paintPortrait`, `getBuf`, `bufCache`,
+  `compose`, `drawClothing`, `collarNeck`, `bodyShape`. `composeScene` and the shared
+  `drawHeadGroup`/`outlinePass` stay. `PORTRAIT_W/H` stay (the scene sprite still uses them).
+- **Other dead exports.** `Camera.focusOn` (nothing called it; `manualOverride` never true
+  now, left alone to avoid touching nudge behaviour), `TiledMapRenderer.getAllSpawnPoints`/
+  `getAllZones`, `themeLoader.loadTheme` (dead wrapper over `OFFICE_THEME`), and `store.ts`
+  `activeAgent` (unused helper). `ThoughtBubble.getLayout` (only consumer was the removed
+  `getThoughtLayout`) and `isHidden` on both bubbles.
+- Gates: both tsc configs clean (web run with `--noUnusedLocals --noUnusedParameters`),
+  `vitest run` 1040 passed / 1 skipped.

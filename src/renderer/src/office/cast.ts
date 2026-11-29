@@ -1,5 +1,5 @@
 import { Texture } from 'pixi.js'
-import { paintPortrait, sceneFrameBufs, SCENE_W, SCENE_H, type Mood } from './portraitArt'
+import { sceneFrameBufs, SCENE_W, SCENE_H, type Mood } from './portraitArt'
 
 // The office cast: original anime-style characters, each drawn from a procedural
 // recipe (see portraitArt.ts), so no sprite sheets and no external art licences
@@ -93,9 +93,4 @@ export function getCastFrames(name: OfficeCharacterName, mood?: Mood): Texture[]
   const frames: Texture[][] = [frontRow, toRow(back), frontRow]
   frameCache.set(key, frames)
   return frames
-}
-
-/** Draw a member's portrait into a 2D canvas (used by the roster list). */
-export function paintCastPortrait(ctx: CanvasRenderingContext2D, name: OfficeCharacterName, scale = 2): void {
-  paintPortrait(ctx, name, scale)
 }
