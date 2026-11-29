@@ -1415,3 +1415,20 @@ so this part covered `App.tsx`, `shell.tsx`, `store.ts`, the whole `editor/` fol
   library's own DOM. The `editor/` folder's components, `useAutopilot` and the voice files
   all carry live code with no second copy anywhere.
 - Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 32: R31 area 6, src/preload
+
+Net removal: 1 file changed, 22 insertions(+), 65 deletions(-), a net 43 fewer lines with
+identical behaviour. The preload surface is a flat map of every IPC channel to
+`ipcRenderer.invoke`/`.on`, so the only real duplication was the listener glue.
+
+- **One `subscribe` helper replaces thirteen identical `onX` blocks.** Each `onUpdate`,
+  `onTermData`, `onDebug`, `onTermExit`, `onTests`, `onNotebook`, `onLsp`, `onPatch`,
+  `onOutput`, `onChatChunk`, `onVoiceChunk`, `onWorkflowEvent` and `onBrowserEvent` repeated
+  the same listen/unsubscribe boilerplate. Now each is `subscribe(IPC.<channel>)`. Contextual
+  typing from `VentrieeApi` infers the payload type per channel, so the `(cb) => () => void`
+  contract is unchanged and every IPC channel, payload shape and unsubscribe return is
+  identical.
+- **`onAuthLocked` stays as-is**: it takes no payload (`const listener = () => cb()`), so
+  it does not fit the generic helper and was not forced into it.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
