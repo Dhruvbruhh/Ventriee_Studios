@@ -53,3 +53,12 @@ export const activityActive = (id: string, sidebar: string | null, panel: string
 
 /** Flips a line-terminator label, so the status bar's EOL item can act as a toggle. */
 export const nextEol = (eol: 'CRLF' | 'LF'): 'CRLF' | 'LF' => (eol === 'CRLF' ? 'LF' : 'CRLF')
+
+/** Reorder open tab keys by dragging one onto another (VS Code tab drag). Returns a new array. */
+export const reorderKeys = <T>(keys: T[], from: T, to: T): T[] => {
+  const i = keys.indexOf(from); const j = keys.indexOf(to)
+  if (i < 0 || j < 0 || i === j) return keys
+  const next = [...keys]
+  next.splice(i, 1); next.splice(j, 0, from)
+  return next
+}

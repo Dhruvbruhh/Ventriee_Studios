@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, shouldReplacePreview } from '../src/shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, reorderKeys, shouldReplacePreview } from '../src/shared/vscode'
 
 describe('activity bar', () => {
   it('lists views in VS Code top order, with the extras after the core six', () => {
@@ -54,5 +54,16 @@ describe('status bar EOL toggle', () => {
   it('flips CRLF to LF and back', () => {
     expect(nextEol('CRLF')).toBe('LF')
     expect(nextEol('LF')).toBe('CRLF')
+  })
+})
+
+describe('tab reorder (V11)', () => {
+  it('moves a dragged tab onto the target position', () => {
+    expect(reorderKeys(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a'])
+    expect(reorderKeys(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b'])
+  })
+  it('does nothing when dragging a tab onto itself or an unknown tab', () => {
+    expect(reorderKeys(['a', 'b'], 'a', 'a')).toEqual(['a', 'b'])
+    expect(reorderKeys(['a', 'b'], 'x', 'b')).toEqual(['a', 'b'])
   })
 })

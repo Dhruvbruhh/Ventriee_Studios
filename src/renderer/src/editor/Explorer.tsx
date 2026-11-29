@@ -99,7 +99,7 @@ export function ExplorerView({ project, revision, activePath, openTabs, onOpen, 
         <button className="icon-action" onClick={() => { setOpen({}); setTreeKey((k) => k + 1) }} title="Collapse All" aria-label="Collapse All"><IconChevron width={13} height={13} style={{ transform: 'rotate(-90deg)' }} /></button>
         <button className="icon-action" onClick={onRefresh} title="Refresh" aria-label="Refresh"><IconRefresh width={13} height={13} /></button>
       </div>
-      <div className="file-tree"><TreeNode projectId={project.id} path="" depth={0} revision={revision} onOpen={onOpen} onCtx={menu} onRename={onRename} onTrash={onTrash} /></div>
+      <div className="file-tree"><TreeNode key={treeKey} projectId={project.id} path="" depth={0} revision={revision} onOpen={onOpen} onCtx={menu} onRename={onRename} onTrash={onTrash} /></div>
     </Section>
     {ctx ? <div className="ctx-overlay" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); setCtx(null) }}>
       <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()}>

@@ -36,7 +36,7 @@ import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugF
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, shouldReplacePreview } from '../../../shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, reorderKeys, shouldReplacePreview } from '../../../shared/vscode'
 
 interface Tab { file: TextFile; model: monaco.editor.ITextModel; saved: string; subscription: monaco.IDisposable; view?: monaco.editor.ICodeEditorViewState | null; readOnly?: boolean; config?: EditorConfig; preview?: boolean }
 type Change = CodeChangeResult['changes'][number]
@@ -927,11 +927,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   }
   /** Drag a tab onto another tab to reorder; the editor surface still takes a drop to split (V11). */
   const reorderTab = (from: string, to: string) => {
-    if (from === to) return
-    const keys = [...tabs.current.keys()]
-    const i = keys.indexOf(from); const j = keys.indexOf(to)
-    if (i < 0 || j < 0) return
-    keys.splice(i, 1); keys.splice(j, 0, from)
+    const keys = reorderKeys([...tabs.current.keys()], from, to)
     const ordered = new Map(keys.map((k) => [k, tabs.current.get(k)!]))
     tabs.current.clear(); for (const [k, v] of ordered) tabs.current.set(k, v)
     setRender((r) => r + 1)
