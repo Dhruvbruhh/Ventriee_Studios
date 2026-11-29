@@ -17,6 +17,7 @@ import { applyKeybindings, chordOf } from './keybindings'
 import { TestsPanel, testAt, useTests } from './TestsPanel'
 import { loadExtensions } from './extensions'
 import { iconFor, loadIconTheme, useIconTheme } from './fileicons'
+import { ExplorerView } from './Explorer'
 
 // Icons for activity-bar items live in the renderer; ids, labels and order come from the shared list.
 const ACTIVITY_ICONS: Record<string, typeof IconFolder> = {
@@ -43,42 +44,12 @@ interface Diff { path: string; original: string; modified: string; staged: boole
 interface Proposal { path: string; range: monaco.IRange; versionId: number; replacement: string }
 interface Problem { path: string; line: number; column: number; message: string; severity: number }
 interface Command { label: string; keys?: string; run: () => void; disabled?: boolean }
-
-type EntryAction = (entry: FileEntry) => void
 /** Editor tabs drag between the main editor and the split pane. */
 const TAB_DRAG = 'application/x-ventriee-tab'
 const tabDrop = (onDrop: (path: string) => void) => ({
   onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } },
   onDrop: (e: React.DragEvent) => { const path = e.dataTransfer.getData(TAB_DRAG); if (path) { e.preventDefault(); e.stopPropagation(); onDrop(path) } }
 })
-
-function Directory({ projectId, path, depth, revision, onOpen, onRename, onDelete }: { projectId: string; path: string; depth: number; revision: number; onOpen: (path: string) => void; onRename: EntryAction; onDelete: EntryAction }) {
-  const [entries, setEntries] = useState<FileEntry[]>([])
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const icons = useIconTheme()
-  useEffect(() => {
-    let alive = true
-    void window.ventriee.filesList(projectId, path).then((files) => { if (alive) { setEntries(files); setError(''); setLoading(false) } })
-      .catch(() => { if (alive) { setError('Could not read this folder'); setLoading(false) } })
-    return () => { alive = false }
-  }, [projectId, path, revision])
-  if (loading) return <p className="tree-note" role="status">Loading…</p>
-  if (error) return <p className="editor-error" role="alert">{error}</p>
-  if (!entries.length) return <p className="tree-note">Empty folder</p>
-  return <div role="group">{entries.map((entry) => <div key={entry.path}>
-    <div className="file-tree-item"><button className="file-tree-row" style={{ paddingLeft: depth * 14 + 12 }} title={entry.path}
-      aria-expanded={entry.directory ? expanded.has(entry.path) : undefined}
-      onClick={() => {
-        if (!entry.directory) { onOpen(entry.path); return }
-        setExpanded((old) => { const next = new Set(old); if (next.has(entry.path)) next.delete(entry.path); else next.add(entry.path); return next })
-      }}><span className="file-glyph">{entry.directory ? <IconChevron width={12} height={12} aria-hidden style={{ transform: expanded.has(entry.path) ? undefined : 'rotate(-90deg)' }} /> : null}</span>{iconFor(icons, entry.name, entry.directory, expanded.has(entry.path)) ? <img className="file-icon" src={iconFor(icons, entry.name, entry.directory, expanded.has(entry.path))} alt="" /> : null}<span>{entry.name}</span></button>
-      <span className="file-tree-actions"><button className="tab-close" aria-label={`Rename or move ${entry.path}`} title="Rename or move" onClick={() => onRename(entry)}><IconEdit width={12} height={12} aria-hidden /></button>
-        <button className="tab-close" aria-label={`Delete ${entry.path}`} title="Move to Recycle Bin" onClick={() => onDelete(entry)}><IconTrash width={12} height={12} aria-hidden /></button></span></div>
-    {entry.directory && expanded.has(entry.path) ? <Directory {...{ projectId, revision, onOpen, onRename, onDelete }} path={entry.path} depth={depth + 1} /> : null}
-  </div>)}</div>
-}
 
 function DiffView({ diff }: { diff: Diff }) {
   const host = useRef<HTMLDivElement>(null)
@@ -116,6 +87,34 @@ function OutputView({ projectId, slot }: { projectId: string; slot: string }) {
   const [text, setText] = useState('')
   useEffect(() => { const timer = setInterval(() => setText(terminalOutput(projectId, slot)), 300); return () => clearInterval(timer) }, [projectId, slot])
   return <pre className="code-problems mono">{text || ' '}</pre>
+}
+
+interface MenuItem { label: string; run: () => void; danger?: boolean }
+/** A VS Code-style right-click menu, closed by any outside click or blur. */
+function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  useEffect(() => {
+    const close = () => onClose()
+    window.addEventListener('click', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', close)
+    return () => { window.removeEventListener('click', close); window.removeEventListener('blur', close); window.removeEventListener('keydown', close) }
+  }, [onClose])
+  return <div className="vsc-context-menu" style={{ left: x, top: y }} role="menu" onClick={(e) => e.stopPropagation()}>
+    {items.map((it) => <button key={it.label} className={it.danger ? 'danger' : ''} role="menuitem" onClick={() => { onClose(); it.run() }}>{it.label}</button>)}
+  </div>
+}
+
+/** A collapsible sidebar section header, VS Code style (caps title, chevron, hover actions). */
+function Section({ title, count, open, onToggle, children, actions }: {
+  title: string; count?: number; open: boolean; onToggle: () => void; children?: React.ReactNode; actions?: React.ReactNode
+}) {
+  return <section className="vsc-section">
+    <div className="vsc-section-head"><button className="vsc-section-toggle" onClick={onToggle} aria-expanded={open}>
+      <IconChevron width={12} height={12} aria-hidden style={{ transform: open ? undefined : 'rotate(-90deg)' }} />
+      <span>{title}</span>{count !== undefined ? <span className="badge">{count}</span> : null}
+    </button><span className="vsc-section-actions" onClick={(e) => e.stopPropagation()}>{actions}</span></div>
+    {open ? <div className="vsc-section-body">{children}</div> : null}
+  </section>
 }
 
 export default function CodeWorkspace({ project, visible, onNavigate }: { project: Project; visible: boolean; onNavigate?: (workspace: 'plan' | 'office') => void }) {
@@ -917,6 +916,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   }
   const eol = tab && !diff ? (tab.model.getEndOfLineSequence() === monaco.editor.EndOfLineSequence.CRLF ? 'CRLF' : 'LF') : ''
   const hasRight = preview || ask
+  const sep = navigator.platform.startsWith('Win') ? '\\' : '/'
+  const absOf = (p: string) => project.path.replace(/[\\/]+$/, '') + sep + p.replace(/\//g, sep)
   const gridCols = sidebar
     ? hasRight ? '48px var(--code-side-w, 260px) minmax(0, 1fr) minmax(280px, 340px)' : '48px var(--code-side-w, 260px) minmax(0, 1fr)'
     : hasRight ? '48px minmax(0, 1fr) minmax(280px, 340px)' : '48px minmax(0, 1fr)'
@@ -931,9 +932,18 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       <div className="code-activity-bottom">{ACTIVITY_BOTTOM_IDS.map((id) => { const Icon = ACTIVITY_ICONS[id]; const label = ACTIVITY_LABELS[id]; return <button key={id} onClick={() => onActivity(id)} title={label} aria-label={label}><Icon width={20} height={20} /></button> })}</div>
     </nav>
     {sidebar ? <aside className="code-sidebar" style={{ gridColumn: 2 }}><div className="code-sidebar-title">{VIEW_LABEL[sidebar]}</div>
-      {sidebar === 'files' ? <><div className="code-section-head"><strong title={project.path}>{project.name}</strong><button className="btn tiny" onClick={() => setRevision((v) => v + 1)}>Refresh</button></div>
-        <div className="code-file-actions"><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('file') }}>New file</button><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('folder') }}>New folder</button><button className="btn tiny" onClick={() => setQuick(true)}>Find file</button></div>
-        <div className="file-tree" aria-label="Project files"><Directory projectId={project.id} path="" depth={0} revision={revision} onOpen={(path) => void open(path)} onRename={(entry) => { setNewPath(entry.path); setMoving(entry) }} onDelete={(entry) => void trash(entry)} /></div></>
+      {sidebar === 'files' ? <ExplorerView project={project} revision={revision} activePath={active} openTabs={[...tabs.current.keys()]}
+        onOpen={(path) => void open(path)}
+        onSelectTab={(path) => activate(path)}
+        onCloseTab={(path) => close(path)}
+        onNew={(folder) => { setNewPath(folder ? folder + '/' : ''); setCreate('file') }}
+        onFolder={(folder) => { setNewPath(folder ? folder + '/' : ''); setCreate('folder') }}
+        onRename={(entry) => { setNewPath(entry.path); setMoving(entry) }}
+        onTrash={(entry) => void trash(entry)}
+        onReveal={(entry) => void window.ventriee.revealFile(absOf(entry.path)).catch(() => {})}
+        onCopyPath={(path) => void navigator.clipboard?.writeText(path).catch(() => {})}
+        onTerminal={(entry) => runInPanel('Terminal', `cd "${absOf(entry.path)}"`)}
+        onRefresh={() => setRevision((v) => v + 1)} />
         : sidebar === 'search' ? <div className="code-search">
           <form onSubmit={(event) => { event.preventDefault(); void runSearch() }}>
             <input className="input" autoFocus aria-label="Search text in project files" placeholder="Search in files" value={findText} onChange={(e) => setFindText(e.target.value)} maxLength={200} />

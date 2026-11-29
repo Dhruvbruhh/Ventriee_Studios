@@ -723,11 +723,13 @@ function registerIpc() {
   handle(IPC.browserClose, () => browser.close())
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
-  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string) => {
+  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string, cwd?: string) => {
     const sender = event.sender
     const send = (channel: string, payload: unknown) => { if (!sender.isDestroyed()) sender.send(channel, payload) }
     const project = store.project(id)
-    return terminals.open(sender.id, projectRoot(event, id), cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
+    const root = projectRoot(event, id)
+    const dir = typeof cwd === 'string' && cwd ? workspacePath(root, cwd) : root
+    return terminals.open(sender.id, dir, cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
   })
   handle(IPC.termWrite, (event, id: string, data: string) => terminals.write(event.sender.id, id, data))
   handle(IPC.termResize, (event, id: string, cols: number, rows: number) => terminals.resize(event.sender.id, id, cols, rows))

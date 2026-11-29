@@ -45,7 +45,7 @@ function closeOtherProjects(projectId: string) {
 }
 
 /** `closeOnUnmount` is for one-off terminals (sign-in, install): their shell ends with the view instead of living on. */
-export function TerminalView({ projectId, slot: name, label, command, closeOnUnmount, shell }: { projectId: string; slot: string; label: string; command?: string; closeOnUnmount?: boolean; shell?: string }) {
+export function TerminalView({ projectId, slot: name, label, command, closeOnUnmount, shell, cwd }: { projectId: string; slot: string; label: string; command?: string; closeOnUnmount?: boolean; shell?: string; cwd?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [exited, setExited] = useState(false)
@@ -71,7 +71,7 @@ export function TerminalView({ projectId, slot: name, label, command, closeOnUnm
       if (slot.id) { void window.ventriee.termResize(slot.id, term.cols, term.rows).catch(() => {}); return }
       slot.exited = null; setExited(false)
       try {
-        const id = await window.ventriee.termOpen(projectId, term.cols, term.rows, shell)
+        const id = await window.ventriee.termOpen(projectId, term.cols, term.rows, shell, cwd)
         if (!alive && closeOnUnmount) { void window.ventriee.termClose(id).catch(() => {}); return }
         slot.id = id
         // Replay anything the shell printed while `termOpen` was in flight (the prompt).
@@ -91,7 +91,7 @@ export function TerminalView({ projectId, slot: name, label, command, closeOnUnm
       alive = false; observer.disconnect(); input.dispose(); slot.listeners.delete(listener); term.dispose()
       if (closeOnUnmount) { if (slot.id) void window.ventriee.termClose(slot.id).catch(() => {}); slots.delete(key) }
     }
-  }, [projectId, name, generation, command, closeOnUnmount, shell])
+  }, [projectId, name, generation, command, closeOnUnmount, shell, cwd])
   const restart = () => {
     const slot = slots.get(`${projectId}:${name}`)
     if (slot) { if (slot.id) void window.ventriee.termClose(slot.id).catch(() => {}); slot.id = null; slot.buffer = '' }

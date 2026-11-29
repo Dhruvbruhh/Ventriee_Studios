@@ -270,7 +270,7 @@ export interface VentrieeApi {
   gitAction(projectId: string, action: GitAction, path?: string, value?: string): Promise<void>
   gitLineChanges(projectId: string, path: string): Promise<LineChange[]>
   gitBlame(projectId: string, path: string, line: number): Promise<BlameLine | null>
-  termOpen(projectId: string, cols: number, rows: number, shell?: string): Promise<string>
+  termOpen(projectId: string, cols: number, rows: number, shell?: string, cwd?: string): Promise<string>
   /** Shells installed on this computer, the default first. */
   termShells(): Promise<Array<{ id: string; label: string }>>
   termWrite(id: string, data: string): Promise<void>
