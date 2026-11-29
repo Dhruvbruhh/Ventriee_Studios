@@ -35,9 +35,19 @@ const STOP = new Set([
   'add', 'adds', 'make', 'makes', 'need', 'needs', 'want', 'wants', 'able', 'same'
 ])
 
-/** Words of four or more characters, lowercased, split on anything not a letter or digit. */
+/**
+ * Spellings people use for the same thing. Without this a skill called
+ * `threejs-webgl` never matches a task that says "three.js", because one token
+ * is `threejs` and the other is `three`. Small and explicit on purpose: a
+ * synonym list that grows quietly starts matching things nobody meant.
+ */
+const ALIASES: Record<string, string> = { threejs: 'three' }
+
+/** Words of four or more characters, lowercased, aliased, split on anything not a letter or digit. */
 function words(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter((w) => !STOP.has(w))
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .map((w) => ALIASES[w] ?? w)
+    .filter((w) => w.length >= 4 && !STOP.has(w))
 }
 
 /** tests/test, pages/page: one trailing plural s is not a different word. */
@@ -58,10 +68,11 @@ export function skillScore(taskText: string, skill: { id: string; name: string; 
 const DISTINCTIVE_WORD = 6
 
 function skillFit(taskText: string, skill: { id: string; name: string; description: string }): { score: number; fits: boolean } {
-  const task = new Set(words(taskText).map(stem))
+  const set = (text: string) => new Set(words(text).map(stem))
+  const task = set(taskText)
   if (!task.size) return { score: 0, fits: false }
-  const name = new Set(words(`${skill.id} ${skill.name}`).map(stem))
-  const description = new Set(words(skill.description).map(stem))
+  const name = set(`${skill.id} ${skill.name}`)
+  const description = set(skill.description)
   let score = 0
   let fits = false
   for (const word of task) {

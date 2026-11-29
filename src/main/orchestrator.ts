@@ -42,6 +42,8 @@ import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
 import { checkFailure, runChecks } from './checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
+import { findModels } from './threeD'
+import { threeDGuidance, wants3D } from '../shared/threeD'
 import type {
   Clarification,
   Agent,
@@ -1076,6 +1078,16 @@ Leave "team" out when the existing roles cover the brief.`
     }
     const improved = await this.improveTaskPrompt(project, task, agent)
     if (improved) this.log(project.id, agent.id, task.id, 'note', improved.summary)
+    // R24: a 3D task gets the models that really exist and the budget they must fit,
+    // so a worker never invents a GLB path or ships a 40 MB model unnoticed.
+    let threeDBlock = ''
+    if (this.writesCode(agent.role, project.id) && wants3D(taskText)) {
+      const models = findModels(project.path)
+      threeDBlock = threeDGuidance(models)
+      this.log(project.id, agent.id, task.id, 'note', models.length
+        ? `3D guidance attached: ${models.length} model(s) in the project`
+        : '3D guidance attached: no GLB model in the project yet')
+    }
     let prompt = this.taskPrompt(
       { ...project, path: cwd },
       task,
@@ -1086,7 +1098,8 @@ Leave "team" out when the existing roles cover the brief.`
       inbox,
       context.skills,
       securityBlock,
-      improved?.text
+      improved?.text,
+      threeDBlock
     )
     const url = this.deps.previewUrl?.(project.id)
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
@@ -1522,7 +1535,8 @@ Leave "team" out when the existing roles cover the brief.`
     inbox: Array<{ sender: string; content: string }>,
     skills: Array<{ name: string; description: string; path: string }>,
     securityBlock = '',
-    improved = ''
+    improved = '',
+    threeDBlock = ''
   ) {
     const roster = team.map((a) => `- ${a.name} (${a.role}, ${a.title})`).join('\n')
     // A CLI session edits the workspace itself; an HTTP model cannot reach disk,
@@ -1590,8 +1604,7 @@ ${memoryBlock || '(nothing stored is relevant to this task)'}
 ## Unread messages addressed to you
 ${inbox.length ? inbox.map((m) => `- from ${m.sender}: ${m.content.slice(0, 600)}`).join('\n') : '(none)'}
 
-${securityBlock}
-## Rules
+${securityBlock}${threeDBlock ? `${threeDBlock}\n\n` : ''}## Rules
 ${rules}
 `
   }

@@ -1052,3 +1052,41 @@ request written against their official API, on the R22 create-then-poll runner.
   only a queued request; a running one returns 400, which the runner swallows so the real
   reason survives. The output extension now follows the served `content-type`, because an
   mp4 written as `.png` would make the preview and the browser window disagree.
+
+## Factory round 19: R24 3D assets
+
+A 3D job now runs on the same create-then-poll runner as video, and the build side that
+actually reaches the user was finished too.
+
+- **Adapter** (`meshy-3d`): Meshy's documented text-to-3D is two calls, not one. `POST
+  /openapi/v2/text-to-3d` with `mode: preview` returns a task id, then a second POST with
+  `mode: refine` and `preview_task_id` returns the finished mesh. Both run through
+  `createThenPoll`, requesting `target_formats: ['glb']`. `consumed_credits` is summed
+  across the two tasks into the reported cost. Cancel is a `DELETE`, which refunds only a
+  still-pending task; a running one answers 409 and the runner lets the real reason win.
+  `MODEL_TIMING` allows 8 minutes, because refine is much slower than an image.
+- **A limit that is refused, not trimmed.** Meshy rejects a prompt over 800 characters.
+  `MediaCapability.maxPromptChars` carries that, and the refusal names the limit and the
+  length actually sent (including the appended visual direction). Silently cutting the
+  prompt would change what the user asked for.
+- **The build side.** `src/shared/threeD.ts` gives a code task that wants 3D the real GLB
+  paths with measured sizes, a 5 MB budget, a lazy-loading rule, a reduced-motion rule, and
+  the note that an unsized canvas renders nothing. With no model in the project it says so
+  and names `MESHY_API_KEY` rather than inventing a path. `src/main/orchestrator.ts` appends
+  that block only for a code-writing role whose task text wants 3D, and logs whether a model
+  was found, so a flat page pays no 3D token cost.
+- **Visual QA reads the canvas.** A canvas with no size, no context, or a zero-height
+  backing buffer is now a reported defect instead of an invisible one. One root cause per
+  canvas: a collapsed canvas trivially has no buffer, so listing both adds nothing.
+- **A real matcher miss.** A skill named `threejs-webgl` never matched a task saying
+  "three.js" because the two spellings scored as different words. `threejs` now folds to
+  `three`.
+- Tests: `tests/media-meshy.test.ts` (8), `tests/threeD.test.ts` (18),
+  `tests/orchestrator-threeD.test.ts` (3), plus updates to the media, skill-match and
+  visual-QA suites. The media-adapter test used `3d` as its example of an impossible
+  modality; that case moved to `audio` because 3d now works.
+- Gates: both tsc configs clean, `vitest run` 953 passed / 1 skipped (148 files).
+- Honest limits: no live Meshy call, since it needs the owner's key and spends credits; the
+  transport is faked and the request shapes come from Meshy's published v2 docs. Only
+  text-to-3D is wired. Image-to-3D is on Meshy's API but no UI path sends a reference image,
+  so it is not claimed here.

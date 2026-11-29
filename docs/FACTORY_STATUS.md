@@ -9,15 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 18 shipped R23: Runway's official API and Higgsfield (image and video) on the R22
-create-then-poll runner, with per-second pricing where a provider publishes it. R24 (3D) is
-next, then R25 to R30 in order.
+Round 19 shipped R24: Meshy text-to-GLB on the R22 create-then-poll runner (preview then
+refine, cancel via DELETE), plus the build side: a 3D task now reaches the worker with the
+real GLB paths and sizes, a file-size budget and lazy-loading guidance, and visual QA reads
+each canvas buffer so a black or collapsed canvas is reported as a defect. R25 (lean-code
+gate) is next, then R26 to R30 in order.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 920 passed, 1 skipped (145 files passed, 1 skipped)
+- `npx vitest run`: 953 passed, 1 skipped (148 files passed, 1 skipped)
 
 ## Round log
 
@@ -122,7 +124,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 
 - [x] R22 Video adapter: create-then-poll jobs
 - [x] R23 Second video adapter (Runway) and Higgsfield
-- [ ] R24 3D assets
+- [x] R24 3D assets
 - [ ] R25 Lean-code gate that blocks bloat
 - [ ] R26 Skill matching by ranking, pluggable scorer
 - [ ] R27 Self-repair for projects without scripts
@@ -600,11 +602,55 @@ Both were load artifacts, and both were real enough to fix.
   happens inside the same run. Higgsfield can only cancel a queued request; a running one
   answers 400, which the runner swallows so the real reason survives.
 
+### Round 19 (2026-11-29): R24 3D assets
+
+A 3D job now runs on the same create-then-poll runner as video:
+
+- `src/shared/media.ts`: `MediaCapability` gained `maxPromptChars`, because Meshy rejects a
+  prompt over 800 characters instead of trimming it. The refusal names the limit and the
+  actual length rather than sending a request that would fail.
+- New adapter `meshy-3d` (text to GLB, `MESHY_API_KEY`). Meshy's documented flow is two
+  calls: `mode: preview` returns a task id, then `mode: refine` with that id returns the
+  final model. `src/main/media.ts` does both through `createThenPoll`, asks for
+  `target_formats: ['glb']`, sums `consumed_credits` into the reported cost, and cancels
+  with `DELETE` (which only refunds a task still pending, so a running one answers 409 and
+  the runner lets the real reason win).
+- `src/main/mediaPoll.ts`: `MODEL_TIMING` (20 s poll, 8 min cap) because a refined mesh
+  takes far longer than an image.
+
+The build side, which was the half of R24 that actually reaches the user:
+
+- `src/shared/threeD.ts`: `wants3D` decides whether a task is about 3D at all, and
+  `threeDGuidance` writes the block the worker reads: the real GLB paths with measured
+  sizes, a 5 MB budget that says plainly when a model is over it, a lazy-loading rule, a
+  reduced-motion rule, and a note that a canvas with no size renders nothing. With no model
+  in the project it says so and names `MESHY_API_KEY` instead of inventing a path.
+- `src/main/threeD.ts`: `findModels` walks the project for `.glb`/`.gltf`, skipping
+  `node_modules`, `dist` and `build`; `readCanvases` reads each canvas's box, backing buffer
+  and existing context.
+- `src/main/visualQa.ts`: visual QA now reports a canvas with no size, no context, or a
+  zero-height buffer as a real defect. It reports one root cause per canvas, because a
+  collapsed canvas trivially has no drawing buffer and listing both says nothing extra.
+- `src/main/orchestrator.ts`: a code-writing task whose text wants 3D gets the block
+  appended to its prompt, and the event log records whether a model was found.
+- `src/main/skillMatch.ts`: `threejs` folds to `three`, so a skill named `threejs-webgl`
+  now matches a task that says "three.js". That was a real miss: the two spellings produced
+  different tokens.
+
+Tests: `tests/media-meshy.test.ts` (8), `tests/threeD.test.ts` (18),
+`tests/orchestrator-threeD.test.ts` (3), plus updates to the media, skill-match and
+visual-QA suites.
+
+- Gates: both tsc configs clean, vitest 953 passed / 1 skipped.
+- Honest limits: no live Meshy call (it needs the owner's key and spends credits; the
+  transport is faked, and the request shapes come from Meshy's published v2 docs). Only
+  text-to-3D is wired; image-to-3D exists in Meshy's API but no UI path sends a reference
+  image yet, so it is not claimed. `maxPromptChars` is enforced by refusal, not by trimming,
+  because silently cutting a prompt changes what the user asked for.
+
 ## Next round starts here
 
-R24: a 3D adapter (text or image to GLB) on the same runner for one provider with an
-official API, plus the build side: the frontend worker gets the GLB path and the relevant
-3D skills, and visual QA checks the canvas renders. Then R25 to R30 in order.
+R25: a lean-code gate that blocks bloat, then R26 to R30 in order.
 
 Two honest gaps carried forward from R11:
 

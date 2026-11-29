@@ -35,6 +35,11 @@ export interface MediaCapability {
    * only when `unitCostUsd` is null and the job states its length.
    */
   perSecondUsd?: number
+  /**
+   * Longest prompt the provider accepts. A longer one is refused here rather than
+   * silently cut: the brief the owner reads must be the brief that was sent.
+   */
+  maxPromptChars?: number
 }
 
 export interface MediaAdapter {
@@ -105,6 +110,28 @@ export const MEDIA_ADAPTERS: MediaAdapter[] = [
     capabilities: [
       { modality: 'video', produces: true, aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'], maxWidth: 1920, maxHeight: 1080, durationsSec: [4, 30], unitCostUsd: null }
     ]
+  },
+  {
+    id: 'meshy-3d',
+    // Meshy Text-to-3D: POST /openapi/v2/text-to-3d with mode=preview, poll, then
+    // mode=refine on that task id, poll again, then download the GLB. Two passes
+    // because Meshy textures only a finished preview.
+    label: 'Meshy 3D (text to GLB)',
+    envKey: 'MESHY_API_KEY',
+    note: 'Text-to-3D with meshy-7.1: an untextured preview, then a textured refine, then the GLB. Billed in Meshy credits; no per-model dollar rate is published.',
+    capabilities: [
+      {
+        modality: '3d',
+        produces: true,
+        aspectRatios: [],
+        maxWidth: null,
+        maxHeight: null,
+        durationsSec: null,
+        unitCostUsd: null,
+        // Meshy answers 400 above 800 characters rather than trimming.
+        maxPromptChars: 800
+      }
+    ]
   }
 ]
 
@@ -154,12 +181,18 @@ export function aspectOf(width: number, height: number): string {
   return best
 }
 
-function refusal(job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'durationSec' | 'aspectRatio'>, cap: MediaCapability): string | null {
+function refusal(job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'durationSec' | 'aspectRatio' | 'prompt' | 'style'>, cap: MediaCapability): string | null {
   if (!cap.produces) return `cannot ${job.modality} yet`
   if (!Number.isInteger(job.width) || !Number.isInteger(job.height) || job.width <= 0 || job.height <= 0) return 'no valid size was given'
   if (cap.aspectRatios.length && !cap.aspectRatios.includes(job.aspectRatio)) return `does not do ${job.aspectRatio} (it offers ${cap.aspectRatios.join(', ')})`
   if (cap.maxWidth && job.width > cap.maxWidth) return `is limited to ${cap.maxWidth}px wide`
   if (cap.maxHeight && job.height > cap.maxHeight) return `is limited to ${cap.maxHeight}px tall`
+  // The style is appended to the prompt by every adapter, so the limit applies to
+  // what is actually sent. Cutting it would send a different brief than the one shown.
+  if (cap.maxPromptChars) {
+    const sent = job.style?.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
+    if (sent.length > cap.maxPromptChars) return `accepts at most ${cap.maxPromptChars} characters of prompt (this one is ${sent.length})`
+  }
   if (cap.durationsSec) {
     const [min, max] = cap.durationsSec
     if (job.durationSec === null || job.durationSec < min || job.durationSec > max) return `needs ${min}-${max}s of footage`
@@ -185,7 +218,7 @@ export function mediaPriceUsd(cap: MediaCapability, durationSec: number | null):
  * network-free: the caller prints every reason, so a refusal is never a mystery.
  */
 export function checkMediaJob(
-  job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'durationSec' | 'aspectRatio'>,
+  job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'durationSec' | 'aspectRatio' | 'prompt' | 'style'>,
   env: Record<string, string | undefined>,
   adapters: MediaAdapter[] = MEDIA_ADAPTERS
 ): MediaCheck {

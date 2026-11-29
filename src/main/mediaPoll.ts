@@ -21,6 +21,9 @@ export interface PollTiming {
 /** Luma's own advice: wait 30s, poll every 5s, give up after 10 minutes. */
 export const VIDEO_TIMING: PollTiming = { initialWaitMs: 30_000, intervalMs: 5_000, maxIntervalMs: 30_000, timeoutMs: 600_000 }
 
+/** A 3D model is slower than a clip and has two passes, so each pass gets longer. */
+export const MODEL_TIMING: PollTiming = { initialWaitMs: 15_000, intervalMs: 5_000, maxIntervalMs: 20_000, timeoutMs: 480_000 }
+
 export interface JobHandle {
   id: string
 }

@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import { canvasReport, type CanvasFact } from '../shared/threeD'
+import { readCanvases } from './threeD'
 
 /**
  * Visual QA loop (§10): after a frontend worker delivers, actually render the
@@ -14,6 +16,8 @@ import { join } from 'node:path'
 export interface VisualQaBrowser {
   run: (script: string) => Promise<{ ok: boolean; results: Array<{ ok: boolean; output: string; image?: string }>; error?: string }>
   logs: () => { console: Array<{ at: number; level: string; text: string }>; url: string }
+  /** Optional: read page-context JavaScript, used for the 3D canvas check when present. */
+  evaluate?: (code: string) => Promise<string>
 }
 
 export interface VisualQaResult {
@@ -73,6 +77,15 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     // Empty or near-empty body text means the page rendered nothing real, even
     // though the screenshot step succeeded.
     if (body.ok && body.output.trim().length < 20) problems.push('Page body is nearly empty — the app likely failed to render')
+
+    // R24: a 3D scene renders as a canvas. A screenshot of a broken canvas looks
+    // like a background, so the canvas itself is measured.
+    if (browser.evaluate) {
+      const read = browser.evaluate.bind(browser)
+      const facts = await readCanvases({ evaluate: read })
+      const canvases = facts ? canvasReport(facts) : null
+      if (canvases?.problems.length) problems.push(...canvases.problems)
+    }
   } catch (error) {
     problems.push(`Visual QA aborted: ${(error as Error).message}`)
   }

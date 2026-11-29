@@ -63,9 +63,9 @@ describe('checkMediaJob', () => {
   })
 
   it('refuses a modality no adapter produces, and says so for each', () => {
-    const check = checkMediaJob(job({ modality: '3d' }), env(['OPENAI_API_KEY']))
+    const check = checkMediaJob(job({ modality: 'audio' }), env(['OPENAI_API_KEY']))
     expect(check.ok).toBe(false)
-    expect(check.tried.every((t) => /does not produce 3d|cannot 3d/.test(t.reason))).toBe(true)
+    expect(check.tried.every((t) => /does not produce audio|cannot audio/.test(t.reason))).toBe(true)
   })
 
   it('falls back to the first adapter that can do the job', () => {
@@ -86,6 +86,18 @@ describe('checkMediaJob', () => {
     const check = checkMediaJob(job(), env(['OPENAI_API_KEY']))
     expect(check.estimatedUsd).toBeNull()
     expect(mediaBrief(job(), null, check)).toContain('Cost: unknown')
+  })
+
+  it('picks the 3D adapter when its key is present, and nothing else claims 3d', () => {
+    const model = job({ modality: '3d', path: 'public/models/urn.glb' })
+    const check = checkMediaJob(model, env(['MESHY_API_KEY']))
+    expect(check.ok).toBe(true)
+    expect(check.adapter).toBe('meshy-3d')
+    expect(check.estimatedUsd).toBeNull()
+    // Without the key it is refused, and the other adapters must not claim it.
+    const refused = checkMediaJob(model, env(['OPENAI_API_KEY', 'LUMA_AGENTS_API_KEY', 'RUNWAY_API_KEY', 'HIGGSFIELD_API_KEY']))
+    expect(refused.adapter).toBeNull()
+    expect(refused.tried.filter((t) => t.adapter !== 'meshy-3d').every((t) => t.reason === 'does not produce 3d')).toBe(true)
   })
 })
 
@@ -114,7 +126,7 @@ describe('mediaBrief', () => {
 describe('mediaProviders', () => {
   it('reports configured state without ever exposing the key', () => {
     const list = mediaProviders({ OPENAI_API_KEY: 'sk-secret-value' })
-    expect(list.map((p) => p.id)).toEqual(['openai-images', 'luma-video', 'runway-video', 'higgsfield-image', 'higgsfield-video'])
+    expect(list.map((p) => p.id)).toEqual(['openai-images', 'luma-video', 'runway-video', 'higgsfield-image', 'higgsfield-video', 'meshy-3d'])
     expect(list[0].configured).toBe(true)
     expect(list[1].configured).toBe(false)
     expect(JSON.stringify(list)).not.toContain('sk-secret-value')

@@ -47,7 +47,7 @@ describe('runMediaJob', () => {
 
   it('refuses a job it cannot do without making a request', async () => {
     const d = deps()
-    const result = await runMediaJob(root, { ...JOB, modality: '3d' }, d)
+    const result = await runMediaJob(root, { ...JOB, modality: 'audio' }, d)
     expect(result.ok).toBe(false)
     expect(result.adapter).toBeNull()
     expect(result.brief).toContain('Why it is not being generated')

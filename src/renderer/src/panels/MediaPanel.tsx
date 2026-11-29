@@ -72,7 +72,7 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
           )}
           {configured.length === 0 ? (
             <p className="dim text-xs" style={{ margin: '8px 0' }}>
-              No provider can produce anything yet. Add an OpenAI key in Settings → Connectors for images, or set RUNWAY_API_KEY, LUMA_AGENTS_API_KEY or HIGGSFIELD_API_KEY (<code>key id:secret</code>) in the environment for video. The brief below still works and states why it cannot run.
+              No provider can produce anything yet. Add an OpenAI key in Settings → Connectors for images, or set RUNWAY_API_KEY, LUMA_AGENTS_API_KEY, HIGGSFIELD_API_KEY (<code>key id:secret</code>) or MESHY_API_KEY in the environment for video and 3D. The brief below still works and states why it cannot run.
             </p>
           ) : null}
 
@@ -92,7 +92,7 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
           <div className="flex gap-8">
             <div className="field">
               <label className="field-label">Modality</label>
-              <select className="input" value={draft.modality} onChange={(e) => { const m = e.target.value as MediaJobRequest['modality']; setDraft((d) => ({ ...d, modality: m, durationSec: m === 'video' ? d.durationSec ?? 5 : null, path: m === 'video' ? d.path.replace(/\.[a-z0-9]+$/i, '') + '.mp4' : d.path })) }}>
+              <select className="input" value={draft.modality} onChange={(e) => { const m = e.target.value as MediaJobRequest['modality']; setDraft((d) => ({ ...d, modality: m, durationSec: m === 'video' ? d.durationSec ?? 5 : null, path: m === 'video' ? d.path.replace(/\.[a-z0-9]+$/i, '') + '.mp4' : m === '3d' ? d.path.replace(/\.[a-z0-9]+$/i, '') + '.glb' : d.path })) }}>
                 {['image', 'video', 'audio', '3d'].map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>

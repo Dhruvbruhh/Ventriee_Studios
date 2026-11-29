@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { checkMediaJob, mediaBrief, MEDIA_ADAPTERS, withExtension, aspectOf, type MediaAdapter, type MediaJobRequest, type MediaJobResult } from '../shared/media'
-import { createThenPoll, realClock, VIDEO_TIMING } from './mediaPoll'
+import { createThenPoll, MODEL_TIMING, realClock, VIDEO_TIMING } from './mediaPoll'
 import { workspacePath } from './files'
 
 export interface MediaDeps {
@@ -262,6 +262,73 @@ async function higgsfield(job: MediaJobRequest, key: string, fetchImpl: typeof f
   return { ...downloaded, cost: null }
 }
 
+/**
+ * Meshy Text-to-3D: two tasks, not one. A `preview` task generates the mesh, a
+ * `refine` task textures that finished preview, then the GLB is downloaded.
+ * Both use POST /openapi/v2/text-to-3d and GET /openapi/v2/text-to-3d/{id}.
+ *
+ * `target_formats: ['glb']` keeps Meshy from rendering every other format, which
+ * is a real cost and latency saving rather than a cosmetic one.
+ */
+async function meshy3d(job: MediaJobRequest, key: string, fetchImpl: typeof fetch, clock: NonNullable<MediaDeps['clock']>): Promise<{ bytes: Uint8Array; mime: string; cost: string | null }> {
+  interface Task { id?: string; status?: string; model_urls?: Record<string, string | undefined>; task_error?: { message?: string } | null; consumed_credits?: number }
+  const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json' }
+  const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
+
+  const read = async (res: Response): Promise<Task> => {
+    const text = await res.text().catch(() => '')
+    let body: (Task & { result?: string; message?: string }) = {}
+    try { body = JSON.parse(text) } catch { /* not JSON */ }
+    if (res.ok) return body
+    const said = body?.message || body?.task_error?.message || text.trim().slice(0, 300)
+    if (res.status === 401) throw new Error('Meshy rejected the API key (HTTP 401). Check MESHY_API_KEY in the environment.')
+    // Meshy distinguishes an empty balance from a free plan in one status, so both are named.
+    if (res.status === 402) throw new Error(`Meshy needs credits for this task (HTTP 402)${said ? `: ${said}` : ''}`)
+    if (res.status === 403) throw new Error(`Meshy content moderation blocked the prompt (HTTP 403)${said ? `: ${said}` : ''}`)
+    if (res.status === 429) throw new Error(`Meshy's rate limit was reached (HTTP 429)${said ? `: ${said}` : ''}`)
+    throw new Error(`Meshy request failed (HTTP ${res.status})${said ? `: ${said}` : ''}`)
+  }
+
+  const create = async (body: Record<string, unknown>): Promise<string> => {
+    const created = (await read(await fetchImpl('https://api.meshy.ai/openapi/v2/text-to-3d', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000)
+    }))) as Task & { result?: string }
+    if (!created.result) throw new Error('Meshy accepted the request but returned no task id')
+    return created.result
+  }
+
+  const taskUrl = (id: string) => `https://api.meshy.ai/openapi/v2/text-to-3d/${encodeURIComponent(id)}`
+  const run = (submit: () => Promise<{ id: string }>) => createThenPoll<Task>({
+    submit,
+    poll: async (id) => read(await fetchImpl(taskUrl(id), { headers, signal: AbortSignal.timeout(60_000) })),
+    state: (t) => (t.status === 'SUCCEEDED' ? 'done' : t.status === 'FAILED' || t.status === 'CANCELED' ? 'failed' : 'pending'),
+    failure: (t) => t.task_error?.message ?? null,
+    // Meshy refunds a PENDING task on delete; an IN_PROGRESS one answers 409,
+    // which the runner swallows so the real reason survives.
+    cancel: async (id) => { await fetchImpl(taskUrl(id), { method: 'DELETE', headers, signal: AbortSignal.timeout(30_000) }) },
+    timing: MODEL_TIMING
+  }, clock)
+
+  const preview = await run(async () => ({ id: await create({ mode: 'preview', prompt, ai_model: 'meshy-7.1', target_formats: ['glb'] }) }))
+  if (!preview.ok) throw new Error(preview.error ?? 'Meshy did not produce the mesh')
+
+  const refine = await run(async () => ({
+    // The refined task textures the preview that just finished; the preview id is
+    // the only link between them.
+    id: await create({ mode: 'refine', preview_task_id: preview.id, enable_pbr: true, target_formats: ['glb'] })
+  }))
+  if (!refine.ok) throw new Error(refine.error ?? 'Meshy produced the mesh but could not texture it')
+
+  const url = refine.job?.model_urls?.glb
+  if (!url) throw new Error('Meshy reported the model as finished but returned no GLB URL')
+  const downloaded = await download(url, fetchImpl, 'model/gltf-binary')
+  const credits = [preview.job?.consumed_credits, refine.job?.consumed_credits].filter((c): c is number => typeof c === 'number')
+  return { ...downloaded, cost: credits.length ? `${credits.reduce((a, b) => a + b, 0)} Meshy credits` : null }
+}
+
 /** The documented status URL, for the one call that cannot use the returned one. */
 const statusUrl = (id: string) => `https://api.higgsfield.ai/requests/${encodeURIComponent(id)}/status`
 const cancelUrl = (id: string) => `https://api.higgsfield.ai/requests/${encodeURIComponent(id)}/cancel`
@@ -284,6 +351,7 @@ export async function runMediaJob(root: string, request: unknown, deps: MediaDep
     else if (check.adapter === 'luma-video') produced = await lumaVideo(job, deps.key('LUMA_AGENTS_API_KEY')!, deps.fetchImpl ?? fetch, clock)
     else if (check.adapter === 'runway-video') produced = await runwayVideo(job, deps.key('RUNWAY_API_KEY')!, deps.fetchImpl ?? fetch, clock)
     else if (check.adapter === 'higgsfield-image' || check.adapter === 'higgsfield-video') produced = await higgsfield(job, deps.key('HIGGSFIELD_API_KEY')!, deps.fetchImpl ?? fetch, clock)
+    else if (check.adapter === 'meshy-3d') produced = await meshy3d(job, deps.key('MESHY_API_KEY')!, deps.fetchImpl ?? fetch, clock)
     else throw new Error(`${adapter?.label ?? check.adapter} has no request implemented`)
     const path = deps.write(root, withExtension(job.path, produced.mime), produced.bytes)
     return { ...base, path, cost: produced.cost ?? null }

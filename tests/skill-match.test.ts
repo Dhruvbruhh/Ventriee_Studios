@@ -47,6 +47,12 @@ describe('R20 skill matching', () => {
     expect(result.picked.map((s) => s.id)).toEqual(['test-writer'])
   })
 
+  it('matches a 3D task to a threejs skill across the spelling people use', () => {
+    const skills = [skill('threejs-webgl', 'Canvas scenes with React Three Fiber.'), skill('postgres-tuning', 'Indexes and query plans.')]
+    const result = matchSkills({ task: 'Render the lobby urn in three.js', skills })
+    expect(result.picked.map((s) => s.id)).toEqual(['threejs-webgl'])
+  })
+
   it('never offers a skill the owner switched off', () => {
     const result = matchSkills({ task: 'Add gsap animation', skills: [skill('gsap-core', 'Animation.', { enabled: false })] })
     expect(result.picked).toEqual([])
