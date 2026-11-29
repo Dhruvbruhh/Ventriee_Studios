@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN PROGRESS
 # VS Code-style UI (branch vscode-ui)
 
 ## Checklist
@@ -17,3 +17,7 @@ STATUS: COMPLETE
 - V12. Panel: remembers its last tab (Ctrl+J reopens it), Ctrl+` always opens Terminal; Problems lists real Monaco markers with click-to-go; Output shows run/agent output; panel resizes by dragging its top edge. — DONE
 - V13. Status bar: git branch shown when a repo, click opens Source Control; Ln/Col, Spaces, encoding; EOL (CRLF/LF) clickable to switch; language mode opens a picker; bell opens a notifications dropdown; the "TS: N files, N packages" count shows only for TypeScript projects. Test pins the EOL flip. — DONE
 - V14. Side bar views with collapsible sections: Explorer has OPEN EDITORS / FOLDER (project) / collapsible headers; Source Control groups STAGED CHANGES and CHANGES. — DONE
+- V15. Explorer FOLDER section actions (New File, New Folder, Collapse All, Refresh) now sit inline at the right end of the section header line, visible on hover/focus only. — DONE
+- V16. Editor tab strip has VS Code proportions: ~35px tall, text vertically centred, active tab with a top accent line, editor title action icons vertically centred on the same row. — DONE
+- V17. Preview rules verified (single click replaces a clean preview, double click / edit pins) and the tab context menu (Close, Close Others, Close to the Right, Close Saved, Copy Path) now uses role="menu"/role="menuitem" and shared `closeTabTargets` logic; tests pin every menu action. — DONE
+- V18. Explorer tree rows: file-type icons, 22px row height, hover and selected backgrounds (the open file highlights). — DONE

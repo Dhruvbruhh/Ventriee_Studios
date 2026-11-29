@@ -36,7 +36,7 @@ import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugF
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, reorderKeys, shouldReplacePreview } from '../../../shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, reorderKeys, shouldReplacePreview } from '../../../shared/vscode'
 
 interface Tab { file: TextFile; model: monaco.editor.ITextModel; saved: string; subscription: monaco.IDisposable; view?: monaco.editor.ICodeEditorViewState | null; readOnly?: boolean; config?: EditorConfig; preview?: boolean }
 type Change = CodeChangeResult['changes'][number]
@@ -1004,10 +1004,10 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           <button className="tab-close" aria-pressed={ask} onClick={() => { setAsk(!ask); setPreview(false) }} title="Ask agent" aria-label="Ask agent"><IconSpark width={14} height={14} /></button>
           <button className="tab-close" aria-pressed={preview} onClick={() => { setPreview(!preview); setAsk(false) }} title={preview ? 'Hide preview' : 'Show preview'} aria-label={preview ? 'Hide preview' : 'Show preview'}><IconGlobe width={14} height={14} /></button></span></div>
       {tabMenu ? <ContextMenu x={tabMenu.x} y={tabMenu.y} onClose={() => setTabMenu(null)} items={[
-        { label: 'Close', run: () => close(tabMenu.path) },
-        { label: 'Close Others', run: () => { for (const p of [...tabs.current.keys()]) if (p !== tabMenu.path) close(p) } },
-        { label: 'Close to the Right', run: () => { const ks = [...tabs.current.keys()]; const at = ks.indexOf(tabMenu.path); for (let k = at + 1; k < ks.length; k++) close(ks[k]) } },
-        { label: 'Close Saved', run: () => { for (const [p, t] of tabs.current) if (t.saved === t.model.getValue()) close(p) } },
+        { label: 'Close', run: () => { for (const p of closeTabTargets([...tabs.current.keys()], tabMenu.path, 'close', (x) => tabs.current.get(x)?.model.getValue() !== tabs.current.get(x)?.saved)) close(p) } },
+        { label: 'Close Others', run: () => { for (const p of closeTabTargets([...tabs.current.keys()], tabMenu.path, 'close-others', (x) => tabs.current.get(x)?.model.getValue() !== tabs.current.get(x)?.saved)) close(p) } },
+        { label: 'Close to the Right', run: () => { for (const p of closeTabTargets([...tabs.current.keys()], tabMenu.path, 'close-right', (x) => tabs.current.get(x)?.model.getValue() !== tabs.current.get(x)?.saved)) close(p) } },
+        { label: 'Close Saved', run: () => { for (const p of closeTabTargets([...tabs.current.keys()], tabMenu.path, 'close-saved', (x) => tabs.current.get(x)?.model.getValue() !== tabs.current.get(x)?.saved)) close(p) } },
         { label: 'Copy Path', run: () => void navigator.clipboard?.writeText(tabMenu.path).catch(() => {}) },
       ]} /> : null}
       <div className="code-toolbar"><span className="code-breadcrumb" title={diff?.path ?? active ?? project.path}>{diff ? `${diff.label ?? (diff.staged ? 'Staged' : 'Working tree')} / ${diff.path}` : active ? [active.split('/').join(' › '), ...crumbs.map((c) => c.name)].join(' › ') : 'Open a file to begin'}</span>

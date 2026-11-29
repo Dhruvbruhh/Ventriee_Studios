@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, reorderKeys, shouldReplacePreview } from '../src/shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, reorderKeys, shouldReplacePreview } from '../src/shared/vscode'
 
 describe('activity bar', () => {
   it('lists views in VS Code top order, with the extras after the core six', () => {
@@ -65,5 +65,27 @@ describe('tab reorder (V11)', () => {
   it('does nothing when dragging a tab onto itself or an unknown tab', () => {
     expect(reorderKeys(['a', 'b'], 'a', 'a')).toEqual(['a', 'b'])
     expect(reorderKeys(['a', 'b'], 'x', 'b')).toEqual(['a', 'b'])
+  })
+})
+
+describe('tab context menu targets (V17)', () => {
+  const dirty = (p: string) => p === 'dirty.ts'
+  const keys = ['a.ts', 'dirty.ts', 'b.ts', 'c.ts']
+  it('Close closes only the target tab', () => {
+    expect(closeTabTargets(keys, 'b.ts', 'close', dirty)).toEqual(['b.ts'])
+  })
+  it('Close Others closes every tab except the target', () => {
+    expect(closeTabTargets(keys, 'b.ts', 'close-others', dirty)).toEqual(['a.ts', 'dirty.ts', 'c.ts'])
+  })
+  it('Close to the Right closes only tabs after the target', () => {
+    expect(closeTabTargets(keys, 'dirty.ts', 'close-right', dirty)).toEqual(['b.ts', 'c.ts'])
+    expect(closeTabTargets(keys, 'c.ts', 'close-right', dirty)).toEqual([])
+  })
+  it('Close Saved closes only clean tabs', () => {
+    expect(closeTabTargets(keys, 'a.ts', 'close-saved', dirty)).toEqual(['a.ts', 'b.ts', 'c.ts'])
+  })
+  it('is safe when the target is not open', () => {
+    expect(closeTabTargets(keys, 'missing.ts', 'close', dirty)).toEqual([])
+    expect(closeTabTargets(keys, 'missing.ts', 'close-right', dirty)).toEqual([])
   })
 })

@@ -62,3 +62,14 @@ export const reorderKeys = <T>(keys: T[], from: T, to: T): T[] => {
   next.splice(i, 1); next.splice(j, 0, from)
   return next
 }
+
+/** Which open tabs a tab context-menu action closes (VS Code behaviour). `isDirty` says whether a tab has unsaved edits. */
+export const closeTabTargets = (keys: string[], target: string, action: 'close' | 'close-others' | 'close-right' | 'close-saved', isDirty: (path: string) => boolean): string[] => {
+  const at = keys.indexOf(target)
+  switch (action) {
+    case 'close': return at < 0 ? [] : [target]
+    case 'close-others': return keys.filter((k) => k !== target)
+    case 'close-right': return at < 0 ? [] : keys.slice(at + 1)
+    case 'close-saved': return keys.filter((k) => !isDirty(k))
+  }
+}
