@@ -80,11 +80,54 @@ cannot render screenshots, so verification is structural + computed, not visual)
 
 ### Known / deferred
 
-- Dark theme still unimplemented (appearance selector sets `data-theme` with no
-  reacting CSS). Large, risky change; still deferred.
 - Pixel-level visual polish beyond structural/contrast checks cannot be
   confirmed in this environment (no vision-capable model available). Recommend a
   vision-capable review pass of the screenshots before claiming visual
   completeness.
-- `--accent #7e57d0` (4.17 on panel) is just under AA as text; left unchanged to
-  avoid a global restyle that can't be visually verified here.
+- `--accent #7e57d0` (4.17 on panel) is just under AA as text in the light
+  theme; left unchanged to avoid a global restyle that can't be visually
+  verified here.
+
+---
+
+## Round 3
+
+Active the dark theme (the previously deferred item): the Appearance selector
+(`Dark / Light / Match Windows`) now drives a real `:root[data-theme="dark"]`
+palette via `App.tsx`, and the factory build renders it. Verified against the
+running app via CDP (token/contrast values, element geometry) after a clean
+rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Token-level WCAG contrast for the dark theme (authoritative values over the
+  effective panel surface `rgb(41,34,51)`).
+- Geometry audit (1466x779) on Code, Dashboard, Chat, and Office in both themes:
+  no overlaps, no unexpected clipping, no zero-size elements, no missing
+  button hover/focus states, no viewport-edge overflow beyond intended scroll
+  containers.
+- Empty-state and modals present; the 1px clipped element is Monaco's aria
+  container (harmless).
+
+### Findings (audit-backed)
+
+- Dark theme low contrast, fixed in `styles.css`:
+  - `--accent #7e57d0` on panel was 3.04 (links/icons/labels illegible). FIXED
+    -> `#a78ddf` (5.48 on panel).
+  - `--faint #8d85b5` on panel was 4.49 (and 3.35 on elevated panel3). FIXED
+    -> `#9790c4` (5.18 / 3.87).
+  - Button text used white on the now-light accent; flipped the dark
+    `--accent-ink` to a dark `#17111f` and kept `--accent-deep #9a7ee4` so
+    filled buttons stay legible on both gradient ends (4.6+). Light theme tokens
+    untouched.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped.
+- Dark screenshots captured (`$TEMP/vs-dark-{code,dash,chat}.png`).
+
+### Known / deferred
+
+- Light-theme accent (4.17) still just under AA as text (unchanged by design).
+- Visual confirmation of screenshots still needs a vision-capable review pass.
