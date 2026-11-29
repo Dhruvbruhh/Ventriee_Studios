@@ -17,6 +17,8 @@ const BLOATED = [
 
 /** How many times the fake worker ran, so the mock can answer differently on the retry. */
 let calls = 0
+/** What the first attempt writes, when a test needs a specific deliverable. */
+let firstDeliver: string | null = null
 
 vi.mock('../src/main/engines', () => ({
   isCliEngine: () => true,
@@ -27,7 +29,8 @@ vi.mock('../src/main/engines', () => ({
     // First attempt copies a block; the retry delivers the clean version, so the test
     // proves the gate blocks once and then lets repaired work through.
     calls++
-    writeFileSync(join(opts.cwd, 'totals.ts'), calls === 1
+    if (calls === 1 && firstDeliver) writeFileSync(join(opts.cwd, 'delivered.ts'), firstDeliver)
+    else writeFileSync(join(opts.cwd, 'totals.ts'), calls === 1
       ? `${BLOATED}\nmid()\n${BLOATED}\n`
       : 'export const total = (items: number[]) => items.reduce((sum, p) => sum + p, 0)\n')
     return { ok: true, text: 'Wrote totals.ts. Verified by reading it back.', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
@@ -45,7 +48,7 @@ import { withSquad } from './fixtures/squad'
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
 
-async function runOne() {
+async function runOne(task: Partial<Task> = {}) {
   const data = mkdtempSync(join(tmpdir(), 'ventriee-leanorch-'))
   const root = mkdtempSync(join(tmpdir(), 'ventriee-leanroot-'))
   writeFileSync(join(root, 'readme.txt'), 'hi\n')
@@ -59,7 +62,7 @@ async function runOne() {
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }
   const agent = o.hire(project, 'backend', [])
   store.insertTask({ id: 'tsk_1', projectId: project.id, parentId: null, title: 'task 1', description: 'd', acceptance: 'a', role: 'backend', agentId: agent.id,
-    status: 'ready', dependsOn: [], output: '', review: '', attempts: 0, phase: 'build', engine: null, model: null, endpoint: null, routedBy: null, createdAt: Date.now(), updatedAt: Date.now() } as Task)
+    status: 'ready', dependsOn: [], output: '', review: '', attempts: 0, phase: 'build', engine: null, model: null, endpoint: null, routedBy: null, createdAt: Date.now(), updatedAt: Date.now(), ...task } as Task)
   store.insertJob({ id: 'job_1', projectId: project.id, instruction: 'x', status: 'running', planSource: 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null })
   await o.runQueue(store.jobs()[0], project)
   return { root, tasks: store.tasks(project.id), log: store.events(project.id, 200).map((e) => e.message), messages: store.messages(project.id) }
@@ -76,5 +79,17 @@ describe('lean-code gate in the orchestrator', { timeout: 90_000 }, () => {
     expect(readFileSync(join(root, 'totals.ts'), 'utf8')).toContain('export const total')
     expect(tasks[0].status).not.toBe('rework')
     expect(git(root, 'status', '--porcelain')).toBe('')
+  })
+
+  it('blocks a dead helper the whole project never calls, using the real project tree', async () => {
+    calls = 0
+    firstDeliver = 'function orphanHelper(value: number) { return value * 3 }\nexport const keep = 1\n'
+    const { tasks, log, messages } = await runOne({ difficulty: 'low' })
+    firstDeliver = null
+    expect(log.some((m) => m.includes('nothing in the project uses it'))).toBe(true)
+    expect(messages.find((m) => m.type === 'request')?.content).toContain('nothing in the project uses it')
+    // Nothing was merged: the orphan file never reached the project folder.
+    expect(() => readFileSync(join(root, 'delivered.ts'), 'utf8')).toThrow()
+    expect(tasks[0].status).toBe('done')
   })
 })

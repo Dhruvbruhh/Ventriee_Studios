@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { addedDependencies, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/leanGate'
+import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/leanGate'
 
 const file = (path: string, lines: string[], from = 1): LeanFile => ({
   path,
@@ -142,7 +142,10 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
 const repo = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), 'ventriee-lean-'))
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body)
+  for (const [name, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true })
+    writeFileSync(join(root, name), body)
+  }
   git(root, 'init', '--quiet'); git(root, 'config', 'core.autocrlf', 'false'); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'init')
   return root
 }
@@ -199,5 +202,107 @@ describe('lean gate on a real workspace', () => {
     writeFileSync(join(root, 'logo.png'), 'binary-ish')
     const report = await leanGate(root)
     expect(report.findings).toEqual([])
+  })
+})
+
+describe('lean-code gate: bloat is proven, not guessed (R25)', () => {
+  it('blocks a private declaration nothing in the whole project uses', () => {
+    const report = leanCheck([file('src/a.ts', ['function unusedHelper(colour: string) {', '  return colour.toUpperCase()', '}'])], {
+      project: 'function unusedHelper(colour: string) { return colour.toUpperCase() }'
+    })
+    const dead = report.findings.find((f) => f.rule === 'dead-code')
+    expect(dead).toMatchObject({ severity: 'blocking', line: 1 })
+    expect(report.ok).toBe(false)
+  })
+
+  it('stays advisory when only the diff was read and the declaration may be used elsewhere', () => {
+    const report = leanCheck([file('src/a.ts', ['function maybeUsed() { return 2 }'])])
+    expect(report.findings.find((f) => f.rule === 'dead-code')).toMatchObject({ severity: 'advisory' })
+    expect(report.ok).toBe(true)
+  })
+
+  it('never blocks an export, a declaration a file outside the diff calls, or one this change uses', () => {
+    const exported = leanCheck([file('src/a.ts', ['export function api() { return 1 }'])], { project: 'export function api() { return 1 }' })
+    expect(exported.findings.filter((f) => f.rule === 'dead-code')).toEqual([])
+
+    const calledElsewhere = leanCheck([file('src/a.ts', ['function shared() { return 1 }'])], {
+      project: 'function shared() { return 1 }\nconst x = shared()'
+    })
+    expect(calledElsewhere.findings.filter((f) => f.rule === 'dead-code')).toEqual([])
+
+    const usedHere = leanCheck([file('src/a.ts', ['function twice(x: number) { return x * 2 }', 'export const out = twice(21)'])], {
+      project: 'function twice(x: number) { return x * 2 }\nexport const out = twice(21)'
+    })
+    expect(usedHere.findings.filter((f) => f.rule === 'dead-code')).toEqual([])
+  })
+
+  it('counts a mention inside a longer identifier as unrelated, so a neighbour is not a use', () => {
+    const report = leanCheck([file('src/a.ts', ['function total() { return 1 }'])], {
+      project: 'function total() { return 1 }\nconst subtotal = 5\nconst grandTotal = subtotal'
+    })
+    expect(report.findings.find((f) => f.rule === 'dead-code')).toMatchObject({ severity: 'blocking' })
+  })
+
+  it('blocks a new dependency the whole project never imports and the task never asked for', () => {
+    const report = leanCheck(
+      [pkgFile('{}', '{"dependencies":{"left-pad":"^1.0.0"}}')],
+      { project: 'export const pad = (s: string) => s', task: 'add a date formatter' }
+    )
+    expect(report.findings.find((f) => f.rule === 'new-dependency')).toMatchObject({ severity: 'blocking' })
+  })
+
+  it('does not block a dependency a file in the project imports, or one the task names', () => {
+    const imported = leanCheck(
+      [pkgFile('{}', '{"dependencies":{"zod":"^3.0.0"}}'), file('src/schema.ts', ["import { z } from 'zod'"])],
+      { project: '{"dependencies":{"zod":"^3.0.0"}}\nimport { z } from \'zod\'\nexport const s = z.string()', task: '' }
+    )
+    expect(imported.findings.filter((f) => f.rule === 'new-dependency')).toEqual([])
+
+    const asked = leanCheck([pkgFile('{}', '{"dependencies":{"gsap":"^3.0.0"}}')], { project: '{"dependencies":{"gsap":"^3.0.0"}}', task: 'animate the hero with gsap' })
+    expect(asked.findings.filter((f) => f.rule === 'new-dependency')).toEqual([])
+  })
+
+  it('blocks a change far larger than the difficulty the planner stated', () => {
+    const lines = Array.from({ length: DIFFICULTY_LINES.low * 2 + 1 }, (_, i) => `const v${i} = compute(${i})`)
+    const report = leanCheck([file('src/big.ts', lines)], { difficulty: 'low', project: lines.join('\n') })
+    const over = report.findings.find((f) => f.rule === 'oversized')
+    expect(over).toMatchObject({ severity: 'blocking' })
+    expect(over!.message).toContain(`twice the ${DIFFICULTY_LINES.low} expected of a low task`)
+    expect(report.ok).toBe(false)
+  })
+
+  it('keeps an unestimated large change advisory rather than failing work nobody sized', () => {
+    const lines = Array.from({ length: OVERSIZE_LINES + 1 }, (_, i) => `private const v${i} = compute(${i})`)
+    const report = leanCheck([file('src/big.ts', lines)], { project: lines.join('\n') })
+    expect(report.findings.find((f) => f.rule === 'oversized')).toMatchObject({ severity: 'advisory' })
+  })
+
+  it('blocks a duplicated block and a dead helper in one report, naming both', () => {
+    const report = leanCheck([
+      file('src/a.ts', [...BLOCK, 'mid()', ...BLOCK]),
+      file('src/b.ts', ['function orphan() { return 1 }'])
+    ], { project: [...BLOCK, 'mid()', ...BLOCK].join('\n') + '\nfunction orphan() { return 1 }' })
+    expect(report.findings.map((f) => f.rule).sort()).toEqual(['dead-code', 'duplicate'])
+    expect(leanFailure(report)).toContain('nothing in the project uses it')
+    expect(leanFailure(report)).toContain('6 lines repeat')
+  })
+})
+
+describe('lean gate proves bloat against the real project tree', () => {
+  it('blocks an unused helper when the project was read whole, and lets a used one through', async () => {
+    const root = repo({ 'readme.txt': 'hi\n', 'src/used.ts': 'export const used = 1\n' })
+    writeFileSync(join(root, 'src/orphan.ts'), 'function orphanHelper() { return 2 }\nexport const keeps = 1\n')
+    const report = await leanGate(root)
+    expect(report.findings.find((f) => f.rule === 'dead-code')).toMatchObject({ severity: 'blocking', path: 'src/orphan.ts' })
+    expect(report.ok).toBe(false)
+  })
+
+  it('does not block a helper another file in the project calls', async () => {
+    const root = repo({ 'keep.txt': 'hi\n', 'src/other.ts': 'export const usesIt = 1\n' })
+    writeFileSync(join(root, 'src/shared.ts'), 'function sharedHelper() { return 2 }\nexport const keeps = 1\n')
+    writeFileSync(join(root, 'src/other.ts'), "import { keeps } from './shared'\nexport const usesIt = keeps + sharedHelper()\n")
+    const report = await leanGate(root)
+    expect(report.findings.filter((f) => f.rule === 'dead-code')).toEqual([])
+    expect(report.ok).toBe(true)
   })
 })

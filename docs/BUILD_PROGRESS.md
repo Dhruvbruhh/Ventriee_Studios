@@ -1090,3 +1090,30 @@ actually reaches the user was finished too.
   transport is faked and the request shapes come from Meshy's published v2 docs. Only
   text-to-3D is wired. Image-to-3D is on Meshy's API but no UI path sends a reference image,
   so it is not claimed here.
+
+## Factory round 20: R25 the lean gate blocks bloat instead of guessing
+
+- **The gap R17 left.** Only duplication blocked. An unused declaration, an unimported new
+  dependency and an oversized change were advisory, because a diff alone cannot prove a
+  declaration or a package is unused: a file outside the diff may legitimately need it.
+  Lowering the bar would have been the wrong fix. Supplying the proof was the right one.
+- **Read the project, not just the diff.** `leanGate` joins the diff with every text file
+  `collectFiles` can read, manifests excluded, so a name that appears only in its own
+  declaration really is only in its own declaration. Word-boundary matching, so `total`
+  is not counted as used by `subtotal`.
+- **What blocks now.** A private declaration nothing in the project names; a dependency
+  nothing imports and the task never mentioned; a change more than twice the size
+  `DIFFICULTY_LINES` expects for the planner's own estimate (200/400/800 for low/medium/
+  high). Exported API never blocks, a private helper another project file calls is not
+  even reported, and a package the task asked for is not a finding.
+- **What stays advisory, and says why.** With only the diff read (no project text) those
+  rules fall back to advisory, and the summary says the project was too large to read
+  whole. A false block costs a whole rework round, so the gate never guesses.
+- Tests: 15 new in `tests/lean-gate.test.ts`, 1 new in `tests/orchestrator-leangate.test.ts`
+  (real Git worktree, real project tree: the orphan helper blocks, nothing merges, the
+  repaired retry is what lands). Gates: both tsc configs clean, `vitest run` 965 passed /
+  1 skipped.
+- Honest limit: no type checker. The shipped TypeScript 7 only offers an LSP-backed API,
+  and a language server per task is more machinery than the gate is worth. "Unused" is
+  identifier matching, so a name in a string or comment counts as used. That errs towards
+  passing bloat, never towards failing working code.

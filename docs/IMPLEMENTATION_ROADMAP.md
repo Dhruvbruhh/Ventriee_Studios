@@ -143,6 +143,17 @@ uses, new dependencies the task text never asked for, and changes far larger tha
 task's difficulty. Each becomes a blocking finding with the evidence. Keep false-positive
 tests: exported API used elsewhere, type-only usages, test files.
 
+**Done.** `src/main/leanGate.ts` screens the diff against every text file in the project
+(`collectFiles`), so "nothing uses it" is a fact rather than a guess, and the three former
+advisory rules block when the walk covers the project. `DIFFICULTY_LINES` turns the
+planner's own estimate into a size budget; more than twice it blocks. A partial walk or an
+unestimated task keeps those findings advisory, because a false block costs a whole rework
+round. The orchestrator passes the task's difficulty and text. Tests:
+`tests/lean-gate.test.ts` (20 new assertions), `tests/orchestrator-leangate.test.ts`.
+Limits: no TypeScript type checker (the installed TypeScript 7 exposes an LSP-backed API,
+and a second compiler process per task is not worth it); unused detection is identifier
+word matching, so a name only used in a string or a comment counts as a use.
+
 ### R26. Skill matching by ranking, behind a pluggable scorer
 Replace word overlap with BM25 over each skill's name, description and headings (reuse
 the intelligence index's BM25). Put it behind a `SkillScorer` interface so a Jev scorer

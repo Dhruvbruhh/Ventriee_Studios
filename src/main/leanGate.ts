@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import type { Difficulty } from '../shared/types'
+import { collectFiles } from './securityScan'
 
 const run = promisify(execFile)
 
@@ -16,6 +18,22 @@ export interface LeanFile {
 export type LeanRule = 'duplicate' | 'dead-code' | 'new-dependency' | 'oversized'
 export interface LeanFinding { rule: LeanRule; severity: 'blocking' | 'advisory'; path: string; line: number | null; message: string }
 export interface LeanReport { ran: boolean; ok: boolean; findings: LeanFinding[]; summary: string; reason: string }
+
+/** Expected size of a change at each planner estimate; far beyond it is bloat. */
+export const DIFFICULTY_LINES: Record<Difficulty, number> = { low: 200, medium: 400, high: 800 }
+
+export interface LeanOptions {
+  /** Planner's estimate for the task, so "far larger than the task" has a meaning. */
+  difficulty?: Difficulty | null
+  /**
+   * Every text file in the project, joined, so "nothing uses it" can be proven rather
+   * than guessed. Null or absent means the walk could not cover the project, and the
+   * findings that depend on it stay advisory.
+   */
+  project?: string | null
+  /** The task's own text, so a dependency the owner asked for is not called bloat. */
+  task?: string
+}
 
 /** Six significant consecutive lines repeated is a copy, not a coincidence. */
 const WINDOW = 6
@@ -46,19 +64,25 @@ const declaration = (line: string) => {
 }
 
 /**
- * The lean-code screen (R17). Deterministic and offline: it reads the diff this task
- * produced and names bloat a worker can remove. Only duplication blocks, because it is
- * the one finding a diff proves on its own; the rest are advisory for the reviewer,
- * since a declaration or a dependency can legitimately be used by a file outside the
- * diff and a false block costs a whole rework round. Never throws; no change is a pass.
+ * The lean-code screen (R17, extended by R25). Deterministic and offline: it reads the
+ * diff this task produced and names bloat a worker can remove. Duplication blocks on the
+ * diff alone. The other three block only when the evidence is whole: every project file
+ * was read, so "nothing uses it" is proven rather than guessed. With a partial walk they
+ * stay advisory, because a false block costs a whole rework round. Never throws; no
+ * change is a pass.
  */
-export function leanCheck(files: LeanFile[]): LeanReport {
+export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanReport {
   const findings: LeanFinding[] = []
   const all = files.flatMap((f) => f.added.map((l) => l.text))
   const joined = all.join('\n')
   const counts = identifiers(joined)
   // The manifest's own text is not evidence that a package is used, so it is left out.
   const haystack = `${files.filter((f) => !/(^|\/)package\.json$/.test(f.path)).map((f) => [f.path, ...f.added.map((l) => l.text)].join('\n')).join('\n')}`
+  // A whole-project text turns "nothing in this diff uses it" into "nothing uses it".
+  const project = options.project ?? null
+  const task = options.task ?? ''
+  /** How many times `name` appears as a word in the project, declaration included. */
+  const mentions = (name: string): number => project === null ? 0 : (project.match(new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')) ?? []).length
 
   // 1. Duplicated logic: the same run of significant lines added twice. The index is
   // shared across files, so a helper copy-pasted into a second file is caught too.
@@ -81,35 +105,54 @@ export function leanCheck(files: LeanFile[]): LeanReport {
     }
   }
 
-  // 2. New dependencies. Advisory: the import may live in a file this diff did not touch.
+  // 2. New dependencies. A package the task asked for is expected, so it is not a
+  // finding at all. One nothing imports in the whole project blocks.
   for (const file of files) {
     if (!/(^|\/)package\.json$/.test(file.path) || file.after == null) continue
     for (const name of addedDependencies(file.before ?? null, file.after)) {
-      if (haystack.includes(name)) continue
+      if (haystack.includes(name) || task.includes(name)) continue
+      const unused = project !== null && mentions(name) === 0
       findings.push({
-        rule: 'new-dependency', severity: 'advisory', path: file.path, line: null,
-        message: `"${name}" was added to the dependencies but nothing in this change imports or mentions it`
+        rule: 'new-dependency', severity: unused ? 'blocking' : 'advisory', path: file.path, line: null,
+        message: unused
+          ? `"${name}" was added to the dependencies but nothing in the project imports it and the task never asked for it; remove it`
+          : `"${name}" was added to the dependencies but nothing in this change imports or mentions it`
       })
     }
   }
 
-  // 3. Dead code: a declaration nothing in this change references. An exported one is the
-  // file's public surface, and a file outside the diff may already call it, so only a
-  // private declaration with no second mention is worth naming. Advisory either way.
+  // 3. Dead code: a declaration nothing references. An exported one is the file's public
+  // surface, so it is never blocked. A private one that this change uses is fine. One that
+  // nothing in the change uses blocks only when the whole project was read and the name
+  // appears nowhere else either.
   for (const file of files) {
     for (const line of file.added) {
       const decl = declaration(line.text)
       if (!decl || decl.exported || (counts.get(decl.name) ?? 0) > 1) continue
+      const uses = mentions(decl.name)
+      if (project !== null && uses > 1) continue
+      // uses === 1 is the declaration itself, so the file was read and nothing else
+      // names it. uses === 0 means the walk never covered the file, so nothing is proven.
+      const proven = project !== null && uses === 1
       findings.push({
-        rule: 'dead-code', severity: 'advisory', path: file.path, line: line.n,
-        message: `"${decl.name}" is declared but nothing in this change uses it; confirm a file outside the diff needs it`
+        rule: 'dead-code', severity: proven ? 'blocking' : 'advisory', path: file.path, line: line.n,
+        message: proven
+          ? `"${decl.name}" is declared but nothing in the project uses it; remove it, or export it as real API`
+          : `"${decl.name}" is declared but nothing in this change uses it; confirm a file outside the diff needs it`
       })
     }
   }
 
-  // 4. Oversized: the smallest change is the point of the gate, but a big task is not
-  // wrong by itself, so this advises splitting rather than failing the work.
-  if (all.length > OVERSIZE_LINES) {
+  // 4. Oversized: a change far larger than the task's own difficulty is bloat, and blocks
+  // when the planner stated a difficulty; otherwise it advises splitting rather than
+  // failing work whose size nobody estimated.
+  const expected = options.difficulty ? DIFFICULTY_LINES[options.difficulty] : null
+  if (expected !== null && all.length > expected * 2) {
+    findings.push({
+      rule: 'oversized', severity: 'blocking', path: files[0]?.path ?? '', line: null,
+      message: `this task added ${all.length} lines across ${files.length} file(s), more than twice the ${expected} expected of a ${options.difficulty} task; split it or cut what the task does not need`
+    })
+  } else if (all.length > OVERSIZE_LINES) {
     findings.push({
       rule: 'oversized', severity: 'advisory', path: files[0]?.path ?? '', line: null,
       message: `this task added ${all.length} lines across ${files.length} file(s); split work this size into smaller tasks`
@@ -181,12 +224,13 @@ export function parseDiff(raw: string): LeanFile[] {
 }
 
 /**
- * The diff the task produced, read from the workspace's own git. Files the studio wrote
- * are untracked in the worker's workspace, and a diff cannot show them without staging
- * files the owner never asked to stage, so those are read whole. Not a git repository,
- * or no text change at all, comes back as ran:false with the reason, never as a pass.
+ * The diff the task produced, read from the workspace's own git, screened against the
+ * whole project so "nothing uses it" is a fact. Files the studio wrote are untracked in
+ * the worker's workspace, and a diff cannot show them without staging files the owner
+ * never asked to stage, so those are read whole. Not a git repository, or no text change
+ * at all, comes back as ran:false with the reason, never as a pass.
  */
-export async function leanGate(root: string): Promise<LeanReport> {
+export async function leanGate(root: string, options: { difficulty?: Difficulty | null; task?: string } = {}): Promise<LeanReport> {
   const empty = (reason: string): LeanReport => ({ ran: false, ok: true, findings: [], summary: `lean check skipped: ${reason}`, reason })
   if (!existsSync(root)) return empty('the workspace does not exist')
   const git = (args: string[]) => run('git', args, { cwd: root, windowsHide: true, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
@@ -237,8 +281,16 @@ export async function leanGate(root: string): Promise<LeanReport> {
   }
   files = files.filter((f) => f.added.length)
   if (!files.length) return { ran: true, ok: true, findings: [], summary: 'lean check: nothing to screen, the task changed no text files', reason: '' }
-  const report = leanCheck(files)
-  return before > MAX_ADDED ? { ...report, summary: `${report.summary} (screened the first ${MAX_ADDED} added lines)` } : report
+  // The whole project, so an unused declaration or dependency is proven unused rather
+  // than merely unmentioned in the diff. A walk that hit its cap cannot prove it, so it
+  // is reported as unknown and those findings stay advisory.
+  const walk = collectFiles(root)
+  // The manifests are left out: a package naming itself in package.json is not a use.
+  const project = walk.truncated ? null : walk.files.filter((f) => !/(^|\/)package\.json$/.test(f.path)).map((f) => f.text).join('\n')
+  const report = leanCheck(files, { difficulty: options.difficulty ?? null, task: options.task ?? '', project })
+  const capped = before > MAX_ADDED ? ` (screened the first ${MAX_ADDED} added lines)` : ''
+  const partial = project === null ? ' (the project is too large to read whole, so unused code is advisory)' : ''
+  return capped || partial ? { ...report, summary: `${report.summary}${capped}${partial}` } : report
 }
 
 /** Blocking findings, shaped for the rework message and the task's review field. */

@@ -9,17 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 19 shipped R24: Meshy text-to-GLB on the R22 create-then-poll runner (preview then
-refine, cancel via DELETE), plus the build side: a 3D task now reaches the worker with the
-real GLB paths and sizes, a file-size budget and lazy-loading guidance, and visual QA reads
-each canvas buffer so a black or collapsed canvas is reported as a defect. R25 (lean-code
-gate) is next, then R26 to R30 in order.
+Round 20 shipped R25: the lean-code gate now proves bloat instead of guessing it. The
+diff is screened against every text file in the project, so an unused private declaration
+and a new dependency nothing imports block rather than advise, and a change more than
+twice the planner's own difficulty estimate blocks as oversized. Next is R26 (BM25 skill
+scoring behind a pluggable interface), then R27 to R30 in order.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 953 passed, 1 skipped (148 files passed, 1 skipped)
+- `npx vitest run`: 965 passed, 1 skipped (148 files passed, 1 skipped)
 
 ## Round log
 
@@ -125,7 +125,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R22 Video adapter: create-then-poll jobs
 - [x] R23 Second video adapter (Runway) and Higgsfield
 - [x] R24 3D assets
-- [ ] R25 Lean-code gate that blocks bloat
+- [x] R25 Lean-code gate that blocks bloat
 - [ ] R26 Skill matching by ranking, pluggable scorer
 - [ ] R27 Self-repair for projects without scripts
 - [ ] R28 Licence checks from real metadata
@@ -648,9 +648,46 @@ visual-QA suites.
   image yet, so it is not claimed. `maxPromptChars` is enforced by refusal, not by trimming,
   because silently cutting a prompt changes what the user asked for.
 
+## Round 20 (2026-11-29): R25 lean-code gate that blocks bloat
+
+Round 11 shipped the gate with only duplication blocking. Every other rule was advisory
+because the diff alone cannot prove a declaration or a dependency is unused. This round
+supplies the proof instead of lowering the bar.
+
+- `src/main/leanGate.ts`: `leanCheck(files, options)` takes the whole project's text
+  (`options.project`), the task's own text, and the planner's difficulty. `leanGate(root,
+  options)` builds that text from `collectFiles` (the existing project walker), leaving
+  manifests out: a package naming itself in `package.json` is not a use.
+- **Dead code now blocks** when the whole project was read and the name appears only in
+  its own declaration. Word-boundary matching, so `total` is not "used" by `subtotal` or
+  `grandTotal`. An export is still never blocked (it is the file's public surface), and a
+  private helper another project file calls is not reported at all. With only the diff
+  read, the finding stays advisory and says so.
+- **A new dependency now blocks** when nothing in the project mentions it and the task
+  never asked for it. A package the task named is not a finding at all, which is the
+  difference between "bloat" and "what was requested".
+- **Oversized now blocks** against the task's own size: `DIFFICULTY_LINES` is 200/400/800
+  added lines for low/medium/high, and more than twice the estimate is a blocking finding
+  that names both numbers. With no estimate the old 800-line advisory remains rather than
+  failing work nobody sized.
+- The partial-walk notice is in the summary: `(the project is too large to read whole, so
+  unused code is advisory)`. A cap that hides proof is stated, never silently a pass.
+- `orchestrator.ts` passes `task.difficulty` and the task's title, description and
+  acceptance, so the gate judges the change against what was actually asked.
+- Tests: 15 new in `tests/lean-gate.test.ts` (blocking and advisory paths, false-positive
+  cases: export, cross-file caller, longer-identifier neighbour, task-named dependency,
+  unestimated size) and 1 new in `tests/orchestrator-leangate.test.ts` (a real Git worktree
+  and a real project tree: the orphan helper blocks, the file is not merged, the retry is
+  what lands). Gates: both tsc configs clean, vitest 965 passed / 1 skipped.
+- Honest limits: no TypeScript type checker. The installed TypeScript 7 only exposes an
+  LSP-backed API, and spawning a language server per task is not worth it, so "unused" is
+  identifier word matching: a name mentioned in a string or a comment counts as used, which
+  errs towards passing bloat rather than blocking correct code. Type-only usages are real
+  uses here, which is the same direction.
+
 ## Next round starts here
 
-R25: a lean-code gate that blocks bloat, then R26 to R30 in order.
+R26: skill matching by ranking behind a pluggable scorer, then R27 to R30 in order.
 
 Two honest gaps carried forward from R11:
 
@@ -696,10 +733,11 @@ Two honest gaps carried forward from R11:
   provider finishes or the 10-minute deadline cancels the wait. Prices are shown as unknown
   where the provider publishes none (Luma credits, Higgsfield, OpenAI per-image); Runway is
   the only one with a published dollar rate, 12 credits a second at $0.01 a credit.
-- The lean-code gate proves duplication and nothing else. Dead declarations, unmentioned
-  new dependencies and oversized changes are advisory for the reviewer. A copied block
-  whose identifiers were all renamed is invisible to it, and the gate does not judge
-  over-engineering or needless abstraction at all.
+- The lean-code gate now proves unused declarations and dependencies against the whole
+  project, and sizes a change against the planner's difficulty estimate. It still has no
+  type checker, so a name mentioned in a string or comment counts as a use, and the
+  installed TypeScript 7 exposes only an LSP-backed API. A copied block whose identifiers
+  were all renamed remains invisible to it.
 - Self-repair only fixes what the project's own commands and a rendered page can show. It
   runs after a run finishes, so a project with no `typecheck`, `build` or `test` script
   and no preview gets no repair pass at all, and that is stated rather than passed over.

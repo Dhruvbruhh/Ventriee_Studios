@@ -1376,7 +1376,7 @@ Leave "team" out when the existing roles cover the brief.`
     let lean: LeanReport | null = null
     if (this.writesCode(agent.role, project.id)) {
       try {
-        lean = await leanGate(cwd)
+        lean = await leanGate(cwd, { difficulty: task.difficulty ?? null, task: `${task.title}\n${task.description}\n${task.acceptance}` })
         this.log(project.id, agent.id, task.id, lean.ok ? 'review' : 'error', lean.summary)
         if (!lean.ok) {
           const findings = leanFailure(lean)
