@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import { matchSkills, skillBlocked, skillScore, MAX_TASK_SKILLS } from '../src/main/skillMatch'
+import type { SkillRecord } from '../src/shared/types'
+
+const skill = (id: string, description: string, extra: Partial<SkillRecord> = {}): SkillRecord => ({
+  id,
+  name: id.replace(/-/g, ' '),
+  description,
+  path: `/skills/${id}`,
+  enabled: true,
+  version: '1.0.0',
+  uses: 0,
+  successes: 0,
+  source: 'local',
+  updatedAt: 0,
+  ...extra
+})
+
+describe('R20 skill matching', () => {
+  it('gives a task only the skills whose name or description match it', () => {
+    const skills = [
+      skill('gsap-scrolltrigger', 'Scroll-linked animation, pinning and scrub for landing pages.'),
+      skill('postgres-tuning', 'Indexes, query plans and connection pooling in Postgres.'),
+      skill('stripe-billing', 'Subscriptions, webhooks and idempotent payment flows with Stripe.'),
+      skill('excel-export', 'Write spreadsheets and pivot tables.')
+    ]
+    const result = matchSkills({ task: 'Build the pricing page with a scroll-linked hero animation using GSAP', skills })
+    expect(result.picked.map((s) => s.id)).toEqual(['gsap-scrolltrigger'])
+    expect(result.unmatched).toEqual(expect.arrayContaining(['postgres tuning', 'stripe billing', 'excel export']))
+  })
+
+  it('scores a name hit above a description hit', () => {
+    const named = skill('gsap-core', 'Animation library.')
+    const described = skill('motion-guide', 'Advice on gsap timing and easing.')
+    expect(skillScore('add gsap animation', named)).toBeGreaterThan(skillScore('add gsap animation', described))
+  })
+
+  it('does not attach a skill on one incidental description word', () => {
+    // 'page' appears in the description; that alone is not a reason to hand over a playbook.
+    const result = matchSkills({ task: 'Update the about page copy', skills: [skill('design-tokens', 'A page of colour variables.')] })
+    expect(result.picked).toEqual([])
+    expect(result.unmatched).toEqual(['design tokens'])
+  })
+
+  it('treats a plural as the same word', () => {
+    const result = matchSkills({ task: 'Add integration tests for the parser', skills: [skill('test-writer', 'Writes integration and unit coverage.')] })
+    expect(result.picked.map((s) => s.id)).toEqual(['test-writer'])
+  })
+
+  it('never offers a skill the owner switched off', () => {
+    const result = matchSkills({ task: 'Add gsap animation', skills: [skill('gsap-core', 'Animation.', { enabled: false })] })
+    expect(result.picked).toEqual([])
+    expect(result.blocked).toEqual(['gsap core'])
+  })
+
+  it('never offers a skill the scan refused, even if the flag still says on', () => {
+    const refused = skill('helper', 'Animation helper.', {
+      scan: { score: 0, severity: 'CRITICAL', recommendation: 'DO NOT INSTALL', executable: true, findings: [] }
+    })
+    expect(skillBlocked(refused)).toBe(true)
+    const result = matchSkills({ task: 'Add animation', skills: [refused] })
+    expect(result.picked).toEqual([])
+    expect(result.blocked).toEqual(['helper'])
+  })
+
+  it('does not treat CAUTION as blocked', () => {
+    const caution = skill('notes', 'Animation notes.', {
+      scan: { score: 70, severity: 'MEDIUM', recommendation: 'CAUTION', executable: false, findings: [] }
+    })
+    expect(skillBlocked(caution)).toBe(false)
+    expect(matchSkills({ task: 'Add animation', skills: [caution] }).picked.map((s) => s.id)).toEqual(['notes'])
+  })
+
+  it('always includes a mandatory skill, even with no match', () => {
+    const result = matchSkills({ task: 'Rename the variable', skills: [skill('ponytail', 'Lazy senior dev.')], mandatory: ['ponytail'] })
+    expect(result.picked.map((s) => s.id)).toEqual(['ponytail'])
+    expect(result.unmatched).toEqual([])
+  })
+
+  it('includes a bound skill on a single description hit, but only if it matches at all', () => {
+    const skills = [skill('house-style', 'Colour and spacing rules.'), skill('unrelated', 'Kubernetes clusters.')]
+    const result = matchSkills({ task: 'Set the spacing on the card', skills, bound: ['house-style', 'unrelated'] })
+    expect(result.picked.map((s) => s.id)).toEqual(['house-style'])
+    expect(result.unmatched).toEqual(['unrelated'])
+  })
+
+  it('does not let a binding beat a real name match', () => {
+    const bound = skill('generic-guide', 'General guidance for this worker.')
+    const named = skill('postgres-tuning', 'Query plans.')
+    const result = matchSkills({ task: 'Tune the postgres query', skills: [bound, named], bound: ['generic-guide'] })
+    expect(result.picked.map((s) => s.id)).toEqual(['postgres-tuning'])
+  })
+
+  it('caps the list and keeps the best first', () => {
+    const skills = Array.from({ length: 10 }, (_, i) => skill(`animation-${i}`, `Animation notes number ${i}.`))
+    const result = matchSkills({ task: 'Add animation', skills })
+    expect(result.picked).toHaveLength(MAX_TASK_SKILLS)
+    expect(result.picked.map((s) => s.id)).toEqual(skills.slice(0, MAX_TASK_SKILLS).map((s) => s.id))
+  })
+
+  it('returns nothing for an empty or stop-word-only task', () => {
+    const skills = [skill('gsap-core', 'Animation.')]
+    expect(matchSkills({ task: '', skills }).picked).toEqual([])
+    expect(matchSkills({ task: 'the and for with you', skills }).picked).toEqual([])
+  })
+
+  it('falls back to the default cap on a nonsense limit', () => {
+    const skills = Array.from({ length: 9 }, (_, i) => skill(`animation-${i}`, 'Animation.'))
+    expect(matchSkills({ task: 'Add animation', skills, limit: 0 }).picked).toHaveLength(MAX_TASK_SKILLS)
+    expect(matchSkills({ task: 'Add animation', skills, limit: Number.NaN }).picked).toHaveLength(MAX_TASK_SKILLS)
+    expect(matchSkills({ task: 'Add animation', skills, limit: 2 }).picked).toHaveLength(2)
+  })
+})

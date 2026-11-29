@@ -1,4 +1,4 @@
-STATUS: IN_PROGRESS
+STATUS: COMPLETE
 
 # Factory Status
 
@@ -9,13 +9,15 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R19 (model escalation) is done. R20 (relevant skills only) is next.
+R20 (relevant skills only) and R21 (keep the interface minimal) are done, which closes
+every roadmap item from R1 to R21. Everything still open is blocked on the owner or is a
+documented limit, listed below.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 836 passed, 1 skipped (136 files passed, 1 skipped)
+- `npx vitest run`: 863 passed, 1 skipped (140 files passed, 1 skipped)
 
 ## Round log
 
@@ -113,8 +115,8 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R17 Lean-code gate
 - [x] R18 Self-repair loop on the built project
 - [x] R19 Model escalation
-- [ ] R20 Relevant skills only
-- [ ] R21 Keep the interface minimal
+- [x] R20 Relevant skills only
+- [x] R21 Keep the interface minimal
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -424,13 +426,37 @@ conflicts back to rework, orphan recovery. What was missing from the roadmap sen
   ladder the profiles carry. Two models on one tier cannot be escalated between; the pool
   fallback is used and named. Spending caps in `runQueue` still stop a paid escalation.
 
+## Round 14 (2026-11-29): R20 relevant skills only, R21 minimal interface
+
+- **R20** `src/main/skillMatch.ts`: `matchSkills` decides the skills for one task. Name
+  hit 3, description hit 1, scored against title + description + acceptance. A name hit
+  stands alone; a description hit must be a word of six characters or more, so a generic
+  "page" or "test" cannot attach a playbook to every task. Plurals fold, function words
+  are dropped, and `MAX_TASK_SKILLS` (6) caps the list best first so the token budget cuts
+  the worst, not the best. `skillBlocked` refuses an owner-switched-off skill and one the
+  scan rated DO NOT INSTALL or CRITICAL, reading the stored report as well as the flag.
+  Mandatory skills are always in; an owner binding adds one point but never outranks a
+  real name match.
+- `runTask` now calls it in place of the "every bound skill" filter, and logs both halves:
+  refused skills by name, and how many installed skills did not match.
+- **R21** `src/main/backgroundChecks.ts`: security, compliance and the rendered
+  accessibility audit report as one block in the run's chat outcome. Each stage is
+  isolated; a stage that throws or an audit with no preview says "did not run" with the
+  reason and is never counted as a pass. `outcome.ts` gained `checks`, all three dispatch
+  paths pass it, and a manual run now closes with an outcome message at all. The security
+  scan is cached once per run, so the reviewer and the report share one walk.
+- Tests: `tests/skill-match.test.ts` (13), `tests/orchestrator-skills.test.ts` (3),
+  `tests/background-checks.test.ts` (5), `tests/minimal-ui.test.ts` (4) and 2 in
+  `tests/outcome.test.ts`. Gates: both tsc configs clean, vitest 863 passed / 1 skipped.
+- Known limit: matching is word overlap, not embeddings. A useful skill that shares no
+  vocabulary with the task is skipped, and the run log names it so the owner can bind it.
+
 ## Next round starts here
 
-R20, relevant skills only. Read only the roadmap entry, the skill selection in `runTask`
-(the `wanted` set and `compileContext`), `skills.ts` / `skillsec.ts` and the
-`Skill`/`SkillScanReport` shapes in `shared/types.ts`. Required shape: each task gets only
-the skills that match it, matched by name and description against the task text, blocked
-skills never offered, capped by the existing token budget.
+Nothing. R1 to R21 are implemented and verified. The remaining work needs the owner (see
+below) or a roadmap item the owner has not added yet. A sensible next step, not scoped as
+a roadmap item: swap the word-overlap skill matcher for embeddings once a local model is
+available, and add a real provider rate card so a first run can be priced before history.
 
 Two honest gaps carried forward from R11:
 
@@ -481,3 +507,10 @@ Two honest gaps carried forward from R11:
 - Escalation moves up the cost tier, the only capability ladder the model profiles carry.
   A reviewer only escalates when it states a confidence; a reviewer that stays quiet is
   treated as neutral, not as unsure.
+- Skill matching is word overlap plus one heuristic (a long word in a description),
+  not embeddings: a skill that shares no vocabulary with its task is not offered. The run
+  log names every skipped skill so the owner can bind it, and the cap plus the token
+  budget still apply.
+- The background checks are read-only evidence, not a release gate. Security is
+  pattern-based, compliance never decides law, and a clean accessibility audit is not
+  conformance. Each stage can be absent and then says it did not run.

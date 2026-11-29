@@ -80,4 +80,18 @@ describe('outcome report (W49)', () => {
     const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', repair: null })
     expect(text).not.toContain('Self-repair')
   })
+
+  it('appends the background checks so they report in the chat (R21)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      checks: 'Background checks (read-only, not a release gate):\n- Security: 0 finding(s) (0 critical, 0 high) across 4 files.'
+    })
+    expect(text).toContain('Background checks (read-only, not a release gate):')
+    expect(text).toContain('Security: 0 finding(s)')
+  })
+
+  it('omits the background block when no check ran', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', checks: null })
+    expect(text).not.toContain('Background checks')
+  })
 })

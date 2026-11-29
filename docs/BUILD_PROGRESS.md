@@ -875,3 +875,47 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   the profiles carry. A provider that offers two models on one tier cannot be escalated
   between them by tier; the pool fallback is used instead and says so, and the budget
   caps still stop a paid escalation in `runQueue`.
+
+### Round 14 — 2026-11-29 — relevant skills only, and keeping the interface minimal (R20, R21)
+
+- R20, `src/main/skillMatch.ts`: `matchSkills` is the one decision about which skills a
+  task's worker sees. It scores a skill by its name (a hit worth 3) and its description (a
+  hit worth 1), both against the task's title, description and acceptance. A name hit is
+  enough on its own; a description hit only counts for a word of six characters or more,
+  so a generic "page" or "test" in a playbook blurb cannot attach it to every task. Plurals
+  are folded ("integration tests" matches "test-writer"), and function words are ignored.
+  `skillBlocked` refuses a skill the owner switched off *or* one the scan rated
+  `DO NOT INSTALL` / `CRITICAL`, reading the stored report rather than trusting the flag
+  alone. `MANDATORY_SKILLS` is always included, an owner binding helps but never outranks
+  a real name match, and the result is capped at `MAX_TASK_SKILLS` (6) best first, so the
+  context compiler's token budget keeps the best skill when it has to cut.
+- `src/main/orchestrator.ts`: `runTask` replaces the old "every skill bound to the worker"
+  filter with `matchSkills`. The run log records both halves of the decision: which
+  blocked skill was refused and how many installed skills did not match. A skill bound to
+  a worker now means "may use", not "use on every task".
+- R21, `src/main/backgroundChecks.ts`: `runBackgroundChecks` turns the security scan, the
+  compliance screen and the rendered accessibility audit into one block appended to the
+  run's chat outcome, so the checks report in the conversation instead of asking the owner
+  to open a page. Every stage is isolated: a stage that throws, or an audit with no preview
+  to render, is reported as "did not run" with the reason, never as a pass. The detail
+  pages stay behind All pages.
+- `src/main/outcome.ts` gained `checks`; the planned, assigned and manual dispatch paths
+  all pass it. The security scan is now cached once per folder per run
+  (`Orchestrator.security`), so the reviewer and the outcome read the same report and the
+  owner is not billed twice for the walk.
+- A manual run previously closed with no outcome message at all; it now reports the same
+  way a planned run does.
+- Tests: `tests/skill-match.test.ts` (13, contract: name over description, the incidental
+  word, plurals, an off skill, a scan-refused skill, CAUTION not blocked, a mandatory
+  skill, a bound skill that must still match, a binding that cannot beat a name hit, the
+  cap, empty and stop-word-only tasks, a nonsense limit), `tests/orchestrator-skills.test.ts`
+  (3, the real dispatch path with a faked engine: the matching playbook is offered and the
+  rest withheld with a log line, a switched-off skill is refused and named, and a
+  mandatory skill still reaches the worker while the budget still cuts),
+  `tests/background-checks.test.ts` (5) and 2 in `tests/outcome.test.ts`, plus
+  `tests/minimal-ui.test.ts` (4, reading App.tsx: the dock carries exactly the workspaces,
+  Settings and All pages, every panel is behind All pages, and the grid renders from one
+  list). Gates: both tsc configs clean, vitest 863 passed / 1 skipped.
+- Known limit: matching is word overlap, not embeddings. A skill whose description shares
+  no vocabulary with the task is not offered even when it would help; the run log names
+  every skill that was skipped, so the owner can see and bind it.

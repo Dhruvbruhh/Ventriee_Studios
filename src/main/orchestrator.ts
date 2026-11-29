@@ -21,6 +21,7 @@ import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify
 import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
+import { runBackgroundChecks } from './backgroundChecks'
 import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
@@ -31,12 +32,13 @@ import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
 import { scanProject } from './securityScan'
 import { scanComplianceProject } from './complianceScan'
-import { securityDigest } from '../shared/security'
-import { complianceDigest } from '../shared/compliance'
+import { securityDigest, type SecurityReport } from '../shared/security'
+import { complianceDigest, isJurisdiction } from '../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
+import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
 import { checkFailure, runChecks } from './checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
@@ -246,6 +248,30 @@ export class Orchestrator {
   private intel = new IntelligenceEngine()
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
+  /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
+  private security = new Map<string, Promise<SecurityReport>>()
+
+  private securityFor(root: string): Promise<SecurityReport> {
+    let hit = this.security.get(root)
+    if (!hit) {
+      hit = scanProject(root)
+      this.security.set(root, hit)
+    }
+    return hit
+  }
+
+  /**
+   * R21: the checks that run behind a finished run report into the chat outcome,
+   * not on a new screen. Never a pass when a stage did not run.
+   */
+  private async backgroundChecks(project: Project): Promise<string> {
+    const hasPreview = Boolean(this.deps.previewUrl?.(project.id) && this.deps.a11yAudit)
+    return runBackgroundChecks({
+      security: () => this.securityFor(project.path),
+      compliance: () => scanComplianceProject(project.path, isJurisdiction(project.jurisdiction) ? project.jurisdiction : null),
+      accessibility: hasPreview ? () => this.deps.a11yAudit!(project.id) : undefined
+    })
+  }
 
   constructor(private deps: OrchestratorDeps) {}
 
@@ -580,6 +606,8 @@ Leave "team" out when the existing roles cover the brief.`
       })
       if (!stillFailed.length && ended !== 'paused' && this.deps.store.settings().autoExtractLessons) this.extractLessons(project)
       const preview = this.deps.previewUrl?.(project.id) ?? null
+      // R21: the background checks report here, in the chat, instead of asking the owner to open a page.
+      const checks = await this.backgroundChecks(project)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
@@ -593,7 +621,8 @@ Leave "team" out when the existing roles cover the brief.`
           skipped: plan.skipped,
           where: preview ? `open ${preview}` : 'the result is in the project folder',
           forecast: this.forecastVsActual(forecast, allTasks),
-          repair: repair?.summary ?? null
+          repair: repair?.summary ?? null,
+          checks
         }),
         status: 'read'
       })
@@ -602,6 +631,7 @@ Leave "team" out when the existing roles cover the brief.`
       this.log(job.projectId, null, null, 'error', `Run failed: ${(error as Error).message}`)
     } finally {
       this.compliance.delete(project.id)
+      this.security.clear()
       this.stopping.delete(project.id)
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
@@ -941,11 +971,20 @@ Leave "team" out when the existing roles cover the brief.`
     }
     const team = this.deps.store.agents(project.id).filter((a) => a.enabled && a.id !== agent.id)
     const inbox = this.deps.store.messages(project.id).filter((m) => m.recipient === agent.id && m.status === 'unread').slice(-8)
-    // Offer this worker the skills bound to it, not the first N of the registry.
-    // An empty binding means "use the role template's list", so a new worker is
-    // useful before the owner touches its config.
-    const wanted = new Set([...MANDATORY_SKILLS, ...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])])
-    const skills = this.deps.store.skills().filter((s) => s.enabled && wanted.has(s.id))
+    // R20: only the skills that match this task. The worker's own binding and the
+    // role template say what it *may* use; the task text decides what it gets. A
+    // blocked or switched-off skill is never offered, and the token budget still cuts.
+    const taskText = `${task.title} ${task.description} ${task.acceptance}`
+    const matched = matchSkills({
+      task: taskText,
+      skills: this.deps.store.skills(),
+      mandatory: MANDATORY_SKILLS,
+      bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
+      limit: MAX_TASK_SKILLS
+    })
+    const skills = matched.picked
+    if (matched.blocked.length) this.log(project.id, agent.id, task.id, 'note', `Skills refused by the scan or the owner, not offered: ${matched.blocked.join(', ')}`)
+    if (matched.unmatched.length) this.log(project.id, agent.id, task.id, 'note', `${matched.unmatched.length} installed skill(s) did not match this task and were not offered: ${matched.unmatched.slice(0, 6).join(', ')}${matched.unmatched.length > 6 ? ' and more' : ''}`)
     // R15: one package, one budget. The task text is counted, decisions and memory
     // first, then skills, then code, because that is the order a worker needs them.
     const context = compileContext({
@@ -1030,7 +1069,7 @@ Leave "team" out when the existing roles cover the brief.`
     let securityBlock = ''
     if (agent.role === 'security') {
       try {
-        securityBlock = `## Read-only security scan (already run for you)\n${securityDigest(await scanProject(cwd))}\n\nVerify each finding, fix the real ones, and extend this list with what patterns cannot catch. Do not treat an empty list as proof the project is secure.\n\n`
+        securityBlock = `## Read-only security scan (already run for you)\n${securityDigest(await this.securityFor(cwd))}\n\nVerify each finding, fix the real ones, and extend this list with what patterns cannot catch. Do not treat an empty list as proof the project is secure.\n\n`
       } catch (error) {
         this.log(project.id, agent.id, task.id, 'error', `Security scan skipped: ${(error as Error).message}`)
       }
@@ -2132,6 +2171,25 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
             status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
             error: failed.length ? `${failed.length} task(s) need attention` : null
           })
+          // R21: a manual run reports the same way a planned one does, in the chat.
+          this.deps.store.addMessage({
+            projectId: project.id,
+            taskId: null,
+            sender: 'orchestrator',
+            recipient: 'owner',
+            type: 'note',
+            content: outcomeReport({
+              ended: this.stopping.has(project.id) ? 'stopped' : 'done',
+              failed,
+              done: this.deps.store.tasks(project.id).filter((t) => t.status === 'done'),
+              skipped: [],
+              where: this.deps.previewUrl?.(project.id) ? `open ${this.deps.previewUrl!(project.id)}` : 'the result is in the project folder',
+              forecast: null,
+              repair: null,
+              checks: await this.backgroundChecks(project)
+            }),
+            status: 'read'
+          })
         })
         .catch((error) => {
           this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
@@ -2210,7 +2268,8 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
           skipped: plan.skipped,
           where: this.deps.previewUrl?.(project.id) ?? 'the result is in the project folder',
           forecast: this.forecastVsActual(forecast, this.deps.store.tasks(project.id)),
-          repair: repair?.summary ?? null
+          repair: repair?.summary ?? null,
+          checks: await this.backgroundChecks(project)
         }),
         status: 'read'
       })
