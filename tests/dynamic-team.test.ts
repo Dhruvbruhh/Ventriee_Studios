@@ -143,4 +143,18 @@ describe('a plan-hired specialist becomes a real worker', () => {
     expect(store.agents(project.id).filter((a) => a.role === 'frontend')).toHaveLength(1)
     expect(store.tasks(project.id)[0].agentId).toBeNull()
   })
+
+  it('does not hire a declared specialist the plan never schedules', () => {
+    const { store, project, orchestrator } = setup()
+    const plan: Plan = {
+      summary: 's', source: 'model', skipped: [],
+      team: [{
+        role: 'payments', name: 'Pia', title: 'Payments Engineer', instructions: 'Own the payment flow end to end.',
+        skills: [], tier: 'medium', writesCode: true
+      }],
+      tasks: [{ key: 't1', title: 'Build', description: 'd', acceptance: 'a', role: 'frontend', phase: 'build', dependsOnKeys: [] }]
+    }
+    persist(orchestrator, project, plan, orchestrator.ensureRoster(project))
+    expect(store.agents(project.id).some((a) => a.role === 'payments')).toBe(false)
+  })
 })

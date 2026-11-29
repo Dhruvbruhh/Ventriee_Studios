@@ -684,4 +684,4 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   role is treated as a writer, which is the safe default because its deliverable is checked.
 - The owner note names who was hired, so a team change is never silent.
 - Tests: `tests/dynamic-team.test.ts` (10: validation, plan parsing, hiring, restart memory,
-  disabled role). Gates: both tsc configs clean, vitest 727 passed / 1 skipped.
+  disabled role). Gates: both tsc configs clean, vitest 728 passed / 1 skipped.

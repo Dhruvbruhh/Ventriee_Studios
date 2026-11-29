@@ -16,7 +16,7 @@ Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 727 passed, 1 skipped (123 files passed, 1 skipped)
+- `npx vitest run`: 728 passed, 1 skipped (123 files passed, 1 skipped)
 
 ## Round log
 
@@ -229,7 +229,7 @@ The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 
   evidence checks, worktree isolation and path claims behave the same after a restart. An
   unknown role counts as a writer, the safe default because its deliverable is checked.
 - The owner note names who was hired (`teamLine`), so a team change is never silent.
-- Tests: `tests/dynamic-team.test.ts` (10). Gates: both tsc configs clean, vitest 727
+- Tests: `tests/dynamic-team.test.ts` (11). Gates: both tsc configs clean, vitest 728
   passed / 1 skipped.
 
 ## Next round starts here

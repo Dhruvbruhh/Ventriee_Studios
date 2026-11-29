@@ -645,8 +645,9 @@ Leave "team" out when the existing roles cover the brief.`
     // is scheduled. A role the owner disabled stays disabled: the plan cannot
     // override a deliberate decision.
     const disabled = new Set(roster.filter((a) => !a.enabled).map((a) => a.role))
+    const used = new Set(ordered.map((t) => t.role))
     for (const member of plan.team ?? []) {
-      if (disabled.has(member.role) || roster.some((a) => a.role === member.role)) continue
+      if (!used.has(member.role) || disabled.has(member.role) || roster.some((a) => a.role === member.role)) continue
       const agent = this.hireMember(project, member, roster)
       if (agent) roster.push(agent)
     }
