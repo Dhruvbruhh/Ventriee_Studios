@@ -886,17 +886,6 @@ export interface CreateAgentInput {
   budgetUsd: number
 }
 
-export interface ChatRequest {
-  engine: EngineKind
-  model: string
-  endpoint: string
-  system: string
-  prompt: string
-  maxTokens?: number
-  signal?: AbortSignal
-  onDelta?: (text: string) => void
-}
-
 /** A file the Project Intelligence Engine judged relevant to a task. */
 export interface RetrievedFile {
   path: string

@@ -49,7 +49,7 @@ export interface ScannedFile {
 
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low']
 
-export function summarize(findings: SecurityFinding[]): SecurityReport['summary'] {
+export function summarize(findings: Array<{ severity: Severity }>): SecurityReport['summary'] {
   const summary = { critical: 0, high: 0, medium: 0, low: 0, total: findings.length }
   for (const finding of findings) summary[finding.severity] += 1
   return summary

@@ -10,8 +10,6 @@
 
 export type MediaModality = 'image' | 'video' | 'audio' | '3d'
 
-export const MEDIA_MODALITIES: MediaModality[] = ['image', 'video', 'audio', '3d']
-
 export interface MediaCapability {
   modality: MediaModality
   /**

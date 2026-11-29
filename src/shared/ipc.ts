@@ -13,7 +13,6 @@ import type {
   EngineKind,
   MemoryDoc,
   MemoryVersion,
-  Message,
   ModelOption,
   ModelPrefs,
   PreviewState,
@@ -26,7 +25,6 @@ import type {
   StartRunInput,
   RunSummary,
   UpdateState,
-  Task,
   Client,
   AnalyticsOverview,
   McpInspectResult,
@@ -551,6 +549,3 @@ export interface VentrieeApi {
   /** Resolve a sync conflict by overwriting the cloud row with this desktop's version. */
   cloudSyncKeepDesktop(kind: 'project' | 'task', localId: string): Promise<SyncStatus>
 }
-
-export type TaskPatch = Partial<Task>
-export type MessageInput = Omit<Message, 'id' | 'createdAt'>

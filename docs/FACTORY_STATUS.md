@@ -9,10 +9,9 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 27 finished area 2 of the R31 ponytail pass: the rest of `src/main` (every file in
-that folder other than `orchestrator.ts`). The next area is `src/shared`, same rules, one
-round. After that: renderer components and panels, the rest of the renderer, `src/preload`,
-`tests`.
+Round 28 finished area 3 of the R31 ponytail pass: `src/shared`. The next area is
+`src/renderer/src/components` and `src/renderer/src/panels`, same rules, one round. After
+that: the rest of the renderer, `src/preload`, `tests`.
 
 Verified at the end of the round:
 
@@ -132,7 +131,9 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R30 Chat page when autopilot is on
 - [x] R31 Ponytail pass, one area per round (src/main/orchestrator.ts, rest of src/main,
       src/shared, renderer components+panels, rest of renderer, src/preload, tests)
-      Area 1 (**src/main/orchestrator.ts**) done in round 26. Six areas remain.
+      Area 1 (**src/main/orchestrator.ts**) done in round 26. Area 2 (rest of
+      `src/main`) done in round 27. Area 3 (`src/shared`) done in round 28. Four areas
+      remain.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -740,10 +741,10 @@ same for a skill that is about scroll pinning and one that mentions "animation" 
 R31, the ponytail pass, area by area in the brief's order, one area per round and each
 round a net removal of lines:
 
-1. `src/main/orchestrator.ts` (next).
-2. The rest of `src/main`.
-3. `src/shared`.
-4. `src/renderer/src/components` and `panels`.
+1. `src/main/orchestrator.ts`. Done, round 26.
+2. The rest of `src/main`. Done, round 27.
+3. `src/shared`. Done, round 28.
+4. `src/renderer/src/components` and `panels` (next).
 5. The rest of `src/renderer`.
 6. `src/preload`.
 7. `tests`.
@@ -1026,3 +1027,47 @@ Ponytail pass over every other file in `src/main`. No behaviour change, every te
   one file) plus the compiler's unused checks, so a duplicate that differs in wording still
   stands. Round 26's `executeJob`/`closeAssignedRun` overlap stays out of scope, as merging
   it would change when `extractLessons` runs.
+
+## Round 28 (2026-11-29): R31 area 3, src/shared
+
+Ponytail pass over all 23 files in `src/shared`. No behaviour change, every test unchanged.
+
+- **One severity summariser instead of three.** `a11y.ts:summarizeA11y` and
+  `compliance.ts:summarizeCompliance` repeated the four-line count loop in
+  `security.ts:summarize`. `summarize` now takes `Array<{ severity: Severity }>`, so it
+  accepts security, accessibility and compliance findings alike, and the two other names
+  are plain aliases (`export const summarizeA11y = summarize`). Both public names stay, so
+  `tests/a11y.test.ts:261` and `tests/compliance.test.ts:193` still assert the same thing.
+- **Two hand-written severity orders removed.** `a11y.ts` declared
+  `const ORDER: Severity[] = ['critical','high','medium','low']` for its digest sort and
+  `compliance.ts` declared the identical constant. Both now import `SEVERITY_ORDER` from
+  `security.ts`, which is already the one copy the renderer panels and
+  `main/backgroundChecks.ts` sort by.
+- **`buildA11yReport` no longer runs the contrast pass twice.** `auditSnapshot` and then
+  `buildA11yReport` each called `contrastFindings(snapshot)`; the report only wanted the
+  measured/unmeasured counts from the second call. The rule list moved into a private
+  `allFindings(snapshot, contrast)` that both entry points share, so contrast is measured
+  once per report. `auditSnapshot` stays public and unchanged for the test suite.
+- **One package.json reader in `compliance.ts`.** `declaredCopyleft` and `missingLicense`
+  each did the same find-`package.json`-then-`JSON.parse` dance with their own try/catch.
+  Now one private `declaredLicence(files)` returns `{ file, licence } | null` and both read
+  it. Same behaviour, including "no package.json means no finding" and the `licenses` array
+  fallback.
+- **Dead exports deleted, each verified zero-caller across `src/`, `tests/` and `scripts/`
+  before removal:** `ChatRequest` (`types.ts`, 10 lines), `TaskPatch` and `MessageInput`
+  (`ipc.ts`, plus the now-unused `Task` and `Message` imports), `WCAG_SOURCE` (`a11y.ts`),
+  and `MEDIA_MODALITIES` (`media.ts`). None was reachable from the preload API, the
+  renderer or a test.
+- Kept on purpose: the other exports the scan flagged as unused elsewhere (`isInteractive`,
+  `mediaPriceUsd`, `measuredTerm`, `MODEL_BUDGET_BYTES`, `COMPLIANCE_LIMITS`,
+  `LICENCE_SOURCES`, the manifest and resource types) all have a caller inside their own
+  file, and the test-facing helpers (`parseColor`, `auditSnapshot`, `maskSecret`,
+  `humanBytes`, `summarizeA11y`, `summarizeCompliance`, …) would take their tests with them.
+- `git diff --shortstat`: 6 files changed, 32 insertions(+), 60 deletions(-), a net 28
+  fewer lines.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+- Honest limit: this folder is mostly type declarations and hand-written rule tables, which
+  cannot shrink without losing a rule, so the saving is small. Duplication was found by a
+  script comparing normalised 4-line and 6-line windows across every file in the folder; a
+  duplicate that differs in wording (e.g. `agents.ts` and `manifests.ts` both define a
+  `fail`/`text`/`noExtra` trio) still stands because their error handling genuinely differs.

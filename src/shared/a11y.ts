@@ -12,7 +12,7 @@
  * and never says so.
  */
 
-import type { Severity } from './security'
+import { SEVERITY_ORDER, summarize, type Severity } from './security'
 
 export interface A11yCriterion {
   id: string
@@ -31,8 +31,6 @@ export const WCAG = {
   languageOfPage: { id: '3.1.1', name: 'Language of Page', level: 'A' },
   nameRoleValue: { id: '4.1.2', name: 'Name, Role, Value', level: 'A' }
 } satisfies Record<string, A11yCriterion>
-
-export const WCAG_SOURCE = { name: 'WCAG 2.2', url: 'https://www.w3.org/TR/WCAG22/' }
 
 /** One element as the injected walker saw it. Attributes only: the naming rules live here. */
 export interface A11yNode {
@@ -383,15 +381,9 @@ function capByRule(findings: A11yFinding[]): { kept: A11yFinding[]; dropped: num
   return { kept, dropped }
 }
 
-export function summarizeA11y(findings: A11yFinding[]): A11yReport['summary'] {
-  const summary = { critical: 0, high: 0, medium: 0, low: 0, total: findings.length }
-  for (const finding of findings) summary[finding.severity] += 1
-  return summary
-}
+export const summarizeA11y = summarize
 
-/** Every check over a collected page snapshot. Pure: no browser, no disk. */
-export function auditSnapshot(snapshot: PageSnapshot): A11yFinding[] {
-  const contrast = contrastFindings(snapshot)
+function allFindings(snapshot: PageSnapshot, contrast: ReturnType<typeof contrastFindings>): A11yFinding[] {
   return [
     ...nameFindings(snapshot),
     ...labelFindings(snapshot),
@@ -402,9 +394,14 @@ export function auditSnapshot(snapshot: PageSnapshot): A11yFinding[] {
   ]
 }
 
+/** Every check over a collected page snapshot. Pure: no browser, no disk. */
+export function auditSnapshot(snapshot: PageSnapshot): A11yFinding[] {
+  return allFindings(snapshot, contrastFindings(snapshot))
+}
+
 export function buildA11yReport(snapshot: PageSnapshot): A11yReport {
-  const { kept, dropped } = capByRule(auditSnapshot(snapshot))
   const contrast = contrastFindings(snapshot)
+  const { kept, dropped } = capByRule(allFindings(snapshot, contrast))
   return {
     ran: true,
     url: snapshot.url,
@@ -506,12 +503,10 @@ export function parseSnapshot(text: string): PageSnapshot | null {
   }
 }
 
-const ORDER: Severity[] = ['critical', 'high', 'medium', 'low']
-
 /** Compact text for a reviewer prompt. Evidence, with the disclaimer attached. */
 export function a11yDigest(report: A11yReport): string {
   if (!report.ran) return `Rendered accessibility audit did not run: ${report.reason}`
-  const top = [...report.findings].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity)).slice(0, 10)
+  const top = [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)).slice(0, 10)
   const level = (f: A11yFinding) => (f.wcag.level ? `WCAG ${f.wcag.id} ${f.wcag.level}` : `WCAG ${f.wcag.id} advisory`)
   return [
     `Rendered accessibility audit (subset of WCAG 2.2): ${report.summary.total} finding(s) over ${report.elements} elements; contrast measured on ${report.contrast.measured}, not measurable on ${report.contrast.unmeasured}.`,

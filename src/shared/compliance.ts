@@ -7,7 +7,7 @@
  * lawyer or the owner must answer, and it never claims a project is compliant.
  */
 
-import type { ScannedFile, Severity } from './security'
+import { SEVERITY_ORDER, summarize, type ScannedFile, type Severity } from './security'
 
 export type ComplianceArea = 'licensing' | 'privacy' | 'consent' | 'assets' | 'claims' | 'payments' | 'trademark' | 'accessibility'
 
@@ -165,17 +165,24 @@ function anyPath(files: ScannedFile[], re: RegExp): boolean {
   return files.some((f) => re.test(f.path))
 }
 
-/** A licence obligation the project declares for itself. Not the same as its dependencies. */
-function declaredCopyleft(files: ScannedFile[]): ComplianceFinding[] {
+/** The project's own declared licence, from package.json. Null when there is no readable one. */
+function declaredLicence(files: ScannedFile[]): { file: string; licence: string } | null {
   const pkg = files.find((f) => f.path === 'package.json' || f.path.endsWith('/package.json'))
-  if (!pkg) return []
-  let license = ''
+  if (!pkg) return null
   try {
     const json = JSON.parse(pkg.text) as { license?: unknown; licenses?: unknown }
-    license = typeof json.license === 'string' ? json.license : Array.isArray(json.licenses) ? json.licenses.map(String).join(' ') : ''
+    const licence = typeof json.license === 'string' ? json.license : Array.isArray(json.licenses) ? json.licenses.map(String).join(' ') : ''
+    return { file: pkg.path, licence }
   } catch {
-    return []
+    return null
   }
+}
+
+/** A licence obligation the project declares for itself. Not the same as its dependencies. */
+function declaredCopyleft(files: ScannedFile[]): ComplianceFinding[] {
+  const declared = declaredLicence(files)
+  if (!declared) return []
+  const { file, licence: license } = declared
   if (!/agpl|gpl/i.test(license)) return []
   const network = /agpl/i.test(license)
   return [{
@@ -183,7 +190,7 @@ function declaredCopyleft(files: ScannedFile[]): ComplianceFinding[] {
     area: 'licensing',
     severity: network ? 'high' : 'medium',
     title: network ? 'Project declares AGPL: network use triggers source disclosure' : 'Project declares GPL: distribution carries copyleft obligations',
-    file: pkg.path,
+    file,
     evidence: `"license": ${JSON.stringify(license)}`.slice(0, 160),
     risk: network
       ? 'Serving this project over a network can require offering its complete source to every user, including modifications.'
@@ -195,16 +202,10 @@ function declaredCopyleft(files: ScannedFile[]): ComplianceFinding[] {
 }
 
 function missingLicense(files: ScannedFile[]): ComplianceFinding[] {
-  const pkg = files.find((f) => f.path === 'package.json' || f.path.endsWith('/package.json'))
-  if (!pkg) return []
+  const declared = declaredLicence(files)
+  if (!declared) return []
+  const { file, licence: license } = declared
   if (anyPath(files, /(^|\/)LICEN[SC]E(?:\.[a-z]+)?$/i)) return []
-  let license = ''
-  try {
-    const json = JSON.parse(pkg.text) as { license?: unknown }
-    if (typeof json.license === 'string') license = json.license
-  } catch {
-    return []
-  }
   // UNLICENSED is an explicit "private, not for reuse": the decision this check asks for has been made.
   if (/^UNLICENSED$/i.test(license)) return []
   // A real licence chosen by the owner is that decision too; only a missing/UNLICENSED one is a finding.
@@ -214,7 +215,7 @@ function missingLicense(files: ScannedFile[]): ComplianceFinding[] {
     area: 'licensing',
     severity: 'low',
     title: 'No licence declared for the project itself',
-    file: pkg.path,
+    file,
     evidence: license ? `"license": ${JSON.stringify(license)}, no LICENSE file` : 'No "license" field and no LICENSE file',
     risk: 'Without a licence nobody may legally reuse, host or redistribute the code, and dependency licences cannot be reconciled against it.',
     fix: 'Add the licence the owner intends (a LICENSE file plus the package.json field).',
@@ -482,11 +483,7 @@ export function scanCompliance(files: ScannedFile[]): ComplianceFinding[] {
   ]
 }
 
-export function summarizeCompliance(findings: ComplianceFinding[]): ComplianceReport['summary'] {
-  const summary = { critical: 0, high: 0, medium: 0, low: 0, total: findings.length }
-  for (const finding of findings) summary[finding.severity] += 1
-  return summary
-}
+export const summarizeCompliance = summarize
 
 /**
  * Splits screened findings by the owner's stated jurisdiction. Nothing is decided:
@@ -539,11 +536,9 @@ export function buildComplianceReport(root: string, files: ScannedFile[], trunca
   }
 }
 
-const ORDER: Severity[] = ['critical', 'high', 'medium', 'low']
-
 /** Compact text for a reviewer prompt. Text only, no secrets, plus the disclaimer. */
 export function complianceDigest(report: ComplianceReport): string {
-  const top = [...report.findings].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity)).slice(0, 12)
+  const top = [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)).slice(0, 12)
   const place = jurisdictionLabel(report.jurisdiction)
   return [
     `Read-only compliance screen: ${report.summary.total} item(s) (${report.summary.high} high, ${report.summary.medium} medium, ${report.summary.low} low) across ${report.files} files${place ? `, for ${place}` : ''}.`,

@@ -1316,3 +1316,25 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - `git diff --shortstat`: 15 files changed, 149 insertions(+), 222 deletions(-), a net 73
   fewer lines with identical behaviour.
 - Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+
+## Factory round 28: R31 area 3, src/shared
+
+- **Three severity summarisers became one.** `summarizeA11y` and `summarizeCompliance` were
+  the same four-line count loop as `security.ts:summarize`. That function now accepts any
+  `Array<{ severity: Severity }>`, and both other names are aliases of it, so the public API
+  and the tests that call it are unchanged.
+- **Two copies of the severity order deleted.** `a11y.ts` and `compliance.ts` each declared
+  their own `['critical','high','medium','low']` for digest sorting; both now use the
+  `SEVERITY_ORDER` that the renderer panels and `backgroundChecks.ts` already sort by.
+- **Contrast measured once per report.** `buildA11yReport` called `contrastFindings` a second
+  time only to read its measured/unmeasured counters. A private `allFindings(snapshot,
+  contrast)` now serves both the public `auditSnapshot` and the report builder, so the maths
+  runs once.
+- **One package.json reader.** `declaredCopyleft` and `missingLicense` shared their
+  find-and-parse preamble via a new private `declaredLicence(files)`.
+- **Dead exports removed**, each confirmed zero-caller across `src/`, `tests/` and `scripts/`:
+  `ChatRequest`, `TaskPatch`, `MessageInput` (plus the `Task`/`Message` type imports),
+  `WCAG_SOURCE`, `MEDIA_MODALITIES`.
+- `git diff --shortstat`: 6 files changed, 32 insertions(+), 60 deletions(-), a net 28 fewer
+  lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
