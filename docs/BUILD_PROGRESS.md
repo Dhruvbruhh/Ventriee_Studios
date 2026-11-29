@@ -1453,3 +1453,42 @@ duplicated copies. All tests unchanged in intent, none weakened.
 - Honest limit: only byte-identical blocks were merged. The media `deps` helpers differ
   by provider key, the Orchestrator constructions differ in injected services, and the
   117 temp-dir sites have 108 distinct prefixes, so those stay per-test.
+
+## 2026-11-29 — VS Code-style code UI (branch vscode-ui)
+
+Goal: the Office page has no terminals, and the Code page works like VS Code
+(same layout/UI/shortcuts) without copying Microsoft branding; the app theme stays.
+
+- V1: removed the two left terminal panes (Terminal 1 / Terminal 2) from the Office
+  page; the floor now spans that area. Dead `.office-terminals` / `.with-terminals`
+  CSS removed; App.tsx dropped its now-unused TerminalView import.
+- V2: terminal escape replies (`[?1;2c` and similar device-attributes responses) no
+  longer render as text. `src/shared/terminalClean.ts` strips DA request/reply
+  escapes from terminal output in the display path; `tests/terminal.test.ts` covers it.
+- V3: Code workspace layout reworked toward VS Code:
+  - Activity bar: thin vertical icon column (Explorer → Search → Source Control → Run
+    and Debug → Extensions → Testing, then Graph/Agents/Outline/History/GitHub; bottom
+    Accounts/Manage). Active item has a left accent bar; clicking the active view
+    collapses the sidebar; Ctrl+B toggles it.
+  - Sidebar: resizable (drag), caps view title header; views unchanged.
+  - Editor tabs: preview tab (italic, replaced on single click, pinned by double-click
+    or edit), dirty dot that becomes an X on hover, middle-click close, split right,
+    breadcrumbs under tabs, title-action icons (save/reload/save-copy/ask/preview) at
+    the right of the tab row instead of the old toolbar strip; Save stays Ctrl+S.
+    Clean empty-state watermark with shortcut keys.
+  - Bottom panel: Problems / Output / Debug Console / Terminal tabs, maximise button,
+    plus multi-terminal (a "＋ New terminal" picker per terminal slot).
+  - Status bar: left = branch + sync, errors/warnings count (opens Problems), terminal/
+    tasks/commands/saved; right = Ln/Col, Spaces/Tabs, EOL, encoding, language mode,
+    notifications bell. Items are clickable.
+- V4: shortcuts added in the code keydown map: Ctrl+Shift+P (already), Ctrl+P
+  (already), Ctrl+B, Ctrl+J, Ctrl+`, Ctrl+\, Ctrl+W, Ctrl+Tab, Ctrl+Shift+E/F/G/D/X,
+  Ctrl+, (palette stand-in for settings), F1.
+- V5: reused existing views, Monaco setup, terminal component, git/github panels,
+  debugger and tests panel; no new dependencies. `src/shared/vscode.ts` holds the pure
+  activity/shortcut/preview data so it can be tested without mounting the UI.
+- V6: `tests/vscode-layout.test.ts` (activity order/labels, caps titles, shortcut map,
+  preview rule) and `tests/code-ui.test.ts` gained a rendered activity-bar check.
+- Gates: node + web tsc clean; relevant vitest green (code-ui, resize, keybindings,
+  vscode-layout, terminal escape, minimal-ui, simple-mode, office-moods,
+  preview-lifecycle, r30-chat-page).
