@@ -9,10 +9,10 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 26 finished area 1 of the R31 ponytail pass: `src/main/orchestrator.ts`. The next
-area is the rest of `src/main` (every other file in that folder), same rules, one round.
-Next after that: `src/shared`, renderer components and panels, the rest of the renderer,
-`src/preload`, `tests`.
+Round 27 finished area 2 of the R31 ponytail pass: the rest of `src/main` (every file in
+that folder other than `orchestrator.ts`). The next area is `src/shared`, same rules, one
+round. After that: renderer components and panels, the rest of the renderer, `src/preload`,
+`tests`.
 
 Verified at the end of the round:
 
@@ -983,3 +983,46 @@ Ponytail pass over the orchestrator: 2416 lines, no behaviour change, all tests 
   planned runs (`executeJob`'s own close) and `closeAssignedRun` remains; merging those
   two would change when `extractLessons` runs, which is a behaviour change and out of scope
   for R31.
+
+## Round 27 (2026-11-29): R31 area 2, the rest of src/main
+
+Ponytail pass over every other file in `src/main`. No behaviour change, every test unchanged.
+
+- `src/main/index.ts`: the fifteen copies of `const project = store.project(id)` followed by
+  `if (!project) throw new Error('Project not found')`, plus four inline
+  `if (!store.project(id)) throw ...` guards, became one `projectFor(id)` helper next to
+  `projectOf`. The "select this project first" permission check in `projectRoot` still runs
+  before it, unchanged.
+- `src/main/index.ts`: the create, select and open-window handlers each repeated
+  `memory.bootstrap` + `orchestrator.ensureRoster` + `preview.rescan`; that trio is now
+  `activateProject(project)`.
+- `src/main/index.ts`: the six export/import IPC handlers already shared the dialog helpers
+  added earlier this round; the six per-handler error strings are untouched.
+- `src/main/engines.ts`: the four providers built the same
+  `{ ok, text, tokens, costUsd: 0, externalId, command }` success object by hand; it is now
+  `answered(text, command, extra)`. `fail(...)` is reused for the model-lookup refusal
+  instead of a fifth inline copy of the same object.
+- `src/main/preview.ts`: `get()` and `rescan()` each spread `emptyState()` into the same
+  seven artifact-profile fields, now `fromProfile(id, profile)`. Five
+  `state.set + onChange + return` triples became `publish(projectId, next)`.
+- `src/main/planning.ts`: four call sites repeated the engine/model/endpoint triple; one
+  private `engine(choice)` returns it, endpoint default included.
+- `src/main/media.ts`: Luma, Runway, Higgsfield and Meshy each carried the same
+  read-response-then-word-a-refusal preamble; now one `responseBody` helper. Each
+  provider's own status-to-message mapping is unchanged.
+- `src/main/cli.ts`: removed `ignoredInput` from `CliResult`; nothing ever set or read it.
+- Deleted as dead, each verified zero-caller across `src/`, `tests/` and `scripts/`:
+  `readFileSafe` (cli.ts), `roleByName` (roles.ts), `FILE_BLOCK_HINT` (deliver.ts) and
+  `const DOC` (artifact.ts), plus the unused imports and locals the compiler flagged
+  (`preview.ts`'s `sep`, `mcpSecrets.ts`'s `pub`, unused type imports in `store.ts`,
+  `preload/index.ts` and `shared/ipc.ts`).
+- Kept on purpose: `estimatePlanCost` and `MemorySecrets` are test-facing API, so deleting
+  them would mean deleting their tests. The remaining single-file exports are all used
+  inside their own file.
+- `git diff --shortstat`: 15 files changed, 149 insertions(+), 222 deletions(-).
+- Gates: both tsc configs clean (the node config is also clean with
+  `--noUnusedLocals --noUnusedParameters`), `vitest run` 1034 passed / 1 skipped.
+- Honest limit: duplication was hunted by script (repeated windows across files and inside
+  one file) plus the compiler's unused checks, so a duplicate that differs in wording still
+  stands. Round 26's `executeJob`/`closeAssignedRun` overlap stays out of scope, as merging
+  it would change when `extractLessons` runs.

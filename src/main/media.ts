@@ -77,6 +77,14 @@ async function openAiImage(job: MediaJobRequest, key: string, fetchImpl: typeof 
   return { bytes: new Uint8Array(Buffer.from(b64, 'base64')), mime: 'image/png' }
 }
 
+/** Parse one provider reply. A non-2xx response is still returned so the caller can word its own refusal. */
+async function responseBody<T>(res: Response): Promise<{ ok: boolean; body: T & { error?: { message?: string; detail?: string }; message?: string; detail?: unknown } ; text: string }> {
+  const text = await res.text().catch(() => '')
+  let body = {} as T & { error?: { message?: string; detail?: string }; message?: string; detail?: unknown }
+  try { body = JSON.parse(text) } catch { /* not JSON */ }
+  return { ok: res.ok, body, text }
+}
+
 /**
  * Luma Agents API, ray-3.2 text-to-video. Submit a generation, poll until it is
  * completed, then download the presigned URL. The presigned URL is fetched
@@ -89,10 +97,8 @@ async function lumaVideo(job: MediaJobRequest, key: string, fetchImpl: typeof fe
   const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
 
   const read = async (res: Response): Promise<Generation> => {
-    const text = await res.text().catch(() => '')
-    let body: Generation & { error?: { message?: string; detail?: string } } = {}
-    try { body = JSON.parse(text) } catch { /* not JSON */ }
-    if (res.ok) return body
+    const { ok, body, text } = await responseBody<Generation>(res)
+    if (ok) return body
     const said = body?.error?.detail || body?.error?.message || text.trim().slice(0, 300)
     if (res.status === 401 || res.status === 403) throw new Error(`Luma rejected the API key (HTTP ${res.status}). Check LUMA_AGENTS_API_KEY in Settings → Connectors.`)
     if (res.status === 429) throw new Error(`Luma's rate limit was reached (HTTP 429)${said ? `: ${said}` : ''}`)
@@ -159,10 +165,8 @@ async function runwayVideo(job: MediaJobRequest, key: string, fetchImpl: typeof 
   const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json', 'X-Runway-Version': '2024-11-06' }
 
   const read = async (res: Response): Promise<Task> => {
-    const text = await res.text().catch(() => '')
-    let body: Task & { error?: string; message?: string } = {}
-    try { body = JSON.parse(text) } catch { /* not JSON */ }
-    if (res.ok) return body
+    const { ok, body, text } = await responseBody<Task>(res)
+    if (ok) return body
     const said = body?.error || body?.message || text.trim().slice(0, 300)
     if (res.status === 401 || res.status === 403) throw new Error(`Runway rejected the API key (HTTP ${res.status}). Check RUNWAY_API_KEY in the environment.`)
     if (res.status === 429) throw new Error(`Runway's rate limit or credit balance was reached (HTTP 429)${said ? `: ${said}` : ''}`)
@@ -215,10 +219,8 @@ async function higgsfield(job: MediaJobRequest, key: string, fetchImpl: typeof f
   const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
 
   const read = async (res: Response): Promise<Status> => {
-    const text = await res.text().catch(() => '')
-    let body: Status & { detail?: unknown } = {}
-    try { body = JSON.parse(text) } catch { /* not JSON */ }
-    if (res.ok) return body
+    const { ok, body, text } = await responseBody<Status>(res)
+    if (ok) return body
     const said = typeof body?.detail === 'string' ? body.detail : text.trim().slice(0, 300)
     if (res.status === 401) throw new Error(`Higgsfield rejected the credentials (HTTP 401). HIGGSFIELD_API_KEY must be "<key id>:<secret>".`)
     if (res.status === 403) throw new Error('Higgsfield refused the request because the account has insufficient credit (HTTP 403).')
@@ -276,10 +278,8 @@ async function meshy3d(job: MediaJobRequest, key: string, fetchImpl: typeof fetc
   const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
 
   const read = async (res: Response): Promise<Task> => {
-    const text = await res.text().catch(() => '')
-    let body: (Task & { result?: string; message?: string }) = {}
-    try { body = JSON.parse(text) } catch { /* not JSON */ }
-    if (res.ok) return body
+    const { ok, body, text } = await responseBody<Task>(res)
+    if (ok) return body
     const said = body?.message || body?.task_error?.message || text.trim().slice(0, 300)
     if (res.status === 401) throw new Error('Meshy rejected the API key (HTTP 401). Check MESHY_API_KEY in the environment.')
     // Meshy distinguishes an empty balance from a free plan in one status, so both are named.

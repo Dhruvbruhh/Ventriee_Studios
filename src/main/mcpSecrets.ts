@@ -89,7 +89,7 @@ export function joinMcpServers(
  */
 export function migrateMcpSecrets(servers: McpServer[], store: McpSecretStore): number {
   const existing = store.get()
-  const { public: pub, secrets } = splitMcpServers(servers)
+  const { secrets } = splitMcpServers(servers)
   const moved = Object.keys(secrets).filter((name) => !existing[name])
   if (!moved.length) return 0
   store.set({ ...existing, ...Object.fromEntries(moved.map((name) => [name, secrets[name]])) })

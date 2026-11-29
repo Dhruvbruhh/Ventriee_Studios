@@ -8,18 +8,6 @@ import { isInside } from './paths'
  * are refused outright, never clamped, and nothing inside node_modules or .git
  * is ever written.
  */
-export const FILE_BLOCK_HINT = `## Delivering files
-
-You cannot run commands, so deliver every file you create or change as a block in exactly this form:
-
-=== FILE: src/app.ts ===
-<complete file content>
-=== END FILE ===
-
-The studio writes these blocks into the workspace for you. Use paths relative to the workspace root,
-emit the complete file (not a diff or an excerpt), and do not put anything else inside a block.
-The path above is an example, not a literal path: never emit it as a filename.`
-
 const MARKER = /^=+\s*FILE:\s*/im
 const END = /^=+\s*END FILE/im
 const FORBIDDEN = /(^|[\\/])(node_modules|\.git)([\\/]|$)/

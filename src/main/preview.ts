@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { extname, join, normalize, relative, resolve, sep } from 'node:path'
+import { extname, join, normalize, relative, resolve } from 'node:path'
 import { profileProject, type ArtifactProfile } from './artifact'
 import { isInside } from './paths'
 import type { PreviewState, Project } from '../shared/types'
@@ -49,17 +49,7 @@ export class PreviewService {
     const current = this.state.get(projectId)
     if (current) return current
     if (!root) return emptyState(projectId)
-    const profile = this.profile(projectId, root)
-    return {
-      ...emptyState(projectId),
-      kind: profile.kind,
-      label: profile.label,
-      detail: profile.notes,
-      artifactPath: profile.entry,
-      command: profile.runCommand ?? '',
-      needsInstall: profile.needsInstall,
-      installCommand: profile.installCommand
-    }
+    return fromProfile(projectId, this.profile(projectId, root))
   }
 
   /** Re-read the workspace and pick the right adapter. Cheap: only called on run events and selection. */
@@ -68,14 +58,7 @@ export class PreviewService {
     const profile = this.profile(project.id, project.path)
     const prev = this.state.get(project.id)
     const next: PreviewState = {
-      ...emptyState(project.id),
-      kind: profile.kind,
-      label: profile.label,
-      detail: profile.notes,
-      artifactPath: profile.entry,
-      command: profile.runCommand ?? '',
-      needsInstall: profile.needsInstall,
-      installCommand: profile.installCommand,
+      ...fromProfile(project.id, profile),
       revision: prev?.revision ?? 0,
       logs: prev?.logs ?? []
     }
@@ -182,9 +165,7 @@ export class PreviewService {
         detail: profile.notes,
         revision: base.revision + 1
       }
-      this.state.set(project.id, next)
-      this.onChange()
-      return next
+      return this.publish(project.id, next)
     }
     if (profile.kind === 'static') {
       if (this.running.has(project.id)) return this.get(project.id, project.path)
@@ -227,15 +208,11 @@ export class PreviewService {
         startedAt: Date.now(),
         revision: base.revision + 1
       }
-      this.state.set(project.id, next)
-      this.onChange()
-      return next
+      return this.publish(project.id, next)
     }
     if (!profile.runCommand) {
       const next: PreviewState = { ...base, status: 'off', detail: profile.notes }
-      this.state.set(project.id, next)
-      this.onChange()
-      return next
+      return this.publish(project.id, next)
     }
     if (this.running.has(project.id)) return this.get(project.id, project.path)
 
@@ -338,9 +315,7 @@ export class PreviewService {
     const base = this.get(project.id, project.path)
     if (!profile.installCommand) {
       const next: PreviewState = { ...base, needsInstall: false, detail: 'Nothing declared to install.' }
-      this.state.set(project.id, next)
-      this.onChange()
-      return next
+      return this.publish(project.id, next)
     }
     if (this.running.has(project.id) || this.installing.has(project.id)) return this.get(project.id, project.path)
     this.installing.add(project.id)
@@ -388,9 +363,7 @@ export class PreviewService {
       detail: ok ? 'Packages installed. Start the preview.' : `Install failed (exit ${code ?? 'killed'}). Read the log.`,
       logs: [...current.logs, `[install exited with code ${code ?? 'null'}]`].slice(-300)
     }
-    this.state.set(project.id, next)
-    this.onChange()
-    return next
+    return this.publish(project.id, next)
   }
 
   /** Append streamed output to the state without re-deriving anything else. */
@@ -486,12 +459,20 @@ export class PreviewService {
     }
   }
 
+  /** Store a new state and tell the renderer once; every transition goes through here. */
+  private publish(projectId: string, next: PreviewState): PreviewState {
+    this.state.set(projectId, next)
+    this.onChange()
+    return next
+  }
+
   stateForProject(project: Project): PreviewState {
     return this.get(project.id, project.path)
   }
 }
 
-export function emptyState(projectId: string | null = null): PreviewState {  return {
+export function emptyState(projectId: string | null = null): PreviewState {
+  return {
     projectId,
     kind: 'unknown',
     label: 'No artifact yet',
@@ -506,6 +487,20 @@ export function emptyState(projectId: string | null = null): PreviewState {  ret
     logs: [],
     revision: 0,
     startedAt: null
+  }
+}
+
+/** The empty state narrowed to what the artifact profile decided. */
+function fromProfile(projectId: string, profile: ArtifactProfile): PreviewState {
+  return {
+    ...emptyState(projectId),
+    kind: profile.kind,
+    label: profile.label,
+    detail: profile.notes,
+    artifactPath: profile.entry,
+    command: profile.runCommand ?? '',
+    needsInstall: profile.needsInstall,
+    installCommand: profile.installCommand
   }
 }
 

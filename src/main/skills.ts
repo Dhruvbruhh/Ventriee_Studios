@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { mergeReports, runSkillSpector, scanSkill, skillSignature, type SkillScanReport } from './skillsec'
 import { findExecutable } from './lsp'

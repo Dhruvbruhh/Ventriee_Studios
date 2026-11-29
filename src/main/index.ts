@@ -82,7 +82,6 @@ import type {
   Agent,
   AppSettings,
   AssignPromptInput,
-  ChatMessage,
   CreateAgentInput,
   EngineKind,
   MemoryDoc,
@@ -228,6 +227,19 @@ function windowProject(win: BrowserWindow): string | null {
 function projectOf(event: Electron.IpcMainInvokeEvent): string | null {
   const win = BrowserWindow.fromWebContents(event.sender)
   return win ? windowProject(win) : store.activeProjectId()
+}
+
+/** The project with this id, or a refusal. Every handler that needs one must have it. */
+function projectFor(id: string): Project {
+  const project = projectFor(id)
+  return project
+}
+
+/** The one place a project is brought up: memory, roster and preview follow it. */
+function activateProject(project: Project) {
+  memory.bootstrap(project)
+  orchestrator.ensureRoster(project)
+  preview.rescan(project)
 }
 
 function snapshotFor(projectId: string | null) {
@@ -400,8 +412,7 @@ function registerIpc() {
   tests = new TestService(files)
   const projectRoot = (event: Electron.IpcMainInvokeEvent, id: string) => {
     if (id !== projectOf(event)) throw new Error('Select this project before editing its files')
-    const project = store.project(id)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(id)
     return project.path
   }
   const handle = (channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
@@ -412,6 +423,23 @@ function registerIpc() {
       if (![IPC.authStatus, IPC.authSignIn, IPC.authClear, IPC.authRecover, IPC.authReset].includes(channel as any)) auth.requireSession(event.sender.id)
       return listener(event, ...args)
     })
+  }
+  /** One manifest file from a save dialog, or null when the owner cancels. */
+  const saveManifest = async (event: Electron.IpcMainInvokeEvent, defaultPath: string, name: string, manifest: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath, filters: [{ name, extensions: ['json'] }] })
+    if (result.canceled || !result.filePath) return null
+    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
+    return result.filePath
+  }
+  /** One JSON file from an open dialog, parsed, or null when the owner cancels. */
+  const readManifest = async (event: Electron.IpcMainInvokeEvent, name: string, tooLarge: string): Promise<unknown | null> => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name, extensions: ['json'] }] })
+    const file = result.canceled ? null : result.filePaths[0]
+    if (!file) return null
+    if (statSync(file).size > 2_000_000) throw new Error(tooLarge)
+    try { return JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
   }
   handle(IPC.filesList, (event, id: string, path = '') => files.list(projectRoot(event, id), path))
   handle(IPC.filesFind, (event, id: string, query: string) => files.find(projectRoot(event, id), query))
@@ -569,20 +597,11 @@ function registerIpc() {
   handle(IPC.agentDepartmentsSave, (_e, departments: unknown) => store.saveDepartments(departments))
   handle(IPC.agentExport, async (event, pick: { role?: unknown; department?: unknown }) => {
     const manifest = toManifest(store.agentCatalogue(), { role: typeof pick?.role === 'string' ? pick.role : undefined, department: typeof pick?.department === 'string' ? pick.department : undefined })
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: `${pick?.role ?? pick?.department ?? 'agents'}.agents.json`, filters: [{ name: 'Agent manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, `${pick?.role ?? pick?.department ?? 'agents'}.agents.json`, 'Agent manifest', manifest)
   })
   handle(IPC.agentImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Agent manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be an agent manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Agent manifest', 'That file is too large to be an agent manifest')
+    if (raw === null) return null
     const parsed = parseManifest(raw, { skills: skills.scan().map((s) => s.id), mcpServers: store.settings().mcpServers.map((s) => s.name) })
     store.importAgents(parsed)
     debouncedNotify()
@@ -590,20 +609,11 @@ function registerIpc() {
   })
   handle(IPC.workflowExport, async (event) => {
     const manifest = workflowsToManifest(store.workflows().map((w) => ({ name: w.name, nodes: w.nodes, edges: w.edges, scheduleMinutes: w.scheduleMinutes })))
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: 'workflows.manifest.json', filters: [{ name: 'Workflow manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, 'workflows.manifest.json', 'Workflow manifest', manifest)
   })
   handle(IPC.workflowImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Workflow manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be a workflow manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Workflow manifest', 'That file is too large to be a workflow manifest')
+    if (raw === null) return null
     const parsed = parseWorkflowManifest(raw)
     for (const wf of parsed) store.saveWorkflow({ ...wf, enabled: false })
     debouncedNotify()
@@ -611,20 +621,11 @@ function registerIpc() {
   })
   handle(IPC.providerExport, async (event) => {
     const manifest = providersToManifest(store.providers().map((p) => ({ label: p.label, kind: p.kind, engine: p.engine, baseUrl: p.baseUrl, models: p.models })))
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: 'providers.manifest.json', filters: [{ name: 'Provider manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, 'providers.manifest.json', 'Provider manifest', manifest)
   })
   handle(IPC.providerImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Provider manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be a provider manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Provider manifest', 'That file is too large to be a provider manifest')
+    if (raw === null) return null
     const parsed = parseProviderManifest(raw)
     for (const entry of parsed) {
       store.addProvider({ id: newId('prv'), label: entry.label, kind: entry.kind, engine: entry.engine, baseUrl: entry.baseUrl || defaultEndpoint(entry.engine), models: entry.models, createdAt: Date.now() })
@@ -696,7 +697,7 @@ function registerIpc() {
   handle(IPC.workflowList, () => store.workflows())
   handle(IPC.workflowSave, (_e, input: Partial<Workflow> & { name: string }) => {
     if (!String(input?.name ?? '').trim()) throw new Error('Give the workflow a name')
-    if (input.projectId && !store.project(input.projectId)) throw new Error('Project not found')
+    if (input.projectId) projectFor(input.projectId)
     const saved = store.saveWorkflow({ ...input, name: String(input.name).trim().slice(0, 80) })
     syncWorkflowTriggers()
     return saved
@@ -946,9 +947,7 @@ function registerIpc() {
     // The window that created it switches to it; other windows keep theirs.
     const entry = windows.get(event.sender.id)
     if (entry) entry.projectId = project.id
-    memory.bootstrap(project)
-    orchestrator.ensureRoster(project)
-    preview.rescan(project)
+    activateProject(project)
     await refreshProviders()
     debouncedNotify()
     return project
@@ -967,20 +966,13 @@ function registerIpc() {
     const entry = win ? windows.get(win.webContents.id) : null
     if (entry) entry.projectId = id
     const project = store.project(id)
-    if (project) {
-      memory.bootstrap(project)
-      orchestrator.ensureRoster(project)
-      preview.rescan(project)
-    }
+    if (project) activateProject(project)
     debouncedNotify()
   })
 
   handle(IPC.openProjectWindow, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
-    memory.bootstrap(project)
-    orchestrator.ensureRoster(project)
-    preview.rescan(project)
+    const project = projectFor(projectId)
+    activateProject(project)
     createWindow(projectId)
     debouncedNotify()
   })
@@ -1063,8 +1055,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewStart, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     // The owner clicked Start: from now on this project's dev script may auto-start
     // on open. Until this kv flag exists, rescan shows the manual state instead.
     store.db.kvSet(`preview:autoapproved:${projectId}`, '1')
@@ -1074,8 +1065,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewInstall, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     const state = await preview.install(project)
     debouncedNotify()
     return state
@@ -1089,8 +1079,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewRefresh, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     preview.rescan(project)
     const state = preview.stateForProject(project)
     debouncedNotify()
@@ -1098,8 +1087,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewArtifact, async (_e, projectId: string, path: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     return preview.readArtifact(project, path)
   })
 
@@ -1145,15 +1133,13 @@ function registerIpc() {
   // IPC handlers and the sequencer call exactly the same functions.
   const autopilotClarify = (projectId: string, brief: string) => orchestrator.clarify(projectId, brief)
   const autopilotCreatePrompt = async (projectId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     const doc = await planning.createPrompt(project, choice)
     debouncedNotify()
     return doc
   }
   const autopilotEnhance = async (projectId: string, promptId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     const s = store.settings()
     const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : choice
     const doc = await planning.enhancePrompt(project, promptId, optimizer)
@@ -1177,8 +1163,7 @@ function registerIpc() {
   }
 
   handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView> => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     // A question is answered in the chat; it is not a build request, so nothing is planned.
     const intent = guessIntent(input.text)
     if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
@@ -1434,7 +1419,7 @@ function registerIpc() {
 
   // ---------------------------------------------------------------- planning
   handle(IPC.chatSessionNew, (_e, projectId: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     store.createConversation(projectId)
     debouncedNotify()
   })
@@ -1443,7 +1428,7 @@ function registerIpc() {
     debouncedNotify()
   })
   handle(IPC.chatBranch, (_e, projectId: string, messageId: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     const branched = store.branchConversation(projectId, messageId)
     debouncedNotify()
     return branched
@@ -1458,7 +1443,7 @@ function registerIpc() {
     debouncedNotify()
   })
   handle(IPC.chatExport, async (event, projectId: string, conversationId?: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     const { title, messages } = store.exportConversation(projectId, typeof conversationId === 'string' ? conversationId : undefined)
     if (!messages.length) throw new Error('This session has no messages to export yet')
     const parent = BrowserWindow.fromWebContents(event.sender)
@@ -1471,8 +1456,7 @@ function registerIpc() {
     return result.filePath
   })
   handle(IPC.chatSend, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; images?: string[]; replaceFrom?: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     capCheck(project.id)
     const result = await planning.sendChat(project, input.text, input, attachmentPaths(project.path, input.images), typeof input.replaceFrom === 'string' ? input.replaceFrom : undefined)
     debouncedNotify()
@@ -1480,16 +1464,14 @@ function registerIpc() {
   })
 
   handle(IPC.promptCreate, async (_e, input: { projectId: string; engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const doc = await planning.createPrompt(project, input)
     debouncedNotify()
     return doc
   })
 
   handle(IPC.promptEnhance, async (_e, input: { projectId: string; promptId: string; engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const s = store.settings()
     const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : input
     const doc = await planning.enhancePrompt(project, input.promptId, optimizer)
@@ -1498,8 +1480,7 @@ function registerIpc() {
   })
 
   handle(IPC.promptSave, async (_e, input: { projectId: string; promptId: string; body: string; source: 'edited' | 'restored' }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     if (!input.body.trim()) throw new Error('A prompt cannot be saved empty')
     const doc = planning.savePromptEdit(project, { id: input.promptId, body: input.body, source: input.source })
     debouncedNotify()
@@ -1525,8 +1506,7 @@ function registerIpc() {
    * current project so it can give concrete improvement advice.
    */
   handle(IPC.chatAdvisor, async (_e, input: { projectId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; images?: string[] }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const tasks = store.tasks(project.id).slice(-12).map((t) => `- [${t.status}] ${t.title} (${t.role}${t.attempts ? `, attempt ${t.attempts}` : ''})`)
     const latestPrompt = store.prompts(project.id).at(-1)
     const job = store.runningJob(project.id)
@@ -1635,8 +1615,6 @@ Answer the owner's question directly.`
     return result
   })
 }
-
-let patchAgentShape: unknown
 
 /** Renderer-supplied paths must sit inside an authorized project workspace. */
 function isSafePath(target: string) {

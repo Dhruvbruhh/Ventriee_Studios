@@ -1295,3 +1295,24 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - Not merged on purpose: `executeJob`'s close block and `closeAssignedRun` still differ in
   when `extractLessons` runs. Folding them together would change behaviour, which R31
   forbids, so it stays a note rather than a refactor.
+
+## Factory round 27: R31 area 2, the rest of src/main
+
+- **Fifteen same-shape lookups became one helper.** Every IPC handler that needs a project
+  wrote `store.project(id)` then threw `'Project not found'`. Nineteen copies across
+  `index.ts` are now one `projectFor(id)`. The per-window permission check that must run
+  first is untouched and still runs first.
+- **Duplicated plumbing, merged.** The create/select/open-window handlers each repeated
+  memory bootstrap, roster ensure and preview rescan: now `activateProject`. The four
+  providers in `engines.ts` each hand-built the same success object: now `answered(...)`.
+  `preview.ts` duplicated the same seven profile fields in `get` and `rescan`: now
+  `fromProfile`, and its five store-and-notify triples are `publish`. `media.ts` had four
+  copies of the read-response-or-refuse preamble: now `responseBody`.
+- **Dead weight removed.** `readFileSafe`, `roleByName`, `FILE_BLOCK_HINT`, `const DOC`,
+  `CliResult.ignoredInput`, and a set of unused imports the compiler flagged. Each was
+  checked for callers across `src`, `tests` and `scripts` before deletion.
+- Deliberately kept: `estimatePlanCost` and `MemorySecrets`, which only the test suite uses.
+  Deleting them would mean deleting real tests, which R31 forbids.
+- `git diff --shortstat`: 15 files changed, 149 insertions(+), 222 deletions(-), a net 73
+  fewer lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.

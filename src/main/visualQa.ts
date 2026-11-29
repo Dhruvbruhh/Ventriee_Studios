@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { canvasReport, type CanvasFact } from '../shared/threeD'
+import { canvasReport } from '../shared/threeD'
 import { readCanvases } from './threeD'
 
 /**

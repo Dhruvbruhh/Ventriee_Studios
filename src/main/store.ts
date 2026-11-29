@@ -11,7 +11,6 @@ import type {
   ChatMessage,
   ChatTemplate,
   Conversation,
-  EngineKind,
   Job,
   MemoryDoc,
   MemoryVersion,

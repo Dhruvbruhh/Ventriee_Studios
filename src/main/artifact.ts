@@ -20,7 +20,6 @@ export interface ArtifactProfile {
 }
 
 const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'])
-const DOC = new Set(['.md', '.pdf', '.txt', '.html', '.htm', '.docx', '.pptx', '.csv'])
 const CODE = new Set(['.py', '.js', '.mjs', '.ts', '.sh', '.ps1'])
 
 type BaseProfile = Omit<ArtifactProfile, 'needsInstall' | 'installCommand'>

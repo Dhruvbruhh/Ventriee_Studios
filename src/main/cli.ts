@@ -1,5 +1,4 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { readFileSync, existsSync } from 'node:fs'
 import { which } from './exec'
 import { detectInteractivePrompt } from './prompt'
 
@@ -22,8 +21,6 @@ export interface CliResult {
   output: string
   timedOut: boolean
   stalled?: boolean
-  /** The process exited without consuming the prompt we piped in. */
-  ignoredInput?: boolean
   /** The line of output that asked a question we cannot answer without a PTY. */
   interactivePrompt?: string | null
   error?: string
@@ -146,12 +143,4 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
     if (opts.input) child.stdin.end(opts.input)
     else child.stdin.end()
   })
-}
-
-export function readFileSafe(path: string): string | null {
-  try {
-    return existsSync(path) ? readFileSync(path, 'utf8') : null
-  } catch {
-    return null
-  }
 }
