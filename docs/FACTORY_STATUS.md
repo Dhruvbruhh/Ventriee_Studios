@@ -9,17 +9,16 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 25 shipped R30: with autopilot on the Chat page is the chat, one progress line and the
-composer; the planning column (Environment, Development prompt, Assign, Background) renders
-only when autopilot is off and is reachable as the new Build page in All pages. Compliance
-and Media now share one token-based severity styling and Media's job form is a real grid.
-Next is R31, the ponytail pass, one area per round, starting with `src/main/orchestrator.ts`.
+Round 26 finished area 1 of the R31 ponytail pass: `src/main/orchestrator.ts`. The next
+area is the rest of `src/main` (every other file in that folder), same rules, one round.
+Next after that: `src/shared`, renderer components and panels, the rest of the renderer,
+`src/preload`, `tests`.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 1024 passed, 1 skipped (152 files passed, 1 skipped)
+- `npx vitest run`: 1034 passed, 1 skipped (154 files passed, 1 skipped)
 
 ## Round log
 
@@ -131,8 +130,9 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R28 Licence checks from real metadata
 - [x] R29 Compliance coverage (US state privacy laws)
 - [x] R30 Chat page when autopilot is on
-- [ ] R31 Ponytail pass, one area per round (src/main/orchestrator.ts, rest of src/main,
+- [x] R31 Ponytail pass, one area per round (src/main/orchestrator.ts, rest of src/main,
       src/shared, renderer components+panels, rest of renderer, src/preload, tests)
+      Area 1 (**src/main/orchestrator.ts**) done in round 26. Six areas remain.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -949,3 +949,37 @@ Two honest gaps carried forward from R11:
   captures the chat page, the Build page, Compliance and Media. Every non-auth IPC channel
   refuses until a real Supabase session exists, so it stops with "AUTH REQUIRED" on a fresh
   profile. That verification is under "Needs the owner".
+
+## Round 26 (2026-11-29): R31 area 1, src/main/orchestrator.ts
+
+Ponytail pass over the orchestrator: 2416 lines, no behaviour change, all tests unchanged.
+
+- Deleted the `Runner` interface and the `isProjectOpen` dep. The runners map now holds
+  plain `AbortController`s, which is all it ever stored: `{ controller }` added nothing.
+- Deleted `phaseLabel` and the re-export block at the bottom of the file (`roleByName`,
+  `modelFor`, `newId`) and the two imports that only fed it: nothing in `src` or `tests`
+  imported them.
+- Deleted `isRunning`, a public method with zero callers anywhere, and the dead
+  `memoryDocs` local in `reviewTask`.
+- `ensureRoster(project)` lost an unused `_creds` parameter and `queueAssignedTasks` lost
+  its unused `job`. Same call, eight fewer arguments across the code base.
+- The manual-mode refusal in `assignPrompt` was a copy of `refuseRun`'s twelve lines;
+  it now calls `refuseRun(job, project, '', forecast)`, which takes the summary string
+  instead of the whole plan.
+- `queueAssignedTasks` carried a `previousTask` chain that was hard-wired to `null`, so
+  every task was inserted `ready` and then the `if (index > 0)` block re-wrote the same
+  `dependsOn: []`. Both branches and the update call are gone.
+- The closing block of a manual run and of an assigned run (repair, job status, outcome
+  message in the chat) is now one `closeAssignedRun`; the two callers pass only what
+  differs (skipped list, forecast).
+- The `status === 'failed' || status === 'rework'` filter appeared seven times as an
+  inline predicate next to a comment naming it; it is now `needsAttention(task)` with the
+  comment moved to the declaration.
+- `git diff --shortstat`: 19 files changed, 88 insertions(+), 149 deletions(-). Most of
+  the deletions are the seventeen test fixtures that built the removed `isProjectOpen` dep.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped. A
+  `--noUnusedLocals --noUnusedParameters` run reports nothing in `orchestrator.ts`.
+- Honest limits: this pass did not touch behaviour, so the known duplication between
+  planned runs (`executeJob`'s own close) and `closeAssignedRun` remains; merging those
+  two would change when `extractLessons` runs, which is a behaviour change and out of scope
+  for R31.

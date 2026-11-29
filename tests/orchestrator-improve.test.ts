@@ -67,7 +67,7 @@ async function dispatch(settings: Record<string, unknown> = {}) {
   if (optimizerAvailable) creds.set('api-ollama', 'local-no-key-needed')
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds, emit: new EventEmitter(), notify: () => {},
-    isProjectOpen: () => true, models: () => [], providerConfigs: () => []
+    models: () => [], providerConfigs: () => []
   })
   const project = store.createProject({ name: 'Booking', path: root, description: '' })
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }

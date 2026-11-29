@@ -1273,3 +1273,25 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - The screenshot check (`scripts/r30-check.mjs`) exists and is honest: it stops with
   "AUTH REQUIRED" on a fresh profile, because IPC refuses everything but auth until a real
   Supabase session exists. Capturing those four screens is owner-gated, not skipped.
+
+## Factory round 26: R31 area 1, the orchestrator ponytail pass
+
+- **The file got smaller without changing a single behaviour.** `src/main/orchestrator.ts`
+  went from 2482 to 2416 lines, and the whole diff is 88 insertions against 149 deletions
+  across 19 files. Every removal was dead weight: a `Runner` interface that only wrapped an
+  `AbortController`, an `isProjectOpen` dep no code read, a public `isRunning` with zero
+  callers, a re-export block and `phaseLabel` that nothing imported, an unused `_creds`
+  parameter on `ensureRoster`, an unused `job` on `queueAssignedTasks`, and a
+  `previousTask` dependency chain hard-wired to `null`.
+- **Two copies became one.** The manual-mode refusal in `assignPrompt` was a twelve-line
+  clone of `refuseRun`; the closing block of a manual run and of an assigned run (repair
+  pass, job status, outcome message) is now `closeAssignedRun`. The
+  `failed || rework` filter, previously written inline seven times, is one
+  `needsAttention(task)`.
+- Seventeen test fixtures stopped declaring the removed dep, which is where most of the
+  deleted lines come from. No test was weakened or deleted.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped, and
+  `--noUnusedLocals --noUnusedParameters` reports nothing in the file.
+- Not merged on purpose: `executeJob`'s close block and `closeAssignedRun` still differ in
+  when `extractLessons` runs. Folding them together would change behaviour, which R31
+  forbids, so it stays a note rather than a refactor.

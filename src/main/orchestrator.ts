@@ -8,14 +8,14 @@ import { EventEmitter } from 'node:events'
 import type { Store } from './store'
 import type { MemoryService } from './memory'
 import type { Credentials } from './credentials'
-import { runEngine, isCliEngine, modelFor, defaultEndpoint, detectProviders, connectorEnv } from './engines'
+import { runEngine, isCliEngine, defaultEndpoint, detectProviders, connectorEnv } from './engines'
 import { REVIEW_SYSTEM, buildReviewAsk, parseFollowUp, reviewNotes } from './plannerReview'
 import { deliverFiles } from './deliver'
 import { Mailbox, parseMessageBlocks } from './mailbox'
 import type { CheckpointService } from './checkpoint'
 import type { TaskWorktree, WorktreeService } from './worktrees'
 import { parseVerdict } from './review'
-import { roleByName, MANDATORY_SKILLS, WEBSITE_ROLES, type Phase } from './roles'
+import { MANDATORY_SKILLS, WEBSITE_ROLES, type Phase } from './roles'
 import { scopeToRole, DELIVERABLE_BY_ROLE } from './brief'
 import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify'
 import { researchBriefUrls } from './urlResearch'
@@ -70,7 +70,6 @@ export interface OrchestratorDeps {
   creds: Credentials
   emit: EventEmitter
   notify: () => void
-  isProjectOpen: (projectId: string) => boolean
   /** Discovered models, used only when the owner turned routing on. */
   models: () => ModelOption[]
   providerConfigs: () => ProviderConfig[]
@@ -86,14 +85,6 @@ export interface OrchestratorDeps {
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
   a11yAudit?: (projectId: string) => Promise<A11yReport>
-}
-
-/** The real automation class satisfies the structural shape the QA loop needs. */
-
-interface Runner {
-  controller: AbortController
-  sessionId: string
-  startedAt: number
 }
 
 const STAR = '*'
@@ -211,6 +202,9 @@ const teamLine = (plan: Plan): string =>
 
 const topLevel = (p: string) => p.split('/')[0].toLowerCase()
 
+/** Tasks the run could not finish; the same pair decides every job's status. */
+const needsAttention = (t: Task) => t.status === 'failed' || t.status === 'rework'
+
 const pathsOverlap = (a: string[], b: string[]) =>
   a.some((x) => b.some((y) => x === STAR || y === STAR || topLevel(x) === topLevel(y)))
 
@@ -219,7 +213,8 @@ export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
   private images = new Map<string, string[]>()
   private profiles = new Map<string, RunProfile | undefined>()
-  private runners = new Map<string, Runner>()
+  /** Live abort handles for the workers and reviewers currently running, keyed by agent id. */
+  private runners = new Map<string, AbortController>()
   private paused = new Set<string>()
   private stopping = new Set<string>()
   private mailboxes = new Map<string, Mailbox>()
@@ -292,7 +287,7 @@ export class Orchestrator {
   }
 
   /** A new project starts with the orchestrator only; everyone else is hired when a task needs them. */
-  ensureRoster(project: Project, _creds?: Credentials): Agent[] {
+  ensureRoster(project: Project): Agent[] {
     const existing = this.deps.store.agents(project.id)
     if (existing.length) return existing
     const orchestrator = this.hire(project, 'orchestrator', existing)
@@ -513,7 +508,7 @@ Leave "team" out when the existing roles cover the brief.`
   async clarify(projectId: string, brief: string): Promise<Clarification[]> {
     const project = this.deps.store.project(projectId)
     if (!project || !brief.trim() || !this.deps.store.settings().clarifyBrief) return []
-    const orchestrator = this.ensureRoster(project, this.deps.creds).find((a) => a.role === 'orchestrator' && a.enabled)
+    const orchestrator = this.ensureRoster(project).find((a) => a.role === 'orchestrator' && a.enabled)
     if (!orchestrator) return []
     try {
       const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
@@ -551,7 +546,7 @@ Leave "team" out when the existing roles cover the brief.`
     this.images.set(projectId, images)
     this.profiles.set(projectId, profile)
 
-    const roster = this.ensureRoster(project, this.deps.creds)
+    const roster = this.ensureRoster(project)
     const job: Job = {
       id: newId('job'),
       projectId,
@@ -576,7 +571,7 @@ Leave "team" out when the existing roles cover the brief.`
       // what is left of today's budget. A refusal is a recorded stop, not a crash.
       const forecast = this.forecast(plan.tasks, project.id)
       if (forecast.refusal) {
-        this.refuseRun(job, project, plan, forecast)
+        this.refuseRun(job, project, plan.summary, forecast)
         return
       }
       const assigned = this.persistPlan(project, plan, roster)
@@ -591,11 +586,11 @@ Leave "team" out when the existing roles cover the brief.`
       })
       const ended = await this.runQueue(job, project)
       const allTasks = this.deps.store.tasks(project.id)
-      const failed = allTasks.filter((t) => t.status === 'failed' || t.status === 'rework')
+      const failed = allTasks.filter(needsAttention)
       // R18: repair the delivered project before reporting it finished.
       const repair = failed.length || ended !== 'done' ? null : await this.repairProject(job, project)
       const afterRepair = this.deps.store.tasks(project.id)
-      const stillFailed = afterRepair.filter((t) => t.status === 'failed' || t.status === 'rework')
+      const stillFailed = afterRepair.filter(needsAttention)
       this.deps.store.updateJob(job.id, {
         status: this.stopping.has(project.id)
           ? 'stopped'
@@ -706,7 +701,7 @@ Leave "team" out when the existing roles cover the brief.`
   }
 
   /** The plan was blocked by its own forecast: record why, queue nothing. */
-  private refuseRun(job: Job, project: Project, plan: Plan, forecast: PlanForecast) {
+  private refuseRun(job: Job, project: Project, summary: string, forecast: PlanForecast) {
     const why = forecast.refusal ?? 'The plan does not fit the remaining budget'
     this.deps.store.updateJob(job.id, { status: 'failed', error: why })
     this.deps.store.addMessage({
@@ -715,7 +710,7 @@ Leave "team" out when the existing roles cover the brief.`
       sender: 'orchestrator',
       recipient: 'owner',
       type: 'blocker',
-      content: `${plan.summary}\n\nNothing was started. ${why}\n\n${forecast.text}`,
+      content: `${summary ? `${summary}\n\n` : ''}Nothing was started. ${why}${forecast.text ? `\n\n${forecast.text}` : ''}`,
       status: 'unread'
     })
     this.log(project.id, null, null, 'error', why)
@@ -1001,7 +996,7 @@ Leave "team" out when the existing roles cover the brief.`
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
     const controller = new AbortController()
-    this.runners.set(agent.id, { controller, sessionId, startedAt: Date.now() })
+    this.runners.set(agent.id, controller)
 
     // Automatic routing picks per task, so an easy task can run on a cheaper model than a hard one.
     const run = { engine: agent.engine, model: agent.model, endpoint: agent.endpoint }
@@ -1776,10 +1771,9 @@ ${rules}
     this.deps.store.updateAgent(reviewer.id, { status: 'working', currentTaskId: taskId })
     this.deps.store.updateTask(taskId, { status: 'review' })
     this.deps.notify()
-    const memoryDocs = this.deps.memory.retrieve(project.id, `review ${task.title}`, 4)
     const sessionId = newId('ses')
     const controller = new AbortController()
-    this.runners.set(reviewer.id, { controller, sessionId, startedAt: Date.now() })
+    this.runners.set(reviewer.id, controller)
     this.deps.store.insertSession({
       id: sessionId,
       projectId: project.id,
@@ -1926,8 +1920,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
 
   // ------------------------------------------------------------------ controls
   stopAgent(agentId: string) {
-    const runner = this.runners.get(agentId)
-    runner?.controller.abort()
+    this.runners.get(agentId)?.abort()
     this.deps.store.updateAgent(agentId, { status: 'idle', currentTaskId: null })
     this.deps.notify()
   }
@@ -1947,7 +1940,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
   stopRun(projectId: string) {
     this.stopping.add(projectId)
     for (const agent of this.deps.store.agents(projectId)) {
-      this.runners.get(agent.id)?.controller.abort()
+      this.runners.get(agent.id)?.abort()
     }
     for (const task of this.deps.store.tasks(projectId)) {
       if (task.status === 'running' || task.status === 'review') {
@@ -2018,7 +2011,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       this.deps.store.insertJob(job)
       this.stopping.delete(project.id)
       void this.runQueue(job, project).then(() => {
-        const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
+        const failed = this.deps.store.tasks(project.id).filter(needsAttention)
         this.deps.store.updateJob(job.id, {
           status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
           error: failed.length ? `${failed.length} task(s) need attention` : null
@@ -2117,7 +2110,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     // make this new run exit on its first queue check without doing anything.
     this.stopping.delete(project.id)
 
-    const roster = this.ensureRoster(project, this.deps.creds)
+    const roster = this.ensureRoster(project)
     const settings = this.deps.store.settings()
     const routed: Array<{ agent: Agent; engine: EngineKind; model: string; endpoint: string; routedBy: RoutingMode }> = []
 
@@ -2161,50 +2154,12 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // run here. Nothing is queued when the priced team cannot fit today's caps.
       const forecast = this.forecast(routed.map((r) => ({ role: r.agent.role })), project.id)
       if (forecast.refusal) {
-        this.deps.store.updateJob(job.id, { status: 'failed', error: forecast.refusal })
-        this.deps.store.addMessage({
-          projectId: project.id,
-          taskId: null,
-          sender: 'orchestrator',
-          recipient: 'owner',
-          type: 'blocker',
-          content: `Nothing was started. ${forecast.refusal}`,
-          status: 'unread'
-        })
-        this.log(project.id, null, null, 'error', forecast.refusal)
+        this.refuseRun(job, project, '', forecast)
         return { jobId: job.id, taskCount: 0 }
       }
-      this.queueAssignedTasks(project, job, routed, prompt, input.note, forecast.text)
+      this.queueAssignedTasks(project, routed, prompt, input.note, forecast.text)
       void this.runQueue(job, project)
-        .then(async () => {
-          const queued = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
-          // R18: a manual run gets the same repair pass as a planned one.
-          if (!queued.length && !this.stopping.has(project.id)) await this.repairProject(job, project)
-          const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
-          this.deps.store.updateJob(job.id, {
-            status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
-            error: failed.length ? `${failed.length} task(s) need attention` : null
-          })
-          // R21: a manual run reports the same way a planned one does, in the chat.
-          this.deps.store.addMessage({
-            projectId: project.id,
-            taskId: null,
-            sender: 'orchestrator',
-            recipient: 'owner',
-            type: 'note',
-            content: outcomeReport({
-              ended: this.stopping.has(project.id) ? 'stopped' : 'done',
-              failed,
-              done: this.deps.store.tasks(project.id).filter((t) => t.status === 'done'),
-              skipped: [],
-              where: this.deps.previewUrl?.(project.id) ? `open ${this.deps.previewUrl!(project.id)}` : 'the result is in the project folder',
-              forecast: null,
-              repair: null,
-              checks: await this.backgroundChecks(project)
-            }),
-            status: 'read'
-          })
-        })
+        .then(() => this.closeAssignedRun(job, project, { skipped: [], forecast: null }))
         .catch((error) => {
           this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
           this.log(project.id, null, null, 'error', `Assigned run failed: ${(error as Error).message}`)
@@ -2234,7 +2189,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       this.deps.store.updateJob(job.id, { planSource: plan.source })
       const forecast = this.forecast(plan.tasks, project.id)
       if (forecast.refusal) {
-        this.refuseRun(job, project, plan, forecast)
+        this.refuseRun(job, project, plan.summary, forecast)
         return
       }
       const assigned = this.persistPlan(project, plan, roster)
@@ -2261,32 +2216,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         status: 'read'
       })
       await this.runQueue(job, project)
-      const finished = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
-      // R18: repair the delivered project before reporting it finished.
-      const repair = finished.length || this.stopping.has(project.id) ? null : await this.repairProject(job, project)
-      const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
-      this.deps.store.updateJob(job.id, {
-        status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
-        error: failed.length ? `${failed.length} task(s) need attention` : null
-      })
-      this.deps.store.addMessage({
-        projectId: project.id,
-        taskId: null,
-        sender: 'orchestrator',
-        recipient: 'owner',
-        type: 'note',
-        content: outcomeReport({
-          ended: this.stopping.has(project.id) ? 'stopped' : 'done',
-          failed,
-          done: this.deps.store.tasks(project.id).filter((t) => t.status === 'done'),
-          skipped: plan.skipped,
-          where: this.deps.previewUrl?.(project.id) ?? 'the result is in the project folder',
-          forecast: this.forecastVsActual(forecast, this.deps.store.tasks(project.id)),
-          repair: repair?.summary ?? null,
-          checks: await this.backgroundChecks(project)
-        }),
-        status: 'read'
-      })
+      await this.closeAssignedRun(job, project, { skipped: plan.skipped, forecast })
     } catch (error) {
       this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
       this.log(project.id, null, null, 'error', `Assigned run failed: ${(error as Error).message}`)
@@ -2299,17 +2229,48 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     }
   }
 
+  /** Assigned work closes the same way a planned run does: repair, settle the job, report in the chat. */
+  private async closeAssignedRun(job: Job, project: Project, plan: { skipped: string[]; forecast: PlanForecast | null }) {
+    const before = this.deps.store.tasks(project.id).filter(needsAttention)
+    // R18: repair the delivered project before reporting it finished.
+    const repair = before.length || this.stopping.has(project.id) ? null : await this.repairProject(job, project)
+    const tasks = this.deps.store.tasks(project.id)
+    const failed = tasks.filter(needsAttention)
+    this.deps.store.updateJob(job.id, {
+      status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
+      error: failed.length ? `${failed.length} task(s) need attention` : null
+    })
+    const preview = this.deps.previewUrl?.(project.id) ?? null
+    // R21: the run reports here, in the chat, not on a separate screen.
+    this.deps.store.addMessage({
+      projectId: project.id,
+      taskId: null,
+      sender: 'orchestrator',
+      recipient: 'owner',
+      type: 'note',
+      content: outcomeReport({
+        ended: this.stopping.has(project.id) ? 'stopped' : 'done',
+        failed,
+        done: tasks.filter((t) => t.status === 'done'),
+        skipped: plan.skipped,
+        where: preview ? `open ${preview}` : 'the result is in the project folder',
+        forecast: plan.forecast ? this.forecastVsActual(plan.forecast, tasks) : null,
+        repair: repair?.summary ?? null,
+        checks: await this.backgroundChecks(project)
+      }),
+      status: 'read'
+    })
+  }
+
   /** Manual mode: one real task per selected worker, no planner involved. */
   private queueAssignedTasks(
     project: Project,
-    job: Job,
     routed: Array<{ agent: Agent; engine: EngineKind; model: string; endpoint: string; routedBy: RoutingMode }>,
     prompt: { id: string; title: string; body: string },
     note?: string,
     forecastText = ''
   ) {
-    const previousTask: string | null = null
-    for (const [index, item] of routed.entries()) {
+    for (const item of routed) {
       const task: Task = {
         id: newId('tsk'),
         projectId: project.id,
@@ -2324,8 +2285,8 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         acceptance: `Deliver ${DELIVERABLE_BY_ROLE[item.agent.role] ?? 'your part of the approved prompt'} with evidence in the workspace. Stop when that is complete; do not expand into other roles' work.`,
         role: item.agent.role,
         agentId: item.agent.id,
-        status: index === 0 ? 'ready' : 'blocked',
-        dependsOn: previousTask ? [previousTask] : [],
+        status: 'ready',
+        dependsOn: [],
         output: '',
         review: '',
         attempts: 0,
@@ -2338,8 +2299,6 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         updatedAt: Date.now()
       }
       this.deps.store.insertTask(task)
-      // Ordering is explicit: the team works through the prompt in the order picked.
-      if (index > 0) this.deps.store.updateTask(task.id, { dependsOn: [previousTask!] })
     }
     this.deps.store.addMessage({
       projectId: project.id,
@@ -2350,7 +2309,6 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       content: `Approved prompt assigned manually to ${routed.map((r) => r.agent.name).join(', ')}.${forecastText ? `\n\n${forecastText}` : ''}`,
       status: 'read'
     })
-    void job
   }
 
   /**
@@ -2453,30 +2411,6 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     this.deps.store.addEvent({ projectId, agentId, taskId, type, message: this.safe(message) })
     this.deps.notify()
   }
-
-  isRunning(projectId: string) {
-    return Boolean(this.deps.store.runningJob(projectId))
-  }
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-export function phaseLabel(phase: string): string {
-  const map: Record<string, string> = {
-    research: 'Research',
-    requirements: 'Requirements',
-    architecture: 'Architecture',
-    design: 'Design',
-    build: 'Build',
-    integration: 'Integration',
-    review: 'Review',
-    qa: 'QA',
-    fix: 'Bug fixing',
-    seo: 'SEO',
-    deploy: 'Deploy',
-    monitor: 'Monitoring'
-  }
-  return map[phase] ?? (phase as Phase)
-}
-
-export { roleByName, modelFor, newId }

@@ -66,7 +66,7 @@ async function dispatch(seedSkills: SkillRecord[], settings: Record<string, unkn
   for (const s of seedSkills) store.upsertSkill(s)
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
-    isProjectOpen: () => true, models: () => [], providerConfigs: () => []
+    models: () => [], providerConfigs: () => []
   })
   const project = store.createProject({ name: 'Hotel', path: root, description: '' })
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }

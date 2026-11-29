@@ -81,7 +81,6 @@ async function dispatch(attempts: number, reviewConfidence: number | null, taskM
     creds: new Credentials(store.db),
     emit: new EventEmitter(),
     notify: () => {},
-    isProjectOpen: () => false,
     models: () => [opts('tiny-3b'), opts('mid-8b'), opts('big-pro')],
     providerConfigs: () => [provider]
   })

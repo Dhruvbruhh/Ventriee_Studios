@@ -55,7 +55,7 @@ async function dispatch(settings: Record<string, unknown> = {}, seed: (store: St
   const creds = new Credentials(store.db)
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds, emit: new EventEmitter(), notify: () => {},
-    isProjectOpen: () => true, models: () => [], providerConfigs: () => []
+    models: () => [], providerConfigs: () => []
   })
   const project = store.createProject({ name: 'Booking', path: root, description: '' })
   seed(store, project.id)

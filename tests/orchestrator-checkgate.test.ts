@@ -41,7 +41,7 @@ async function runOne(checkFails: boolean) {
   const store = withSquad(new Store(join(data, 'ventriee.db')))
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
-    isProjectOpen: () => true, models: () => [], providerConfigs: () => [], worktrees: new WorktreeService(data)
+    models: () => [], providerConfigs: () => [], worktrees: new WorktreeService(data)
   })
   const project = store.createProject({ name: 'P', path: root, description: '' })
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }

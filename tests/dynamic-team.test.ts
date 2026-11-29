@@ -19,7 +19,7 @@ function setup() {
   const project = store.createProject({ name: 'Store', path: userData, description: '' })
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, userData), creds: new Credentials(store.db), emit: new EventEmitter(),
-    notify: () => {}, isProjectOpen: () => false, models: () => [], providerConfigs: () => []
+    notify: () => {}, models: () => [], providerConfigs: () => []
   })
   return { store, project, orchestrator }
 }
@@ -124,7 +124,7 @@ describe('a plan-hired specialist becomes a real worker', () => {
     persist(orchestrator, project, plan, orchestrator.ensureRoster(project))
     const reopened = new Orchestrator({
       store, memory: new MemoryService(store, project.path), creds: new Credentials(store.db), emit: new EventEmitter(),
-      notify: () => {}, isProjectOpen: () => false, models: () => [], providerConfigs: () => []
+      notify: () => {}, models: () => [], providerConfigs: () => []
     })
     expect(writes(reopened, 'legal', project.id)).toBe(false)
     expect(writes(reopened, 'someone-unknown', project.id)).toBe(true)

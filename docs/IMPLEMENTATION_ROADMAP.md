@@ -224,6 +224,17 @@ With autopilot on, the Chat page is chat plus one progress line: hide the right 
 Give the Compliance and Media pages a visual pass in the existing design (glass cards,
 tokens in styles.css), and check them in the running app with screenshots.
 
+### R31. Ponytail pass over the project
+One area per round, in this order: `src/main/orchestrator.ts`; the rest of `src/main`;
+`src/shared`; `src/renderer/src/components` and `panels`; the rest of `src/renderer`;
+`src/preload`; `tests`. Each round is a net removal of lines and changes no behaviour:
+dead code, unused exports, duplicated logic merged into its one copy, single-caller
+wrappers, options nothing sets, "for later" code, comments that restate the code.
+Public IPC names, stored data formats, settings keys, validation at trust boundaries,
+error handling that prevents data loss, security checks and accessibility all stay.
+Each finished area is recorded in `docs/FACTORY_STATUS.md` with its
+`git diff --shortstat`.
+
 ## Later, not scoped
 
 - A real provider rate card, so a first-ever run can be priced before any history exists.

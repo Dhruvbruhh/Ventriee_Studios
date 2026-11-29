@@ -947,7 +947,7 @@ function registerIpc() {
     const entry = windows.get(event.sender.id)
     if (entry) entry.projectId = project.id
     memory.bootstrap(project)
-    orchestrator.ensureRoster(project, creds)
+    orchestrator.ensureRoster(project)
     preview.rescan(project)
     await refreshProviders()
     debouncedNotify()
@@ -969,7 +969,7 @@ function registerIpc() {
     const project = store.project(id)
     if (project) {
       memory.bootstrap(project)
-      orchestrator.ensureRoster(project, creds)
+      orchestrator.ensureRoster(project)
       preview.rescan(project)
     }
     debouncedNotify()
@@ -979,7 +979,7 @@ function registerIpc() {
     const project = store.project(projectId)
     if (!project) throw new Error('Project not found')
     memory.bootstrap(project)
-    orchestrator.ensureRoster(project, creds)
+    orchestrator.ensureRoster(project)
     preview.rescan(project)
     createWindow(projectId)
     debouncedNotify()
@@ -1936,7 +1936,6 @@ function bootstrapData() {
     creds,
     emit: bus,
     notify: debouncedNotify,
-    isProjectOpen: () => true,
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,

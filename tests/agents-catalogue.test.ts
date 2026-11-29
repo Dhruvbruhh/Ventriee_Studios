@@ -20,7 +20,7 @@ function setup() {
   const project = store.createProject({ name: 'Catalogue', path: dir, description: '' })
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, dir), creds: new Credentials(store.db), emit: new EventEmitter(),
-    notify: () => {}, isProjectOpen: () => false, models: () => [], providerConfigs: () => []
+    notify: () => {}, models: () => [], providerConfigs: () => []
   })
   return { store, project, orchestrator }
 }
