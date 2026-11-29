@@ -740,3 +740,34 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Known limit: snippets are ranked by the existing BM25 index and cut afterwards, so an
   unusually small budget can leave the head of a file rather than its best function. The trim
   notice says so, and the 6000-token default fits six snippets comfortably.
+
+### R16 (round 10): parallel code work in isolated worktrees, checked before merge
+
+- The worktree machinery (one Git worktree per code task, serialized merges, conflicts
+  returned for rework, orphan recovery on restart) already existed and is unchanged.
+  What was missing was the "runs the checks" half of the roadmap sentence: integration
+  merged any work that passed the evidence check, so a task that broke the project's
+  typecheck or build landed in the folder the owner and the preview use.
+- `src/main/checkGate.ts`: `detectChecks` reads the project's own manifest and returns
+  only checks the project already ships (`npm run typecheck`, `npm run build`, `cargo
+  check`, `go build`). No check is invented and no dependency is added. A test script is
+  deliberately not run here: project suites are often longer than a build, and the gate
+  is about not merging broken work, not about re-running QA. An empty or unparseable
+  manifest yields no checks rather than a guess.
+- `runChecks` runs them in the task's worktree before `integrate`, stops at the first
+  failure (later checks repeat the same broken state), and returns every command's
+  output. A command that cannot be spawned is a failure, never a pass, and the runner
+  spawns through `spawnTool` so Windows `.cmd` shims resolve. A 5-minute cap per check
+  kills the child and reports the timeout.
+- Orchestrator: the gate runs on `workspace.path` (the worktree), not the project, so the
+  project is untouched when a check fails. A failure sets the task to `rework` with the
+  output in its review, records the model outcome, and sends the worker the failing
+  output plus a planner follow-up when attempts remain. Nothing is merged. A project that
+  declares no checks keeps the old behaviour and says so in the run log.
+- Tests: `tests/check-gate.test.ts` (7, detection, first-failure stop, thrown runner,
+  nothing-to-run) and `tests/orchestrator-checkgate.test.ts` (2, real store + real Git +
+  a project whose own script exits 1: `a.txt` stays out of the project, the task is sent
+  back, and a passing check merges). Gates: both tsc configs clean, vitest 767 passed /
+  1 skipped.
+- Known limit: the gate runs typecheck/build only. A project whose only verification is
+  its test suite gets no gate here; R18 covers suite-level repair after delivery.

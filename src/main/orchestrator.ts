@@ -37,6 +37,7 @@ import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
+import { checkFailure, runChecks } from './checkGate'
 import type {
   Clarification,
   Agent,
@@ -1253,6 +1254,19 @@ Leave "team" out when the existing roles cover the brief.`
 
     // Merge before deploy approval, visual QA and review: the preview, the reviewer and the owner all look at the project folder.
     if (workspace) {
+      // The project's own checks run in the worktree first, so work that breaks the
+      // build is never merged into the folder the owner and the preview use.
+      const checks = await runChecks(workspace.path)
+      this.log(project.id, agent.id, task.id, checks.ok ? 'review' : 'error', `Integration check: ${checks.ok ? checks.reason : checkFailure(checks).slice(0, 400)}`)
+      if (!checks.ok) {
+        const findings = checkFailure(checks)
+        const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
+        this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nIntegration check failed:\n${findings}` : `Integration check failed; nothing was merged:\n${findings}` })
+        this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+        this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
+          content: `Your work was not merged because ${checks.reason} in the project's own checks. Output:\n${findings}\n\nFix this in the workspace and deliver again.`, status: 'unread' })
+        return
+      }
       const merge = await this.deps.worktrees!.integrate(project.path, workspace, task.title)
       this.log(project.id, agent.id, task.id, merge.ok ? 'task' : 'error', `Worktree ${workspace.branch}: ${merge.detail}`)
       if (!merge.ok) {

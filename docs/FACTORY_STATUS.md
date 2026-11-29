@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R15 (context compiler) is done. The owner's R12 to R21 block is the live queue: R16 is next,
-parallel code work in isolated worktrees.
+R16 (parallel code work in isolated worktrees) is done. The owner's R12 to R21 block is the
+live queue: R17 (lean-code gate) is next.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 758 passed, 1 skipped (127 files passed, 1 skipped)
+- `npx vitest run`: 767 passed, 1 skipped (129 files passed, 1 skipped)
 
 ## Round log
 
@@ -110,7 +110,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R13 Dynamic team per project
 - [x] R14 Prompt improvement at every hop
 - [x] R15 Context compiler
-- [ ] R16 Parallel code work in isolated worktrees
+- [x] R16 Parallel code work in isolated worktrees
 - [ ] R17 Lean-code gate
 - [ ] R18 Self-repair loop on the built project
 - [ ] R19 Model escalation
@@ -317,10 +317,31 @@ The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 
   so a very small budget can leave the worker with the head of a file rather than the most
   relevant function. The trim notice says so, and 6000 tokens is enough for six snippets.
 
+## Round 10 (2026-11-29): R16 checks before merge (closing the R16 gap)
+
+The worktree machinery already existed: one worktree per code task, serialized merges,
+conflicts back to rework, orphan recovery. What was missing from the roadmap sentence was
+"runs the checks" at integration, so a task that broke the project's build still landed.
+
+- `src/main/checkGate.ts`: `detectChecks` reads the project's own manifest and returns only
+  checks the project ships (`npm run typecheck`, `npm run build`, `cargo check`, `go build`).
+  Nothing is invented, no dependency is added, and an empty/unparseable manifest yields no
+  checks rather than a guess. `runChecks` runs them, stops at the first failure, and captures
+  each command's output; a command that cannot be spawned is a failure, never a pass.
+- Spawned through `spawnTool`, so Windows `.cmd` shims resolve; 5-minute cap per check.
+- Orchestrator: the gate runs in the task's **worktree** before `integrate`, so a failing
+  check leaves the project untouched. The task goes to `rework` with the output in its review,
+  the model outcome is recorded, and the worker gets the failing output plus the planner
+  follow-up. A project with no declared checks keeps the previous behaviour, stated in the log.
+- Tests: `tests/check-gate.test.ts` (7) and `tests/orchestrator-checkgate.test.ts` (2, real
+  store and Git, project script exits 1). Gates: both tsc configs clean, vitest 767/1 skipped.
+- Honest limit: typecheck/build only. A project whose only verification is its test suite gets
+  no gate here; R18 covers suite-level repair after delivery.
+
 ## Next round starts here
 
-R16, parallel code work in isolated worktrees. Read only the roadmap entry and the files it
-names (`src/main/worktrees.ts` exists already).
+R17, lean-code gate. Read only the roadmap entry and the diff/evidence path it names
+(`checkEvidence` and the reviewer prompt in `src/main/orchestrator.ts`).
 
 
 Two honest gaps carried forward from R11:
