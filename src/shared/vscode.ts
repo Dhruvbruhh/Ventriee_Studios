@@ -50,3 +50,6 @@ export const shouldReplacePreview = (current: string | null, opening: string, di
  */
 export const activityActive = (id: string, sidebar: string | null, panel: string | null): boolean =>
   id === 'debug' ? panel === 'debug' && !sidebar : sidebar === id
+
+/** Flips a line-terminator label, so the status bar's EOL item can act as a toggle. */
+export const nextEol = (eol: 'CRLF' | 'LF'): 'CRLF' | 'LF' => (eol === 'CRLF' ? 'LF' : 'CRLF')

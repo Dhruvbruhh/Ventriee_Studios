@@ -36,7 +36,7 @@ import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugF
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, shouldReplacePreview } from '../../../shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, shouldReplacePreview } from '../../../shared/vscode'
 
 interface Tab { file: TextFile; model: monaco.editor.ITextModel; saved: string; subscription: monaco.IDisposable; view?: monaco.editor.ICodeEditorViewState | null; readOnly?: boolean; config?: EditorConfig; preview?: boolean }
 type Change = CodeChangeResult['changes'][number]
@@ -142,6 +142,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   /** A Jupyter notebook opens in the notebook view instead of as JSON. */
   const notebookTab = active?.toLowerCase().endsWith('.ipynb') ? tabs.current.get(active) ?? null : null
   const runInPanel = (label: string, command: string) => { setRun({ label, command, key: Date.now() }); setPanel('run') }
+  /** The panel remembers its last tab, so Ctrl+J reopens the panel where it was (V12). */
+  const lastPanel = useRef<'problems' | 'output' | 'debug' | 'terminal'>('problems')
+  const openPanel = (p: 'problems' | 'output' | 'debug' | 'terminal' | 'run') => { if (p !== 'run') lastPanel.current = p; setPanel(p) }
+  const togglePanel = () => setPanel((open) => (open ? null : lastPanel.current))
+  const toggleTerminal = () => setPanel((open) => (open === 'terminal' ? null : 'terminal'))
+  const closePanel = () => setPanel(null)
   const [breakpoints, setBreakpoints] = useState<Record<string, DebugBreakpoint[]>>({})
   const [debug, setDebug] = useState<{ status: 'idle' | 'starting' | 'running' | 'paused' | 'exited'; frames: DebugFrame[]; variables: DebugVariable[]; output: string; code?: number; error?: string; threads?: Array<{ id: number; name: string }>; threadId?: number }>({ status: 'idle', frames: [], variables: [], output: '' })
   const [evalText, setEvalText] = useState('')
@@ -167,6 +173,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       const types = await window.ventriee.projectTypes(project.id)
       if (!mounted.current) return
       for (const model of applyProjectTypes(project.id, types)) background.current.add(model)
+      // Only a project that actually has TypeScript/JavaScript sources advertises the count.
+      if (!types.sources.length) { setTypesInfo(''); return }
       const packages = new Set(types.libs.map((l) => l.path.split('/').slice(1, l.path.split('/')[1]?.startsWith('@') ? 3 : 2).join('/'))).size
       setTypesInfo(`TS: ${types.sources.length} files, ${packages} packages${types.truncated ? ' (limit reached)' : ''}`)
     } catch { if (mounted.current) setTypesInfo('') }
@@ -529,7 +537,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       const key = event.key.toLowerCase()
       if (key === 's') { event.preventDefault(); void save(event.shiftKey) }
       else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSidebar((cur) => (cur ? null : 'files')) }
-      else if (key === 'j' && !event.shiftKey) { event.preventDefault(); setPanel((open) => (open ? null : 'terminal')) }
+      else if (key === 'j' && !event.shiftKey) { event.preventDefault(); togglePanel() }
       else if (key === 'w' && !event.shiftKey) { event.preventDefault(); if (active) close(active) }
       else if (event.key === 'Tab') { event.preventDefault(); cycleTab() }
       else if (key === 'p' && event.shiftKey) { event.preventDefault(); setCommand(''); setPalette(true) }
@@ -542,7 +550,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       else if (key === 't' && !event.shiftKey) { event.preventDefault(); setSymbolQuery(''); setSymbolPick(true) }
       else if (event.key === '\\') { event.preventDefault(); setSplitPath((s) => (s ? null : selected.current)) }
       else if (key === 'f' && event.shiftKey) { event.preventDefault(); setSidebar('search') }
-      else if (event.code === 'Backquote') { event.preventDefault(); setPanel((open) => open === 'terminal' ? null : 'terminal') }
+      else if (event.code === 'Backquote') { event.preventDefault(); toggleTerminal() }
     }
     window.addEventListener('keydown', keys, true)
     return () => window.removeEventListener('keydown', keys, true)
@@ -895,7 +903,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'Test: Run all tests', run: () => { setSidebar('tests'); tests.run() }, disabled: !tests.runner },
     { label: 'Test: Run tests in this file', run: () => { setSidebar('tests'); tests.run({ file: active! }) }, disabled: !tests.runner || !active },
     { label: 'Test: Run the test at the cursor', run: () => { const name = tab ? testAt(tab.model.getValue(), cursor.lineNumber) : null; if (name) { setSidebar('tests'); tests.run({ name }) } else useStore.getState().notify('No test found above the cursor', 'info') }, disabled: !tests.runner || !tab },
-    { label: 'View: Toggle terminal', keys: 'Ctrl+`', run: () => setPanel((open) => open === 'terminal' ? null : 'terminal') },
+    { label: 'View: Toggle terminal', keys: 'Ctrl+`', run: () => toggleTerminal() },
     { label: 'View: Problems', run: () => setPanel('problems') },
     { label: `View: ${preview ? 'Hide' : 'Show'} preview`, run: () => { setPreview(!preview); setAsk(false) } },
     { label: 'Agent: Ask about this code', run: () => { setAsk(true); setPreview(false); setTimeout(() => document.querySelector<HTMLTextAreaElement>('[aria-label="Question for the agent"]')?.focus()) }, disabled: !tab },
@@ -915,6 +923,13 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     activate(keys[(idx + 1) % keys.length])
   }
   const eol = tab && !diff ? (tab.model.getEndOfLineSequence() === monaco.editor.EndOfLineSequence.CRLF ? 'CRLF' : 'LF') : ''
+  const toggleEol = () => {
+    const t = active ? tabs.current.get(active) : null
+    if (!t || t.model.isDisposed()) return
+    const next = nextEol(t.model.getEndOfLineSequence() === monaco.editor.EndOfLineSequence.CRLF ? 'CRLF' : 'LF')
+    t.model.pushEOL(next === 'CRLF' ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF)
+    changed()
+  }
   const hasRight = preview || ask
   const sep = navigator.platform.startsWith('Win') ? '\\' : '/'
   const absOf = (p: string) => project.path.replace(/[\\/]+$/, '') + sep + p.replace(/\//g, sep)
@@ -993,14 +1008,14 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         {loading ? <div className="editor-loading" role="status">Opening file…</div> : null}</div>
       {panel || run ? <section className={`code-panel${panelFull ? ' max' : ''}`} aria-label="Panel" style={{ display: panel ? undefined : 'none' }}>
         {panel ? <ResizeHandle axis="y" label="Resize the bottom panel" size={panelH} dragging={panelDragging} onPointerDown={panelDown} onNudge={panelNudge} onReset={panelReset} /> : null}
-        <div className="code-panel-tabs" role="tablist"><button role="tab" aria-selected={panel === 'problems'} className={panel === 'problems' ? 'on' : ''} onClick={() => setPanel('problems')}>Problems <span className="badge">{problems.length}</span></button>
-          <button role="tab" aria-selected={panel === 'output'} className={panel === 'output' ? 'on' : ''} onClick={() => setPanel('output')}>Output</button>
-          <button role="tab" aria-selected={panel === 'debug'} className={panel === 'debug' ? 'on' : ''} onClick={() => setPanel('debug')}>Debug Console{debugLive ? <span className="badge">{debug.status}</span> : null}</button>
-          <button role="tab" aria-selected={panel === 'terminal'} className={panel === 'terminal' ? 'on' : ''} onClick={() => setPanel('terminal')}>Terminal</button>
+        <div className="code-panel-tabs" role="tablist"><button role="tab" aria-selected={panel === 'problems'} className={panel === 'problems' ? 'on' : ''} onClick={() => openPanel('problems')}>Problems <span className="badge">{problems.length}</span></button>
+          <button role="tab" aria-selected={panel === 'output'} className={panel === 'output' ? 'on' : ''} onClick={() => openPanel('output')}>Output</button>
+          <button role="tab" aria-selected={panel === 'debug'} className={panel === 'debug' ? 'on' : ''} onClick={() => openPanel('debug')}>Debug Console{debugLive ? <span className="badge">{debug.status}</span> : null}</button>
+          <button role="tab" aria-selected={panel === 'terminal'} className={panel === 'terminal' ? 'on' : ''} onClick={() => openPanel('terminal')}>Terminal</button>
           {run ? <button role="tab" aria-selected={panel === 'run'} className={panel === 'run' ? 'on' : ''} onClick={() => setPanel('run')} title={run.command}>{run.label}</button> : null}
           <span className="grow" />{panel === 'terminal' && shellList.length > 1 ? <select className="shell-pick" aria-label="Shell for the terminal" value={shellList.some((s) => s.id === terminalShell) ? terminalShell : 'default'} onChange={(e) => void guard(() => window.ventriee.saveSettings({ terminalShell: e.target.value }))}>{shellList.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select> : null}
           <button className="tab-close" onClick={() => setPanelFull(!panelFull)} aria-label={panelFull ? 'Restore panel size' : 'Maximize panel'} title={panelFull ? 'Restore panel size' : 'Maximize panel'}>{panelFull ? '▣' : '⤢'}</button>
-          <button className="tab-close" aria-label="Close panel" onClick={() => setPanel(null)}><IconClose width={12} height={12} aria-hidden /></button></div>
+          <button className="tab-close" aria-label="Close panel" onClick={closePanel}><IconClose width={12} height={12} aria-hidden /></button></div>
         {run ? <div className="code-run" style={{ display: panel === 'run' ? undefined : 'none' }}><TerminalView key={run.key} projectId={project.id} slot={`run-${run.key}`} label={run.label} command={run.command} closeOnUnmount /></div> : null}
         {panel === 'run' ? null : panel === 'output' ? <OutputView projectId={project.id} slot={run ? `run-${run.key}` : 'panel-term-1'} />
           : panel === 'terminal' ? <div className="code-terminal-pane">
@@ -1043,15 +1058,15 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
             <span>{p.message}</span><span className="dim">{p.path}:{p.line}</span></button>) : <p className="code-empty">No problems in open files. Diagnostics come from Monaco's built-in TypeScript, JavaScript, JSON, CSS and HTML support.</p>}</div>}
       </section> : null}
       <footer className="code-status"><span className="code-status-left">
-        {git?.repository ? <button className="status-btn" onClick={() => { setGitTick((t) => t + 1); setRevision((v) => v + 1) }} title={`Branch ${git.branch}; click to sync`}><IconFlow width={12} height={12} /> {git.branch}{git.ahead || git.behind ? ` ${git.ahead}↑${git.behind}↓` : ''}</button> : null}
+        {git?.repository ? <button className="status-btn" onClick={() => setSidebar('git')} title={`Branch ${git.branch}; click to open Source Control`}><IconFlow width={12} height={12} /> {git.branch}{git.ahead || git.behind ? ` ${git.ahead}↑${git.behind}↓` : ''}</button> : null}
         <button className="status-btn" onClick={() => setPanel((open) => open === 'problems' ? null : 'problems')} aria-label={`${problems.length} problems`}>{errors} errors · {problems.length - errors} warnings</button>
-        <button className="status-btn" onClick={() => setPanel((open) => open === 'terminal' ? null : 'terminal')}>Terminal</button>
+        <button className="status-btn" onClick={toggleTerminal}>Terminal</button>
         <button className="status-btn" onClick={openTasks} title="Run a task from tasks.json, package.json, Makefile, Go or Cargo">Tasks</button>
         <button className="status-btn" onClick={() => { setCommand(''); setPalette(true) }} title="Command palette (Ctrl+Shift+P)">Commands</button>
         <span>{busy ? 'Saving…' : tab && tab.saved !== tab.model.getValue() ? 'Unsaved changes' : 'Saved'}</span>
       </span><span className="grow" />{blame ? <span className="status-blame" title={blame}>{blame}</span> : null}{typesInfo ? <span title="Files and installed packages the TypeScript service knows about">{typesInfo}</span> : null}{languageStatus}<span ref={vimStatus} className="vim-status" aria-live="polite" /><span>Ln {cursor.lineNumber}, Col {cursor.column}</span>
         <span>{tab?.config?.indentStyle === 'tab' ? `Tabs: ${tab.config.indentSize ?? 2}` : `Spaces: ${tab?.config?.indentSize ?? 2}`}</span>
-        <span>{eol}</span><span>UTF-8{tab?.file.bom ? ' BOM' : ''}</span>
+        <button className="status-btn" onClick={toggleEol} disabled={!eol} title="Click to switch line endings">{eol || 'LF'}</button><span>UTF-8{tab?.file.bom ? ' BOM' : ''}</span>
         <select aria-label="Editor language" value={tab?.model.getLanguageId() ?? 'plaintext'} disabled={!tab || Boolean(diff)} onChange={(e) => { if (tab) { monaco.editor.setModelLanguage(tab.model, e.target.value); changed() } }}>
           {editorLanguages().sort((a, b) => a.id.localeCompare(b.id)).map((lang) => <option value={lang.id} key={lang.id}>{lang.aliases?.[0] ?? lang.id}</option>)}
         </select>

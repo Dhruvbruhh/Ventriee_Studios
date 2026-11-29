@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, shouldReplacePreview } from '../src/shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, nextEol, shouldReplacePreview } from '../src/shared/vscode'
 
 describe('activity bar', () => {
   it('lists views in VS Code top order, with the extras after the core six', () => {
@@ -47,5 +47,12 @@ describe('preview tab rule', () => {
   })
   it('does nothing when there is no preview', () => {
     expect(shouldReplacePreview(null, 'b.ts', false)).toBe(false)
+  })
+})
+
+describe('status bar EOL toggle', () => {
+  it('flips CRLF to LF and back', () => {
+    expect(nextEol('CRLF')).toBe('LF')
+    expect(nextEol('LF')).toBe('CRLF')
   })
 })

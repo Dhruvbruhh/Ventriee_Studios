@@ -27,6 +27,8 @@ interface UiState {
   chatDraft: string
   draft: string
   toast: { text: string; kind: 'info' | 'error' } | null
+  /** Recent notices, for the status-bar bell dropdown. */
+  toasts: Array<{ text: string; kind: 'info' | 'error'; at: number }>
   setSnapshot: (s: Snapshot) => void
   select: (id: string | null) => void
   setRailTab: (tab: RailTab) => void
@@ -39,6 +41,7 @@ interface UiState {
   setDraft: (text: string) => void
   notify: (text: string, kind?: 'info' | 'error') => void
   dismissToast: () => void
+  clearToasts: () => void
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -46,7 +49,7 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null
 export function resetStudio() {
   if (toastTimer) clearTimeout(toastTimer)
   useStore.setState({ snapshot: null, ready: false, selectedAgentId: null, panel: 'none',
-    output: {}, chatStream: {}, chatDraft: '', draft: '', toast: null, editorDirty: false })
+    output: {}, chatStream: {}, chatDraft: '', draft: '', toast: null, toasts: [], editorDirty: false })
 }
 
 export const useStore = create<UiState>((set, get) => ({
@@ -62,6 +65,7 @@ export const useStore = create<UiState>((set, get) => ({
   chatDraft: '',
   draft: '',
   toast: null,
+  toasts: [],
   setSnapshot: (snapshot) => set({ snapshot, ready: true }),
   select: (selectedAgentId) => set({ selectedAgentId }),
   setRailTab: (railTab) => set({ railTab }),
@@ -82,10 +86,11 @@ export const useStore = create<UiState>((set, get) => ({
   setDraft: (draft) => set({ draft }),
   notify: (text, kind = 'info') => {
     if (toastTimer) clearTimeout(toastTimer)
-    set({ toast: { text, kind } })
+    set({ toast: { text, kind }, toasts: [...get().toasts, { text, kind, at: Date.now() }].slice(-20) })
     toastTimer = setTimeout(() => set({ toast: null }), 5200)
   },
-  dismissToast: () => set({ toast: null })
+  dismissToast: () => set({ toast: null }),
+  clearToasts: () => set({ toasts: [] })
 }))
 
 export async function guard<T>(work: () => Promise<T>, success?: string): Promise<T | null> {
