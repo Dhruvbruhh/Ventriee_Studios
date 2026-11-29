@@ -220,10 +220,14 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
     if (!project || !draft.trim() || sending) return
     setSending(true)
     const text = draft.trim()
-    await guard(() => window.ventriee.chatSend({
+    const sent = await guard(() => window.ventriee.chatSend({
       projectId: project.id, text, images: attach.paths,
       engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint
     }))
+    if (!sent) {
+      setSending(false)
+      return
+    }
     setDraft(''); attach.clear()
     // Autopilot carries the same message straight through to a running build. The reply
     // is already in the chat, so the run reports in a line instead of asking for a click.
