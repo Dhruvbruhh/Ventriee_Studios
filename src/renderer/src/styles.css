@@ -1206,7 +1206,7 @@
     display: flex; align-items: center; gap: 7px;
     margin: 0; padding: 12px 20px 10px;
     border-bottom: 1px solid var(--line-soft);
-    font-size: 11px; color: var(--muted);
+    font-size: 11px; color: var(--text-dim); font-weight: 550;
   }
   .stage-dot {
     width: 6px; height: 6px; border-radius: 99px; flex: none;

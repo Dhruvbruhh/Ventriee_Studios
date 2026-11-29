@@ -23,6 +23,8 @@ visual review of screenshots.
   FIXED: track now has a visible outlined fill.
 - Office: the Office/List toggle had no distinguishable selected state. FIXED:
   the `.on` state now uses a stronger accent fill, border, and font weight.
+- Chat/plan: the "Step 1 of 6" progress indicator was faint. FIXED: bumped its
+  color to `--text-dim` and weight to 550, so it reads clearly.
 - Office/Dashboard: bottom hint text (`command-foot`) and ghost links were low
   contrast. FIXED: hint text and kbd bumped from faint to muted/dim; ghost links
   now underline on hover.
