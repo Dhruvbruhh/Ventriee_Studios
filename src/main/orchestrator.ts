@@ -35,6 +35,7 @@ import { securityDigest } from '../shared/security'
 import { complianceDigest } from '../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import { a11yDigest, type A11yReport } from '../shared/a11y'
+import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import type {
   Clarification,
   Agent,
@@ -960,7 +961,20 @@ Leave "team" out when the existing roles cover the brief.`
         this.log(project.id, agent.id, task.id, 'error', `Security scan skipped: ${(error as Error).message}`)
       }
     }
-    let prompt = this.taskPrompt({ ...project, path: cwd }, task, { ...agent, ...run }, team, contextBlock, dependencyContext, inbox, skills, securityBlock)
+    const improved = await this.improveTaskPrompt(project, task, agent)
+    if (improved) this.log(project.id, agent.id, task.id, 'note', improved.summary)
+    let prompt = this.taskPrompt(
+      { ...project, path: cwd },
+      task,
+      { ...agent, ...run },
+      team,
+      contextBlock,
+      dependencyContext,
+      inbox,
+      skills,
+      securityBlock,
+      improved?.text
+    )
     const url = this.deps.previewUrl?.(project.id)
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
       prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
@@ -1354,7 +1368,8 @@ Leave "team" out when the existing roles cover the brief.`
     dependencyContext: string,
     inbox: Array<{ sender: string; content: string }>,
     skills: Array<{ name: string; description: string; path: string }>,
-    securityBlock = ''
+    securityBlock = '',
+    improved = ''
   ) {
     const roster = team.map((a) => `- ${a.name} (${a.role}, ${a.title})`).join('\n')
     // A CLI session edits the workspace itself; an HTTP model cannot reach disk,
@@ -1392,11 +1407,14 @@ Only message when it changes their work.`
 
 You are ${agent.name}, ${agent.title} at Ventriee Studios, working on the project "${project.name}" inside ${project.path}.
 
-## Task
+${
+  improved ||
+  `## Task
 ${task.description}
 
 ## Acceptance criteria
-${task.acceptance}
+${task.acceptance}`
+}
 ${reviewNotes(task.status, task.review)}
 ## Phase
 ${task.phase}
@@ -1423,6 +1441,59 @@ ${securityBlock}
 ## Rules
 ${rules}
 `
+  }
+
+  /**
+   * R14: the dispatch hop. One rewrite on the configured optimizer model when there
+   * is one, then the constraint pass that keeps the owner's text verbatim. Any
+   * failure falls back to the local pass: a prompt hop must never block the work.
+   */
+  private async improveTaskPrompt(project: Project, task: Task, agent: Agent) {
+    const s = this.deps.store.settings()
+    if (s.promptImprove === false) return null
+    let improved: string | null = null
+    let note = ''
+    const choice = s.optimizerModel
+      ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint || defaultEndpoint(s.optimizerEngine) }
+      : null
+    if (choice && (isCliEngine(choice.engine) || this.deps.creds.configured(choice.engine))) {
+      try {
+        const result = await runEngine(
+          {
+            engine: choice.engine,
+            model: choice.model,
+            endpoint: choice.endpoint,
+            system: IMPROVE_SYSTEM,
+            prompt: `Task: ${task.title}\n\nRequirement as written:\n${task.description}\n\nAcceptance criteria:\n${task.acceptance}`,
+            cwd: project.path,
+            maxTokens: 900,
+            timeoutMs: 90_000,
+            stallMs: 45_000
+          },
+          this.deps.creds
+        )
+        if (result.ok && result.text.trim()) improved = result.text
+        else note = result.error ?? 'the model returned nothing'
+      } catch (error) {
+        note = (error as Error).message
+      }
+    } else {
+      note = s.optimizerModel ? `optimizer engine ${s.optimizerEngine} is not configured` : 'no optimizer model set'
+    }
+    try {
+      return improveRequirement({
+        title: task.title,
+        description: task.description,
+        acceptance: task.acceptance,
+        improved,
+        note,
+        maxTokens: s.promptImproveBudget
+      })
+    } catch (error) {
+      // Never let the hop stop the task: the unimproved text is still a valid prompt.
+      this.log(project.id, agent.id, task.id, 'error', `Prompt improvement skipped: ${(error as Error).message}`)
+      return null
+    }
   }
 
   // ------------------------------------------------------------------ evidence

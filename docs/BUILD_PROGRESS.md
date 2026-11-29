@@ -685,3 +685,28 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - The owner note names who was hired, so a team change is never silent.
 - Tests: `tests/dynamic-team.test.ts` (10: validation, plan parsing, hiring, restart memory,
   disabled role). Gates: both tsc configs clean, vitest 728 passed / 1 skipped.
+
+### Round 8 — 2026-11-29 — prompt improvement at every hop (R14)
+
+- Every task prompt the orchestrator dispatches now goes through one improvement step
+  (`src/main/promptImprove.ts`). The owner's requirement and acceptance criteria stay in the
+  prompt verbatim; the improvement is an extra block beside them, so a bad rewrite can only
+  add instruction and can never delete a requirement.
+- Real constraint preservation: the hop extracts the clauses that carry an obligation and
+  the literals inside them (identifiers, numbers, `900px`, number words like "three"). A
+  rewrite that drops a literal, or keeps under 60% of a clause's own words, gets that clause
+  put back under "Constraints carried from the original". A paraphrase that keeps the
+  meaning passes. Tests caught two real mistakes here: comparing modality words only flagged
+  every paraphrase, and "three" was not treated as a literal.
+- The rewrite is capped by its own token budget (default 700, settable), never counting the
+  verbatim requirement. With no optimizer model configured, or on any engine failure, a
+  local pass restates the constraints instead, so the hop works with no paid call at all.
+- Wired into `runTask`, the single place a dispatched prompt is built, so planner and manual
+  assignment paths both get it. With the setting off the prompt is byte-identical to before.
+  Each hop writes one run-log line naming the source, the token count, obligations kept and
+  restored, and why no model rewrite happened.
+- Settings: "Improve every task prompt" (on by default, older settings rows read as on) and
+  the budget, in the Prompt optimizer section.
+- Tests: `tests/prompt-improve.test.ts` (17) and `tests/orchestrator-improve.test.ts` (3, the
+  real dispatch path with a faked engine). Gates: both tsc configs clean, vitest 748 passed
+  / 1 skipped.

@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R13 (dynamic team per project) is done. The owner's R12 to R21 block is the live queue:
-R14 is next, prompt improvement at every hop.
+R14 (prompt improvement at every hop) is done. The owner's R12 to R21 block is the live
+queue: R15 is next, the context compiler.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 728 passed, 1 skipped (123 files passed, 1 skipped)
+- `npx vitest run`: 748 passed, 1 skipped (125 files passed, 1 skipped)
 
 ## Round log
 
@@ -108,7 +108,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R11 Pre-run cost forecast
 - [x] R12 Autopilot: one message to a finished result (R12a-R12d)
 - [x] R13 Dynamic team per project
-- [ ] R14 Prompt improvement at every hop
+- [x] R14 Prompt improvement at every hop
 - [ ] R15 Context compiler
 - [ ] R16 Parallel code work in isolated worktrees
 - [ ] R17 Lean-code gate
@@ -232,9 +232,53 @@ The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 
 - Tests: `tests/dynamic-team.test.ts` (11). Gates: both tsc configs clean, vitest 728
   passed / 1 skipped.
 
+## Round 8 (2026-11-29): R14 prompt improvement at every hop (Part 4)
+
+- `src/main/promptImprove.ts` is the hop. `improveRequirement` always emits the owner's
+  `description` and `acceptance` verbatim, then an "Improved instructions" block. The
+  requirement block can only gain instruction; it can never lose a requirement.
+- Two sources for the improved block. With an optimizer model configured (the existing
+  Settings → Prompt optimizer field), `IMPROVE_SYSTEM` asks for one tightened instruction.
+  With no model, or a model that fails, an unusable rewrite or a thin one, a local pass
+  restates the constraints instead. No paid call is required for the hop to work.
+- Constraint preservation is real, not a claim. `hardConstraints` pulls the clauses that
+  carry an obligation (must/never/only/at most/exactly/required...) and records the
+  literals inside them (backticked identifiers, numbers, `900px`, and number words like
+  "three"). `lostObligations` flags a rewrite that dropped a literal outright, or kept
+  fewer than 60% of the clause's own words, so a paraphrase that keeps the substance
+  ("never log the key" → "Do not ever write the key to a log") passes while a dropped rule
+  does not. Restored clauses are re-inserted under "Constraints carried from the original".
+  Comparing only modality words flagged every paraphrase (caught by tests), and a number
+  written as a word was not treated as a literal (also caught).
+- Token budget: `promptImproveBudget` (default 700) caps the rewrite only, never the
+  verbatim requirement. `trimToBudget` keeps whole lines in order and cuts a single
+  over-long paragraph at a word boundary. A missing, zero, negative or non-finite budget
+  falls back to the default rather than disabling the cap.
+- Wired into `runTask`, the one place every dispatched task prompt is built, so planner and
+  manual assignment both go through it. `taskPrompt` takes the improved block and uses it
+  in place of the raw Task/Acceptance section; with the hop off the prompt is byte-identical
+  to before. Each hop writes one run-log line: source, token count, budget, obligations
+  kept, how many were restored, and why no model rewrite happened.
+- Failure never blocks work: a missing engine, a thrown error or an empty rewrite falls
+  back to the local pass, and the hop is wrapped so that a bug in it leaves the original
+  prompt untouched.
+- Settings: `promptImprove` (on by default, read as `!== false` so an older settings row
+  means on) and `promptImproveBudget`, with a Switch and the explanation in the existing
+  Prompt optimizer section of Settings.
+- Tests: `tests/prompt-improve.test.ts` (17: constraint extraction, paraphrase tolerance,
+  literal loss, budget trimming, verbatim guarantee, restore path, thin and fenced rewrites,
+  nonsense budgets) and `tests/orchestrator-improve.test.ts` (3: the real dispatch path with
+  a faked engine, asserting the worker prompt carries the requirement verbatim plus the
+  restored constraints, the local pass with no key, and byte-identical old shape with the
+  hop off). Gates: both tsc configs clean, vitest 748 passed / 1 skipped.
+- Honest limit: the hop runs before dispatch, so a rework retry (which re-enters `runTask`)
+  gets a fresh improvement rather than reusing the first. That is deliberate, the retry
+  brief usually differs, but it costs one optimizer call per attempt when one is configured.
+
 ## Next round starts here
 
-R14, prompt improvement at every hop. Read only the roadmap entry and the files it names.
+R15, the context compiler. Read only the roadmap entry and the files it names.
+
 
 Two honest gaps carried forward from R11:
 

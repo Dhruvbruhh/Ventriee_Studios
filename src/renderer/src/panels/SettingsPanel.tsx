@@ -944,6 +944,18 @@ function RunPolicy() {
         {settings.optimizerModel ? <button className="btn tiny" onClick={() => void update({ optimizerModel: '' })}>Use planner</button> : null}
       </div>
 
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Improve every task prompt</div>
+          <div className="kv-row-sub">
+            Each task sent to a worker keeps the owner's requirement word for word, then adds a rewritten
+            instruction capped at {settings.promptImproveBudget || 700} tokens. With no optimizer model set, a
+            local pass restates the constraints instead of paying for a rewrite.
+          </div>
+        </div>
+        <Switch on={settings.promptImprove !== false} onClick={() => void update({ promptImprove: settings.promptImprove === false })} label="Improve every task prompt" />
+      </div>
+
       <div className="section-label space-above">Inline completions</div>
       <div className="kv-row">
         <div className="kv-row-main">

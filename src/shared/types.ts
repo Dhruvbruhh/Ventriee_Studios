@@ -704,6 +704,10 @@ export interface AppSettings {
   runMode: 'sequential' | 'hybrid' | 'parallel'
   /** MCP servers offered to Claude Code workers (passed with --mcp-config). */
   mcpServers: McpServer[]
+  /** Improve every task prompt before dispatch (verbatim requirement plus a capped rewrite). */
+  promptImprove: boolean
+  /** Tokens allowed for the rewrite part of a task prompt. */
+  promptImproveBudget: number
   /** Model that runs Enhance (often a local Ollama model). Empty model means "use the planner". */
   optimizerEngine: EngineKind
   optimizerModel: string
