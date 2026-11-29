@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 
 Built-in conductor (C1–C8) checklist:
 
