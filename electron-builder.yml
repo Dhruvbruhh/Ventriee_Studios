@@ -9,6 +9,9 @@ directories:
 files:
   - out/**
   - package.json
+  # CUDA builds of node-llama-cpp are ~500 MB and never used (the conductor runs
+  # on CPU, or Vulkan/Metal/ARM). Keep the smaller cpu/vulkan/metal/arm payloads.
+  - "!**/node_modules/@node-llama-cpp/*cuda*/**"
 
 extraResources:
   # Runs Jupyter kernels for notebooks (with the owner's Python and jupyter_client).
@@ -17,12 +20,16 @@ extraResources:
   # The running window reads this; the exe and shortcuts get the .ico.
   - from: build/icon.png
     to: icon.png
+  # The built-in conductor's model, shipped next to the executable.
+  - from: resources/models/conductor.gguf
+    to: models/conductor.gguf
 
 asar: true
-# node-llama-cpp ships native .node and llama.cpp binaries that must be read
-# straight from disk (they cannot run from inside an asar archive).
+# node-llama-cpp and its per-platform binaries must be read straight from disk
+# (they cannot run from inside an asar archive).
 asarUnpack:
   - "**/node_modules/node-llama-cpp/**"
+  - "**/node_modules/@node-llama-cpp/**"
 compression: normal
 # node-pty is N-API and ships prebuilt binaries per platform, so nothing needs
 # compiling against Electron's headers (which would require C++ build tools).

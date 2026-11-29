@@ -216,3 +216,50 @@ export function compressDet(context: string, budgetTokens: number): string {
   const tail = Math.floor(budgetChars * 0.35)
   return `${context.slice(0, head)}\n… [context compressed] …\n${context.slice(-tail)}`
 }
+
+// ------------------------------------------------------------------ guards
+// The model is a tiny, imperfect planner, so the results it produces get a
+// last-pass deterministic guard below. These run after the model answers and
+// before the decision is used, so a bad recommendation can never stall or burn
+// the app.
+
+/**
+ * `needs` must reference the title of an earlier task in the same plan. Drop
+ * any entry that doesn't (the model sometimes puts deliverables in there).
+ */
+export function sanitizePlanNeeds(plan: ConductorPlan): ConductorPlan {
+  const titles = plan.tasks.map((t) => t.title)
+  return {
+    tasks: plan.tasks.map((t, i) => ({
+      ...t,
+      needs: t.needs.filter((n) => titles.slice(0, i).includes(n))
+    }))
+  }
+}
+
+const AUTH_RE = /(401|403|unauthorized|forbidden|invalid api key|auth)/i
+const INFRA_RE = /(429|rate ?limit|quota|too many|502|503|504|bad gateway|service unavailable|overloaded|temporarily unavailable|5\d\d)/i
+
+/**
+ * Guard the model's recovery decision. The model is a tiny model and tends to
+ * say "retry" on the same engine for any error. The rules:
+ *   - auth errors (401/403) are never transient -> ask the owner;
+ *   - rate limit / quota / 5xx is infrastructure, not a bad engine -> fall
+ *     back to an untried engine if one exists, else wait;
+ *   - never retry the same engine more than once.
+ */
+export function recoverGuard(d: ConductorRecover, error: string, tried: string[], engines: ModelOption[] = []): ConductorRecover {
+  if (AUTH_RE.test(error)) {
+    return { action: 'ask', note: 'The engine rejected the credentials (401/403); ask the owner to fix them.' }
+  }
+  const untriedExists = engines.some((e) => !tried.includes(e.model))
+  if (INFRA_RE.test(error)) {
+    if (untriedExists) return { action: 'fallback', note: 'Rate limit or server error; switch to another engine.' }
+    return { action: 'wait', note: 'Rate limit or server error and no other engine left; save state and wait.' }
+  }
+  if (d.action === 'retry' && tried.length >= RETRY_ATTEMPTS) {
+    if (untriedExists) return { action: 'fallback', note: 'Already retried this engine; move to another engine.' }
+    return { action: 'wait', note: 'Already retried and no other engine left; save state and wait.' }
+  }
+  return d
+}

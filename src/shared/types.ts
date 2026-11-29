@@ -790,6 +790,8 @@ export interface ConductorStatus {
   tokensPerSec: number | null
   /** The last job it ran, or null. */
   lastJob: string | null
+  /** KV cache quantization actually in use (Q8_0 or F16), when loaded. */
+  kvCacheType: string | null
 }
 
 export type ArtifactKind =

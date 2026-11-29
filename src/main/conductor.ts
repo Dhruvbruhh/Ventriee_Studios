@@ -20,7 +20,7 @@ import { CONDUCTOR_SYSTEM } from './conductor-prompt'
 import {
   PLAN_SCHEMA, ROUTE_SCHEMA, RECOVER_SCHEMA, COMPRESS_SCHEMA,
   parseJsonObject, parsePlanShape, parseRouteShape, parseRecoverShape, parseCompressShape,
-  planDet, routeDet, recoverDet, compressDet,
+  planDet, routeDet, recoverDet, compressDet, sanitizePlanNeeds, recoverGuard,
   type ConductorPlan, type ConductorRoute, type ConductorRecover, type ConductorTask
 } from './conductor-core'
 
@@ -61,6 +61,9 @@ export class Conductor {
   private rssMbAfter: number | null = null
   private tokensPerSec = 0
   private lastJob: string | null = null
+  private kvCacheType: string | null = null
+  /** Serializes disposal so two unload paths never dispose the same objects twice. */
+  private disposing: Promise<void> | null = null
 
   constructor(private opts: ConductorOptions) {}
 
@@ -83,7 +86,8 @@ export class Conductor {
       rssMbBefore: this.rssMbBefore,
       rssMbAfter: this.rssMbAfter,
       tokensPerSec: this.tokensPerSec > 0 ? this.tokensPerSec : null,
-      lastJob: this.lastJob
+      lastJob: this.lastJob,
+      kvCacheType: this.kvCacheType
     }
   }
 
@@ -110,10 +114,24 @@ export class Conductor {
         // CPU-only unless the owner turned auto on; no VRAM is used otherwise.
         gpuLayers: gpu ? 'auto' : 0
       })
-      // One sequence; KV cache quantized to q8 to save RAM when the library supports it.
-      const ctxOptions: LlamaContextOptions = { sequences: 1, threads }
-      this.context = await this.llm.createContext({ ...ctxOptions, experimentalKvCacheValueType: 'Q8_0' })
-        .catch(() => this.llm!.createContext(ctxOptions))
+      // One sequence, 2048-token window, small batch; the KV cache is quantized
+      // to q8 to save RAM when the library supports it (falls back to F16).
+      // Quantized KV requires flash attention, which also lowers memory, so it
+      // is enabled (not "auto") to guarantee the q8 path is taken.
+      const ctxOptions: LlamaContextOptions = {
+        sequences: 1,
+        threads,
+        contextSize: CONTEXT_SIZE,
+        batchSize: 256,
+        flashAttention: true
+      }
+      try {
+        this.context = await this.llm.createContext({ ...ctxOptions, experimentalKvCacheValueType: 'Q8_0' })
+        this.kvCacheType = 'Q8_0'
+      } catch {
+        this.context = await this.llm.createContext(ctxOptions)
+        this.kvCacheType = 'F16'
+      }
       this.grammars.set('plan', new Llama.LlamaJsonSchemaGrammar(this.llama, PLAN_SCHEMA))
       this.grammars.set('route', new Llama.LlamaJsonSchemaGrammar(this.llama, ROUTE_SCHEMA))
       this.grammars.set('recover', new Llama.LlamaJsonSchemaGrammar(this.llama, RECOVER_SCHEMA))
@@ -126,7 +144,7 @@ export class Conductor {
       this.rssMbAfter = this.rssMb()
       return true
     } catch {
-      this.unloadNow()
+      await this.disposeNow()
       return false
     }
   }
@@ -135,8 +153,13 @@ export class Conductor {
     return Math.round(process.memoryUsage().rss / 1024 / 1024)
   }
 
-  /** Free the model and its cache: releases most of the RAM it used. */
-  private unloadNow() {
+  /** Free the model and its cache by disposing the native handles in order. */
+  private disposeNow(): Promise<void> {
+    if (this.disposing) return this.disposing
+    const session = this.session
+    const context = this.context
+    const llm = this.llm
+    const llama = this.llama
     this.session = null
     this.context = null
     this.llm = null
@@ -144,18 +167,29 @@ export class Conductor {
     this.grammars.clear()
     this.loaded = false
     this.rssMbAfter = null
+    this.kvCacheType = null
     this.loading = null
+    const work = (async () => {
+      try { await session?.dispose() } catch { /* already gone */ }
+      try { await context?.dispose() } catch { /* already gone */ }
+      try { await llm?.dispose() } catch { /* already gone */ }
+      try { await llama?.dispose() } catch { /* already gone */ }
+    })()
+    this.disposing = work.finally(() => { this.disposing = null })
+    return this.disposing
   }
 
-  unload() {
+  /** Unload, waiting for any in-flight job to finish first. */
+  async unload() {
     if (this.idleTimer) clearTimeout(this.idleTimer)
     this.idleTimer = null
-    this.unloadNow()
+    await this.queue.catch(() => undefined)
+    await this.disposeNow()
   }
 
   private touchIdle() {
     if (this.idleTimer) clearTimeout(this.idleTimer)
-    this.idleTimer = setTimeout(() => this.unloadNow(), this.opts.idleMs ?? IDLE_UNLOAD_MS)
+    this.idleTimer = setTimeout(() => { void this.unload() }, this.opts.idleMs ?? IDLE_UNLOAD_MS)
     if (this.idleTimer.unref) this.idleTimer.unref()
   }
 
@@ -191,7 +225,10 @@ export class Conductor {
   }
 
   plan(intent: string): Promise<ConductorPlan> {
-    return this.run('plan', intent, (o) => parsePlanShape(o), () => planDet(intent))
+    return this.run('plan', intent, (o) => {
+      const plan = parsePlanShape(o)
+      return plan ? sanitizePlanNeeds(plan) : null
+    }, () => planDet(intent))
   }
 
   route(task: ConductorTask, engines: ModelOption[]): Promise<ConductorRoute | null> {
@@ -199,9 +236,12 @@ export class Conductor {
     return this.run('route', body, (o) => parseRouteShape(o), () => routeDet(task, engines))
   }
 
-  recover(task: { title: string }, error: string, tried: string[]): Promise<ConductorRecover> {
+  recover(task: { title: string }, error: string, tried: string[], engines: ModelOption[] = []): Promise<ConductorRecover> {
     const body = JSON.stringify({ title: task.title, error, tried })
-    return this.run('recover', body, (o) => parseRecoverShape(o), () => recoverDet(task, error, tried))
+    return this.run('recover', body, (o) => {
+      const rec = parseRecoverShape(o)
+      return rec ? recoverGuard(rec, error, tried, engines) : null
+    }, () => recoverDet(task, error, tried))
   }
 
   compress(context: string, budgetTokens: number): Promise<string> {

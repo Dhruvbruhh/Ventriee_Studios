@@ -1477,19 +1477,31 @@ router/planner, so a bad reply never breaks a run.
 - Wire-in: `src/main/orchestrator.ts` (route/recover/compress when available).
 - Settings: "Built-in conductor" switch + GPU auto/off + status line in Run policy.
 
-**RAM numbers**
-- Context capped at 2048 tokens, one sequence, CPU-only by default (GPU only on
-  "Auto"), threads = min(4, physical cores), mmap on, no mlock, KV cache
-  quantized to q8 when the library supports it.
-- The model loads lazily on first use and unloads after 90 s idle, freeing its
-  RAM. A ~0.5–3B Q4/Q8 GGUF uses roughly 0.5–2 GB while loaded.
+**RAM numbers (measured, Qwen2.5-0.5B-Instruct Q4_K_M on CPU)**
+- Context 2048 tokens, one sequence, `batchSize 256`, flash attention enabled,
+  threads = min(4, physical cores), mmap on, no mlock. The KV cache is
+  quantized to q8 (confirmed `kvCacheType` = `Q8_0`); q8 requires flash
+  attention, which is also what keeps the delta low.
+- Measured RSS: ~72 MB before load, ~280 MB loaded, peak during `plan()` ~636 MB
+  (target < 700 MB). After `unload()` the native session/context/model/llama are
+  disposed in order and RSS returns to ~168 MB (within 150 MB of the baseline).
+- The model loads lazily on first use and unloads after 90 s idle. A
+  ~0.5–3B Q4/Q8 GGUF runs comfortably on a 4–8 GB laptop.
 
 **How to drop in a model file**
 - Put a GGUF named `conductor.gguf` in `resources/models/` (dev) or
-  `<install dir>/resources/models/` (packaged). It is never downloaded for you.
+  `models/conductor.gguf` next to the executable (packaged; `extraResources`).
+  The release pipeline fetches and verifies the exact build via
+  `scripts/fetch-conductor-model.mjs` (URL + SHA-256 in that one script).
 - If the file is missing the conductor reports `available: false` with a reason
   and the app keeps working with the deterministic planner/router.
 
-**Tests** — `tests/conductor.test.ts` (17): schemas, fallback ladder order,
-idle unload with fake timers, missing-model path, and a real-model test guarded
-with `describe.skipIf(!existsSync(model))`.
+**Guards after the model answers**
+- `needs` is filtered to earlier task titles (`sanitizePlanNeeds`).
+- `recoverGuard`: auth errors → ask; rate limit/quota/5xx → fallback to an
+  untried engine (or wait if none); never retries the same engine more than once.
+
+**Tests** — `tests/conductor.test.ts` (23): schemas, fallback ladder order,
+`sanitizePlanNeeds`, `recoverGuard`, idle unload with fake timers, missing-model
+path, and a real-model test guarded with `describe.skipIf(!existsSync(model))`
+that also asserts RSS after unload returns within 150 MB of the baseline.

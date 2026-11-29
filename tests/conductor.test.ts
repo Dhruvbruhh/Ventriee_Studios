@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   parseJsonObject, parsePlanShape, parseRouteShape, parseRecoverShape, parseCompressShape,
-  planDet, routeDet, recoverDet, compressDet,
+  planDet, routeDet, recoverDet, compressDet, sanitizePlanNeeds, recoverGuard,
   PLAN_SCHEMA, ROUTE_SCHEMA, RECOVER_SCHEMA, COMPRESS_SCHEMA
 } from '../src/main/conductor-core'
 import { Conductor, IDLE_UNLOAD_MS } from '../src/main/conductor'
@@ -106,6 +106,61 @@ describe('deterministic fallbacks', () => {
   })
 })
 
+describe('C12: plan sanity guard', () => {
+  it('drops needs entries that are not titles of earlier tasks', () => {
+    const plan = {
+      tasks: [
+        { title: 'Research', kind: 'research' as const, prompt: 'p', needs: ['Research'] },
+        { title: 'Build', kind: 'build' as const, prompt: 'p', needs: ['We', 'Research', 'X'] },
+        { title: 'Deploy', kind: 'deploy' as const, prompt: 'p', needs: ['Build', 'Later', 'Research'] }
+      ]
+    }
+    const out = sanitizePlanNeeds(plan)
+    expect(out.tasks[0].needs).toEqual([]) // can't depend on itself
+    expect(out.tasks[1].needs).toEqual(['Research'])
+    expect(out.tasks[2].needs).toEqual(['Build', 'Research'])
+  })
+})
+
+describe('C13: recovery decision guard', () => {
+  const engines: ModelOption[] = [
+    { provider: 'p1', providerLabel: 'Local', model: 'a', free: true, configured: true },
+    { provider: 'p2', providerLabel: 'Hosted', model: 'b', free: false, configured: true }
+  ]
+
+  it('auth errors always ask the owner, whatever the model said', () => {
+    const d = { action: 'retry' as const, note: 'retry' }
+    expect(recoverGuard(d, '401 Unauthorized', [], engines).action).toBe('ask')
+    expect(recoverGuard(d, '403 forbidden', [], engines).action).toBe('ask')
+  })
+
+  it('rate limit / quota / 5xx falls back to an untried engine', () => {
+    expect(recoverGuard({ action: 'retry' as const, note: 'x' }, '429 Too Many Requests', [], engines).action).toBe('fallback')
+    expect(recoverGuard({ action: 'retry' as const, note: 'x' }, 'quota exceeded', ['a'], engines).action).toBe('fallback')
+    expect(recoverGuard({ action: 'retry' as const, note: 'x' }, '502 Bad Gateway', ['a'], engines).action).toBe('fallback')
+  })
+
+  it('rate limit with every engine tried waits instead', () => {
+    const d = recoverGuard({ action: 'retry' as const, note: 'x' }, '429 rate limit', ['a', 'b'], engines)
+    expect(d.action).toBe('wait')
+  })
+
+  it('never retries the same engine more than once', () => {
+    // One attempt so far: one retry is still within budget.
+    expect(recoverGuard({ action: 'retry' as const, note: 'x' }, 'timeout', ['a'], engines).action).toBe('retry')
+    // Already retried (two attempts): do not retry again; fall back to b.
+    expect(recoverGuard({ action: 'retry' as const, note: 'x' }, 'timeout', ['a', 'c'], engines).action).toBe('fallback')
+    // No untried engine left: wait.
+    const d2 = recoverGuard({ action: 'retry' as const, note: 'x' }, 'timeout', ['a', 'b'], engines)
+    expect(d2.action).toBe('wait')
+  })
+
+  it('allows one retry on a fresh transient failure', () => {
+    const d = recoverGuard({ action: 'retry' as const, note: 'retry' }, 'timeout', [], engines)
+    expect(d.action).toBe('retry')
+  })
+})
+
 describe('missing model path', () => {
   it('reports unavailable with a reason and never throws into the pipeline', async () => {
     const c = new Conductor({ modelPath: () => join(process.cwd(), 'definitely', 'missing.gguf'), gpu: () => 'off' })
@@ -153,21 +208,37 @@ describe('idle unload timer', () => {
 // the only test that loads the native library, so it is skipped everywhere else.
 const modelFile = join(process.cwd(), 'resources', 'models', 'conductor.gguf')
 describe.skipIf(!existsSync(modelFile))('real conductor model', () => {
-  it('loads and runs every job with valid output', async () => {
+  // CPU-only 0.5B model at ~15 tok/s: loading + four jobs can take a while.
+  it('loads, runs every job, and frees RAM on unload', async () => {
+    const rssBefore = process.memoryUsage().rss / 1048576
     const c = new Conductor({ modelPath: () => modelFile, gpu: () => 'off' })
     expect(c.available()).toBe(true)
+
     const plan = await c.plan('A landing page with a signup form')
     expect(plan.tasks.length).toBeGreaterThan(0)
+    const titles = plan.tasks.map((t) => t.title)
+    plan.tasks.forEach((t, i) => {
+      for (const n of t.needs) expect(titles.slice(0, i)).toContain(n)
+    })
+
     const route = await c.route({ title: 't', kind: 'build', prompt: 'p', needs: [] }, options)
     expect(route).not.toBeNull()
+
     const recover = await c.recover({ title: 't' }, 'timeout', [])
     expect(['retry', 'fallback', 'ask', 'wait']).toContain(recover.action)
+
     const compressed = await c.compress('a'.repeat(2000), 200)
     expect(typeof compressed).toBe('string')
+
     const status = c.status()
     expect(status.loaded).toBe(true)
     expect(status.rssMbAfter).toBeGreaterThan(0)
-    c.unload()
+    expect(status.kvCacheType).toMatch(/Q8_0|F16/)
+
+    await c.unload()
     expect(c.status().loaded).toBe(false)
-  })
+    await new Promise((r) => setTimeout(r, 300)) // let native disposal return
+    const rssAfter = process.memoryUsage().rss / 1048576
+    expect(Math.abs(rssAfter - rssBefore)).toBeLessThan(150)
+  }, 120_000)
 })

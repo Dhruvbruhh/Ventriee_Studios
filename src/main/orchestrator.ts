@@ -1281,7 +1281,7 @@ Leave "team" out when the existing roles cover the brief.`
       // it queued for when an engine is back) or ask (fail and get the owner).
       // Deterministic recovery stands in when the conductor is unavailable.
       const disposition = settings.conductorEnabled !== false && this.deps.conductor?.available()
-        ? await this.deps.conductor.recover({ title: task.title }, error, attemptedModels).catch(() => null)
+        ? await this.deps.conductor.recover({ title: task.title }, error, attemptedModels, this.deps.models()).catch(() => null)
         : null
       const ask = disposition?.action === 'ask'
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })

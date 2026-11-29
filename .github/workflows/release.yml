@@ -30,6 +30,10 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # The conductor model is not in git; fetch the exact build and verify it
+      # (fails on checksum mismatch) so the packaged app ships a valid file.
+      - name: Fetch conductor model
+        run: node scripts/fetch-conductor-model.mjs
       # The sign-in config is baked into the app at build time (electron.vite.config.ts reads
       # VITE_SUPABASE_* from the environment), so installers need these repository secrets.
       - run: |
