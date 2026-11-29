@@ -31,20 +31,35 @@ export function useClarify(projectId: string | undefined) {
   return { ask, checking, pending: Boolean(pending), panel }
 }
 
-function ClarifyPanel({ questions, onDone, onCancel }: {
-  questions: Clarification[]; onDone: (answers: Clarification[]) => void; onCancel: () => void
+/** Editable list of suggested answers, shared by the planner and autopilot question panels. */
+export function QuestionsForm({
+  heading,
+  idPrefix,
+  answersTitle,
+  cancelLabel,
+  questions,
+  onDone,
+  onCancel
+}: {
+  heading?: string
+  idPrefix: string
+  answersTitle: string
+  cancelLabel: string
+  questions: Clarification[]
+  onDone: (answers: Clarification[]) => void
+  onCancel: () => void
 }) {
   const [answers, setAnswers] = useState(questions.map((q) => q.answer))
   const answered = () => questions.map((q, i) => ({ question: q.question, answer: answers[i] }))
 
   return (
-    <section className="simple-plan" aria-label="Questions before planning">
-      <div className="simple-plan-head"><IconSpark width={14} height={14} /> A few questions before I plan</div>
+    <>
+      {heading ? <div className="simple-plan-head"><IconSpark width={14} height={14} /> {heading}</div> : null}
       {questions.map((q, i) => (
         <div key={i} className="field">
-          <label className="field-label" htmlFor={`clarify-${i}`}>{q.question}</label>
+          <label className="field-label" htmlFor={`${idPrefix}-${i}`}>{q.question}</label>
           <input
-            id={`clarify-${i}`}
+            id={`${idPrefix}-${i}`}
             className="input"
             value={answers[i]}
             onChange={(e) => setAnswers((prev) => prev.map((a, j) => (j === i ? e.target.value : a)))}
@@ -53,9 +68,27 @@ function ClarifyPanel({ questions, onDone, onCancel }: {
       ))}
       <div className="simple-plan-actions">
         <button className="btn primary" onClick={() => onDone(answered())}>Continue</button>
-        <button className="btn" onClick={() => onDone(questions)} title="Plan with the suggested answers">Use defaults</button>
-        <button className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn" onClick={() => onDone(questions)} title={answersTitle}>Use defaults</button>
+        <button className="btn" onClick={onCancel}>{cancelLabel}</button>
       </div>
+    </>
+  )
+}
+
+function ClarifyPanel({ questions, onDone, onCancel }: {
+  questions: Clarification[]; onDone: (answers: Clarification[]) => void; onCancel: () => void
+}) {
+  return (
+    <section className="simple-plan" aria-label="Questions before planning">
+      <QuestionsForm
+        heading="A few questions before I plan"
+        idPrefix="clarify"
+        answersTitle="Plan with the suggested answers"
+        cancelLabel="Cancel"
+        questions={questions}
+        onDone={onDone}
+        onCancel={onCancel}
+      />
     </section>
   )
 }

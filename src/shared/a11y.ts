@@ -12,7 +12,7 @@
  * and never says so.
  */
 
-import { SEVERITY_ORDER, summarize, type Severity } from './security'
+import { bySeverity, summarize, type Severity } from './security'
 
 export interface A11yCriterion {
   id: string
@@ -506,7 +506,7 @@ export function parseSnapshot(text: string): PageSnapshot | null {
 /** Compact text for a reviewer prompt. Evidence, with the disclaimer attached. */
 export function a11yDigest(report: A11yReport): string {
   if (!report.ran) return `Rendered accessibility audit did not run: ${report.reason}`
-  const top = [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)).slice(0, 10)
+  const top = bySeverity(report.findings).slice(0, 10)
   const level = (f: A11yFinding) => (f.wcag.level ? `WCAG ${f.wcag.id} ${f.wcag.level}` : `WCAG ${f.wcag.id} advisory`)
   return [
     `Rendered accessibility audit (subset of WCAG 2.2): ${report.summary.total} finding(s) over ${report.elements} elements; contrast measured on ${report.contrast.measured}, not measurable on ${report.contrast.unmeasured}.`,

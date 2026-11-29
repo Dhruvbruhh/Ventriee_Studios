@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Modal } from '../shell'
+import { FindingCard, Modal, SeverityFilter } from '../shell'
 import { cleanError, useStore } from '../store'
-import { SEVERITY_ORDER } from '../../../shared/security'
+import { bySeverity } from '../../../shared/security'
 import { JURISDICTIONS, isJurisdiction, jurisdictionLabel, type ComplianceFinding, type ComplianceReport } from '../../../shared/compliance'
 import type { A11yFinding, A11yReport } from '../../../shared/a11y'
 
-function State({ severity }: { severity: string }) {
-  return <span className={`security-sev sev-${severity}`}>{severity}</span>
-}
-
 function Item({ finding }: { finding: ComplianceFinding }) {
   return (
-    <div className="security-finding">
-      <div className="security-finding-head">
-        <State severity={finding.severity} />
-        <span className="resource-card-name">{finding.title}</span>
-      </div>
-      <div className="dim text-xs">
-        {finding.area}
-        {finding.file ? ` · ${finding.file}${finding.line ? `:${finding.line}` : ''}` : ''}
-        {finding.legalJudgement ? ' · needs a human decision' : ''}
-      </div>
-      {finding.evidence ? <code className="resource-install">{finding.evidence}</code> : null}
+    <FindingCard
+      severity={finding.severity}
+      title={finding.title}
+      evidence={finding.evidence}
+      meta={
+        <>
+          {finding.area}
+          {finding.file ? ` · ${finding.file}${finding.line ? `:${finding.line}` : ''}` : ''}
+          {finding.legalJudgement ? ' · needs a human decision' : ''}
+        </>
+      }
+    >
       <div className="text-xs" style={{ marginTop: 4 }}><strong>Risk:</strong> {finding.risk}</div>
       <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
       {finding.sources?.length ? (
@@ -36,24 +33,25 @@ function Item({ finding }: { finding: ComplianceFinding }) {
       ) : (
         <div className="dim text-xs" style={{ marginTop: 2 }}>No single statute makes this a finding: it is a practice question, and the owner decides it.</div>
       )}
-    </div>
+    </FindingCard>
   )
 }
 
 function A11yItem({ finding }: { finding: A11yFinding }) {
   return (
-    <div className="security-finding">
-      <div className="security-finding-head">
-        <State severity={finding.severity} />
-        <span className="resource-card-name">{finding.title}</span>
-      </div>
-      <div className="dim text-xs">
-        {finding.wcag.level ? `WCAG ${finding.wcag.id} ${finding.wcag.level} ${finding.wcag.name}` : `WCAG ${finding.wcag.id} (advisory)`}
-        {finding.selector ? ` · ${finding.selector}` : ''}
-      </div>
-      {finding.evidence ? <code className="resource-install">{finding.evidence}</code> : null}
+    <FindingCard
+      severity={finding.severity}
+      title={finding.title}
+      evidence={finding.evidence}
+      meta={
+        <>
+          {finding.wcag.level ? `WCAG ${finding.wcag.id} ${finding.wcag.level} ${finding.wcag.name}` : `WCAG ${finding.wcag.id} (advisory)`}
+          {finding.selector ? ` · ${finding.selector}` : ''}
+        </>
+      }
+    >
       <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
-    </div>
+    </FindingCard>
   )
 }
 
@@ -105,7 +103,7 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id])
 
-  const findings = report ? [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)) : []
+  const findings = report ? bySeverity(report.findings) : []
   const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
   const place = report ? jurisdictionLabel(report.jurisdiction) : ''
   const current = isJurisdiction(project?.jurisdiction) ? project.jurisdiction : ''
@@ -133,12 +131,7 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
               {JURISDICTIONS.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
             </select>
             {report ? (
-              <div className="seg" role="group" aria-label="Filter by severity">
-                <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
-                {SEVERITY_ORDER.filter((s) => report.summary[s] > 0).map((s) => (
-                  <button key={s} className={severity === s ? `on sev-${s}` : `sev-${s}`} onClick={() => setSeverity(s)}>{s} {report.summary[s]}</button>
-                ))}
-              </div>
+              <SeverityFilter value={severity} summary={report.summary} total={findings.length} onChange={setSeverity} />
             ) : null}
           </div>
           {error ? <p className="err-text text-sm section-note">{error}</p> : null}

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconChevron, IconPlus, IconRefresh, IconSearch, IconSpark, IconStar } from '../icons'
-import type { EngineKind, ModelOption, ProviderConfig } from '../../../shared/types'
+import type { AppSettings, EngineKind, ModelOption, ProviderConfig } from '../../../shared/types'
 
 export interface ResolvedModel {
   engine: EngineKind
@@ -19,9 +19,14 @@ export function resolveModel(option: ModelOption, configs: ProviderConfig[]): Re
   return { engine: option.provider as EngineKind, model: option.model, endpoint: '', providerId: null }
 }
 
-export const modelKey = (provider: string, model: string) => `${provider}::${model}`
+const modelKey = (provider: string, model: string) => `${provider}::${model}`
 
-export function shortName(option: { model: string }) {
+/** The planner route as the settings store it, for every surface that shows or sends it. */
+export function plannerModel(settings: AppSettings): ResolvedModel {
+  return { engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint, providerId: null }
+}
+
+function shortName(option: { model: string }) {
   return option.model.split('/').pop() ?? option.model
 }
 

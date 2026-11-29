@@ -7,7 +7,7 @@
  * lawyer or the owner must answer, and it never claims a project is compliant.
  */
 
-import { SEVERITY_ORDER, summarize, type ScannedFile, type Severity } from './security'
+import { bySeverity, summarize, type ScannedFile, type Severity } from './security'
 
 export type ComplianceArea = 'licensing' | 'privacy' | 'consent' | 'assets' | 'claims' | 'payments' | 'trademark' | 'accessibility'
 
@@ -538,7 +538,7 @@ export function buildComplianceReport(root: string, files: ScannedFile[], trunca
 
 /** Compact text for a reviewer prompt. Text only, no secrets, plus the disclaimer. */
 export function complianceDigest(report: ComplianceReport): string {
-  const top = [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)).slice(0, 12)
+  const top = bySeverity(report.findings).slice(0, 12)
   const place = jurisdictionLabel(report.jurisdiction)
   return [
     `Read-only compliance screen: ${report.summary.total} item(s) (${report.summary.high} high, ${report.summary.medium} medium, ${report.summary.low} low) across ${report.files} files${place ? `, for ${place}` : ''}.`,

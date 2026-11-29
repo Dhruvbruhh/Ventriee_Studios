@@ -9,15 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 28 finished area 3 of the R31 ponytail pass: `src/shared`. The next area is
-`src/renderer/src/components` and `src/renderer/src/panels`, same rules, one round. After
-that: the rest of the renderer, `src/preload`, `tests`.
+Round 29 finished area 4 of the R31 ponytail pass: `src/renderer/src/components` and
+`src/renderer/src/panels`. The next area is the rest of the renderer (`App.tsx`, `shell.tsx`
+done, `store.ts`, `editor/`, `office/`, `styles.css`, helper hooks). After that:
+`src/preload`, `tests`.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 1034 passed, 1 skipped (154 files passed, 1 skipped)
+- `npx vitest run`: 1034 passed, 1 skipped (154 files passed, 1 skipped), plus the new
+  `tests/r31-renderer.test.ts`
 
 ## Round log
 
@@ -1071,3 +1073,52 @@ Ponytail pass over all 23 files in `src/shared`. No behaviour change, every test
   script comparing normalised 4-line and 6-line windows across every file in the folder; a
   duplicate that differs in wording (e.g. `agents.ts` and `manifests.ts` both define a
   `fail`/`text`/`noExtra` trio) still stands because their error handling genuinely differs.
+
+## Round 29 (2026-11-29): R31 area 4, renderer components and panels
+
+Net removal: 28 files changed, 268 insertions(+), 288 deletions(-), a net 20 fewer lines.
+The insertions are concentrated in `shell.tsx`, which now owns five shared pieces that
+replaced copies in eight components and panels.
+
+- **One finding card.** `CompliancePanel` had two copies (`Item`, `A11yItem`) of the same
+  severity-chip/title/location/evidence card and `SecurityPanel` had a third (`Finding`).
+  All three now render `FindingCard` from `shell.tsx`; the panels pass only their own lines
+  as children. `CompliancePanel`'s private `State` chip went with them.
+- **One severity sort.** The identical
+  `[...findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))`
+  appeared in both panels, in `backgroundChecks.ts` twice, and in the `a11y`/`compliance`
+  digests. `src/shared/security.ts` now exports `bySeverity(findings)`, which copies before
+  sorting, and all five call sites use it. `SEVERITY_ORDER` stays public (the filter bar
+  renders in that order).
+- **One composer auto-grow.** `CommandBar` (140px), `SimpleMode` (180px) and `Workspace`
+  (190px) each carried the same `useEffect` measuring `scrollHeight`. Now
+  `useAutoGrow(ref, draft, max)` in `shell.tsx`; the three caps are arguments, so each
+  composer keeps its own height.
+- **One questions form.** `Clarify.tsx:ClarifyPanel` and `AutopilotStatus.tsx:AutopilotQuestions`
+  were the same label/input/Continue/Use-defaults/cancel form with different strings. Now
+  `QuestionsForm` in `Clarify.tsx` takes `heading`, `idPrefix`, `answersTitle`, `cancelLabel`;
+  the autopilot panel omits the heading. Input ids (`clarify-0`, `autopilot-0`) are unchanged,
+  so labels still bind.
+- **Dead code deleted:** `IconGrip` (last icon with no caller anywhere in `src`, `tests` or
+  `scripts`, removed with its `DotsSixVertical` import). 15 CSS rules with no class in any
+  `.tsx`/`.ts` file: `.account-button`, `.auth-account`, `.brand-text`, `.brand-sub`,
+  `.tb-divider`, `.project-btn`, `.project-dot`, `.project-caret`, `.mem-row`, `.mem-head`,
+  `.mem-actions`, `.self-end`, `.resource-card-cat`, plus the `.ws-toggle`/`.ws-tab` pair in
+  both of its duplicate definitions and their `prefers-reduced-motion` line.
+  `scripts/ui-check.mjs` counted `.mem-row` rows to prove the memory panel lists the docs; it
+  now counts `.mem-item`, the class the panel actually renders, so that check tests the live
+  markup instead of a class that was never on screen.
+- Kept on purpose: `.brand-name` (read by `scripts/smoke.mjs` and `scripts/multiwin-check.mjs`),
+  `.sev-*`, `.tone-*`, `.vx-*`, `.gutter-*`, `.test-*`, `.drag-x`/`.drag-y` (all built from
+  a template literal, so the scan cannot see them), and `.ws-live` (used by `App.tsx`).
+- **One test changed.** `tests/r30-visual.test.ts` asserted the `on sev-${s}` class came from
+  `CompliancePanel`; it now comes from the shared `SeverityFilter`. The test reads
+  `shell.tsx` too and still proves both panels render the filter and the class has one home.
+  Nothing was weakened.
+- `tests/r31-renderer.test.ts` added: `bySeverity` ordering and input immutability, and
+  source contracts that the card, the sort, the grow hook and the questions form each have
+  one home and no panel grew a second copy.
+- Honest limit: this folder is mostly JSX with per-screen wording, so most of what looks like
+  duplication differs in a string or a prop and must stay. A normalised 4-line window scan
+  across the folder was run twice; the four consolidated pieces and the dead CSS were the
+  whole yield.

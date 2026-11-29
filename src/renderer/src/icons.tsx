@@ -1,5 +1,5 @@
 import {
-  AppWindow, ArrowClockwise, ArrowSquareOut, CaretDown, ChartBar, Check, Clock, Coins, Copy, Cpu, Database, DotsSixVertical, Folder,
+  AppWindow, ArrowClockwise, ArrowSquareOut, CaretDown, ChartBar, Check, Clock, Coins, Copy, Cpu, Database, Folder,
   GearSix, Key, Lightning, ListBullets, ListChecks, MagnifyingGlass, Notebook, PaperPlaneRight, Pause, PencilSimple, Play,
   ChatCircleDots, Code, Plug, Plus, Pulse, PushPin, SidebarSimple, ShieldCheck, SignOut, SlidersHorizontal, Sparkle, SquaresFour, Star, Stop, TerminalWindow,
   Trash, Tray, UsersThree, X, Briefcase, Scales, Books, FlowArrow, Microphone, Palette, GithubLogo, Globe, PuzzlePiece, CloudArrowUp, Storefront, Question, Image, type Icon, type IconProps
@@ -25,7 +25,7 @@ export const IconPlus = make(Plus)
 export const IconPause = make(Pause)
 export const IconPlay = make(Play)
 export const IconCheck = make(Check)
-export const IconGrip = make(DotsSixVertical)
+
 export const IconTerminal = make(TerminalWindow)
 export const IconSpark = make(Sparkle)
 export const IconGrid = make(SquaresFour)

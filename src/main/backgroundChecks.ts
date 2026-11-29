@@ -8,7 +8,7 @@
  * did not run is never reported as a pass.
  */
 
-import { SEVERITY_ORDER, type SecurityReport } from '../shared/security'
+import { bySeverity, type SecurityReport } from '../shared/security'
 import type { ComplianceReport } from '../shared/compliance'
 import type { A11yReport } from '../shared/a11y'
 
@@ -25,9 +25,7 @@ export async function runBackgroundChecks(ports: BackgroundPorts): Promise<strin
 
   try {
     const report = await ports.security()
-    const worst = report.findings
-      .slice()
-      .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
+    const worst = bySeverity(report.findings)
       .slice(0, 3)
       .map((f) => `${f.severity} ${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`)
     lines.push(`- Security: ${report.summary.total} finding(s) (${report.summary.critical} critical, ${report.summary.high} high) across ${report.files} files.${worst.length ? ` Worst: ${worst.join('; ')}.` : ''}`)
@@ -38,9 +36,7 @@ export async function runBackgroundChecks(ports: BackgroundPorts): Promise<strin
   try {
     const report = ports.compliance()
     const needOwner = report.findings.filter((f) => f.legalJudgement).length
-    const worst = report.findings
-      .slice()
-      .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
+    const worst = bySeverity(report.findings)
       .slice(0, 3)
       .map((f) => `${f.severity} ${f.title}`)
     lines.push(`- Compliance: ${report.summary.total} item(s) (${report.summary.high} high, ${report.summary.medium} medium) across ${report.files} files.${needOwner ? ` ${needOwner} need the owner or a lawyer.` : ''}${worst.length ? ` Worst: ${worst.join('; ')}.` : ''}`)

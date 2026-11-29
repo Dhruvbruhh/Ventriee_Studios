@@ -11,7 +11,6 @@ import { IconClose, IconCheck, IconCpu, IconDatabase, IconGithub, IconKey, IconM
 import { pickVoice } from '../voice/speaker'
 import type { McpInspectResult, VoiceSettings } from '../../../shared/types'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
-import { AddProviderDialog } from '../components/AddProviderDialog'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
 import { CloudSyncSection } from '../components/CloudSync'
@@ -349,7 +348,6 @@ function Workers() {
 function AgentForm({ agent }: { agent: Agent }) {
   const snapshot = useStore((s) => s.snapshot)!
   const [draft, setDraft] = useState(agent)
-  const [addingProvider, setAddingProvider] = useState(false)
   useEffect(() => setDraft(agent), [agent])
 
   const save = async () => {
@@ -418,7 +416,7 @@ function AgentForm({ agent }: { agent: Agent }) {
                 const pick = resolveModel(option, snapshot.providerConfigs)
                 setDraft({ ...draft, engine: pick.engine, model: pick.model, endpoint: pick.endpoint })
               }}
-              onAddProvider={() => setAddingProvider(true)}
+              onAddProvider={() => useStore.getState().notify('Add a provider under Subscriptions, then reopen this worker.', 'info')}
             />
             {draft.model ? (
               <button className="ghost-link" onClick={() => setDraft({ ...draft, model: '' })}>clear</button>

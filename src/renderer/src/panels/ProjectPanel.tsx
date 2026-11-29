@@ -6,7 +6,7 @@ import { IconExternal, IconTrash } from '../icons'
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** Mask values that look like secrets: the name says so, or the value is long. */
-export function maskEnvValue(key: string, value: string): string {
+function maskEnvValue(key: string, value: string): string {
   if (/key|secret|token|password|passwd|pwd/i.test(key) || value.length > 20) {
     return value.slice(0, 2) + '•'.repeat(Math.min(8, Math.max(4, value.length - 4))) + value.slice(-2)
   }

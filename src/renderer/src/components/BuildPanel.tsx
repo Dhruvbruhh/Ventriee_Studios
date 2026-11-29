@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconCheck, IconCopy, IconRefresh, IconSpark } from '../icons'
-import type { ResolvedModel } from './ModelPicker'
+import { plannerModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { AssignDialog, RecentAssignments } from './AssignDialog'
 import { BackgroundSection, EnvironmentSection } from './PlanSide'
@@ -26,12 +26,7 @@ export function BuildPanel() {
     if (selectedId && !prompts.some((p) => p.id === selectedId)) setSelectedId(null)
   }, [prompts, selectedId])
 
-  const planner: ResolvedModel = {
-    engine: settings.plannerEngine,
-    model: settings.plannerModel,
-    endpoint: settings.plannerEndpoint,
-    providerId: null
-  }
+  const planner = plannerModel(settings)
 
   return (
     <>
@@ -43,7 +38,6 @@ export function BuildPanel() {
         onAssign={() => setAssigning(true)}
         onAddProvider={() => setAdding(true)}
         planner={planner}
-        disabled={!active}
       />
       <RecentAssignments assignments={snapshot.assignments} />
       <BackgroundSection />
@@ -71,8 +65,7 @@ function PromptPanel({
   onSelect,
   onAssign,
   onAddProvider,
-  planner,
-  disabled
+  planner
 }: {
   prompts: PromptDoc[]
   active: PromptDoc | null
@@ -80,7 +73,6 @@ function PromptPanel({
   onAssign: () => void
   onAddProvider: () => void
   planner: ResolvedModel
-  disabled: boolean
 }) {
   const [body, setBody] = useState(active?.body ?? '')
   const [compare, setCompare] = useState(false)

@@ -2,7 +2,7 @@ import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from '
 
 // A glass dock, after Vengeance UI's GlassDock (MIT), in plain CSS: icons lift on hover and one
 // label glides above whichever icon you point at or focus.
-export interface DockItem { id: string; label: string; icon: ReactNode; active: boolean; onSelect: () => void; extra?: ReactNode; divider?: boolean }
+interface DockItem { id: string; label: string; icon: ReactNode; active: boolean; onSelect: () => void; extra?: ReactNode; divider?: boolean }
 
 export function Dock({ items, label }: { items: DockItem[]; label: string }) {
   const [tip, setTip] = useState<{ x: number; text: string } | null>(null)

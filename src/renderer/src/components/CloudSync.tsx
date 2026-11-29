@@ -15,18 +15,6 @@ function useSyncStatus(): [SyncStatus | null, () => void] {
   return [status, load]
 }
 
-/** Header dot: green synced, amber pending/syncing, red error or conflict. Hidden when off or signed out. */
-export function CloudSyncBadge() {
-  const [status] = useSyncStatus()
-  if (!status || status.state === 'off' || status.state === 'signed-out') return null
-  const tone = status.state === 'synced' ? ' on' : status.state === 'error' || status.state === 'conflict' ? ' bad' : ' warn'
-  const detail = status.error || (status.conflicts.length ? `${status.conflicts.length} conflict(s): open Settings` : status.pending ? `${status.pending} change(s) queued` : 'Projects and tasks are up to date in the cloud')
-  return <div className="health" title={detail} role="status">
-    <span className={`health-dot${tone}`} />
-    <span className="health-label">{LABEL[status.state]}</span>
-  </div>
-}
-
 /** Settings: the on/off switch, current state, and conflicts the owner must resolve. */
 export function CloudSyncSection() {
   const settings = useStore((s) => s.snapshot?.settings)

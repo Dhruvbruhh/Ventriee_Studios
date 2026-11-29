@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { IconCheck, IconSpark } from '../icons'
+import { QuestionsForm } from './Clarify'
 import type { AutopilotView, Clarification } from '../../../shared/types'
 
 /** One calm line for a run that needs no decision, and a questions panel only when it does. */
@@ -30,25 +30,14 @@ export function AutopilotStatus({ view, onAnswer, onDismiss }: {
 function AutopilotQuestions({ questions, onDone, onCancel }: {
   questions: Clarification[]; onDone: (answers: Clarification[]) => void; onCancel: () => void
 }) {
-  const [answers, setAnswers] = useState(questions.map((q) => q.answer))
   return (
-    <>
-      {questions.map((q, i) => (
-        <div key={i} className="field">
-          <label className="field-label" htmlFor={`autopilot-${i}`}>{q.question}</label>
-          <input
-            id={`autopilot-${i}`}
-            className="input"
-            value={answers[i]}
-            onChange={(e) => setAnswers((prev) => prev.map((a, j) => (j === i ? e.target.value : a)))}
-          />
-        </div>
-      ))}
-      <div className="simple-plan-actions">
-        <button className="btn primary" onClick={() => onDone(questions.map((q, i) => ({ question: q.question, answer: answers[i] })))}>Continue</button>
-        <button className="btn" onClick={() => onDone(questions)} title="Build with the suggested answers">Use defaults</button>
-        <button className="btn" onClick={onCancel}>Not now</button>
-      </div>
-    </>
+    <QuestionsForm
+      idPrefix="autopilot"
+      answersTitle="Build with the suggested answers"
+      cancelLabel="Not now"
+      questions={questions}
+      onDone={onDone}
+      onCancel={onCancel}
+    />
   )
 }

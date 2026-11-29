@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAutoGrow } from '../shell'
 import { guard, useStore } from '../store'
 import { useAttachments, useVoice } from './Attachments'
 import { useClarify } from './Clarify'
@@ -28,12 +29,7 @@ export function CommandBar() {
   // Refetched when settings change, which is what installing or removing a plugin does.
   useEffect(() => { void window.ventriee.pluginList().then((list) => setShortcuts(list.flatMap((p) => p.commands.map((c) => ({ ...c, id: `${p.id}:${c.id}` }))))).catch(() => {}) }, [snapshot.settings])
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 140)
 
   const clarify = useClarify(project?.id)
   const submit = () => {

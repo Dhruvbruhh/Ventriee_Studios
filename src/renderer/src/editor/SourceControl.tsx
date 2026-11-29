@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { IconExternal } from '../icons'
 import type { GitAction, GitChange, GitState } from '../../../shared/workspace'
-import { guard, useStore, cleanError } from '../store'
+import { useStore, cleanError } from '../store'
 
 export function SourceControl({ projectId, onDiff, onOpen, refreshKey }: {
   projectId: string; onDiff: (path: string, staged: boolean) => void; onOpen: (path: string) => void; refreshKey: number

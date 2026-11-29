@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest'
 const read = (path: string) => readFileSync(path, 'utf8')
 const styles = read('src/renderer/src/styles.css')
 const compliance = read('src/renderer/src/panels/CompliancePanel.tsx')
+const security = read('src/renderer/src/panels/SecurityPanel.tsx')
+const shell = read('src/renderer/src/shell.tsx')
 const media = read('src/renderer/src/panels/MediaPanel.tsx')
 
 describe('R30 Compliance and Media visual pass', () => {
@@ -27,8 +29,13 @@ describe('R30 Compliance and Media visual pass', () => {
   })
 
   it('uses those classes in both panels', () => {
-    expect(compliance).toContain('sev-${severity}')
-    expect(compliance).toContain('`on sev-${s}`')
+    // The severity chip, filter bar and card live once in shell.tsx; both panels render them.
+    expect(shell).toContain('sev-${severity}')
+    expect(shell).toContain('`on sev-${s}`')
+    expect(compliance).toContain('<SeverityFilter')
+    expect(security).toContain('<SeverityFilter')
+    expect(compliance).toContain('<FindingCard')
+    expect(security).toContain('<FindingCard')
   })
 
   it('keeps errors and notes on classes, not inline styles', () => {

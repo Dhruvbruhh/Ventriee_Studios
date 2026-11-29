@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconInbox, IconPulse } from '../icons'
+import { TaskApproval } from '../shell'
+import { IconInbox, IconPulse } from '../icons'
 import type { Agent, Task } from '../../../shared/types'
 
 export function Rail() {
@@ -107,18 +108,7 @@ function Plan({ tasks, agents, onSelect }: { tasks: Task[]; agents: Agent[]; onS
                 <div className="task-actions" onClick={(e) => e.stopPropagation()}>
                   {task.status === 'approval' ? (
                     <>
-                      <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>
-                        <IconCheck /> Approve
-                      </button>
-                      <button
-                        className="btn tiny"
-                        onClick={() => {
-                          const reason = window.prompt('Why is this rejected?') ?? ''
-                          if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back for rework')
-                        }}
-                      >
-                        Reject
-                      </button>
+                      <TaskApproval task={task} />
                     </>
                   ) : null}
                   {task.status === 'failed' || task.status === 'rework' ? (
@@ -150,11 +140,6 @@ function Plan({ tasks, agents, onSelect }: { tasks: Task[]; agents: Agent[]; onS
       })}
     </>
   )
-}
-
-function useStoreForAgent(id: string) {
-  const snapshot = useStore((s) => s.snapshot)
-  return snapshot?.agents.find((a) => a.id === id) ?? null
 }
 
 function Activity({ snapshot, onSelect }: { snapshot: NonNullable<ReturnType<typeof useStore.getState>['snapshot']>; onSelect: (id: string) => void }) {  const events = [...snapshot.events].reverse().slice(0, 160)
@@ -212,16 +197,7 @@ function Mail() {
               </div>
               <div className="mail-body clamp-3">{task.review}</div>
               <div className="task-actions">
-                <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>Approve</button>
-                <button
-                  className="btn tiny"
-                  onClick={() => {
-                    const reason = window.prompt('Why is this rejected?') ?? ''
-                    if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back')
-                  }}
-                >
-                  Reject
-                </button>
+                <TaskApproval task={task} sent="Sent back" />
               </div>
             </div>
           ))}

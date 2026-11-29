@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
 import { RichText } from './RichText'
+import { plannerModel } from './ModelPicker'
 import { Preview } from './Preview'
-import { NewProjectDialog } from '../shell'
+import { ForecastLine, NewProjectDialog, useAutoGrow, useCostForecast } from '../shell'
 import { useAttachments, useVoice } from './Attachments'
 import { useClarify } from './Clarify'
 import { useAutopilot, type AutopilotPick } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, CostForecastView, EngineKind, PromptDoc, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, EngineKind, PromptDoc, Task } from '../../../shared/types'
 
 /**
  * Simple mode: a chat-first surface for non-technical owners. It drives the
  * SAME orchestrator as the developer IDE (chatSend → promptCreate → assignPrompt
  * → tasks), just presented in plain language, and never forks the pipeline.
  */
-export type SimplePhase = 'chat' | 'plan' | 'building' | 'done'
+type SimplePhase = 'chat' | 'plan' | 'building' | 'done'
 
 /** Which step of the chat → plan → build → done flow the project is in. Pure, for testing. */
 export function simplePhase(args: { tasks: Task[]; prompts: PromptDoc[]; running: boolean }): SimplePhase {
@@ -32,7 +33,7 @@ export function SimpleMode() {
   const [newProject, setNewProject] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const planner = { engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint }
+  const planner = plannerModel(settings)
   const configured = snapshot.providers.filter((p) => p.available).length
   const phase = simplePhase({ tasks: snapshot.tasks, prompts: snapshot.prompts, running: snapshot.running })
   const plan = snapshot.prompts.length ? snapshot.prompts[snapshot.prompts.length - 1] : null
@@ -52,18 +53,8 @@ export function SimpleMode() {
 
   // R11: show the cost of the team that will do this work, before the owner
   // presses build. The orchestrator re-forecasts at dispatch, so this is a preview.
-  const [forecast, setForecast] = useState<CostForecastView | null>(null)
   const roles = snapshot.agents.filter((a) => a.enabled && a.role !== 'orchestrator').map((a) => a.role)
-  const rolesKey = roles.join(',')
-  useEffect(() => {
-    if (!project || !plan) { setForecast(null); return }
-    let alive = true
-    void window.ventriee
-      .costForecast(project.id, rolesKey ? rolesKey.split(',') : [])
-      .then((f) => { if (alive) setForecast(f) })
-      .catch(() => { if (alive) setForecast(null) })
-    return () => { alive = false }
-  }, [project?.id, plan?.id, rolesKey])
+  const forecast = useCostForecast(plan ? project?.id : undefined, roles)
 
   const build = () => {
     if (!project || !plan || busy || clarify.checking || forecast?.refusal) return
@@ -132,11 +123,7 @@ export function SimpleMode() {
               <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
               <div className="simple-plan-body"><RichText text={plan.body} /></div>
               <StackPicker pick={stack} onChange={setStack} />
-              {forecast ? (
-                <p className={`forecast${forecast.refusal ? ' forecast-blocked' : ''}`} role={forecast.refusal ? 'alert' : 'status'}>
-                  {forecast.refusal ? forecast.refusal : forecast.text}
-                </p>
-              ) : null}
+              <ForecastLine forecast={forecast} />
               {clarify.pending ? null : <div className="simple-plan-actions">
                 <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal)}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
                 <span className="faint text-sm">Not quite right? Keep chatting below and press “Update the plan”.</span>
@@ -209,12 +196,7 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
   const attach = useAttachments(project?.id)
   const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 180)
 
   const send = async () => {
     if (!project || !draft.trim() || sending) return
@@ -341,7 +323,7 @@ const STATUS_WORD: Partial<Record<Task['status'], string>> = {
 }
 
 /** Technology-stack picker (W47): presets first, every field stays editable. */
-export function StackPicker({ pick, onChange }: { pick: StackPick; onChange: (next: StackPick) => void }) {
+function StackPicker({ pick, onChange }: { pick: StackPick; onChange: (next: StackPick) => void }) {
   const [open, setOpen] = useState(false)
   const activeId = STACK_PRESETS.find((p) => JSON.stringify(normalizeStack(p.pick)) === JSON.stringify(normalizeStack(pick)))?.id
   const set = (field: keyof StackPick) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...pick, [field]: e.target.value })

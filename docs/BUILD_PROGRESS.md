@@ -1338,3 +1338,24 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - `git diff --shortstat`: 6 files changed, 32 insertions(+), 60 deletions(-), a net 28 fewer
   lines with identical behaviour.
 - Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+
+## Factory round 29: R31 area 4, renderer components and panels
+
+- **One finding card** for security, compliance and the rendered-page audit. Three copies of
+  the severity-chip/title/location/evidence markup collapsed into `FindingCard` in
+  `shell.tsx`; panels pass only their own lines as children.
+- **One severity sort**, `bySeverity` in `src/shared/security.ts`, replacing the same
+  one-line `SEVERITY_ORDER.indexOf` comparator in five places (both panels, `backgroundChecks`
+  twice, the a11y and compliance digests). It copies before sorting, so caller arrays are
+  untouched.
+- **One composer auto-grow**, `useAutoGrow(ref, draft, max)`, replacing the same
+  `useEffect` in `CommandBar`, `SimpleMode` and `Workspace`. Each keeps its own height cap.
+- **One questions form**, `QuestionsForm` in `Clarify.tsx`, replacing the near-identical
+  clarify and autopilot panels. Input ids are unchanged so the labels still bind.
+- **Dead code:** `IconGrip` and 15 CSS rules with no class anywhere in the app (including a
+  `.ws-toggle`/`.ws-tab` pair defined twice). `scripts/ui-check.mjs` was counting `.mem-row`,
+  a class the memory panel never rendered; it now counts `.mem-item`.
+- `git diff --shortstat`: 28 files changed, 268 insertions(+), 288 deletions(-), a net 20
+  fewer lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped (new
+  `tests/r31-renderer.test.ts` added 6).

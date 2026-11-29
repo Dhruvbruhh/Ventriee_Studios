@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
+import { TaskApproval } from '../shell'
 import {
-  IconCheck, IconClose, IconEdit, IconExternal, IconPause, IconPlay, IconSend, IconStop, IconTerminal
+  IconClose, IconEdit, IconExternal, IconPause, IconPlay, IconSend, IconStop
 } from '../icons'
 import type { Agent, McpToolCall } from '../../../shared/types'
 import { moodFor, useFace } from '../office/faces'
@@ -150,18 +151,7 @@ export function Inspector({ agentId }: { agentId: string }) {
                 <span className="faint">attempt {task.attempts}</span>
                 {task.status === 'approval' ? (
                   <span className="ml-auto task-actions">
-                    <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>
-                      <IconCheck /> Approve
-                    </button>
-                    <button
-                      className="btn tiny"
-                      onClick={() => {
-                        const reason = window.prompt('Why is this rejected?') ?? ''
-                        if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back for rework')
-                      }}
-                    >
-                      Reject
-                    </button>
+                    <TaskApproval task={task} />
                   </span>
                 ) : null}
                 {['failed', 'rework', 'blocked'].includes(task.status) ? (

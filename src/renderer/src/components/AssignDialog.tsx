@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { IconCheck } from '../icons'
-import { Modal } from '../shell'
+import { ForecastLine, Modal, useCostForecast } from '../shell'
 import { guard, useStore } from '../store'
 import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { useClarify } from './Clarify'
-import type { Assignment, Clarification, CostForecastView, PromptDoc } from '../../../shared/types'
+import type { Assignment, Clarification, PromptDoc } from '../../../shared/types'
 
 export function AssignDialog({
   prompt,
@@ -50,20 +50,10 @@ export function AssignDialog({
   // R11: the forecast needs to name roles, and in orchestrator mode the plan
   // does not exist yet, so the selected team (or the whole team) is the best
   // honest set. In manual mode it is exactly the workers that will run.
-  const [forecast, setForecast] = useState<CostForecastView | null>(null)
-  const rolesKey = (mode === 'manual'
+  const roles = mode === 'manual' || selected.length
     ? selected.map((id) => agents.find((a) => a.id === id)?.role ?? '')
-    : (selected.length ? selected.map((id) => agents.find((a) => a.id === id)?.role ?? '') : workers.map((a) => a.role))
-  ).filter(Boolean).join(',')
-  useEffect(() => {
-    if (!project) return
-    let alive = true
-    void window.ventriee
-      .costForecast(project.id, rolesKey ? rolesKey.split(',') : [])
-      .then((f) => { if (alive) setForecast(f) })
-      .catch(() => { if (alive) setForecast(null) })
-    return () => { alive = false }
-  }, [project?.id, rolesKey])
+    : workers.map((a) => a.role)
+  const forecast = useCostForecast(project?.id, roles)
 
   const go = () => {
     if (!project || (mode === 'manual' && !selected.length) || clarify.checking || forecast?.refusal) return
@@ -210,11 +200,7 @@ export function AssignDialog({
           The choice is saved to each worker, so it runs on that model for this task and every task after it.
           Every session records the model it actually used.
         </p>
-        {forecast ? (
-          <p className={`forecast${forecast.refusal ? ' forecast-blocked' : ''}`} role={forecast.refusal ? 'alert' : 'status'}>
-            {forecast.refusal ? forecast.refusal : forecast.text}
-          </p>
-        ) : null}
+        <ForecastLine forecast={forecast} />
       </Modal>
 
       {adding ? <AddProviderDialog onClose={() => setAdding(false)} /> : null}

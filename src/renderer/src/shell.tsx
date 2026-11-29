@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useStore } from './store'
-import { IconClose } from './icons'
+import { IconCheck, IconClose } from './icons'
 import { guard } from './store'
 import { notice } from './fx'
-import type { Project } from '../../shared/types'
+import { SEVERITY_ORDER } from '../../shared/security'
+import type { CostForecastView, Task } from '../../shared/types'
 
 export function Modal({
   title,
@@ -67,6 +68,108 @@ export function Switch({ on, onClick, label, disabled }: { on: boolean; onClick:
       aria-checked={on}
       aria-label={label}
     />
+  )
+}
+
+/** Approve or send back a task that is waiting on the owner. Shared by the rail, the inspector and the mail tab. */
+export function TaskApproval({ task, sent = 'Sent back for rework' }: { task: Task; sent?: string }) {
+  return (
+    <>
+      <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>
+        <IconCheck /> Approve
+      </button>
+      <button
+        className="btn tiny"
+        onClick={() => {
+          const reason = window.prompt('Why is this rejected?') ?? ''
+          if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), sent)
+        }}
+      >
+        Reject
+      </button>
+    </>
+  )
+}
+
+/** R11 preview: what the given roles cost today. Null while unknown; the dispatch path re-costs the real plan. */
+export function useCostForecast(projectId: string | undefined, roles: string[]): CostForecastView | null {
+  const [forecast, setForecast] = useState<CostForecastView | null>(null)
+  const key = roles.filter(Boolean).join(',')
+  useEffect(() => {
+    if (!projectId || !key) { setForecast(null); return }
+    let alive = true
+    void window.ventriee
+      .costForecast(projectId, key.split(','))
+      .then((f) => { if (alive) setForecast(f) }, () => { if (alive) setForecast(null) })
+    return () => { alive = false }
+  }, [projectId, key])
+  return forecast
+}
+
+/** A composer textarea grows with its draft, up to max pixels. */
+export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, draft: string, max: number) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`
+  }, [ref, draft, max])
+}
+
+export function ForecastLine({ forecast }: { forecast: CostForecastView | null }) {
+  if (!forecast) return null
+  return (
+    <p className={`forecast${forecast.refusal ? ' forecast-blocked' : ''}`} role={forecast.refusal ? 'alert' : 'status'}>
+      {forecast.refusal ? forecast.refusal : forecast.text}
+    </p>
+  )
+}
+
+/** One finding card: severity, title, location, evidence, then the panel's own lines. */
+export function FindingCard({
+  severity,
+  title,
+  meta,
+  evidence,
+  children
+}: {
+  severity: string
+  title: string
+  meta: ReactNode
+  evidence?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="security-finding">
+      <div className="security-finding-head">
+        <span className={`security-sev sev-${severity}`}>{severity}</span>
+        <span className="resource-card-name">{title}</span>
+      </div>
+      <div className="dim text-xs">{meta}</div>
+      {evidence ? <code className="resource-install">{evidence}</code> : null}
+      {children}
+    </div>
+  )
+}
+
+/** The severity filter both review panels show beside their rescan button. */export function SeverityFilter({
+  value,
+  summary,
+  total,
+  onChange
+}: {
+  value: string
+  summary: Record<string, number>
+  total: number
+  onChange: (severity: string) => void
+}) {
+  return (
+    <div className="seg" role="group" aria-label="Filter by severity">
+      <button className={value === 'all' ? 'on' : ''} onClick={() => onChange('all')}>All {total}</button>
+      {SEVERITY_ORDER.filter((s) => summary[s] > 0).map((s) => (
+        <button key={s} className={value === s ? `on sev-${s}` : `sev-${s}`} onClick={() => onChange(s)}>{s} {summary[s]}</button>
+      ))}
+    </div>
   )
 }
 
@@ -206,13 +309,5 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Modal>
-  )
-}
-
-export function useProject(): Project | null {
-  const snapshot = useStore((s) => s.snapshot)
-  return useMemo(
-    () => snapshot?.projects.find((p) => p.id === snapshot.activeProjectId) ?? null,
-    [snapshot]
   )
 }

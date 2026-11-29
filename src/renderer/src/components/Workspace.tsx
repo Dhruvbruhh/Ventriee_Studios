@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconCheck, IconChevron, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
-import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
+import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
+import { useAutoGrow } from '../shell'
 import { useAttachments, useVoice } from './Attachments'
 import { useAutopilot } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
@@ -30,12 +31,7 @@ export function Workspace() {
 
   const active = prompts.length ? prompts[prompts.length - 1] : null
 
-  const planner: ResolvedModel = {
-    engine: settings.plannerEngine,
-    model: settings.plannerModel,
-    endpoint: settings.plannerEndpoint,
-    providerId: null
-  }
+  const planner = plannerModel(settings)
 
   const stage: Stage = snapshot.tasks.length
     ? snapshot.tasks.some((t) => t.status === 'done')
@@ -370,12 +366,7 @@ function ChatComposer({
   const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 190)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 190)
 
   return (
     <div className="chat-composer">
