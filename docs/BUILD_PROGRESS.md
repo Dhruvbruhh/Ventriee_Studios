@@ -1355,7 +1355,7 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - **Dead code:** `IconGrip` and 15 CSS rules with no class anywhere in the app (including a
   `.ws-toggle`/`.ws-tab` pair defined twice). `scripts/ui-check.mjs` was counting `.mem-row`,
   a class the memory panel never rendered; it now counts `.mem-item`.
-- `git diff --shortstat`: 28 files changed, 268 insertions(+), 288 deletions(-), a net 20
-  fewer lines with identical behaviour.
+- `git diff --shortstat` (`src/` and `scripts/`): 28 files changed, 261 insertions(+), 312
+  deletions(-), a net 51 fewer lines with identical behaviour.
 - Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped (new
   `tests/r31-renderer.test.ts` added 6).

@@ -1076,9 +1076,10 @@ Ponytail pass over all 23 files in `src/shared`. No behaviour change, every test
 
 ## Round 29 (2026-11-29): R31 area 4, renderer components and panels
 
-Net removal: 28 files changed, 268 insertions(+), 288 deletions(-), a net 20 fewer lines.
-The insertions are concentrated in `shell.tsx`, which now owns five shared pieces that
-replaced copies in eight components and panels.
+Net removal: 28 files changed under `src/` and `scripts/`, 261 insertions(+), 312
+deletions(-), a net 51 fewer lines. The insertions are concentrated in `shell.tsx`
+(+106/-11), which now owns five shared pieces that replaced copies in eight components and
+panels. Counting docs and the new test too, the commit is 32 files, +409/-318.
 
 - **One finding card.** `CompliancePanel` had two copies (`Item`, `A11yItem`) of the same
   severity-chip/title/location/evidence card and `SecurityPanel` had a third (`Finding`).
