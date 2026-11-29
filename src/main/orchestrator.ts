@@ -36,6 +36,7 @@ import { complianceDigest } from '../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
+import { compileContext, contextLine, type ContextCode } from './context'
 import type {
   Clarification,
   Agent,
@@ -870,17 +871,14 @@ Leave "team" out when the existing roles cover the brief.`
     this.deps.store.updateAgent(agent.id, { status: 'working', currentTaskId: task.id, lastError: null })
     this.deps.notify()
 
+    const settings = this.deps.store.settings()
     const memoryDocs = this.deps.memory.retrieve(project.id, `${task.title} ${task.description}`, 6)
-    // Project Intelligence: index the workspace and fold the minimum relevant code
-    // into the memory block, so the worker gets real context, not just memory docs.
-    let contextBlock = memoryDocs.length ? this.deps.memory.promptBlock(memoryDocs) : ''
+    // Project Intelligence: index the workspace and gather the minimum relevant code.
+    // The context compiler below turns memory, skills and this code into one package.
+    let code: ContextCode[] = []
     try {
       this.intel.sync(project.path)
-      const compiled = this.intel.compile(project.path, {
-        query: `${task.title} ${task.description} ${task.acceptance}`,
-        memoryBlock: contextBlock
-      })
-      contextBlock = compiled.text
+      code = this.intel.gather(project.path, `${task.title} ${task.description} ${task.acceptance}`)
     } catch (error) {
       // Retrieval is an enhancement, never a gate: a worker still runs on memory alone.
       this.log(project.id, agent.id, task.id, 'error', `Code retrieval skipped: ${(error as Error).message}`)
@@ -892,6 +890,16 @@ Leave "team" out when the existing roles cover the brief.`
     // useful before the owner touches its config.
     const wanted = new Set([...MANDATORY_SKILLS, ...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])])
     const skills = this.deps.store.skills().filter((s) => s.enabled && wanted.has(s.id))
+    // R15: one package, one budget. The task text is counted, decisions and memory
+    // first, then skills, then code, because that is the order a worker needs them.
+    const context = compileContext({
+      task: `${task.title}\n${task.description}\n${task.acceptance}`,
+      memory: memoryDocs,
+      skills: skills.map((s) => ({ name: s.name, description: s.description, path: s.path })),
+      code,
+      budget: settings.contextBudget
+    })
+    this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
     const controller = new AbortController()
@@ -899,7 +907,6 @@ Leave "team" out when the existing roles cover the brief.`
 
     // Automatic routing picks per task, so an easy task can run on a cheaper model than a hard one.
     const run = { engine: agent.engine, model: agent.model, endpoint: agent.endpoint }
-    const settings = this.deps.store.settings()
     // The ranked candidate chain; the run loop below escalates to the next entry when a model fails.
     const runFromChoice = (choice: RouteChoice) => {
       const config = this.deps.providerConfigs().find((p) => p.id === choice.option.provider)
@@ -968,10 +975,10 @@ Leave "team" out when the existing roles cover the brief.`
       task,
       { ...agent, ...run },
       team,
-      contextBlock,
+      context.text,
       dependencyContext,
       inbox,
-      skills,
+      context.skills,
       securityBlock,
       improved?.text
     )
@@ -1431,8 +1438,8 @@ ${team.length ? talking : '(you are working alone)'}
 ## Available skills
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
 
-## Owner/project memory and relevant code
-${memoryBlock || '(none)'}
+## Context for this task
+${memoryBlock || '(nothing stored is relevant to this task)'}
 
 ## Unread messages addressed to you
 ${inbox.length ? inbox.map((m) => `- from ${m.sender}: ${m.content.slice(0, 600)}`).join('\n') : '(none)'}

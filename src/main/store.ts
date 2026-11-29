@@ -67,6 +67,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   optimizerEndpoint: '',
   promptImprove: true,
   promptImproveBudget: 700,
+  contextBudget: 6000,
   completionEngine: 'api-ollama',
   completionModel: '',
   editorTheme: 'ventriee',

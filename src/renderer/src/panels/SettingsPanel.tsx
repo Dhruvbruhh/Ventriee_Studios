@@ -956,6 +956,25 @@ function RunPolicy() {
         <Switch on={settings.promptImprove !== false} onClick={() => void update({ promptImprove: settings.promptImprove === false })} label="Improve every task prompt" />
       </div>
 
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Context budget</div>
+          <div className="kv-row-sub">
+            Each task gets one package of decisions, memory, skills and relevant code, capped at {settings.contextBudget || 6000} tokens.
+            The task text always fits; what it had to leave out is listed in the run log.
+          </div>
+        </div>
+        <input
+          className="input w-xs"
+          type="number"
+          min={200}
+          step={500}
+          value={settings.contextBudget || 6000}
+          aria-label="Context budget in tokens"
+          onChange={(e) => void update({ contextBudget: Math.max(200, Math.round(Number(e.target.value) || 6000)) })}
+        />
+      </div>
+
       <div className="section-label space-above">Inline completions</div>
       <div className="kv-row">
         <div className="kv-row-main">

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FileService } from '../files'
-import type { CompiledContext, IndexSyncResult, RetrievedFile } from '../../shared/types'
+import type { ContextCode } from '../context'
+import type { IndexSyncResult, RetrievedFile } from '../../shared/types'
 
 /**
  * Project Intelligence Engine v1 — gives a worker the minimum relevant code
@@ -226,38 +227,21 @@ export class IntelligenceEngine {
   }
 
   /**
-   * Assemble a bounded context package: the memory docs (preserved whole, they
-   * carry the task's own guidance) plus the most relevant code snippets, trimmed
-   * to a character budget. Code is what gets trimmed first, never memory.
+   * The most relevant code, already snipped, as parts rather than assembled text:
+   * the context compiler (context.ts) owns the one token budget now.
    */
-  compile(root: string, input: { query: string; memoryBlock?: string; budget?: number; topN?: number; snippetChars?: number }): CompiledContext {
-    const budget = input.budget ?? 14_000
-    const memory = input.memoryBlock?.trim() ? input.memoryBlock.trim() : ''
-    const files = this.retrieve(root, input.query, input.topN ?? 6)
-    const queryTokens = new Set([...tokenize(input.query).keys()])
-
-    const header = '### Relevant code in the workspace\n'
-    let codeBudget = Math.max(0, budget - memory.length - header.length - 2)
-    const blocks: string[] = []
+  gather(root: string, query: string, topN = 6, snippetChars = 1400): ContextCode[] {
+    const files = this.retrieve(root, query, topN)
+    const queryTokens = new Set([...tokenize(query).keys()])
+    const out: ContextCode[] = []
     for (const file of files) {
-      if (codeBudget <= 0) break
-      let text = ''
       try {
-        text = this.files.read(root, file.path).text
+        out.push({ ...file, text: snippet(this.files.read(root, file.path).text, queryTokens, snippetChars) })
       } catch {
-        continue
+        /* unreadable now (deleted, binary): not context */
       }
-      const snip = snippet(text, queryTokens, input.snippetChars ?? 1400)
-      let block = `// ${file.path}  (relevance ${file.score})\n${snip}\n`
-      if (block.length > codeBudget) block = block.slice(0, codeBudget) // keep the package within budget
-      blocks.push(block)
-      codeBudget -= block.length
     }
-
-    const text = [memory, blocks.length ? header + blocks.join('\n') : '']
-      .filter(Boolean)
-      .join('\n\n')
-    return { files, text }
+    return out
   }
 }
 

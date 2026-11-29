@@ -710,3 +710,33 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
 - Tests: `tests/prompt-improve.test.ts` (17) and `tests/orchestrator-improve.test.ts` (3, the
   real dispatch path with a faked engine). Gates: both tsc configs clean, vitest 748 passed
   / 1 skipped.
+
+### Round 9 — 2026-11-29 — the context compiler (R15)
+
+- One package per dispatch (`src/main/context.ts`). Before a worker is called, the task,
+  ranked memory, the skills that fit, and the code the index judged relevant are assembled
+  once, cut to one token budget, and handed over as a single labelled block. `compileContext`
+  is pure: it returns text, the kept skills, per-section token counts, the names it dropped and
+  an `overBudget` flag, so the decision is testable without a store or a model.
+- Order is need, not convenience: the task itself (counted, never trimmed, it is the owner's
+  own text), then `decisions.md` / `architecture.md`, then other memory, then skills, then
+  code. A settled decision outranks a code snippet for the same tokens.
+- One hard budget, `settings.contextBudget` (default 6000), editable under Prompt optimizer.
+  Missing, zero, negative or non-finite values fall back to the default instead of meaning "no
+  cap". A block that only partly fits is trimmed at a whole-line boundary and marked as trimmed
+  in the package; under 60 tokens of room it is dropped by name rather than cut to uselessness.
+  If the task alone does not fit, nothing else is added and the log says so.
+- `contextLine` writes one run-log line per dispatch: tokens of budget, per-section counts,
+  and what was left out. A thin prompt is explainable after the fact.
+- `IntelligenceEngine.compile` (with its own character budget) became `gather(...)`, which
+  returns snippets as parts and leaves the single token budget to the compiler. The unused
+  `CompiledContext` type is gone.
+- Wired into `runTask`, the one place a dispatched prompt is built, so planner assignment,
+  manual assignment and rework all get the same package, and the skills named in the prompt
+  are exactly the skills that fit the budget. The routing fallback reuses that prompt, which
+  is the point of compiling once per dispatch.
+- Tests: `tests/context.test.ts` (7) and `tests/orchestrator-context.test.ts` (3, real store,
+  faked engine). Gates: both tsc configs clean, vitest 758 passed / 1 skipped.
+- Known limit: snippets are ranked by the existing BM25 index and cut afterwards, so an
+  unusually small budget can leave the head of a file rather than its best function. The trim
+  notice says so, and the 6000-token default fits six snippets comfortably.

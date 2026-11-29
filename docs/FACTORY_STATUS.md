@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R14 (prompt improvement at every hop) is done. The owner's R12 to R21 block is the live
-queue: R15 is next, the context compiler.
+R15 (context compiler) is done. The owner's R12 to R21 block is the live queue: R16 is next,
+parallel code work in isolated worktrees.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 748 passed, 1 skipped (125 files passed, 1 skipped)
+- `npx vitest run`: 758 passed, 1 skipped (127 files passed, 1 skipped)
 
 ## Round log
 
@@ -109,7 +109,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R12 Autopilot: one message to a finished result (R12a-R12d)
 - [x] R13 Dynamic team per project
 - [x] R14 Prompt improvement at every hop
-- [ ] R15 Context compiler
+- [x] R15 Context compiler
 - [ ] R16 Parallel code work in isolated worktrees
 - [ ] R17 Lean-code gate
 - [ ] R18 Self-repair loop on the built project
@@ -275,9 +275,52 @@ The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 
   gets a fresh improvement rather than reusing the first. That is deliberate, the retry
   brief usually differs, but it costs one optimizer call per attempt when one is configured.
 
+## Round 9 (2026-11-29): R15 context compiler (§6)
+
+- `src/main/context.ts`: `compileContext(input)` is the one place a worker's context is
+  assembled. It takes the task, ranked memory docs, chosen skills and index hits, and returns
+  a single package: text, the skills that fit, a token count, the budget, per-section counts,
+  the names it left out, and an `overBudget` flag. Pure, so it is testable without a store.
+- Order is the order a worker needs: the task (counted, never trimmed: it is the owner's own
+  text), then files whose whole point is a settled decision (`decisions.md`,
+  `architecture.md`), then other memory, then skills, then code. Memory beats code for the
+  budget, because a decision outranks a snippet.
+- One hard budget: `settings.contextBudget`, default 6000 tokens, editable in Settings under
+  Prompt optimizer. A missing, zero, negative or non-finite value falls back to the default
+  rather than meaning "no cap". A block that does not fit gets one trim at a whole-line
+  boundary and says so in the package (`[trimmed to fit the context budget; read ... in
+  full]`), so a worker never mistakes half a note for the whole of it. A block with less than
+  60 tokens of room is dropped by name instead of cut to uselessness.
+- When the task alone exceeds the budget, `overBudget` is set and the package carries nothing
+  else. That is logged, not silent: the run log says how many tokens the task needed.
+- `contextLine(pkg)` writes one run-log line per dispatch: total of budget, tokens per
+  section, and what was left out. So a thin prompt is always explainable after the fact.
+- `IntelligenceEngine.compile` (which had its own char budget) is replaced by
+  `gather(root, query, topN, snippetChars)`, which returns snippets as parts and leaves the
+  single token budget to the compiler. `CompiledContext` in `shared/types.ts` is removed
+  because nothing used it any more.
+- Wired into `runTask`, the one place every dispatched task prompt is built, so planner
+  assignment, manual assignment and rework all get the same package. The same package feeds
+  `taskPrompt`, including its skill list, so the skills named in the prompt are exactly the
+  skills that fit the budget. `taskPrompt`'s context section is retitled "Context for this
+  task" since it now carries decisions and code, not only memory.
+- On a model switch the package is not rebuilt from a different source: the routing fallback
+  reuses the prompt already assembled, which is the point of compiling once per dispatch.
+- Tests: `tests/context.test.ts` (7: section order, task never trimmed, partial fit inside
+  budget, drop-by-name with the log line, nonsense budgets, per-section accounting, empty
+  input) and `tests/orchestrator-context.test.ts` (3, real store and faked engine: decisions
+  and memory and code all reach the worker prompt in one labelled package, the owner budget
+  is honoured and the log records it, and two dispatches keep the same prompt shape so a
+  fallback model gets the same brief). `tests/intelligence.test.ts` compile tests were
+  replaced by `gather` tests.
+- Honest limit: code snippets are ranked by the existing BM25 index and cut after the fact,
+  so a very small budget can leave the worker with the head of a file rather than the most
+  relevant function. The trim notice says so, and 6000 tokens is enough for six snippets.
+
 ## Next round starts here
 
-R15, the context compiler. Read only the roadmap entry and the files it names.
+R16, parallel code work in isolated worktrees. Read only the roadmap entry and the files it
+names (`src/main/worktrees.ts` exists already).
 
 
 Two honest gaps carried forward from R11:

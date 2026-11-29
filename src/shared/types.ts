@@ -708,6 +708,8 @@ export interface AppSettings {
   promptImprove: boolean
   /** Tokens allowed for the rewrite part of a task prompt. */
   promptImproveBudget: number
+  /** Tokens allowed for one task's whole context package: task, memory, skills and code. */
+  contextBudget: number
   /** Model that runs Enhance (often a local Ollama model). Empty model means "use the planner". */
   optimizerEngine: EngineKind
   optimizerModel: string
@@ -904,8 +906,4 @@ export interface IndexSyncResult {
   total: number
 }
 
-/** The bounded context package a worker receives: memory docs plus relevant code. */
-export interface CompiledContext {
-  files: RetrievedFile[]
-  text: string
-}
+/** A worker's bounded context package lives in src/main/context.ts (ContextPackage). */
