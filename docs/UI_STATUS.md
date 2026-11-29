@@ -496,3 +496,51 @@ bypass rebuild and relaunch on `--remote-debugging-port=9461`.
   review pass, which is not available in this session; the status stays
   IN PROGRESS until that sign-off.
 
+---
+
+## Round 12
+
+Independent fresh verification (this session's model) against a rebuilt bypass
+build relaunched on `--remote-debugging-port=9461`. This model cannot render/read
+screenshots, so verification is structural + computed + objective pixel sampling.
+
+### What I checked
+
+- Full structural audit (horizontal overflow, zero-size/collapsed controls,
+  clipped text, tiny fonts) across all four dock pages, all 22 launcher panels,
+  and Settings at 1466px wide, plus the four dock pages at narrow 1024x700.
+- Live theme switching and rendering: light/dark flip and both palettes sampled.
+- Font-scale consistency, icon-button accessible-name sweep, and a source sweep
+  for hardcoded colors bypassing tokens.
+
+### Findings
+
+- All pages/panels/Settings are structurally clean: 0 horizontal overflow, 0
+  collapsed controls at 1466px and at 1024x700. The only clip flagged is the
+  intentional `.sr-only` screen-reader span (documented harmless in prior rounds).
+- Theme switching works both ways live (dark -> light -> dark); body ink flips
+  `rgb(236,230,251)` <-> `rgb(34,21,47)` correctly.
+- Pixel sampling confirms real content renders, not blank pages: dark backdrop
+  ~rgb(40-52, 30-41, 50-74) with office canvas mid-left ~rgb(176,163,160);
+  light backdrop ~rgb(244,201,227) with the pink Blossom sky present.
+- Font scale is consistent and on-token (11-13px UI text; display numerals 24-56px
+  on the dashboard hero as designed).
+- No unlabeled icon-only buttons on any dock page; all icon buttons carry an
+  aria-label/title. Source values for raw hex colors are benign data defaults
+  (agent avatars `#94a3b8`/`#9aa4b2`) and theme stops in `SkyGradient.tsx`.
+- Interactive states: every interactive class has `:hover` and the global
+  `:focus-visible` rule is present (plus per-component focus overrides).
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Working tree clean; no auth patch committed. The bypass-launched Electron
+  instance was killed (port 9461 clear).
+
+### Known / deferred
+
+- No code changes were needed this round; the app verifies clean and polished.
+- Final visual sign-off on screenshots still requires a vision-capable review
+  pass (unavailable in this session), so status stays IN PROGRESS until then.
+
