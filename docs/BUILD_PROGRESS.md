@@ -1146,3 +1146,40 @@ actually reaches the user was finished too.
   the reason in a comment.
 - Honest limit: still lexical. A skill that shares no vocabulary even through the short
   alias table is skipped and named in the log for the owner to bind.
+
+## Factory round 22: R27 self-repair for projects without scripts
+
+- **The gap.** `detectChecks` read `package.json`, `Cargo.toml` and `go.mod` and nothing
+  else, so a project the owner built without a manifest (a plain JS page, a Python script,
+  a folder of HTML) had no checks at all. The repair loop then said "the project declares no
+  checks" and shipped whatever broke. R27 derives checks from what is installed instead.
+- **Only what already exists is used.** `derivedChecks` in `src/main/checkGate.ts` asks
+  `findExecutable` (the same lookup the rest of the app uses) whether `node` or `python`
+  is on this machine, and only checks files the project already contains. Nothing is
+  installed, no dependency is added, and no command writes: `python -m py_compile` would
+  leave `__pycache__` behind, so the check is an inline `compile()` through `-c`, which is
+  the same syntax check without the bytecode file.
+- **`tsc --noEmit` when both halves are there.** A `tsconfig.json`/`jsconfig.json` plus the
+  project's own installed `typescript` package, run through `node` so the merge gate never
+  depends on a global `tsc` version.
+- **Plain JS is checked per file, honestly.** `node --check` parses as CommonJS, so a
+  `.js` file written with `import`/`export` would be a false failure unless the manifest
+  says `"type": "module"`. Those files are skipped and `.mjs`/`.cjs` are always checked.
+  Verified against the real runtime: an ESM file in a `"type": "module"` package passes,
+  a broken one fails with Node's own message.
+- **Merge gate vs repair pass.** The per-file checks are only derived for the post-delivery
+  pass (`scope: 'repair'`); the merge gate gets the whole-project `tsc` only, because it
+  runs once per code task and 40 process spawns per merge would cost more than it finds.
+  Capped at 40 files either way, with the count in the label.
+- **Never a silent pass.** With nothing derivable the outcome stays `ran: false, ok: true`
+  and the reason now says "and none could be derived from what is installed".
+- Tests: `tests/r27-derived-checks.test.ts` (8: tsconfig plus installed compiler only,
+  CJS/MJS detection, ESM-by-manifest, the python compile check without py_compile, nothing
+  derivable, merge versus repair scope, and a real `node --check` run that really fails).
+  `tests/check-gate.test.ts` passes unchanged. Gates: both tsc configs clean, `vitest run`
+  990 passed / 1 skipped.
+- Honest limits: HTML gets no derived check here. Its render check already exists as the
+  preview plus visual QA, folded into the same repair loop by `withVisual`, so the HTML path
+  is covered by the page actually being looked at rather than by a parse. A project with a
+  manifest but no scripts is derived from as well, which is the common case for a hand-made
+  `package.json`.

@@ -180,6 +180,17 @@ installed and present: `tsc --noEmit` when a tsconfig exists, `node --check` for
 `python -m py_compile` for Python, and an HTML render check through the preview. Never
 install anything. State plainly when nothing applies.
 
+**Done.** `derivedChecks` in `src/main/checkGate.ts` is the fallback `detectChecks` takes
+when a project declares nothing: the project's own installed `tsc --noEmit` against its
+tsconfig, `node --check` for CommonJS files (module files are skipped unless the manifest
+says `"type": "module"`, or they would fail on correct code), and one `python -c` compile()
+call per Python file so no `__pycache__` is written. The executable lookup is injected, so
+the derivation is tested without a toolchain. Per-file checks belong to the repair pass
+only, capped at 40 files; the merge gate gets the whole-project `tsc`. Tests:
+`tests/r27-derived-checks.test.ts` (8). Limits: HTML has no command check derived because
+its real check is the rendered page, which visual QA already performs and `withVisual`
+folds into the same loop; Python is syntax-checked, not type-checked.
+
 ### R28. Licence checks from real metadata
 Read each dependency's licence from its installed package metadata and the lockfile,
 normalise to SPDX, and flag copyleft or unknown licences against the project's own

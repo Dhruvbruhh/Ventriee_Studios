@@ -9,17 +9,17 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 21 shipped R26: skill matching now ranks by BM25 through a pluggable `SkillScorer`,
-so a skill that fits on a rare word outranks one that merely shares a common word, and a
-different ranker (a Jev decision model, say) can replace it without touching the gate, the
-cap or the caller. Next is R27 (self-repair for projects without scripts), then R28 to R30
-in order.
+Round 22 shipped R27: a project with no typecheck/build/test scripts now gets checks derived
+from what is already installed and present (installed `tsc --noEmit`, `node --check` for
+CommonJS files, an inline `compile()` syntax check for Python, nothing installed and no
+bytecode written), and says plainly when nothing applies. Next is R28 (licence checks from
+real metadata), then R29, R30 and the R31 ponytail pass.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 982 passed, 1 skipped (149 files passed, 1 skipped)
+- `npx vitest run`: 990 passed, 1 skipped (150 files passed, 1 skipped)
 
 ## Round log
 
@@ -127,7 +127,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R24 3D assets
 - [x] R25 Lean-code gate that blocks bloat
 - [x] R26 Skill matching by ranking, pluggable scorer
-- [ ] R27 Self-repair for projects without scripts
+- [x] R27 Self-repair for projects without scripts
 - [ ] R28 Licence checks from real metadata
 - [ ] R29 Compliance coverage (US state privacy laws)
 - [ ] R30 Chat page when autopilot is on
@@ -800,3 +800,31 @@ Two honest gaps carried forward from R11:
   pattern-based, compliance never decides law, and a clean accessibility audit is not
   conformance. Each stage can be absent and then says it did not run.
 
+
+## Round 22 (2026-11-29): R27 self-repair for projects without scripts
+
+- `src/main/checkGate.ts`: `detectChecks(root, scope, lookup)` falls back to
+  `derivedChecks` when the project declares no check of its own, so a folder with no
+  `package.json` scripts, no `Cargo.toml` and no `go.mod` is still verifiable. `lookup` is
+  the existing `findExecutable` by default and is injected in tests.
+- What is derived, and only when it can actually run:
+  - `tsc --noEmit -p <tsconfig|jsconfig>` when the config file exists **and** the project
+    ships `node_modules/typescript`, run through `node` so no global version is assumed.
+  - `node --check <file>` for `.cjs`, `.mjs`, and `.js` files that the runtime would treat
+    as CommonJS. A `.js` file written with `import`/`export` is skipped unless the manifest
+    declares `"type": "module"`, because `node --check` would otherwise report a module
+    file as a syntax error. Verified against the real runtime both ways.
+  - One `python -c` call for every `.py` file, using `compile()` rather than
+    `python -m py_compile`, so the check writes no `__pycache__` into the owner's project.
+- Nothing is installed, no dependency is added, no command writes to the project. Per-file
+  checks run only in the repair scope (`scope: 'repair'`); the merge gate gets the
+  whole-project `tsc` only, so a merge is not 40 processes. Capped at 40 files, and the
+  label carries the count.
+- Nothing derivable stays `ran: false, ok: true` with a reason that now names the gap
+  ("and none could be derived from what is installed") rather than an empty pass.
+- Tests: `tests/r27-derived-checks.test.ts` (8). Gates: both tsc configs clean,
+  vitest 990 passed / 1 skipped.
+- Honest limits: a plain HTML project gets no derived command check. Its real check is the
+  rendered page, which visual QA already looks at and `withVisual` folds into the same
+  repair loop, so that path is covered by looking rather than by parsing. Python is
+  syntax-checked, not type-checked, because no type checker is assumed to be installed.
