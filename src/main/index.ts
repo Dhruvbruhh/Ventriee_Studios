@@ -231,7 +231,8 @@ function projectOf(event: Electron.IpcMainInvokeEvent): string | null {
 
 /** The project with this id, or a refusal. Every handler that needs one must have it. */
 function projectFor(id: string): Project {
-  const project = projectFor(id)
+  const project = store.project(id)
+  if (!project) throw new Error('Project not found')
   return project
 }
 
