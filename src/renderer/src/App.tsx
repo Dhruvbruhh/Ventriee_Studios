@@ -31,7 +31,7 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconSettings, IconShield, IconScale, IconMedia, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
+import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconPuzzle, IconSettings, IconShield, IconScale, IconMedia, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
 import { Dock } from './components/Dock'
 import { Sidebar } from './components/Sidebar'
 import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
@@ -291,7 +291,7 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
 }
 
 const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
-  { panel: 'build', label: 'Build', icon: <IconChat /> },
+  { panel: 'build', label: 'Build', icon: <IconPuzzle /> },
   { panel: 'runs', label: 'Runs', icon: <IconPulse /> }, { panel: 'agents', label: 'Agents', icon: <IconUsers /> },
   { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> },
   { panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> },
