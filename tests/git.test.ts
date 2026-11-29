@@ -16,7 +16,9 @@ beforeEach((context) => {
   command('config', 'user.name', 'Editor Test'); command('config', 'user.email', 'editor-test@example.invalid'); command('config', 'commit.gpgsign', 'false'); command('config', 'core.autocrlf', 'false')
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
-describe('real Git source control', { timeout: 30_000 }, () => {
+// Real git against a bare-remote folder: ~20 process spawns per run, which
+// took 31s on a loaded machine. Same ceiling as the other real-I/O suites.
+describe('real Git source control', { timeout: 60_000 }, () => {
   it('stages literal paths, commits, reads diffs and unstages changes', async () => {
     writeFileSync(join(root, 'file[1].ts'), 'export const value = 1\n')
     expect((await git.status(root)).changes[0].index).toBe('?')

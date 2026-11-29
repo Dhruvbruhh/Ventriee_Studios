@@ -1,8 +1,9 @@
+import { spawn } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TerminalService, shells, wslDistros } from '../src/main/terminal'
+import { TerminalService, shells, spawnOptions, wslDistros } from '../src/main/terminal'
 
 const service = new TerminalService()
 const dir = mkdtempSync(join(tmpdir(), 'ventriee-term-'))
@@ -41,6 +42,29 @@ describe('shells', () => {
     expect(wslDistros(Buffer.from('Ubuntu\r\n\r\nDebian\r\n', 'utf16le'))).toEqual(['Ubuntu', 'Debian'])
     expect(wslDistros(Buffer.alloc(0))).toEqual([])
   })
+
+  it('closes a shell without a crash report from the console helper', async () => {
+    // The OS ConPTY forks conpty_console_list_agent on kill; on Windows 11 that
+    // helper dies with "AttachConsole failed" and throws a stack trace into the
+    // real stderr, which the driver counted as a failing gate. The bundled
+    // ConPTY never forks it. That helper writes to the inherited handle, not to
+    // process.stderr, so the check runs in a child and reads the pipe.
+    if (process.platform !== 'win32') return
+    const script = `
+      const pty = require('node-pty')
+      const options = ${JSON.stringify(spawnOptions(dir, 80, 24, {}))}
+      const p = pty.spawn(${JSON.stringify('powershell.exe')}, ['-NoLogo'], options)
+      p.onData(() => {})
+      setTimeout(() => { p.kill(); setTimeout(() => process.exit(0), 1500) }, 1500)
+    `
+    const stderr = await new Promise<string>((resolve) => {
+      const child = spawn(process.execPath, ['-e', script], { cwd: process.cwd(), stdio: ['ignore', 'ignore', 'pipe'] })
+      let err = ''
+      child.stderr.on('data', (d) => { err += String(d) })
+      child.on('close', () => resolve(err))
+    })
+    expect(stderr).not.toContain('AttachConsole failed')
+  }, 40_000)
 
   it('opens a picked shell, and only one from the detected list', async () => {
     const list = shells()

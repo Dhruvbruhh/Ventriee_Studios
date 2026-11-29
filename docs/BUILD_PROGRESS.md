@@ -981,3 +981,32 @@ deletes it, so 25,466 folders and about 13 GB had accumulated in the shared syst
 - Honest limits: Luma has no cancel endpoint, only delete, so a timed-out generation is
   reported and left. The live HTTP round trip needs the owner's `LUMA_AGENTS_API_KEY`; the
   transport is tested against a fake.
+
+## Factory round 17: the reported gate failure was the test suite
+
+The driver reported two `AttachConsole failed` errors and a 5000 ms timeout in
+`tests/orchestrator-context.test.ts`. It did not reproduce on an idle machine: the named
+test finishes in 434 ms across five runs, and the whole suite passed. Both turned out to be
+real, and one of them was a product bug.
+
+- **Timeout:** 144 worker processes on 12 cores, each driving a real SQLite file, real Git
+  repositories and spawned shells. The 5 s default measured the machine. `vitest.config.ts`
+  now sets `testTimeout` and `hookTimeout` to 30 s, which still fails a genuine hang.
+  Confirmed green with ten busy-loops pinning every core. `tests/git.test.ts` reached 31.2 s
+  at its own 30 s ceiling under the same load, so it now runs at 60 s like the repo's other
+  real-Git suites.
+- **`AttachConsole failed` was the app, not the tests.** `node-pty` uses the OS ConPTY by
+  default; on kill that ConPTY forks `conpty_console_list_agent`, which dies with that error
+  on Windows 11 and prints a stack trace. It happened on every real terminal close too.
+  `src/main/terminal.ts` now exports `spawnOptions` and sets `useConptyDll: true`, using
+  pty's shipped ConPTY, which never forks the helper.
+- **Flag checked before adopting:** with the bundled ConPTY a real shell still starts,
+  answers a computed command, resizes (read back as 120), and leaks no process
+  (`spawned=3 leaked=0` on both paths). Terminal tests went from 17.6 s to 7.6 s.
+- **Regression test:** `tests/terminal.test.ts` spawns a child that uses the service's own
+  `spawnOptions`, closes the shell and asserts the child's real stderr. It fails when the
+  flag is flipped back to `false`. An in-process assertion would have been useless here,
+  because the helper writes to the inherited handle rather than `process.stderr`; that was
+  found by watching the first version pass without the fix.
+- Gates: both tsc configs clean, `vitest run` 890 passed / 1 skipped, also green under 10x
+  CPU contention. No roadmap item this round on purpose: the gate had to be green first.

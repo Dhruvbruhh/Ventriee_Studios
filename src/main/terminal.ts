@@ -51,6 +51,16 @@ export function defaultShell(env: NodeJS.ProcessEnv = process.env): { file: stri
 
 interface Session { pty: IPty; owner: number }
 
+/**
+ * How every terminal is spawned. `useConptyDll` prefers pty's bundled ConPTY:
+ * the OS ConPTY forks a helper on kill that dies with "AttachConsole failed" on
+ * Windows 11 and prints a stack trace, which reads like a product crash.
+ */
+export const spawnOptions = (cwd: string, cols: number, rows: number, env: NodeJS.ProcessEnv) => ({
+  name: 'xterm-256color', cwd, cols: clamp(cols, 20, 500), rows: clamp(rows, 5, 200), useConptyDll: true,
+  env: { ...(process.env as Record<string, string>), ...(env as Record<string, string>) }
+})
+
 /** Interactive terminals owned by one studio window each, always started in the project folder. */
 export class TerminalService {
   private sessions = new Map<string, Session>()
@@ -61,7 +71,7 @@ export class TerminalService {
     if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= MAX_PER_OWNER) throw new Error(`Close a terminal first (limit ${MAX_PER_OWNER} per window)`)
     // Only a shell from the detected list can be started, never a path the renderer sends.
     const shell = shells().find((s) => s.id === shellId) ?? defaultShell()
-    const pty = spawn(shell.file, shell.args, { name: 'xterm-256color', cwd, cols: clamp(cols, 20, 500), rows: clamp(rows, 5, 200), env: { ...(process.env as Record<string, string>), ...(extraEnv ?? {}) } })
+    const pty = spawn(shell.file, shell.args, spawnOptions(cwd, cols, rows, extraEnv ?? {}))
     const id = `term_${++this.next}`
     this.sessions.set(id, { pty, owner })
     pty.onData((data) => onData(id, data))

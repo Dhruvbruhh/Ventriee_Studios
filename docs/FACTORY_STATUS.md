@@ -9,15 +9,16 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R22 (video adapter: create-then-poll) is done. R23 to R30 remain. Round 16 was the first
-gaps-pass item: Luma video is a real producer now, on a shared create-then-poll runner
-that R23 (Runway, Higgsfield) and R24 (3D) reuse.
+Round 17 was a driver fix, not a roadmap item: the reported gate failure was the
+suite, not the product. The dispatch test the driver saw time out passes in 434ms
+here, and the suite is green under 10x CPU contention. R23 to R30 remain, R23 next.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 889 passed, 1 skipped (143 files passed, 1 skipped)
+- `npx vitest run`: 890 passed, 1 skipped (143 files passed, 1 skipped), also
+  green with ten busy-loops saturating every core
 
 ## Round log
 
@@ -488,6 +489,85 @@ folders and about 13 GB had piled up in the shared system temp and `C:` had 960 
   is skipped rather than collected. Fixing the ~140 call sites was out of scope for a
   driver fix.
 
+## Round 16 (2026-11-29): R22 video adapter, create-then-poll
+
+- `src/main/mediaPoll.ts`: `createThenPoll(spec, io)` is the shared job runner video and 3D
+  providers need. Submit once, wait, poll with exponential backoff to a cap, and stop on
+  done, failed, or a hard deadline. Every network call and the clock are injected, so
+  timeout, failure and a stalled provider are tested with no real wait. A submit failure,
+  an unreadable status, a provider failure and a timeout are results, never throws. A
+  timeout calls the optional `cancel` first, so a stalled job is not left running and
+  spending; a failing cancel never hides the real reason. One unreadable status is
+  tolerated and retried, not treated as a dead job.
+- `src/main/media.ts`: the Luma adapter is real. `lumaVideo` submits one ray-3.2
+  text-to-video generation to `https://agents.lumalabs.ai/v1/generations`, polls
+  `GET /v1/generations/{id}`, then downloads the presigned URL, which is fetched without
+  the key because it carries its own signature. Held to the endpoint's own rules:
+  `duration` is a string (`5s`/`10s`), resolution maps from the requested height
+  (540p/720p/1080p), and the visual direction is appended to the prompt as it is for images.
+  Credits are recorded when the provider reports them (`usage.credits_charged`) and stay
+  unknown when it does not.
+- `src/shared/media.ts`: `luma-video` now reports `produces: true` with its real limits
+  (six aspect ratios, 5s/10s only, up to 1080p), labelled "Luma video (Ray 3.2)", reading
+  `LUMA_AGENTS_API_KEY`. A new `durationOptionsSec` lets a provider accept a short list
+  rather than a range, so a 7s request is refused in words before anything is sent instead
+  of being silently rounded. `unitCostUsd` stays `null` because Luma bills in credits whose
+  dollar value depends on the account plan; the price is unknown, not zero.
+  `withExtension` learned `.mp4`, `.webm` and `.glb`.
+- `MediaJobResult.cost` carries what the provider said it charged, so a run can state the
+  real charge beside the estimate.
+- `MediaPanel`: a Seconds field for video, and switching to video gives the path the mp4
+  extension. Minimal, no new screen (R21 holds).
+- IPC unchanged in shape: `media:generate` now reaches a real video adapter through the
+  same check-then-produce path and the same spending cap.
+- Tests: `tests/media-poll.test.ts` (10) and `tests/media-luma.test.ts` (12), plus updated
+  assertions in `tests/media.test.ts`. Three real bugs were caught by these tests and
+  fixed: backoff started from the 30s initial wait rather than the poll interval (so the
+  first gap after the first status read was a minute), `model/gltf-binary` produced no
+  `.glb` extension, and the duration refusal test had to name the adapter because OpenAI
+  is tried first for a video job and refuses it as "does not produce video".
+- Live calls need `LUMA_AGENTS_API_KEY` in the environment; the transport is tested against
+  a fake, so the only untested part is the live HTTP round trip.
+- Honest limits: no cancel. Luma has a delete endpoint, not a cancel, so a timed-out
+  generation is reported and left rather than deleted. A presigned URL expires after an
+  hour, so the download happens immediately after completion inside the same run.
+
+## Round 17 (2026-11-29): the driver's failing gate was the suite, not the product
+
+The driver reported `AttachConsole failed` twice plus a 5000 ms timeout in
+`tests/orchestrator-context.test.ts`. Neither reproduced on an idle machine: the
+named test finishes in 434ms, five runs out of five, and the full suite passes.
+Both were load artifacts, and both were real enough to fix.
+
+- **The timeout was the 5s default against real I/O.** 144 worker processes on 12
+  cores drove down a real SQLite file, real Git repositories and spawned shells
+  for each test. `vitest.config.ts` now sets `testTimeout`/`hookTimeout` to 30s.
+  A genuine hang still fails, it just needs half a minute. Verified by breaking the
+  machine on purpose: ten busy-loops pinning every core now leave the suite green
+  (`890 passed / 1 skipped`).
+- **`tests/git.test.ts` had the same problem at its own ceiling.** It runs about
+  twenty real `git` processes and reached 31.2s under the same load, so its 30s
+  was raised to 60s, matching the other real-Git suites in the repo.
+- **`AttachConsole failed` was a real product bug, not test noise.** `node-pty`
+  spawns the OS ConPTY by default; on kill the OS ConPTY forks
+  `conpty_console_list_agent`, which calls `AttachConsole` and dies on Windows 11,
+  printing a stack trace. That happens in the real app on every terminal close,
+  and in tests it read as a crash. `src/main/terminal.ts` now exposes
+  `spawnOptions` and passes `useConptyDll: true`, using pty's shipped ConPTY,
+  which never forks that helper.
+- Checked before switching, so this is not a blind flag: with the bundled ConPTY a
+  real shell still starts, still echoes a computed answer, still resizes (`resize`
+  then read `WindowSize.Width` back as 120) and still leaves no orphan process
+  (`spawned=3 leaked=0`, checked with the same three shells on both paths).
+  Terminal tests also dropped from 17.6s to 7.6s.
+- New test in `tests/terminal.test.ts` actually guards it. The helper writes to
+  the inherited stderr handle, so patching `process.stderr` inside the test runner
+  cannot see it: the test spawns a child that uses the service's own
+  `spawnOptions`, closes the shell, and asserts its real stderr. Confirmed to fail
+  when the flag is flipped back to `false` and pass when restored.
+- No roadmap item was started this round, deliberately. A round that leaves the
+  gate red poisons every round after it.
+
 ## Next round starts here
 
 R23: Runway's official API on the R22 runner, then Higgsfield. If an API is not public or
@@ -555,45 +635,3 @@ Two honest gaps carried forward from R11:
   pattern-based, compliance never decides law, and a clean accessibility audit is not
   conformance. Each stage can be absent and then says it did not run.
 
-## Round 16 (2026-11-29): R22 video adapter, create-then-poll
-
-- `src/main/mediaPoll.ts`: `createThenPoll(spec, io)` is the shared job runner video and 3D
-  providers need. Submit once, wait, poll with exponential backoff to a cap, and stop on
-  done, failed, or a hard deadline. Every network call and the clock are injected, so
-  timeout, failure and a stalled provider are tested with no real wait. A submit failure,
-  an unreadable status, a provider failure and a timeout are results, never throws. A
-  timeout calls the optional `cancel` first, so a stalled job is not left running and
-  spending; a failing cancel never hides the real reason. One unreadable status is
-  tolerated and retried, not treated as a dead job.
-- `src/main/media.ts`: the Luma adapter is real. `lumaVideo` submits one ray-3.2
-  text-to-video generation to `https://agents.lumalabs.ai/v1/generations`, polls
-  `GET /v1/generations/{id}`, then downloads the presigned URL, which is fetched without
-  the key because it carries its own signature. Held to the endpoint's own rules:
-  `duration` is a string (`5s`/`10s`), resolution maps from the requested height
-  (540p/720p/1080p), and the visual direction is appended to the prompt as it is for images.
-  Credits are recorded when the provider reports them (`usage.credits_charged`) and stay
-  unknown when it does not.
-- `src/shared/media.ts`: `luma-video` now reports `produces: true` with its real limits
-  (six aspect ratios, 5s/10s only, up to 1080p), labelled "Luma video (Ray 3.2)", reading
-  `LUMA_AGENTS_API_KEY`. A new `durationOptionsSec` lets a provider accept a short list
-  rather than a range, so a 7s request is refused in words before anything is sent instead
-  of being silently rounded. `unitCostUsd` stays `null` because Luma bills in credits whose
-  dollar value depends on the account plan; the price is unknown, not zero.
-  `withExtension` learned `.mp4`, `.webm` and `.glb`.
-- `MediaJobResult.cost` carries what the provider said it charged, so a run can state the
-  real charge beside the estimate.
-- `MediaPanel`: a Seconds field for video, and switching to video gives the path the mp4
-  extension. Minimal, no new screen (R21 holds).
-- IPC unchanged in shape: `media:generate` now reaches a real video adapter through the
-  same check-then-produce path and the same spending cap.
-- Tests: `tests/media-poll.test.ts` (10) and `tests/media-luma.test.ts` (12), plus updated
-  assertions in `tests/media.test.ts`. Three real bugs were caught by these tests and
-  fixed: backoff started from the 30s initial wait rather than the poll interval (so the
-  first gap after the first status read was a minute), `model/gltf-binary` produced no
-  `.glb` extension, and the duration refusal test had to name the adapter because OpenAI
-  is tried first for a video job and refuses it as "does not produce video".
-- Live calls need `LUMA_AGENTS_API_KEY` in the environment; the transport is tested against
-  a fake, so the only untested part is the live HTTP round trip.
-- Honest limits: no cancel. Luma has a delete endpoint, not a cancel, so a timed-out
-  generation is reported and left rather than deleted. A presigned URL expires after an
-  hour, so the download happens immediately after completion inside the same run.
