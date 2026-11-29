@@ -368,7 +368,10 @@
     transition: color 120ms, border-color 120ms, background 120ms;
   }
   .chip-toggle:hover { color: var(--text); border-color: var(--line-strong); }
-  .chip-toggle.on { color: var(--accent); border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .chip-toggle.on {
+    color: var(--accent-deep); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent-faint);
+  }
   .chip-toggle svg { width: 11px; height: 11px; }
 
   /* the office canvas is the main stage: it owns the whole remaining area */
@@ -733,18 +736,18 @@
   .stop-btn:hover { background: color-mix(in srgb, var(--err) 16%, transparent); }
   .command-foot {
     display: flex; align-items: center; gap: 10px; margin-top: 7px;
-    font-size: 11px; color: var(--faint);
+    font-size: 11px; color: var(--muted);
   }
   .command-foot .kbd {
     font-family: var(--mono); font-size: 11px; padding: 1px 4px;
     border: 1px solid var(--line); border-radius: 3px; background: var(--panel);
-    color: var(--muted);
+    color: var(--text-dim);
   }
   .command-foot .ml-auto { margin-left: auto; }
   .ghost-link {
     color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 4px;
   }
-  .ghost-link:hover { color: var(--text); }
+  .ghost-link:hover { color: var(--text); text-decoration: underline; }
   .ghost-link svg { width: 10px; height: 10px; }
 
   /* ---------------- inspector drawer ---------------- */
@@ -1831,7 +1834,7 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
   .dash-progress-sub { color: var(--muted); margin-top: 4px; }
   .dash-progress-pct { font: 650 56px/0.9 var(--display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--accent); }
   .dash-progress-pct small { font-size: 24px; color: var(--muted); margin-left: 2px; }
-  .dash-bar { display: flex; gap: 3px; height: 12px; margin-top: var(--s-5); border-radius: 99px; background: var(--surface-0); overflow: hidden; }
+  .dash-bar { display: flex; gap: 3px; height: 12px; margin-top: var(--s-5); border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, var(--surface-0)); border: 1px solid var(--line); overflow: hidden; }
   .dash-bar > span { min-width: 6px; border-radius: 99px; }
   .dash-legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin-top: 14px; font-size: var(--fs-sm); color: var(--text-dim); }
   .dash-legend li { display: flex; align-items: center; gap: 8px; }
@@ -2405,7 +2408,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 
 /* Code workspace activity bar (VS Code vertical icon column) */
 .code-activity { display: flex; flex-direction: column; justify-content: space-between; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
-.code-activity-top, .code-activity-bottom { display: flex; flex-direction: column; align-items: stretch; padding: 6px 0; }
+.code-activity-top, .code-activity-bottom { display: flex; flex-direction: column; align-items: stretch; padding: 6px 0 8px; }
 .code-activity button { display: grid; place-items: center; height: 40px; color: var(--muted); position: relative; border-left: 2px solid transparent; }
 .code-activity button:hover { color: var(--text); background: var(--panel-2); }
 .code-activity button.on { color: var(--accent-deep); border-left-color: var(--accent); background: var(--panel-2); }
