@@ -38,6 +38,7 @@ import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { checkFailure, runChecks } from './checkGate'
+import { leanGate, leanFailure, type LeanReport } from './leanGate'
 import type {
   Clarification,
   Agent,
@@ -1252,6 +1253,30 @@ Leave "team" out when the existing roles cover the brief.`
       return
     }
 
+    // R17: lean-code gate. Deterministic bloat checks (copied logic, dead declarations,
+    // an unmentioned new dependency, an oversized change) run on the diff before merge.
+    // Advisory findings go to the reviewer; blocking ones come back for rework.
+    let lean: LeanReport | null = null
+    if (this.writesCode(agent.role, project.id)) {
+      try {
+        lean = await leanGate(cwd)
+        this.log(project.id, agent.id, task.id, lean.ok ? 'review' : 'error', lean.summary)
+        if (!lean.ok) {
+          const findings = leanFailure(lean)
+          const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
+          this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nLean-code gate failed:\n${findings}` : `Lean-code gate failed; nothing was merged:\n${findings}` })
+          this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+          this.deps.store.addMessage({
+            projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
+            content: `Your work was not merged because it carries avoidable bloat:\n${findings}\n\n${followUp ? `Follow this instruction on the next attempt:\n${followUp}\n\n` : ''}Remove the duplication or the unused code, or justify it, then deliver again.`, status: 'unread'
+          })
+          return
+        }
+      } catch (error) {
+        this.log(project.id, agent.id, task.id, 'error', `Lean-code gate skipped: ${(error as Error).message}`)
+      }
+    }
+
     // Merge before deploy approval, visual QA and review: the preview, the reviewer and the owner all look at the project folder.
     if (workspace) {
       // The project's own checks run in the worktree first, so work that breaks the
@@ -1337,10 +1362,13 @@ Leave "team" out when the existing roles cover the brief.`
     }
 
     this.deps.store.updateTask(task.id, { status: 'review', review: visual?.ok ? `Visual QA passed: ${visual.summary}` : undefined })
+    // Advisory lean findings are for the reviewer to judge, not to remove: a helper that
+    // looks unused inside this diff may be called from a file the diff did not touch.
+    const leanNote = lean && lean.findings.length ? lean.summary : ''
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y].filter(Boolean).join(' ')
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }

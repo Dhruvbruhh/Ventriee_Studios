@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R16 (parallel code work in isolated worktrees) is done. The owner's R12 to R21 block is the
-live queue: R17 (lean-code gate) is next.
+R17 (lean-code gate) is done. The owner's R12 to R21 block is the live queue: R18
+(self-repair loop on the built project) is next.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 767 passed, 1 skipped (129 files passed, 1 skipped)
+- `npx vitest run`: 788 passed, 1 skipped (131 files passed, 1 skipped)
 
 ## Round log
 
@@ -111,7 +111,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R14 Prompt improvement at every hop
 - [x] R15 Context compiler
 - [x] R16 Parallel code work in isolated worktrees
-- [ ] R17 Lean-code gate
+- [x] R17 Lean-code gate
 - [ ] R18 Self-repair loop on the built project
 - [ ] R19 Model escalation
 - [ ] R20 Relevant skills only
@@ -338,11 +338,40 @@ conflicts back to rework, orphan recovery. What was missing from the roadmap sen
 - Honest limit: typecheck/build only. A project whose only verification is its test suite gets
   no gate here; R18 covers suite-level repair after delivery.
 
+## Round 11 (2026-11-29): R17 lean-code gate
+
+- `src/main/leanGate.ts`: `leanCheck(files)` is the pure screen; `leanGate(root)` reads the
+  workspace's own `git diff` plus untracked files (a studio-written file is untracked until
+  staged, and staging the owner's work is not the gate's job). Four findings: a copied block
+  of six significant lines, a private declaration nothing in the change uses, a dependency
+  added to `package.json` that nothing in the change imports, and a change over 800 added
+  lines.
+- Only duplication blocks. The other three are advisory because the diff cannot prove them:
+  a declaration or dependency may be used by a file outside the diff, and a big task is not
+  wrong by itself. A false block would cost a whole rework round. Advisory findings are
+  appended to the reviewer's evidence, so a judgement call is reviewed, not enforced.
+- Untouched by the screen: lockfiles, images, fonts, archives, minified bundles,
+  `node_modules`/`dist`/`build`/`.coverage`. Scanned at most 6000 added lines, and the
+  summary says when it capped.
+- Never a silent pass: not a Git repository, a missing workspace, or no text change comes
+  back as `ran: false` with the reason.
+- Orchestrator: runs after the evidence check and before the project's own integration
+  checks, inside the task's worktree, so a block leaves the project untouched. A blocking
+  finding sets the task to `rework` with the findings in the review and in the worker's
+  message (plus a planner follow-up while attempts remain).
+- Tests: `tests/lean-gate.test.ts` (20) + `tests/orchestrator-leangate.test.ts` (1, real
+  store and Git: the duplicated first deliverable is blocked, the repaired retry merges).
+  Gates: both tsc configs clean, vitest 788 passed / 1 skipped.
+- Known limit: duplication is exact text after whitespace collapse, so a copy with every
+  identifier renamed passes. That is a reviewer's call, not a regex's.
+
 ## Next round starts here
 
-R17, lean-code gate. Read only the roadmap entry and the diff/evidence path it names
-(`checkEvidence` and the reviewer prompt in `src/main/orchestrator.ts`).
-
+R18, self-repair loop on the built project. Read only the roadmap entry, `checkGate.ts`
+(`runChecks`) and the delivery path it names (`deliver.ts`, `outcome.ts`, and the
+`deliver` step in `orchestrator.ts`). Plan for more than one round: the first verified
+step is turning each failing check into a fix task with evidence and a retry limit; the
+final report of what still fails is the second step.
 
 Two honest gaps carried forward from R11:
 
@@ -383,3 +412,7 @@ Two honest gaps carried forward from R11:
   as incapable, which is honest but means Part 12's cinematic workflow is not reachable
   until a video adapter is written. Per-output prices are shown as unknown: no adapter
   publishes one yet.
+- The lean-code gate proves duplication and nothing else. Dead declarations, unmentioned
+  new dependencies and oversized changes are advisory for the reviewer. A copied block
+  whose identifiers were all renamed is invisible to it, and the gate does not judge
+  over-engineering or needless abstraction at all.

@@ -771,3 +771,37 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   1 skipped.
 - Known limit: the gate runs typecheck/build only. A project whose only verification is
   its test suite gets no gate here; R18 covers suite-level repair after delivery.
+
+### R17 (round 11): lean-code gate
+
+- `src/main/leanGate.ts` is the bloat screen. It reads what the task actually changed and
+  names four things: a copied block of six significant lines, a private declaration
+  nothing in the change uses, a dependency added to `package.json` that nothing in the
+  change imports, and a change larger than 800 added lines.
+- Only duplication blocks. The other three are advisory: a declaration can be called from
+  a file outside the diff, a dependency can be imported by one, and a big task is not
+  wrong by itself. A false block costs a whole rework round, so a fact the diff cannot
+  prove never blocks. That split is the roadmap's "deterministic checks first".
+- The diff comes from the workspace's own git: `git diff` for tracked files, and untracked
+  files are read whole because a studio-written file is untracked until it is staged and
+  staging the owner's work is not the gate's job. Lockfiles, images, fonts, archives,
+  minified bundles and `node_modules`/`dist`/`build`/`.coverage` are skipped; the scan is
+  capped at 6000 added lines and says when it capped.
+- Not a Git repository, a missing workspace, or no text change at all comes back as
+  `ran: false` with the reason, never as a silent pass.
+- Orchestrator: the gate runs after the evidence check and before the project's own
+  integration checks, in the task's worktree, so a blocking finding leaves the project
+  untouched. The task goes to `rework` with the findings in its review and the same list
+  in the worker's message, plus a planner follow-up when attempts remain. Advisory
+  findings are appended to the reviewer's evidence, so a human-judgement call is reviewed
+  rather than enforced by a regex.
+- Tests: `tests/lean-gate.test.ts` (20: duplication within and across files, window and
+  trivial-line boundaries, private vs exported declarations, dependency added/used/
+  pre-existing/unparseable manifests, oversize, diff parsing, and a real Git workspace
+  for untracked files, a tracked working-tree diff, nothing-to-screen, non-repo, missing
+  folder and skipped artifacts) and `tests/orchestrator-leangate.test.ts` (1, real store
+  and Git: a duplicated first deliverable is blocked with the finding, the repaired retry
+  merges, and the project's working tree stays clean). Gates: both tsc configs clean,
+  vitest 788 passed / 1 skipped.
+- Known limit: the duplication window is exact text after whitespace collapse, so a copy
+  where every identifier was renamed passes. That is a reviewer's call, not a regex's.
