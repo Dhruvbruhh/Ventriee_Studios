@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, reorderKeys, shouldReplacePreview } from '../src/shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_TOP_IDS, ACTIVITY_LABELS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, nextSpecialTab, reorderKeys, shouldReplacePreview, shortcutTableRows } from '../src/shared/vscode'
 
 describe('activity bar', () => {
   it('lists views in VS Code top order, with the extras after the core six', () => {
@@ -87,6 +87,52 @@ describe('tab context menu targets (V17)', () => {
   it('is safe when the target is not open', () => {
     expect(closeTabTargets(keys, 'missing.ts', 'close', dirty)).toEqual([])
     expect(closeTabTargets(keys, 'missing.ts', 'close-right', dirty)).toEqual([])
+  })
+})
+
+describe('special tabs: only the active one renders (V32)', () => {
+  it('never leaves Settings and Keyboard Shortcuts open at once', () => {
+    // Opening one while the other is open replaces it, so at most one is ever set.
+    expect(nextSpecialTab('settings', 'open-keys')).toBe('keys')
+    expect(nextSpecialTab('keys', 'open-settings')).toBe('settings')
+    expect(nextSpecialTab(null, 'open-settings')).toBe('settings')
+    expect(nextSpecialTab(null, 'open-keys')).toBe('keys')
+  })
+  it('toggles Settings open and closed', () => {
+    expect(nextSpecialTab(null, 'toggle-settings')).toBe('settings')
+    expect(nextSpecialTab('settings', 'toggle-settings')).toBeNull()
+    expect(nextSpecialTab('keys', 'toggle-settings')).toBe('settings')
+  })
+  it('close clears any special tab', () => {
+    expect(nextSpecialTab('settings', 'close')).toBeNull()
+    expect(nextSpecialTab('keys', 'close')).toBeNull()
+    expect(nextSpecialTab(null, 'close')).toBeNull()
+  })
+})
+
+describe('keyboard shortcuts table matches the handler map (V33)', () => {
+  const appCommands = [
+    { label: 'File: Save' }, { label: 'File: Close editor' }, { label: 'View: Explorer' },
+    { label: 'View: Source Control' }, { label: 'View: Extensions' }, { label: 'Search: Find in files' },
+    { label: 'Agent: Ask about this code' },
+  ]
+  it('lists every canonical shortcut with its key, so none shows as missing', () => {
+    const rows = shortcutTableRows(appCommands)
+    for (const s of SHORTCUTS) {
+      const row = rows.find((r) => r.id === `studio:${s.command}`)
+      expect(row).toBeTruthy()
+      expect(row!.keys).toBe(s.keys)
+    }
+  })
+  it('never shows a key that the handler map does not define', () => {
+    const defined = new Map(SHORTCUTS.map((s) => [`studio:${s.command}`, s.keys]))
+    for (const row of shortcutTableRows(appCommands)) {
+      if (row.keys) expect(defined.get(row.id)).toBe(row.keys)
+    }
+  })
+  it('does not list the same app command twice as a shortcut row', () => {
+    const rows = shortcutTableRows([...appCommands, { label: 'File: Save' }])
+    expect(rows.filter((r) => r.label === 'File: Save')).toHaveLength(1)
   })
 })
 

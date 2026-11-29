@@ -18,9 +18,13 @@ export const VIEW_LABEL: Record<string, string> = {
   graph: 'GRAPH', agents: 'AGENT CHANGES', outline: 'OUTLINE', history: 'LOCAL HISTORY', github: 'GITHUB',
 }
 
-/** The default keyboard shortcuts, VS Code style. `command` is a stable id, not UI text. */
+/** The default keyboard shortcuts, VS Code style. `command` is a stable id, not UI text.
+ *  This is the single source of truth for what key each command has: the key handler in
+ *  CodeWorkspace implements every entry, and the Keyboard Shortcuts table (V33) is built
+ *  from this same list so a key can never show "–" while still working. */
 export const SHORTCUTS = [
   { command: 'save', keys: 'Ctrl+S', description: 'save' },
+  { command: 'saveAll', keys: 'Ctrl+Shift+S', description: 'save all' },
   { command: 'palette', keys: 'Ctrl+Shift+P', description: 'command palette' },
   { command: 'quickOpen', keys: 'Ctrl+P', description: 'go to file' },
   { command: 'toggleSidebar', keys: 'Ctrl+B', description: 'toggle primary side bar' },
@@ -35,8 +39,49 @@ export const SHORTCUTS = [
   { command: 'debug', keys: 'Ctrl+Shift+D', description: 'show debug' },
   { command: 'extensions', keys: 'Ctrl+Shift+X', description: 'show extensions' },
   { command: 'settings', keys: 'Ctrl+,', description: 'settings' },
+  { command: 'symbols', keys: 'Ctrl+T', description: 'go to symbol in workspace' },
+  { command: 'keyboardShortcuts', keys: 'Ctrl+K Ctrl+S', description: 'keyboard shortcuts' },
   { command: 'paletteF1', keys: 'F1', description: 'command palette' },
 ] as const
+
+/** Display labels for the keyboard-shortcuts table, matching the command palette's labels so
+ *  a shortcut row and its app command are not listed twice. */
+export const SHORTCUT_LABELS: Record<string, string> = {
+  save: 'File: Save', saveAll: 'File: Save all',
+  palette: 'View: Command Palette', paletteF1: 'View: Command Palette',
+  quickOpen: 'Go to file',
+  toggleSidebar: 'View: Toggle Primary Side Bar', togglePanel: 'View: Toggle Panel',
+  terminal: 'View: Toggle terminal', split: 'View: Split editor right',
+  closeTab: 'File: Close editor', switchTabs: 'View: Switch editors',
+  explorer: 'View: Explorer', search: 'Search: Find in files',
+  sourceControl: 'View: Source Control', debug: 'Debug: Start debugging this file',
+  extensions: 'View: Extensions', settings: 'Preferences: Settings',
+  symbols: 'Go to symbol in workspace', keyboardShortcuts: 'Preferences: Keyboard shortcuts',
+}
+
+/** The single editor-area special-tab state (V32): Settings, Keyboard Shortcuts, or none.
+ *  Every transition funnels through here so the two can never both be open at once. */
+export const nextSpecialTab = (
+  current: 'settings' | 'keys' | null,
+  action: 'open-settings' | 'open-keys' | 'toggle-settings' | 'close',
+): 'settings' | 'keys' | null => {
+  switch (action) {
+    case 'open-settings': return 'settings'
+    case 'open-keys': return 'keys'
+    case 'toggle-settings': return current === 'settings' ? null : 'settings'
+    case 'close': return null
+  }
+}
+
+/** Rows for the Keyboard Shortcuts table: every entry from the canonical map (the same list the
+ *  key handler implements), then the remaining app commands that are not already a shortcut. */
+export const shortcutTableRows = (commands: Array<{ label: string; keys?: string }>): Array<{ id: string; label: string; keys?: string }> => {
+  const labels = new Set(Object.values(SHORTCUT_LABELS))
+  return [
+    ...SHORTCUTS.map((s) => ({ id: `studio:${s.command}`, label: SHORTCUT_LABELS[s.command] ?? s.description, keys: s.keys })),
+    ...commands.filter((c) => !labels.has(c.label)).map((c) => ({ id: `studio:${c.label}`, label: c.label, keys: c.keys })),
+  ]
+}
 
 /** VS Code preview-tab rule: a single click on a file opens it as a preview; opening
  *  another file replaces a clean preview; a dirty (edited) or pinned preview is kept. */

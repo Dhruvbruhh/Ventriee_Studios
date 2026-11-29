@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN PROGRESS
 # VS Code-style UI (branch vscode-ui)
 
 ## Checklist
@@ -34,3 +34,6 @@ STATUS: COMPLETE
 - V29. Source Control: commit box at top (Ctrl+Enter), then STAGED/CHANGES lists; Fetch/Pull/Push/Set Remote/Create Branch in a "…" title-bar menu; status-bar branch item opens a quick pick to switch/create a branch. — DONE
 - V30. Welcome Recent shows name with path after a space in a dimmer smaller style, max 5. — DONE
 - V31. Sidebar views keep consistent padding (Search view aligned with Explorer). — DONE
+- V32. BUG: only the active special tab renders — Settings and Keyboard Shortcuts are now one `specialTab` state (a single union, never two booleans), so they can never render on top of each other, and activating a file editor replaces any open special tab. All transitions funnel through `nextSpecialTab` (shared); tests pin the mutual-exclusion and toggle/close rules. — DONE
+- V33. Keyboard Shortcuts table is built from the SAME canonical `SHORTCUTS` map the key handler implements (single source of truth) via `shortcutTableRows`, so a working key can never show "–". Missing keys added (Explorer, Source Control, Extensions, Close editor, Keyboard Shortcuts, Toggle Panel, Command Palette). Tests: every handler-map key appears in the table; no key not in the map is shown; no duplicate command rows. — DONE
+- V34. Breadcrumb row shows the tab name ("Settings" / "Keyboard Shortcuts") when a special tab is active, instead of "Open a file to begin". — DONE

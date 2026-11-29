@@ -37,7 +37,7 @@ import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugF
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
-import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, reorderKeys, shouldReplacePreview } from '../../../shared/vscode'
+import { ACTIVITY_BOTTOM_IDS, ACTIVITY_LABELS, ACTIVITY_TOP_IDS, SHORTCUTS, VIEW_LABEL, activityActive, closeTabTargets, nextEol, nextSpecialTab, reorderKeys, shouldReplacePreview, shortcutTableRows } from '../../../shared/vscode'
 
 interface Tab { file: TextFile; model: monaco.editor.ITextModel; saved: string; subscription: monaco.IDisposable; view?: monaco.editor.ICodeEditorViewState | null; readOnly?: boolean; config?: EditorConfig; preview?: boolean }
 type Change = CodeChangeResult['changes'][number]
@@ -259,6 +259,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const activate = (path: string) => {
     const tab = tabs.current.get(path)
     if (!tab) return
+    setSpecialTab(null) // a file editor replaces any open Settings / Keyboard Shortcuts tab (V32)
     opening.current++; comparing.current++; setLoading(false)
     const old = selected.current ? tabs.current.get(selected.current) : null
     if (old) old.view = editor.current?.saveViewState()
@@ -613,14 +614,14 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       if (event.key === 'F1' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); setCommand(''); setPalette(true); return }
       if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (debug.status === 'paused') debugCommand('continue'); else if (!debugLive) void startDebug(); return }
       // Ctrl+K then Ctrl+S opens the keyboard-shortcuts page (VS Code chord).
-      if (chordPending.current) { chordPending.current = false; if (event.key.toLowerCase() === 's') { event.preventDefault(); setKeysOpen(true); return } }
+      if (chordPending.current) { chordPending.current = false; if (event.key.toLowerCase() === 's') { event.preventDefault(); setSpecialTab(nextSpecialTab(specialTab, 'open-keys')); return } }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.shiftKey) { chordPending.current = true; event.preventDefault(); return }
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()
       if (key === 's') { event.preventDefault(); void save(event.shiftKey) }
       else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSidebar((cur) => (cur ? null : 'files')) }
       else if (key === 'j' && !event.shiftKey) { event.preventDefault(); togglePanel() }
-      else if (key === 'w' && !event.shiftKey) { event.preventDefault(); if (keysOpen) setKeysOpen(false); else if (settingsOpen) setSettingsOpen(false); else if (active) close(active) }
+      else if (key === 'w' && !event.shiftKey) { event.preventDefault(); if (specialTab) setSpecialTab(nextSpecialTab(specialTab, 'close')); else if (active) close(active) }
       else if (event.key === 'Tab') { event.preventDefault(); cycleTab() }
       else if (key === 'p' && event.shiftKey) { event.preventDefault(); setCommand(''); setPalette(true) }
       else if (key === 'p') { event.preventDefault(); setQuick(true) }
@@ -628,7 +629,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       else if (key === 'g' && event.shiftKey) { event.preventDefault(); setSidebar('git') }
       else if (key === 'd' && event.shiftKey) { event.preventDefault(); setPanel('debug'); setSidebar(null) }
       else if (key === 'x' && event.shiftKey) { event.preventDefault(); setSidebar('extensions') }
-      else if (event.key === ',') { event.preventDefault(); setSettingsOpen((o) => !o) }
+      else if (event.key === ',') { event.preventDefault(); setSpecialTab(nextSpecialTab(specialTab, 'toggle-settings')) }
       else if (key === 't' && !event.shiftKey) { event.preventDefault(); setSymbolQuery(''); setSymbolPick(true) }
       else if (event.key === '\\') { event.preventDefault(); setSplitPath((s) => (s ? null : selected.current)) }
       else if (key === 'f' && event.shiftKey) { event.preventDefault(); setSidebar('search') }
@@ -672,8 +673,9 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   useEffect(() => {
     editor.current?.updateOptions({ fontSize: editorFontSize, tabSize: editorTabSize, wordWrap: editorWordWrap ? 'on' : 'off', minimap: { enabled: editorMinimap } } as monaco.editor.IEditorOptions)
   }, [editorFontSize, editorTabSize, editorWordWrap, editorMinimap])
-  const [keysOpen, setKeysOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Settings and Keyboard Shortcuts are "special" tabs in the editor area (V27). A single state
+  // holds which one is open, so at most one renders and file editors never co-render with one (V32).
+  const [specialTab, setSpecialTab] = useState<'settings' | 'keys' | null>(null)
   const vimMode = useStore((s) => s.snapshot?.settings.vimMode ?? false)
   const autoSave = useStore((s) => s.snapshot?.settings.autoSave ?? 'off')
   const formatOnSave = useStore((s) => s.snapshot?.settings.formatOnSave ?? false)
@@ -962,20 +964,23 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     setDiff(null); changed()
   }
   const errors = problems.filter((p) => p.severity === monaco.MarkerSeverity.Error).length
+  // Keys come from the canonical shortcut map so the palette and the Keyboard Shortcuts table
+  // always agree with what the key handler actually implements (V33).
+  const scKeys = (cmd: string) => SHORTCUTS.find((s) => s.command === cmd)?.keys
   const commands: Command[] = [
     { label: 'File: Save', keys: 'Ctrl+S', run: () => void save(), disabled: !tab },
     { label: 'File: Save all', keys: 'Ctrl+Shift+S', run: () => void save(true) },
     { label: 'File: Save a copy', run: () => { setNewPath(''); setCreate('copy') }, disabled: !tab },
     { label: 'File: Reload from disk', run: () => void reload(), disabled: !tab },
-    { label: 'File: Close editor', run: () => { if (active) close(active) }, disabled: !active },
+    { label: 'File: Close editor', keys: scKeys('closeTab'), run: () => { if (active) close(active) }, disabled: !active },
     { label: 'File: New file', run: () => { setNewPath(''); setCreate('file') } },
     { label: 'File: New folder', run: () => { setNewPath(''); setCreate('folder') } },
     { label: 'Go to file', keys: 'Ctrl+P', run: () => setQuick(true) },
     { label: 'Search: Find in files', keys: 'Ctrl+Shift+F', run: () => setSidebar('search') },
-    { label: 'View: Explorer', run: () => setSidebar('files') },
-    { label: 'View: Source Control', run: () => setSidebar('git') },
+    { label: 'View: Explorer', keys: scKeys('explorer'), run: () => setSidebar('files') },
+    { label: 'View: Source Control', keys: scKeys('sourceControl'), run: () => setSidebar('git') },
     { label: 'View: Agent changes', run: () => setSidebar('agents') },
-    { label: 'View: Extensions', run: () => setSidebar('extensions') },
+    { label: 'View: Extensions', keys: scKeys('extensions'), run: () => setSidebar('extensions') },
     { label: 'View: Tests', run: () => setSidebar('tests') },
     { label: 'View: Outline', run: () => setSidebar('outline') },
     { label: 'View: Local history', run: () => setSidebar('history') },
@@ -986,8 +991,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'View: Move editor to the split', run: () => setSplitPath(active), disabled: !active || splitPath === active },
     { label: 'View: Move split file to the main editor', run: () => { if (splitPath) { activate(splitPath); setSplitPath(null) } }, disabled: !splitPath },
     { label: 'Tasks: Run task…', run: openTasks },
-    { label: 'Preferences: Keyboard shortcuts', run: () => setKeysOpen(true) },
-    { label: 'Preferences: Settings', keys: 'Ctrl+,', run: () => setSettingsOpen(true) },
+    { label: 'Preferences: Keyboard shortcuts', keys: scKeys('keyboardShortcuts'), run: () => setSpecialTab(nextSpecialTab(specialTab, 'open-keys')) },
+    { label: 'Preferences: Settings', keys: 'Ctrl+,', run: () => setSpecialTab(nextSpecialTab(specialTab, 'open-settings')) },
     { label: `Preferences: ${vimMode ? 'Turn off' : 'Turn on'} Vim mode`, run: () => void guard(() => window.ventriee.saveSettings({ vimMode: !vimMode })) },
     { label: `Preferences: ${autoSave !== 'off' ? 'Turn off' : 'Turn on'} auto save`, run: () => void guard(() => window.ventriee.saveSettings({ autoSave: autoSave !== 'off' ? 'off' : 'afterDelay' })) },
     { label: `Preferences: ${formatOnSave ? 'Turn off' : 'Turn on'} format on save`, run: () => void guard(() => window.ventriee.saveSettings({ formatOnSave: !formatOnSave })) },
@@ -995,6 +1000,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'Test: Run tests in this file', run: () => { setSidebar('tests'); tests.run({ file: active! }) }, disabled: !tests.runner || !active },
     { label: 'Test: Run the test at the cursor', run: () => { const name = tab ? testAt(tab.model.getValue(), cursor.lineNumber) : null; if (name) { setSidebar('tests'); tests.run({ name }) } else useStore.getState().notify('No test found above the cursor', 'info') }, disabled: !tests.runner || !tab },
     { label: 'View: Toggle terminal', keys: 'Ctrl+`', run: () => toggleTerminal() },
+    { label: 'View: Toggle Panel', keys: scKeys('togglePanel'), run: () => togglePanel() },
+    { label: 'View: Command Palette', keys: scKeys('palette'), run: () => { setCommand(''); setPalette(true) } },
     { label: 'View: Problems', run: () => setPanel('problems') },
     { label: `View: ${preview ? 'Hide' : 'Show'} preview`, run: () => { setPreview(!preview); setAsk(false) } },
     { label: 'Agent: Ask about this code', run: () => { setAsk(true); setPreview(false); setTimeout(() => document.querySelector<HTMLTextAreaElement>('[aria-label="Question for the agent"]')?.focus()) }, disabled: !tab },
@@ -1039,6 +1046,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     if (id === 'manage' || id === 'accounts') { setCommand(''); setPalette(true); return }
     setSidebar((current) => (current === id ? null : id))
   }
+  // Keyboard Shortcuts table rows come from the same canonical map the key handler implements, plus
+  // Monaco's editor actions, so a working key can never show "–" in the table (V33).
+  const kbCommands = [
+    ...shortcutTableRows(commands.filter((c) => !c.label.startsWith('Preferences: Turn'))),
+    ...(editor.current?.getSupportedActions() ?? []).map((a) => ({ id: a.id, label: `Editor: ${a.label}` })),
+  ]
   return <div className={`code-workspace${preview || ask ? ' with-preview' : ''}`} style={{ display: visible ? undefined : 'none', ...sizeVar('--code-side-w', sideW), ...sizeVar('--code-panel-h', panelH), gridTemplateColumns: gridCols }}>
     <nav className="code-activity" aria-label="Activity bar" style={{ gridColumn: 1 }}>
       <div className="code-activity-top">{ACTIVITY_TOP_IDS.map((id) => { const Icon = ACTIVITY_ICONS[id]; const label = ACTIVITY_LABELS[id]; return <button key={id} className={activityActive(id, sidebar, panel) ? 'on' : ''} onClick={() => onActivity(id)} title={label} aria-label={label}><Icon width={20} height={20} /></button> })}</div>
@@ -1101,8 +1114,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         onDragOver={(e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
         onDrop={(e) => { const from = e.dataTransfer.getData(TAB_DRAG); if (from) { e.preventDefault(); e.stopPropagation(); reorderTab(from, path) } }}>
         <button role="tab" aria-selected={path === active && !diff} title={path} onClick={() => activate(path)} onDoubleClick={() => { if (value.preview) { value.preview = false; if (previewKey.current === path) previewKey.current = null; setRender((r) => r + 1) } }} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'move'; document.body.classList.add('dragging-tab') }} onDragEnd={() => document.body.classList.remove('dragging-tab')}>{iconFor(icons, path.split('/').at(-1)!, false) ? <img className="file-icon" src={iconFor(icons, path.split('/').at(-1)!, false)} alt="" /> : null}{path.split('/').at(-1)}{value.saved !== value.model.getValue() ? <span className="tab-dot" aria-label="Unsaved" /> : null}</button><button className="tab-close" onClick={() => close(path)} aria-label={`Close ${path}`}><IconClose width={12} height={12} aria-hidden /></button></div>)}
-        {settingsOpen ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Settings">Settings</button><button className="tab-close" onClick={() => setSettingsOpen(false)} aria-label="Close Settings"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
-        {keysOpen ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Keyboard Shortcuts">Keyboard Shortcuts</button><button className="tab-close" onClick={() => setKeysOpen(false)} aria-label="Close Keyboard Shortcuts"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
+        {specialTab === 'settings' ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Settings">Settings</button><button className="tab-close" onClick={() => setSpecialTab(nextSpecialTab(specialTab, 'close'))} aria-label="Close Settings"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
+        {specialTab === 'keys' ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Keyboard Shortcuts">Keyboard Shortcuts</button><button className="tab-close" onClick={() => setSpecialTab(nextSpecialTab(specialTab, 'close'))} aria-label="Close Keyboard Shortcuts"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
         <span className="code-title-actions"><button className="tab-close" onClick={() => void save()} disabled={!tab || busy || tab.saved === tab.model.getValue()} title="Save (Ctrl+S)" aria-label="Save"><IconCheck width={14} height={14} /></button>
           <button className="tab-close" onClick={() => void reload()} disabled={!tab || busy} title="Reload from disk" aria-label="Reload from disk"><IconRefresh width={14} height={14} /></button>
           <button className="tab-close" onClick={() => { setNewPath(''); setCreate('copy') }} disabled={!tab} title="Save a copy" aria-label="Save a copy"><IconCopy width={14} height={14} /></button>
@@ -1115,24 +1128,24 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         { label: 'Close Saved', run: () => { for (const p of closeTabTargets([...tabs.current.keys()], tabMenu.path, 'close-saved', (x) => tabs.current.get(x)?.model.getValue() !== tabs.current.get(x)?.saved)) close(p) } },
         { label: 'Copy Path', run: () => void navigator.clipboard?.writeText(tabMenu.path).catch(() => {}) },
       ]} /> : null}
-      <div className="code-toolbar"><span className="code-breadcrumb" title={diff?.path ?? active ?? project.path}>{diff ? `${diff.label ?? (diff.staged ? 'Staged' : 'Working tree')} / ${diff.path}` : active ? [active.split('/').join(' › '), ...crumbs.map((c) => c.name)].join(' › ') : 'Open a file to begin'}</span>
+      <div className="code-toolbar"><span className="code-breadcrumb" title={specialTab === 'settings' ? 'Settings' : specialTab === 'keys' ? 'Keyboard Shortcuts' : diff?.path ?? active ?? project.path}>{diff ? `${diff.label ?? (diff.staged ? 'Staged' : 'Working tree')} / ${diff.path}` : specialTab === 'settings' ? 'Settings' : specialTab === 'keys' ? 'Keyboard Shortcuts' : active ? [active.split('/').join(' › '), ...crumbs.map((c) => c.name)].join(' › ') : 'Open a file to begin'}</span>
         {diff?.change ? <><button className="btn tiny" onClick={() => dropChange(diff.change!)}>Reject</button><button className="btn tiny primary" onClick={() => void acceptChange(diff.change!)}>Accept into editor</button></>
           : diff?.proposal && proposal ? <><button className="btn tiny" onClick={() => { setProposal(null); setDiff(null) }}>Reject</button><button className="btn tiny primary" onClick={acceptProposal}>Accept into editor</button></>
           : diff?.restore !== undefined ? <><button className="btn tiny" onClick={() => setDiff(null)}>Back to editor</button><button className="btn tiny primary" onClick={() => restoreVersion(diff.restore!)}>Restore this version</button></>
           : diff ? <button className="btn tiny" onClick={() => setDiff(null)}>Back to editor</button> : null}</div>
-      <div className="code-editor-body">{settingsOpen ? <SettingsView settings={{ editorFontSize, editorTabSize, editorWordWrap, editorMinimap, editorTheme, autoSave, formatOnSave }}
-        onChange={(patch) => void guard(() => window.ventriee.saveSettings(patch))} onClose={() => setSettingsOpen(false)} /> : null}
-        {keysOpen ? <KeybindingsModal bindings={keybindings} onClose={() => setKeysOpen(false)} onSave={(next) => void guard(() => window.ventriee.saveSettings({ keybindings: next }))} commands={[...commands.filter((c) => !c.label.startsWith('Preferences: Turn')).map((c) => ({ id: `studio:${c.label}`, label: c.label, keys: c.keys })), ...(editor.current?.getSupportedActions() ?? []).map((a) => ({ id: a.id, label: `Editor: ${a.label}` }))]} /> : null}
+      <div className="code-editor-body">{specialTab === 'settings' ? <SettingsView settings={{ editorFontSize, editorTabSize, editorWordWrap, editorMinimap, editorTheme, autoSave, formatOnSave }}
+        onChange={(patch) => void guard(() => window.ventriee.saveSettings(patch))} onClose={() => setSpecialTab(nextSpecialTab(specialTab, 'close'))} /> : null}
+        {specialTab === 'keys' ? <KeybindingsModal bindings={keybindings} onClose={() => setSpecialTab(nextSpecialTab(specialTab, 'close'))} onSave={(next) => void guard(() => window.ventriee.saveSettings({ keybindings: next }))} commands={kbCommands} /> : null}
         {conflictHere ? <div className="editor-conflict merge" role="region" aria-label="Merge conflict"><span>Merge conflict at lines {conflictHere.start}–{conflictHere.end}. Keep which side?</span>
         <button className="btn tiny" onClick={() => resolveHere('current')}>Accept current</button><button className="btn tiny" onClick={() => resolveHere('incoming')}>Accept incoming</button><button className="btn tiny" onClick={() => resolveHere('both')}>Accept both</button></div> : null}
         {conflict && conflict === active && !diff ? <div className="editor-conflict" role="alert"><span>{conflict} changed on disk after you opened it. Your edits are kept here and were not saved.</span>
         <button className="btn tiny" onClick={() => void compareWithDisk()}>Compare with disk</button><button className="btn tiny" onClick={() => void reload()}>Reload from disk</button><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('copy') }}>Save a copy</button></div> : null}
-        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab && !settingsOpen && !keysOpen ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
-        {notebookTab && active && !diff ? <div className="notebook-host"><NotebookView key={active} projectId={project.id} path={active} model={notebookTab.model} onInstall={(command) => runInPanel('Install Jupyter', command)} /></div> : null}
-        {!splitPath && active && !diff ? <div className="split-drop" aria-hidden {...tabDrop((path) => setSplitPath(path))}>Drop here to split</div> : null}
-        {splitPath && !diff ? <div className="split-pane" {...tabDrop((path) => setSplitPath(path))}><div className="split-head"><select aria-label="File in the split editor" value={splitPath} onChange={(e) => setSplitPath(e.target.value)}>{[...tabs.current.keys()].map((p) => <option key={p} value={p}>{p}</option>)}</select>
+        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab && !specialTab ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
+        {!specialTab && notebookTab && active && !diff ? <div className="notebook-host"><NotebookView key={active} projectId={project.id} path={active} model={notebookTab.model} onInstall={(command) => runInPanel('Install Jupyter', command)} /></div> : null}
+        {!specialTab && !splitPath && active && !diff ? <div className="split-drop" aria-hidden {...tabDrop((path) => setSplitPath(path))}>Drop here to split</div> : null}
+        {!specialTab && splitPath && !diff ? <div className="split-pane" {...tabDrop((path) => setSplitPath(path))}><div className="split-head"><select aria-label="File in the split editor" value={splitPath} onChange={(e) => setSplitPath(e.target.value)}>{[...tabs.current.keys()].map((p) => <option key={p} value={p}>{p}</option>)}</select>
           <button className="tab-close" aria-label="Close split editor" onClick={() => setSplitPath(null)}><IconClose width={12} height={12} aria-hidden /></button></div><div ref={splitHost} className="split-surface" key={splitPath} /></div> : null}
-        {diff ? <DiffView diff={diff} /> : !active && !settingsOpen && !keysOpen ? <div className="code-welcome">
+        {!specialTab && diff ? <DiffView diff={diff} /> : !active && !specialTab ? <div className="code-welcome">
           <IconFolder className="code-welcome-symbol" width={44} height={44} aria-hidden />
           <h2>Welcome</h2>
           <p className="tree-note" title={project.path}>{project.name}</p>

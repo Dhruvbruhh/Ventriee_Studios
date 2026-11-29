@@ -1607,3 +1607,22 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
   after termOpen resolves; device-attributes replies are filtered in the input path.
 - Gates: node + web tsc clean; vitest 1065 passed / 1 skipped (full suite); the
   vscode-layout, code-ui, terminal, resize and r31-renderer suites all green.
+
+## Round 6 — review of V19–V26 in the running app (V32–V34)
+
+- V32: Settings and Keyboard Shortcuts previously were two independent booleans, so both
+  could be true and both rendered stacked on top of each other. They are now a single
+  `specialTab: 'settings' | 'keys' | null` state, and every transition funnels through a
+  shared `nextSpecialTab` helper. Opening one replaces the other; activating a file editor
+  clears it. The monaco surface and Welcome gate on `!specialTab`. Tests pin the mutual-
+  exclusion, toggle and close rules.
+- V33: the Keyboard Shortcuts table is now built from the same canonical `SHORTCUTS` map the
+  key handler implements (via `shortcutTableRows`), so a working key can never show "–".
+  Keys were added for Explorer (Ctrl+Shift+E), Source Control (Ctrl+Shift+G), Extensions
+  (Ctrl+Shift+X), Close editor (Ctrl+W), Keyboard Shortcuts (Ctrl+K Ctrl+S); added the
+  missing "View: Toggle Panel" (Ctrl+J) and "View: Command Palette" (Ctrl+Shift+P) commands.
+  Tests: every handler-map key appears in the table, no key outside the map is shown, and no
+  command is listed twice.
+- V34: when a Settings or Keyboard Shortcuts tab is active the breadcrumb row shows the tab
+  name instead of "Open a file to begin".
+- Gates: node + web tsc clean; vitest green (vscode-layout — 24 tests).
