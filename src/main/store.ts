@@ -67,6 +67,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   optimizerEndpoint: '',
   promptImprove: true,
   promptImproveBudget: 700,
+  selfRepair: true,
+  selfRepairRounds: 3,
   contextBudget: 6000,
   completionEngine: 'api-ollama',
   completionModel: '',

@@ -9,14 +9,13 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R17 (lean-code gate) is done. The owner's R12 to R21 block is the live queue: R18
-(self-repair loop on the built project) is next.
+R18 (self-repair loop on the built project) is done. R19 (model escalation) is next.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 788 passed, 1 skipped (131 files passed, 1 skipped)
+- `npx vitest run`: 819 passed, 1 skipped (134 files passed, 1 skipped)
 
 ## Round log
 
@@ -112,7 +111,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R15 Context compiler
 - [x] R16 Parallel code work in isolated worktrees
 - [x] R17 Lean-code gate
-- [ ] R18 Self-repair loop on the built project
+- [x] R18 Self-repair loop on the built project
 - [ ] R19 Model escalation
 - [ ] R20 Relevant skills only
 - [ ] R21 Keep the interface minimal
@@ -365,13 +364,44 @@ conflicts back to rework, orphan recovery. What was missing from the roadmap sen
 - Known limit: duplication is exact text after whitespace collapse, so a copy with every
   identifier renamed passes. That is a reviewer's call, not a regex's.
 
+## Round 12 (2026-11-29): R18 self-repair loop on the built project
+
+- `src/main/repair.ts`: `selfRepair(ports, rounds)` is the loop over four ports
+  (`check`, `fix`, `roles`, `stopped`), so the decision logic is testable without a store,
+  Git or Electron. It runs the project's checks, turns each failure into a fix task
+  carrying the failing command and its output, dispatches them, and runs the checks again
+  to prove the fix. `fixed` means failed first and passes last; a check that never ran is
+  never counted as a pass.
+- Bounded: `rounds` (default 3 via `selfRepairRounds`), and each fix brief states how many
+  attempts remain, so a worker knows it is a bounded repair rather than a redesign. The
+  brief forbids deleting, skipping or weakening a test, and forbids changing the command.
+- Routing per gate: typecheck/tests/build go to `backend`, a broken render goes to
+  `frontend`, falling back to `assistant` and then to any real worker. `withVisual` folds
+  visual QA problems into the same shape, so a page that fails to render is repaired by
+  the same loop, and a broken page counts as a real failure even in a project with no
+  command checks.
+- `checkGate.detectChecks(root, scope)` gained `repair`, adding the project's own `test`
+  script. The merge gate keeps the narrower typecheck/build scope.
+- Orchestrator `repairProject` runs after `runQueue` in all three dispatch paths, in the
+  project folder itself. Fix tasks go through `persistPlan` and `runQueue`, so the cost
+  forecast, spending caps, worktree isolation and retry limits apply unchanged. The
+  outcome report carries the repair summary; the run log carries the full account.
+- Setting `selfRepair` (on by default, `!== false` so an older row means on) with a Switch
+  in Settings.
+- Tests: `tests/repair.test.ts` (22), `tests/orchestrator-repair.test.ts` (3, real store,
+  Git and a project whose test script fails: the fix is queued as a real task with the
+  failing output, the project is really repaired and the rerun proves it), 
+  `tests/repair-setting.test.ts` (4) and 2 in `tests/outcome.test.ts`.
+- Known limit: repair is bounded by the round count. A failure that needs a scope change
+  (a missing dependency, a wrong architecture) is reported as still failing rather than
+  escalated; R19 is the item that adds escalation.
+
 ## Next round starts here
 
-R18, self-repair loop on the built project. Read only the roadmap entry, `checkGate.ts`
-(`runChecks`) and the delivery path it names (`deliver.ts`, `outcome.ts`, and the
-`deliver` step in `orchestrator.ts`). Plan for more than one round: the first verified
-step is turning each failing check into a fix task with evidence and a retry limit; the
-final report of what still fails is the second step.
+R19, model escalation. Read only the roadmap entry and `routing.ts` / `routeModels` plus
+the retry path in `orchestrator.ts` (`task.attempts`, `runTask`'s routing call). Required
+shape: escalation after two failed verifications **or** a low-confidence report, one tier
+up within the budget, and every escalation recorded.
 
 Two honest gaps carried forward from R11:
 
@@ -416,3 +446,6 @@ Two honest gaps carried forward from R11:
   new dependencies and oversized changes are advisory for the reviewer. A copied block
   whose identifiers were all renamed is invisible to it, and the gate does not judge
   over-engineering or needless abstraction at all.
+- Self-repair only fixes what the project's own commands and a rendered page can show. It
+  runs after a run finishes, so a project with no `typecheck`, `build` or `test` script
+  and no preview gets no repair pass at all, and that is stated rather than passed over.

@@ -958,6 +958,19 @@ function RunPolicy() {
 
       <div className="kv-row">
         <div className="kv-row-main">
+          <div className="kv-row-title">Repair the project after delivery</div>
+          <div className="kv-row-sub">
+            When a run finishes, the project's own typecheck, build and test commands (plus a render check
+            when a preview is open) run in the project folder. Anything that fails becomes a fix task with
+            the failing output, up to {settings.selfRepairRounds || 3} rounds. What still fails is reported
+            in the outcome, never hidden.
+          </div>
+        </div>
+        <Switch on={settings.selfRepair !== false} onClick={() => void update({ selfRepair: settings.selfRepair === false })} label="Repair the project after delivery" />
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
           <div className="kv-row-title">Context budget</div>
           <div className="kv-row-sub">
             Each task gets one package of decisions, memory, skills and relevant code, capped at {settings.contextBudget || 6000} tokens.

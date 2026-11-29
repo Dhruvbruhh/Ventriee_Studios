@@ -708,6 +708,10 @@ export interface AppSettings {
   promptImprove: boolean
   /** Tokens allowed for the rewrite part of a task prompt. */
   promptImproveBudget: number
+  /** After a run finishes, run the project's own checks and repair what fails. */
+  selfRepair: boolean
+  /** How many repair rounds are allowed before the rest is reported to the owner. */
+  selfRepairRounds: number
   /** Tokens allowed for one task's whole context package: task, memory, skills and code. */
   contextBudget: number
   /** Model that runs Enhance (often a local Ollama model). Empty model means "use the planner". */

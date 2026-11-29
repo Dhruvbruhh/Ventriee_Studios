@@ -38,6 +38,7 @@ import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { checkFailure, runChecks } from './checkGate'
+import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
 import type {
   Clarification,
@@ -563,17 +564,21 @@ Leave "team" out when the existing roles cover the brief.`
       const ended = await this.runQueue(job, project)
       const allTasks = this.deps.store.tasks(project.id)
       const failed = allTasks.filter((t) => t.status === 'failed' || t.status === 'rework')
+      // R18: repair the delivered project before reporting it finished.
+      const repair = failed.length || ended !== 'done' ? null : await this.repairProject(job, project)
+      const afterRepair = this.deps.store.tasks(project.id)
+      const stillFailed = afterRepair.filter((t) => t.status === 'failed' || t.status === 'rework')
       this.deps.store.updateJob(job.id, {
         status: this.stopping.has(project.id)
           ? 'stopped'
-          : failed.length
+          : stillFailed.length
             ? 'failed'
             : ended === 'paused'
               ? 'paused'
               : 'done',
-        error: failed.length ? `${failed.length} task(s) need attention` : ended === 'paused' ? 'Remaining tasks belong to paused workers' : null
+        error: stillFailed.length ? `${stillFailed.length} task(s) need attention` : ended === 'paused' ? 'Remaining tasks belong to paused workers' : null
       })
-      if (!failed.length && ended !== 'paused' && this.deps.store.settings().autoExtractLessons) this.extractLessons(project)
+      if (!stillFailed.length && ended !== 'paused' && this.deps.store.settings().autoExtractLessons) this.extractLessons(project)
       const preview = this.deps.previewUrl?.(project.id) ?? null
       this.deps.store.addMessage({
         projectId: project.id,
@@ -587,7 +592,8 @@ Leave "team" out when the existing roles cover the brief.`
           done: allTasks.filter((t) => t.status === 'done'),
           skipped: plan.skipped,
           where: preview ? `open ${preview}` : 'the result is in the project folder',
-          forecast: this.forecastVsActual(forecast, allTasks)
+          forecast: this.forecastVsActual(forecast, allTasks),
+          repair: repair?.summary ?? null
         }),
         status: 'read'
       })
@@ -601,6 +607,54 @@ Leave "team" out when the existing roles cover the brief.`
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       }
       this.deps.notify()
+    }
+  }
+
+  /**
+   * R18: after a run, run the project's own checks (typecheck, build, test) and
+   * visual QA in the project folder itself, then turn every failure into a fix
+   * task and dispatch it through the normal queue. Bounded, budget-gated and
+   * never silent: the report says what was fixed and what still fails.
+   */
+  private async repairProject(job: Job, project: Project): Promise<RepairReport | null> {
+    const settings = this.deps.store.settings()
+    if (settings.selfRepair === false) return null
+    const roster = () => this.deps.store.agents(project.id).filter((a) => a.enabled).map((a) => a.role)
+    const ports: RepairPorts = {
+      check: async () => {
+        const outcome = await runChecks(project.path, undefined, 300_000, 'repair')
+        // Visual QA joins the same fold, but only when there is a rendered app to look at
+        // and the command checks have nothing left to report. One failing check is enough
+        // to know the project is not finished.
+        const url = this.deps.previewUrl?.(project.id)
+        if ((outcome.ran && !outcome.ok) || !url || !this.deps.browser) return outcome
+        try {
+          const visual = await visualQa(this.deps.browser, url, '')
+          return withVisual(outcome, visual.ran && !visual.ok ? visual.problems : [])
+        } catch { return outcome }
+      },
+      fix: async (tasks) => {
+        const rosterNow = this.deps.store.agents(project.id)
+        const planned = tasks.map((t) => ({
+          key: t.key, title: t.title, description: t.description, acceptance: t.acceptance,
+          role: t.role, phase: t.phase as Phase, dependsOnKeys: [] as string[]
+        }))
+        const plan: Plan = { summary: `Self-repair: ${tasks.length} failing check${tasks.length === 1 ? '' : 's'}`, tasks: planned, source: 'heuristic', skipped: [] }
+        const queued = this.persistPlan(project, plan, rosterNow)
+        this.log(project.id, null, null, 'plan', plan.summary)
+        await this.runQueue(job, project)
+        return queued
+      },
+      roles: roster,
+      stopped: () => this.stopping.has(project.id)
+    }
+    try {
+      const report = await selfRepair(ports, settings.selfRepairRounds)
+      this.log(project.id, null, null, report.ok ? 'task' : 'error', report.summary)
+      return report
+    } catch (error) {
+      this.log(project.id, null, null, 'error', `Self-repair could not run: ${(error as Error).message}`)
+      return null
     }
   }
 
@@ -2055,7 +2109,10 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
       }
       this.queueAssignedTasks(project, job, routed, prompt, input.note, forecast.text)
       void this.runQueue(job, project)
-        .then(() => {
+        .then(async () => {
+          const queued = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
+          // R18: a manual run gets the same repair pass as a planned one.
+          if (!queued.length && !this.stopping.has(project.id)) await this.repairProject(job, project)
           const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
           this.deps.store.updateJob(job.id, {
             status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
@@ -2118,6 +2175,9 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
         status: 'read'
       })
       await this.runQueue(job, project)
+      const finished = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
+      // R18: repair the delivered project before reporting it finished.
+      const repair = finished.length || this.stopping.has(project.id) ? null : await this.repairProject(job, project)
       const failed = this.deps.store.tasks(project.id).filter((t) => t.status === 'failed' || t.status === 'rework')
       this.deps.store.updateJob(job.id, {
         status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
@@ -2130,11 +2190,13 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
         recipient: 'owner',
         type: 'note',
         content: outcomeReport({
-          ended: this.stopping.has(project.id) ? 'stopped' : 'done',          failed,
+          ended: this.stopping.has(project.id) ? 'stopped' : 'done',
+          failed,
           done: this.deps.store.tasks(project.id).filter((t) => t.status === 'done'),
           skipped: plan.skipped,
           where: this.deps.previewUrl?.(project.id) ?? 'the result is in the project folder',
-          forecast: this.forecastVsActual(forecast, this.deps.store.tasks(project.id))
+          forecast: this.forecastVsActual(forecast, this.deps.store.tasks(project.id)),
+          repair: repair?.summary ?? null
         }),
         status: 'read'
       })

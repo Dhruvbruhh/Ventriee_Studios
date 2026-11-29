@@ -31,16 +31,21 @@ const read = (root: string, file: string) => existsSync(join(root, file)) ? read
 /**
  * The checks a project declares for itself, from its own manifest. Only commands the
  * project already ships (a script, a compiler) are used: nothing is invented and no
- * dependency is added. Tests are left out because a project's suite is often longer
- * than a build and the task's own deliverable is what is being merged here.
+ * dependency is added.
+ *
+ * `merge` is the gate before integration: typecheck and build only, because a project's
+ * suite is often longer than a build and the task's own deliverable is what is being
+ * merged. `repair` is the post-delivery pass (R18): the same checks plus the project's
+ * own test command, which is exactly what a finished project should satisfy.
  */
-export function detectChecks(root: string): ProjectCheck[] {
+export function detectChecks(root: string, scope: 'merge' | 'repair' = 'merge'): ProjectCheck[] {
   const out: ProjectCheck[] = []
   const pkg = read(root, 'package.json')
   if (pkg) {
     let scripts: Record<string, unknown> = {}
     try { scripts = (JSON.parse(pkg) as { scripts?: Record<string, unknown> }).scripts ?? {} } catch { scripts = {} }
-    for (const name of ['typecheck', 'build']) {
+    const names = scope === 'repair' ? ['typecheck', 'build', 'test'] : ['typecheck', 'build']
+    for (const name of names) {
       if (typeof scripts[name] === 'string' && (scripts[name] as string).trim()) out.push({ label: `npm run ${name}`, command: 'npm', args: ['run', name] })
     }
   }
@@ -55,9 +60,9 @@ export function detectChecks(root: string): ProjectCheck[] {
  * state and cost the owner time. Never throws; a check that could not run at all is
  * reported as not run rather than as a pass.
  */
-export async function runChecks(root: string, exec: CheckExec = execCaptureTool, timeoutMs = 300_000): Promise<CheckOutcome> {
-  const checks = detectChecks(root)
-  if (!checks.length) return { ran: false, ok: true, runs: [], reason: 'the project declares no typecheck or build command' }
+export async function runChecks(root: string, exec: CheckExec = execCaptureTool, timeoutMs = 300_000, scope: 'merge' | 'repair' = 'merge'): Promise<CheckOutcome> {
+  const checks = detectChecks(root, scope)
+  if (!checks.length) return { ran: false, ok: true, runs: [], reason: scope === 'repair' ? 'the project declares no typecheck, build or test command' : 'the project declares no typecheck or build command' }
   const runs: CheckRun[] = []
   for (const check of checks) {
     let result: { ok: boolean; out: string }

@@ -805,3 +805,43 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   vitest 788 passed / 1 skipped.
 - Known limit: the duplication window is exact text after whitespace collapse, so a copy
   where every identifier was renamed passes. That is a reviewer's call, not a regex's.
+
+### Round 12 — 2026-11-29 — self-repair loop on the built project (R18)
+
+- `src/main/repair.ts` is the loop, pure over four ports (`check`, `fix`, `roles`,
+  `stopped`) so its logic is testable without a store, Git or Electron. `selfRepair`
+  runs the checks, turns every failure into one fix task carrying the failing command
+  and its output, dispatches them, and runs the checks **again** to prove the fix.
+  `fixed` is a check that failed first and passes last; a check that never ran is not
+  a pass.
+- Bounded and honest: the round limit (default 3, `selfRepairRounds`) is stated in each
+  fix brief so a worker knows it is a bounded repair, not an invitation to redesign.
+  A summary names what was fixed, what still fails with its first line of output, and
+  why the loop stopped. A stop by the owner queues nothing.
+- The gate never touches the check: the brief forbids deleting, skipping or weakening a
+  test or changing the command. Visual QA is folded into the same shape by `withVisual`,
+  so a broken render is repaired by the same loop rather than a second mechanism, and
+  routes to the frontend worker.
+- `checkGate.detectChecks` gained a `repair` scope: typecheck, build and the project's
+  own test script. The merge gate keeps the old narrower scope, because a suite is often
+  longer than a build.
+- Orchestrator: `repairProject` runs after `runQueue` in all three dispatch paths
+  (startRun, orchestrator-mode assignment, manual assignment) in the **project folder**,
+  so it sees what the owner actually has. Fix tasks go through `persistPlan` and
+  `runQueue`, so the forecast gate, spending caps, worktree isolation and retry limits
+  apply unchanged. The outcome report gained a `repair` line; the run log keeps the full
+  account.
+- Setting `selfRepair` (on by default, read as `!== false` so an older settings row means
+  on) with a Switch in Settings, next to the prompt and context budgets.
+- Tests: `tests/repair.test.ts` (22: repair scope, gate naming, evidence shape and cap,
+  the forbidden-shortcut wording, attempt counting, worker choice, visual routing and
+  fold, the loop's pass/fix/limit/stop/nothing-to-run paths, a throwing check and a
+  throwing queue, a nonsense round count, and the summary wording),
+  `tests/orchestrator-repair.test.ts` (3, real store, Git and a project whose own test
+  script fails: the fix task is queued with the failing output, the project is really
+  repaired and the rerun proves it; off means nothing runs; an unfixable check is
+  reported as still failing), `tests/repair-setting.test.ts` (4) and 2 in
+  `tests/outcome.test.ts`. Gates: both tsc configs clean, vitest 819 passed / 1 skipped.
+- Known limit: repair is bounded by `selfRepairRounds`; a project whose failure needs a
+  scope change (a missing dependency, a wrong architecture) is reported, not escalated.
+  R19 (model escalation) is the next item and is the natural place for the second case.

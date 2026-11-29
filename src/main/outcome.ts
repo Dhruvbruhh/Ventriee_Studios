@@ -14,6 +14,8 @@ export interface OutcomeInput {
   where: string
   /** R11: forecast against what the run actually cost, so the estimate is checkable. */
   forecast?: string | null
+  /** R18: what the post-delivery check-and-repair pass found. */
+  repair?: string | null
 }
 
 const CAP = 6
@@ -38,5 +40,6 @@ export function outcomeReport(input: OutcomeInput): string {
   if (input.where) lines.push(`\nSee it: ${input.where}`)
   if (input.skipped.length) lines.push(`\nSkipped: ${input.skipped.join('; ')}`)
   if (input.forecast) lines.push(`\n${input.forecast}`)
+  if (input.repair) lines.push(`\n${input.repair}`)
   return lines.join('\n')
 }

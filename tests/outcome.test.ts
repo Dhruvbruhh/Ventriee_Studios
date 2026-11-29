@@ -67,4 +67,17 @@ describe('outcome report (W49)', () => {
     const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', forecast: null })
     expect(text).not.toContain('Cost:')
   })
+
+  it('appends what the post-delivery check-and-repair pass found (R18)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      repair: 'Self-repair: npm run test was fixed in 1 round, and the project\'s checks now pass.'
+    })
+    expect(text).toContain('was fixed in 1 round')
+  })
+
+  it('omits the repair line when the pass did not run', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', repair: null })
+    expect(text).not.toContain('Self-repair')
+  })
 })
