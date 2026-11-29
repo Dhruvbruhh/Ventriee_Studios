@@ -755,6 +755,7 @@
     color: var(--text);
   }
   .composer textarea::placeholder { color: var(--faint); }
+  .composer .select { width: auto; flex: none; }
   .send-btn {
     height: 30px; padding: 0 14px; border-radius: 8px;
     background: var(--accent); color: var(--accent-ink);
