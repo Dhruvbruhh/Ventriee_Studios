@@ -27,7 +27,7 @@
     --text-dim: #3b2a4f;
     --muted: #47365e;
     --faint: #54436b;
-    --accent: #7e57d0;
+    --accent: #734bcb; /* deepened from #7e57d0: 4.83:1 on panel (was 4.17), passes AA */
     --accent-deep: #5f3db3;
     --accent-ink: #ffffff;
     --bg-raised: rgb(255 255 255 / 0.72);

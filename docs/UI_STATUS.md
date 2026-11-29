@@ -309,3 +309,43 @@ bypass rebuild and relaunch on `--remote-debugging-port=9461`.
 - Visual confirmation of screenshots still needs a vision-capable review pass;
   verification this round is structural + computed + source-review based.
 
+---
+
+## Round 8
+
+After a clean bypass rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Full-page structural audit (horizontal overflow, zero-size/collapsed controls)
+  across all four dock pages, all 18 launcher panels, and Settings — all clean
+  (0 overflow, 0 collapsed controls).
+- New this round: a scan for icon-only buttons with no accessible name
+  (no text / aria-label / title / aria-labelledby) on all four dock pages —
+  none found.
+- Keyboard accessibility: confirmed a global `:focus-visible` rule plus
+  per-component focus styles exist for interactive elements.
+- Font-consistency scan: the only off-scale sizes present are intentional
+  small headings (`.chat-empty h2` 21px, `.drawer-name`/`.tb-session` 14px),
+  not bugs.
+
+### Findings (audit-backed)
+
+- **Light-theme accent was the last remaining sub-AA text token** (`--accent
+  #7e57d0` at 4.17:1 on the light panel surface). FIXED: deepened to
+  `#734bcb` (4.83:1, passes AA). Verified live in the rebuilt app; the dark
+  theme accent (`#a78ddf`) is untouched. Filled-button ink (white on the
+  accent) also improves for 4.17 → 5.84:1.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Token change confirmed live via computed style on the running app.
+
+### Known / deferred
+
+- This model cannot render/read screenshots, so verification stays structural +
+  computed + source-review based (consistent with rounds 2-7). A vision-capable
+  review pass is still recommended before final visual sign-off.
+
