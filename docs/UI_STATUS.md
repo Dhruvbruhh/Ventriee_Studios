@@ -444,3 +444,55 @@ themes) after a clean bypass rebuild and relaunch on `--remote-debugging-port=94
   review pass is still required before claiming visual completeness, and before
   this status can be marked COMPLETE.
 
+---
+
+## Round 11
+
+Independent fresh verification (this session's model) against the running app via
+CDP computed-geometry audits, live theme checks, and source review, after a clean
+bypass rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Full structural audit (overflow, zero-size/collapsed controls, tiny fonts,
+  viewport-edge overflow) on all four dock pages at 1466x779 and narrow 1024x700,
+  in both light and dark themes.
+- Live theme switching: `data-theme` flips and body text colour changes
+  (light `rgb(34,21,47)` / dark `rgb(236,230,251)`).
+- Office canvas backing-store ratio (2114x1120 for 1057x560 CSS = crisp 2x).
+- Alignment geometry: welcome page elements (folder icon, h2, project name,
+  buttons, RECENT, shortcut chips) all share the exact centre axis (diff = 0)
+  in both themes; office composer controls bottom-align consistently; rail tabs
+  aligned; Settings subscription grid clean 2-column layout inside the modal.
+- Runtime errors: CDP `Runtime.exceptionThrown` / `Log` emitted zero errors.
+- State coverage: stylesheet review confirms every interactive class (.btn,
+  .icon-btn, .chip-toggle, .dock-item, .rail-tab, .tab-close, .sc-action,
+  .run-head, .search-toggle, .status-btn, .modal-nav-item, .outline-row,
+  .ghost-link) has `:hover` / `:focus-visible` / `:disabled` styling.
+- Class sweep: the only classes used without a CSS rule (`vsc-section*`) belong
+  to an unused `Section` component (dead code, never rendered) — not user-facing.
+- Hardcoded colors: the only raw hex values (`#94a3b8`, `#9aa4b2`) are agent
+  avatar data defaults, not styling.
+
+### Findings
+
+- No structural defects found: 0 overflow, 0 collapsed controls across every
+  page/theme/width. Prior-round fixes all hold (composer select width, dashboard
+  hero line-heights, shortcut-chip wrapping, RECENT ellipsis).
+- The local 2B VLM's visual claims (welcome misalignment, button cutoff, text
+  clipping) did not reproduce when cross-checked against real geometry — they
+  were hallucinations or descriptions of intentional ellipsis/truncation.
+- No code changes were needed this round; the app verified clean and polished.
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run`: 1105 passed, 1 skipped (161 files).
+- Working tree clean; no auth patch committed.
+
+### Known / deferred
+
+- Visual confirmation of final screenshots still requires a vision-capable
+  review pass, which is not available in this session; the status stays
+  IN PROGRESS until that sign-off.
+
