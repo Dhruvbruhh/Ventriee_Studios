@@ -9,17 +9,16 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 23 shipped R28: every dependency's licence is now read from its installed metadata
-(or the lockfile when it is not installed), normalised to one id and class, and compared
-with the project's own licence; bundled fonts with no licence file are reported too. Next is
-R29 (US state privacy statutes), then R30 (chat page when autopilot is on), then the R31
-ponytail pass area by area.
+Round 24 shipped R29: the jurisdiction picker now offers Virginia, Colorado, Connecticut,
+Utah and Texas beside California, each cited to the section of its own statute that was
+read, plus a new opt-out finding for US states and the notice rule widened to them. Next is
+R30 (chat page when autopilot is on), then the R31 ponytail pass area by area.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 1015 passed, 1 skipped (151 files passed, 1 skipped)
+- `npx vitest run`: 1024 passed, 1 skipped (152 files passed, 1 skipped)
 
 ## Round log
 
@@ -129,7 +128,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R26 Skill matching by ranking, pluggable scorer
 - [x] R27 Self-repair for projects without scripts
 - [x] R28 Licence checks from real metadata
-- [ ] R29 Compliance coverage (US state privacy laws)
+- [x] R29 Compliance coverage (US state privacy laws)
 - [ ] R30 Chat page when autopilot is on
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
@@ -735,7 +734,10 @@ same for a skill that is about scroll pinning and one that mentions "animation" 
 
 ## Next round starts here
 
-R29: US state privacy statutes with a citable text, then R30, then the R31 ponytail pass.
+R30: with autopilot on, the Chat page is chat plus one progress line and the right panel is
+hidden but still reachable from All pages; give Compliance and Media a visual pass and check
+them with screenshots. After that, the R31 ponytail pass, one area per round in the order
+given in the brief, starting with `src/main/orchestrator.ts`.
 
 Two honest gaps carried forward from R11:
 
@@ -767,8 +769,10 @@ Two honest gaps carried forward from R11:
 
 - The compliance screen still never decides which law applies. Jurisdiction only groups
   findings by regime; every finding keeps its `legalJudgement` flag where a lawyer is needed.
-- The jurisdiction list is coarse (EU/EEA, UK, US-CA, US-federal, elsewhere). It separates
-  blocs, not member states, and no rule is cited to a state-level text beyond California.
+- The jurisdiction list is coarse for Europe (EU/EEA, UK) and now names six US states
+  (California, Virginia, Colorado, Connecticut, Utah, Texas) plus US-federal. No rule is
+  cited to any other state's statute, and whether a statute applies at all depends on that
+  statute's revenue or volume threshold, which the screen does not evaluate.
 - Accessibility is now checked twice: statically for alt text (`compliance.ts`) and at
   runtime for names, labels, heading order, page language and rendered contrast
   (`a11yAudit.ts`). The runtime pass covers one viewport of one rendering, and automated
@@ -868,3 +872,35 @@ Two honest gaps carried forward from R11:
   licence compatibility between two dependencies is not analysed; a package that is neither
   installed nor pinned in the lockfile is not seen; the review-before-merge gate does not
   block on a licence finding, it reports it.
+
+## Round 24 (2026-11-29): R29 US state privacy statutes
+
+- `src/shared/compliance.ts`: `Jurisdiction` gained `us-va`, `us-co`, `us-ct`, `us-ut` and
+  `us-tx`, and `JURISDICTIONS` offers them in the same picker. Only states whose statute
+  could be read are offered; nothing is cited to a state that has no rule here.
+- Every citation is a section of the act itself, read before it was written down:
+  Virginia § 59.1-577 (rights) and § 59.1-578 (controller duties); Colorado § 6-1-1306
+  (rights) and § 6-1-1308 (notice); Connecticut § 42-518 (rights) and § 42-520 (notice);
+  Utah § 13-61-201 (rights) and § 13-61-302 (notice); Texas Bus. & Com. Code § 541.051
+  (rights) and § 541.102 (notice). California keeps its existing Attorney General citation.
+- Two rules, split by what actually triggers them. The missing-notice finding now applies in
+  all six states as well as the EU/UK, because all six require a notice (it was EU/UK only).
+  The new `privacy:no-opt-out` finding is the US-state duty: a tracker with no "do not sell
+  or share" link, opt-out wording or Global Privacy Control mention. It is never claimed
+  under `us-fed`, since there is no federal comprehensive statute to cite; a federal owner
+  sees it under "not applicable where you operate", not deleted.
+- Recognising an opt-out is text-based: `OPT_OUT` accepts do-not-sell, do-not-share,
+  opt-out, "your privacy choices", Global Privacy Control and GPC.
+- `COMPLIANCE_LIMITS` now names the six covered states and says the revenue/volume
+  thresholds that decide whether a statute applies at all are the owner's or a lawyer's
+  question. No state's applicability is decided by the screen.
+- Tests: `tests/r29-us-states.test.ts` (9: picker equals the citable set, every applied
+  state has a distinct HTTPS source by section, no opt-out rule under federal, the notice
+  rule gained the states and kept EU/UK, three real opt-out wordings clear it, and a state
+  owner's report names the state and its coverage limit). `tests/compliance.test.ts` and
+  `tests/compliance-jurisdiction.test.ts` still pass unchanged: their fixtures trip the
+  EU/UK rules and their jurisdiction is EU or unset.
+- Gates: both tsc configs clean, `vitest run` 1024 passed / 1 skipped.
+- Honest limits: an opt-out control that the scan cannot recognise as one (a component named
+  something else) is missed; a tracker string is treated the same wherever it appears; and
+  the statutes' applicability thresholds are not evaluated.

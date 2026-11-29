@@ -14,12 +14,17 @@ export type ComplianceArea = 'licensing' | 'privacy' | 'consent' | 'assets' | 'c
 export const COMPLIANCE_AREAS: ComplianceArea[] = ['licensing', 'privacy', 'consent', 'assets', 'claims', 'payments', 'trademark', 'accessibility']
 
 /** Where the owner sells or operates. 'other' means unstated: nothing is filtered out. */
-export type Jurisdiction = 'eu' | 'uk' | 'us-ca' | 'us-fed' | 'other'
+export type Jurisdiction = 'eu' | 'uk' | 'us-ca' | 'us-va' | 'us-co' | 'us-ct' | 'us-ut' | 'us-tx' | 'us-fed' | 'other'
 
 export const JURISDICTIONS: Array<{ id: Jurisdiction; label: string }> = [
   { id: 'eu', label: 'EU / EEA' },
   { id: 'uk', label: 'United Kingdom' },
   { id: 'us-ca', label: 'United States, California' },
+  { id: 'us-va', label: 'United States, Virginia' },
+  { id: 'us-co', label: 'United States, Colorado' },
+  { id: 'us-ct', label: 'United States, Connecticut' },
+  { id: 'us-ut', label: 'United States, Utah' },
+  { id: 'us-tx', label: 'United States, Texas' },
   { id: 'us-fed', label: 'United States, federal' },
   { id: 'other', label: 'Elsewhere, or not decided' }
 ]
@@ -74,7 +79,8 @@ export const COMPLIANCE_LIMITS = [
   'This is a risk screen, not legal advice: it reads text, it cannot decide whether a use is lawful in your jurisdiction.',
   'Dependency licences are read from installed metadata and the lockfile, never from licence text; a package whose metadata states no licence is reported as unknown.',
   'It does not verify the licence of files it cannot read, of media behind a URL, or whether a dependency\'s licence text matches what its metadata claims.',
-  'A clean result means these checks found nothing. It does not mean the project is compliant.'
+  'A clean result means these checks found nothing. It does not mean the project is compliant.',
+  'US coverage cites California, Virginia, Colorado, Connecticut, Utah and Texas; other state statutes, and the question of whether a project meets any statute\'s revenue or volume threshold, are for the owner or a lawyer.'
 ]
 
 /**
@@ -90,8 +96,29 @@ const SRC = {
   pecr: { name: 'UK Privacy and Electronic Communications Regulations 2003', url: 'https://www.legislation.gov.uk/uksi/2003/2426/contents' },
   consumerRights: { name: 'Consumer Rights Directive 2011/83/EU', url: 'https://eur-lex.europa.eu/eli/dir/2011/83/oj' },
   ukConsumer: { name: 'UK Consumer Contracts Regulations 2013', url: 'https://www.legislation.gov.uk/uksi/2013/3134/contents' },
-  wcag: { name: 'WCAG 2.2', url: 'https://www.w3.org/TR/WCAG22/' }
+  wcag: { name: 'WCAG 2.2', url: 'https://www.w3.org/TR/WCAG22/' },
+  // Notice duties: each statute section that requires a privacy notice.
+  vaNotice: { name: 'Code of Virginia § 59.1-578 (Consumer Data Protection Act)', url: 'https://law.lis.virginia.gov/vacode/title59.1/chapter53/section59.1-578/' },
+  coNotice: { name: 'C.R.S. § 6-1-1308 (Colorado Privacy Act, duties of controllers)', url: 'https://colorado.public.law/statutes/crs_6-1-1308' },
+  ctNotice: { name: 'Conn. Gen. Stat. § 42-520 (Connecticut Data Privacy Act)', url: 'https://www.cga.ct.gov/current/pub/chap_743jj.htm#sec_42-520' },
+  utNotice: { name: 'Utah Code § 13-61-302 (Utah Consumer Privacy Act, privacy notice)', url: 'https://le.utah.gov/xcode/Title13/Chapter61/13-61-S302.html' },
+  txNotice: { name: 'Tex. Bus. & Com. Code § 541.102 (Texas Data Privacy and Security Act)', url: 'https://statutes.capitol.texas.gov/Docs/BC/htm/BC.541.htm' },
+  // Opt-out rights: each statute section granting the right to opt out of sale and targeted advertising.
+  vaRights: { name: 'Code of Virginia § 59.1-577 (consumer rights)', url: 'https://law.lis.virginia.gov/vacode/title59.1/chapter53/section59.1-577/' },
+  coRights: { name: 'C.R.S. § 6-1-1306 (Colorado Privacy Act, consumer personal data rights)', url: 'https://colorado.public.law/statutes/crs_6-1-1306' },
+  ctRights: { name: 'Conn. Gen. Stat. § 42-518 (consumers\' rights)', url: 'https://www.cga.ct.gov/current/pub/chap_743jj.htm#sec_42-518' },
+  utRights: { name: 'Utah Code § 13-61-201 (consumer rights)', url: 'https://le.utah.gov/xcode/Title13/Chapter61/13-61-S201.html' },
+  txRights: { name: 'Tex. Bus. & Com. Code § 541.051 (consumer personal data rights)', url: 'https://statutes.capitol.texas.gov/Docs/BC/htm/BC.541.htm' }
 } satisfies Record<string, ComplianceSource>
+
+/**
+ * The US states whose comprehensive privacy statute this screen cites by section.
+ * A state not listed here gets no rule rather than a guess, and there is no federal
+ * comprehensive privacy statute to cite.
+ */
+const US_STATES: Jurisdiction[] = ['us-ca', 'us-va', 'us-co', 'us-ct', 'us-ut', 'us-tx']
+const US_NOTICE_SOURCES: ComplianceSource[] = [SRC.ccpa, SRC.vaNotice, SRC.coNotice, SRC.ctNotice, SRC.utNotice, SRC.txNotice]
+const US_OPT_OUT_SOURCES: ComplianceSource[] = [SRC.ccpa, SRC.vaRights, SRC.coRights, SRC.ctRights, SRC.utRights, SRC.txRights]
 
 /** Files whose text can hold markup, styles or copy worth checking. */
 const MARKUP = /\.(?:html?|tsx?|jsx?|vue|svelte|astro|css|mdx?|txt)$/i
@@ -112,6 +139,8 @@ const EMBED_HOST = /(?:^|\.)(youtube\.com|youtu\.be|vimeo\.com|google\.com\/maps
 /** Registered-mark symbol: a factual claim about a registration, unlike TM. */
 const REGISTERED = /[A-Za-z0-9][®]/
 const RETENTION = /\b(?:retain|retention|kept for|keep (?:your|it|data)|how long we keep|delete your (?:data|account)|data deletion|right to erasure)\b/i
+/** A way for a US consumer to opt out of sale, sharing or targeted advertising. */
+const OPT_OUT = /\bdo not sell\b|\bdo not share\b|\bopt[- ]out\b|your privacy choices|global privacy control|\bgpc\b|targeted advertising/i
 const IMG_TAG = /<img\b[^>]*>/gi
 
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$/i
@@ -264,8 +293,8 @@ function privacyAndConsent(files: ScannedFile[]): ComplianceFinding[] {
       risk: 'Collecting names, emails, phone numbers or credentials generally requires a lawful basis, a privacy notice and a stated retention period.',
       fix: 'Add a privacy policy covering what is collected, why, where it is stored, how long it is kept and how to request deletion.',
       legalJudgement: true,
-      appliesIn: ['eu', 'uk'],
-      sources: [SRC.gdpr]
+      appliesIn: ['eu', 'uk', ...US_STATES],
+      sources: [SRC.gdpr, ...US_NOTICE_SOURCES]
     })
   }
   const tracking = files.find((f) => TRACKING.test(f.text))
@@ -285,6 +314,28 @@ function privacyAndConsent(files: ScannedFile[]): ComplianceFinding[] {
     })
   }
   return out
+}
+
+/**
+ * A tracker or ad pixel with no way to opt out. The US state statutes grant the right to
+ * opt out of sale and targeted advertising, so a site that does either must offer it.
+ */
+function optOutRights(files: ScannedFile[]): ComplianceFinding[] {
+  const tracking = files.find((f) => TRACKING.test(f.text))
+  if (!tracking || anyText(files, OPT_OUT)) return []
+  return [{
+    id: 'privacy:no-opt-out',
+    area: 'privacy',
+    severity: 'medium',
+    title: 'Advertising or analytics tracking with no opt-out of sale or targeted advertising',
+    file: tracking.path,
+    evidence: tracking.text.split(/\r?\n/).find((l) => TRACKING.test(l))?.trim().slice(0, 160) ?? 'tracking script reference found',
+    risk: 'US state privacy statutes give residents the right to opt out of targeted advertising and the sale or sharing of their personal data; a site that tracks without offering it can be in breach.',
+    fix: 'Add a "Do not sell or share my personal information" link or opt-out control, honour Global Privacy Control, and stop the tracker until a visitor has chosen.',
+    legalJudgement: true,
+    appliesIn: [...US_STATES],
+    sources: US_OPT_OUT_SOURCES
+  }]
 }
 
 /** Policy exists but never says how long data is kept, which most privacy regimes require. */
@@ -420,6 +471,7 @@ export function scanCompliance(files: ScannedFile[]): ComplianceFinding[] {
     ...declaredCopyleft(files),
     ...missingLicense(files),
     ...privacyAndConsent(files),
+    ...optOutRights(files),
     ...retention(files),
     ...payments(files),
     ...externalAssets(files),

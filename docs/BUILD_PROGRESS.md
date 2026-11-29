@@ -1218,3 +1218,35 @@ actually reaches the user was finished too.
 - Honest limits: no licence *text* is read, so a package whose metadata misstates its
   licence is believed; compatibility between two dependencies is not analysed; a licence
   that only appears transitively and is neither installed nor pinned is not seen.
+
+## Factory round 24: R29 US state privacy statutes
+
+Five states were added to the jurisdiction picker, each only where the statute could be
+read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join California.
+
+- **Every citation was checked against the statute text**, not a summary. Virginia § 59.1-577
+  (rights) and § 59.1-578 (controller duties) from `law.lis.virginia.gov`; Colorado
+  § 6-1-1306 (rights) and § 6-1-1308 (notice) from `colorado.public.law`; Connecticut
+  § 42-518 (rights) and § 42-520 (notice) by section in chapter 743jj; Utah § 13-61-201
+  (rights) and § 13-61-302 (notice); Texas Bus. & Com. Code § 541.051 (rights) and
+  § 541.102 (notice). Connecticut and Utah publish on hosts this machine could not reach, so
+  those two URLs were taken from the official statute hosts and confirmed by search snippets
+  of the same sections rather than by reading the page.
+- **The trap was a shared rule with different triggers.** The missing-notice finding now
+  applies in every cited US state as well as the EU/UK, because all six require a notice.
+  The new finding is the opt-out duty, which is a US-state rule: tracking with no
+  "do not sell or share", opt-out link or Global Privacy Control mention. It is never
+  claimed under `us-fed`, where there is no comprehensive statute to cite, and a federal
+  owner sees it under the "not applicable where you operate" heading.
+- **Nothing was invented for the states not added.** No rule is cited to New York,
+  Washington or any other state, and the report's limits now say exactly which six are
+  covered and that the revenue/volume thresholds that decide whether a statute applies at
+  all are the owner's or a lawyer's question.
+- Test: `tests/r29-us-states.test.ts` (9). It pins the picker to the citable set, checks
+  every applied state has a distinct HTTPS primary source by section, checks the notice
+  rule gained the states while keeping the EU/UK rule, checks the opt-out rule is silent
+  for federal, and checks the three real opt-out wordings that clear it.
+- Gates: both tsc configs clean, `vitest run` 1024 passed / 1 skipped.
+- Honest limits: it reads text, so an opt-out control implemented in a component the scan
+  cannot identify as one is missed; a tracker loaded by a tag manager string counts the
+  same as one loaded inline; the thresholds are not evaluated.
