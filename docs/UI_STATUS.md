@@ -131,3 +131,46 @@ rebuild and relaunch on `--remote-debugging-port=9461`.
 
 - Light-theme accent (4.17) still just under AA as text (unchanged by design).
 - Visual confirmation of screenshots still needs a vision-capable review pass.
+
+---
+
+## Round 4
+
+Verified against the running app via CDP geometry audits (1440x900 and narrow
+1024x700) after a clean rebuild and relaunch on `--remote-debugging-port=9461`.
+
+### What I checked
+
+- Code, Dashboard, Office, Chat, and the Settings / All-pages modals.
+- Code at a narrow 1024x700.
+- Button hover/focus/disabled coverage, overlaps, clipping, zero-size elements,
+  and tiny text on each page.
+
+### Findings (audit-backed)
+
+- Mobile welcome "RECENT" rows: a long project path in `.welcome-recent
+  .outline-row .dim` overflowed the row and was hard-clipped (scrollWidth 348 >
+  292) with no ellipsis. FIXED: `.dim` is now a shrinking flex item (`flex: 1;
+  min-width: 0`), so the path truncates with an ellipsis.
+- Explorer section headers (`.code-section-toggle`, "OPEN EDITORS" / "FOLDER")
+  used 10px uppercase text. FIXED: bumped to 11px for readability, matching the
+  11px section-title size elsewhere on the Code page.
+- No overlaps beyond intended overlays (auto-hide dock, floating voice pill,
+  resize handles, office canvas/legend). No missing button hover/focus states,
+  no zero-size buttons, no unintended viewport-edge overflow. Dashboard content
+  taller than the viewport scrolls in its own `overflow-y: auto` container
+  (expected, not a clip bug).
+
+### Verification
+
+- `npm run typecheck` passes.
+- `npx vitest run` pending/awaited for the full suite.
+- Live computed checks confirm the fixes (section-toggle 11px, `.dim` flex
+  shrink + ellipsis).
+
+### Known / deferred
+
+- Light-theme accent (4.17) still just under AA as text (unchanged by design).
+- These rounds still rely on structural/computed verification; a vision-capable
+  review pass of `code-r4.png` and the Round-4 shots is recommended before
+  claiming visual completeness.
