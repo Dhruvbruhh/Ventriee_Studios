@@ -2489,7 +2489,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 
 /* Tabs: preview (italic, replaced on single click), dirty dot that becomes an X on hover, middle-click close */
 .code-tab.preview > button:first-child { font-style: italic; }
-.code-tab > button:first-child { display: inline-flex; align-items: center; gap: 6px; height: 100%; }
+.code-tab > button:first-child { display: inline-flex; align-items: center; gap: 6px; align-self: stretch; }
 .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: none; }
 .code-tab > .tab-close { opacity: 0; }
 .code-tab:hover > .tab-close { opacity: 1; }
