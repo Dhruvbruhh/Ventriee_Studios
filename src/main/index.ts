@@ -10,7 +10,7 @@ import { CloudSync } from './cloud/sync'
 import { RemoteControl, ownsAttachedDevice, resolveRemoteProject, type Capability } from './remote'
 import { FileService, workspacePath } from './files'
 import { GitService } from './git'
-import type { TextFile, GitAction } from '../shared/workspace'
+import type { TextFile, GitAction, SearchOptions } from '../shared/workspace'
 import { registerRendererProtocol } from './renderer-protocol'
 import { supabaseUrl, supabaseKey, originOf, RENDERER_ORIGIN, RENDERER_SCHEME } from '../shared/auth-config'
 import { Store, newId } from './store'
@@ -448,7 +448,7 @@ function registerIpc() {
   handle(IPC.editorConfig, (event, id: string, path: string) => { const root = projectRoot(event, id); return editorConfigFor(root, workspacePath(root, path)) })
   handle(IPC.toolsLint, (event, id: string, path: string, text: string) => eslintFile(projectRoot(event, id), path, String(text)))
   handle(IPC.projectTypes, (event, id: string) => projectTypes(projectRoot(event, id), files))
-  handle(IPC.filesSearch, (event, id: string, query: string, caseSensitive: boolean) => files.search(projectRoot(event, id), query, caseSensitive === true))
+  handle(IPC.filesSearch, (event, id: string, query: string, options?: SearchOptions) => files.search(projectRoot(event, id), query, options))
   handle(IPC.updateState, () => updater.state)
   handle(IPC.updateCheck, () => updater.check())
   handle(IPC.updateInstall, () => updater.install())

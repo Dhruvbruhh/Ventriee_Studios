@@ -243,7 +243,7 @@ export interface SkillImportResult {
 export interface VentrieeApi {
   filesList(projectId: string, path?: string): Promise<FileEntry[]>
   filesFind(projectId: string, query: string): Promise<FileEntry[]>
-  filesSearch(projectId: string, query: string, caseSensitive: boolean): Promise<SearchResult>
+  filesSearch(projectId: string, query: string, options?: import('../shared/workspace').SearchOptions): Promise<SearchResult>
   projectTypes(projectId: string): Promise<ProjectTypes>
   toolsFormat(projectId: string, path: string, text: string): Promise<string | null>
   editorConfig(projectId: string, path: string): Promise<EditorConfig>

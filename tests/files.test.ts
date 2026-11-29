@@ -67,7 +67,15 @@ describe('workspace editor files', () => {
     writeFileSync(join(root, 'big.txt'), 'needle'.padEnd(MAX_TEXT_BYTES + 1, ' '))
     const result = await files.search(root, 'needle')
     expect(result.hits).toEqual([{ path: 'src/a.ts', line: 2, column: 14, preview: 'export const Needle = 2' }])
-    expect((await files.search(root, 'needle', true)).hits).toEqual([])
+    expect((await files.search(root, 'needle', { matchCase: true })).hits).toEqual([])
+    // Whole word: 'needle' does not match inside 'needles' (both files match on their line 2 only).
+    writeFileSync(join(root, 'src', 'b.ts'), 'needles everywhere\nneedle exactly\n')
+    expect((await files.search(root, 'needle', { wholeWord: true })).hits.map((h) => h.line)).toEqual([2, 2])
+    // Regex toggles work and invalid patterns are rejected.
+    expect((await files.search(root, 'Needle|needles', { regex: true })).hits.length).toBeGreaterThan(0)
+    await expect(files.search(root, '[', { regex: true })).rejects.toThrow()
+    // Include/exclude filter files by path.
+    expect((await files.search(root, 'needle', { exclude: 'b.ts' })).hits.map((h) => h.path)).toEqual(['src/a.ts'])
     await expect(files.search(root, '')).rejects.toThrow()
   })
 })

@@ -163,7 +163,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const [command, setCommand] = useState('')
   const [findText, setFindText] = useState('')
+  const [replaceText, setReplaceText] = useState('')
   const [matchCase, setMatchCase] = useState(false)
+  const [wholeWord, setWholeWord] = useState(false)
+  const [regex, setRegex] = useState(false)
+  const [includeGlob, setIncludeGlob] = useState('')
+  const [excludeGlob, setExcludeGlob] = useState('')
   const [found, setFound] = useState<SearchResult | null>(null)
   const [findBusy, setFindBusy] = useState(false)
   const [findError, setFindError] = useState('')
@@ -329,11 +334,32 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     const run = ++searchRun.current
     setFindBusy(true); setFindError('')
     try {
-      const result = await window.ventriee.filesSearch(project.id, query, matchCase)
+      const result = await window.ventriee.filesSearch(project.id, query, { matchCase, wholeWord, regex, include: includeGlob, exclude: excludeGlob })
       if (mounted.current && run === searchRun.current) setFound(result)
     } catch (error) {
       if (mounted.current && run === searchRun.current) { setFound(null); setFindError(cleanError(error)) }
     } finally { if (mounted.current && run === searchRun.current) setFindBusy(false) }
+  }
+  /** The search pattern as a RegExp, sharing the UI toggles. Throws on an invalid pattern. */
+  const searchRegex = () => regex
+    ? new RegExp(findText, matchCase ? '' : 'i')
+    : new RegExp((wholeWord ? '\\b' : '') + findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (wholeWord ? '\\b' : ''), matchCase ? '' : 'i')
+  /** Replace matches in open tabs. `all`: everywhere, else only the active tab. Each edit is undoable. */
+  const applyReplace = (all: boolean) => {
+    if (!findText || !found) return
+    let re: RegExp
+    try { re = searchRegex() } catch { return }
+    const targets = all ? [...tabs.current.keys()].filter((p) => found.hits.some((h) => h.path === p)) : (active ? [active] : [])
+    for (const path of targets) {
+      const tab = tabs.current.get(path)
+      if (!tab || tab.model.isDisposed()) continue
+      const next = tab.model.getValue().replace(re, () => replaceText)
+      if (next === tab.model.getValue()) continue
+      tab.model.pushStackElement()
+      tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text: next }], () => null)
+      tab.model.pushStackElement()
+    }
+    changed()
   }
   /** Open tabs inside a file or folder; refuses when one has unsaved edits, so a move or delete never loses them. */
   const tabsUnder = (entry: FileEntry): string[] | null => {
@@ -972,11 +998,19 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         : sidebar === 'search' ? <div className="code-search">
           <form onSubmit={(event) => { event.preventDefault(); void runSearch() }}>
             <input className="input" autoFocus aria-label="Search text in project files" placeholder="Search in files" value={findText} onChange={(e) => setFindText(e.target.value)} maxLength={200} />
-            <div className="code-search-row"><label><input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Match case</label><button className="btn tiny primary" disabled={findBusy || !findText.trim()}>{findBusy ? 'Searching…' : 'Search'}</button></div>
+            <div className="code-search-row"><label><input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Match case</label>
+              <label><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>
+              <label><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} /> Regex</label>
+              <button className="btn tiny primary" disabled={findBusy || !findText.trim()}>{findBusy ? 'Searching…' : 'Search'}</button></div>
+            <div className="code-search-row"><label className="search-glob">include <input className="input" aria-label="Files to include" placeholder="src" value={includeGlob} onChange={(e) => setIncludeGlob(e.target.value)} /></label>
+              <label className="search-glob">exclude <input className="input" aria-label="Files to exclude" placeholder="dist" value={excludeGlob} onChange={(e) => setExcludeGlob(e.target.value)} /></label></div>
+            {found ? <div className="code-search-row"><input className="input" aria-label="Replace with" placeholder="Replace with" value={replaceText} onChange={(e) => setReplaceText(e.target.value)} maxLength={500} />
+              <button className="btn tiny" disabled={!replaceText} onClick={() => applyReplace(false)} title="Replace matches in the open file">Replace</button>
+              <button className="btn tiny primary" disabled={!replaceText} onClick={() => applyReplace(true)} title="Replace matches in every open file">Replace All</button></div> : null}
           </form>
           {findError ? <p className="editor-error" role="alert">{findError}</p> : null}
           {found ? <p className="tree-note" role="status">{found.hits.length} result{found.hits.length === 1 ? '' : 's'} in {grouped.length} file{grouped.length === 1 ? '' : 's'} · {found.filesSearched} searched{found.truncated ? ' · stopped at the limit, refine the search' : ''}</p> : <p className="tree-note">Searches text files up to 2 MB. Dependency and build folders are skipped.</p>}
-          <div className="code-search-results">{grouped.map(([path, hits]) => <section key={path}><h4 title={path}>{path}</h4>
+          <div className="code-search-results">{grouped.map(([path, hits]) => <section key={path}><h4 title={path}>{path}<span className="badge">{hits.length}</span></h4>
             {hits.map((hit) => <button key={`${hit.line}:${hit.column}`} onClick={() => void openAt(hit.path, hit.line, hit.column)} title={`${path}:${hit.line}`}><span className="dim">{hit.line}</span> {hit.preview}</button>)}</section>)}</div>
         </div>
         : sidebar === 'extensions' ? <ExtensionsPanel />

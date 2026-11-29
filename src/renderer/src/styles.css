@@ -163,6 +163,9 @@
   .code-search-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
   .code-search-results { overflow: auto; min-height: 0; }
   .code-search-results h4 { margin: 8px 0 2px; font: 600 11px var(--mono); overflow-wrap: anywhere; }
+  .code-search-results h4 .badge { margin-left: 6px; }
+  .search-glob { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+  .search-glob .input { width: 90px; padding: 2px 6px; font-size: 11px; }
   .code-search-results button { display: block; width: 100%; text-align: left; padding: 3px 6px; font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .code-ask { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; padding-bottom: 12px; border-left: 1px solid var(--line); background: var(--panel); }
   .code-ask > .textarea, .code-ask-actions, .code-ask-reply, .code-ask > .editor-error { margin: 0 12px; }

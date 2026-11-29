@@ -83,7 +83,7 @@ async function locate(root: string, results: TestResult[], files: FileService): 
       const patterns = [`def ${name}(`, `func ${name}(`, `fn ${name}(`, `'${name}'`, `"${name}"`, `\`${name}\``]
       let hit: { file: string; line: number } | null = null
       for (const p of patterns) {
-        const s = await files.search(root, p, true).catch(() => null)
+        const s = await files.search(root, p, { matchCase: true }).catch(() => null)
         const h = s?.hits.find((x) => !r.file || x.path === r.file)
         if (h) { hit = { file: h.path, line: h.line }; break }
       }

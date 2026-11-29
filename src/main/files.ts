@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { TextDecoder } from 'node:util'
 import { isInside } from './paths'
-import type { FileEntry, SearchResult, TextFile } from '../shared/workspace'
+import type { FileEntry, SearchOptions, SearchResult, TextFile } from '../shared/workspace'
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024
 const HIDDEN = new Set(['.git', '.ventriee', 'node_modules', '.next', 'dist', 'out', '__pycache__', '.venv'])
 export function workspacePath(root: string, path: unknown, allowRoot = false): string {
@@ -29,22 +29,40 @@ export class FileService {
     return this.walk(root, Math.min(Math.max(1, limit), 1000), (entry) => entry.path.toLowerCase().includes(query.toLowerCase()))
   }
   /** Text search across project files, bounded by file count and hit count so large repositories stay responsive. */
-  async search(root: string, query: string, caseSensitive = false): Promise<SearchResult> {
+  async search(root: string, query: string, opts: SearchOptions = {}): Promise<SearchResult> {
     if (typeof query !== 'string' || !query || query.length > 200) throw new Error('Enter up to 200 characters to search')
-    const needle = caseSensitive ? query : query.toLowerCase()
+    const { matchCase = false, wholeWord = false, regex = false, include = '', exclude = '' } = opts
+    let re: RegExp
+    try {
+      re = regex
+        ? new RegExp(query, matchCase ? '' : 'i')
+        : new RegExp((wholeWord ? '\\b' : '') + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (wholeWord ? '\\b' : ''), matchCase ? '' : 'i')
+    } catch { throw new Error('Invalid regular expression') }
+    const inc = include.trim().toLowerCase()
+    const exc = exclude.trim().toLowerCase()
     const files = this.walk(root, 5000, () => true)
     const hits: SearchResult['hits'] = []
     let filesSearched = 0
     for (const file of files) {
       if (hits.length >= 500) break
+      const lower = file.path.toLowerCase()
+      if (inc && !lower.includes(inc)) continue
+      if (exc && lower.includes(exc)) continue
       let bytes: Buffer
       try { bytes = await readFile(workspacePath(root, file.path)) } catch { continue }
       if (bytes.length > MAX_TEXT_BYTES || bytes.includes(0)) continue
       filesSearched++
       const lines = bytes.toString('utf8').split(/\r?\n/)
       for (let i = 0; i < lines.length && hits.length < 500; i++) {
-        const column = (caseSensitive ? lines[i] : lines[i].toLowerCase()).indexOf(needle)
-        if (column >= 0) hits.push({ path: file.path, line: i + 1, column: column + 1, preview: lines[i].slice(Math.max(0, column - 60), column + 140) })
+        re.lastIndex = 0
+        let m: RegExpExecArray | null
+        while ((m = re.exec(lines[i])) && hits.length < 500) {
+          const column = m.index + 1
+          hits.push({ path: file.path, line: i + 1, column, preview: lines[i].slice(Math.max(0, column - 61), column + 139) })
+          if (m[0] === '') re.lastIndex++
+          else if (regex) { /* keep scanning the same line for more matches */ }
+          else break
+        }
       }
     }
     return { hits, filesSearched, truncated: hits.length >= 500 || files.length >= 5000 }
