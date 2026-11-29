@@ -9,10 +9,11 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-Round 24 shipped R29: the jurisdiction picker now offers Virginia, Colorado, Connecticut,
-Utah and Texas beside California, each cited to the section of its own statute that was
-read, plus a new opt-out finding for US states and the notice rule widened to them. Next is
-R30 (chat page when autopilot is on), then the R31 ponytail pass area by area.
+Round 25 shipped R30: with autopilot on the Chat page is the chat, one progress line and the
+composer; the planning column (Environment, Development prompt, Assign, Background) renders
+only when autopilot is off and is reachable as the new Build page in All pages. Compliance
+and Media now share one token-based severity styling and Media's job form is a real grid.
+Next is R31, the ponytail pass, one area per round, starting with `src/main/orchestrator.ts`.
 
 Verified at the end of the round:
 
@@ -129,7 +130,9 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R27 Self-repair for projects without scripts
 - [x] R28 Licence checks from real metadata
 - [x] R29 Compliance coverage (US state privacy laws)
-- [ ] R30 Chat page when autopilot is on
+- [x] R30 Chat page when autopilot is on
+- [ ] R31 Ponytail pass, one area per round (src/main/orchestrator.ts, rest of src/main,
+      src/shared, renderer components+panels, rest of renderer, src/preload, tests)
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -734,10 +737,20 @@ same for a skill that is about scroll pinning and one that mentions "animation" 
 
 ## Next round starts here
 
-R30: with autopilot on, the Chat page is chat plus one progress line and the right panel is
-hidden but still reachable from All pages; give Compliance and Media a visual pass and check
-them with screenshots. After that, the R31 ponytail pass, one area per round in the order
-given in the brief, starting with `src/main/orchestrator.ts`.
+R31, the ponytail pass, area by area in the brief's order, one area per round and each
+round a net removal of lines:
+
+1. `src/main/orchestrator.ts` (next).
+2. The rest of `src/main`.
+3. `src/shared`.
+4. `src/renderer/src/components` and `panels`.
+5. The rest of `src/renderer`.
+6. `src/preload`.
+7. `tests`.
+
+R30 needs one owner-gated step: run `node scripts/r30-check.mjs` on a signed-in profile to
+capture the chat page under autopilot, the Build page, Compliance and Media. The script
+stops with "AUTH REQUIRED" rather than pretending it checked anything.
 
 Two honest gaps carried forward from R11:
 
@@ -761,7 +774,10 @@ Two honest gaps carried forward from R11:
   credentials in `HIGGSFIELD_API_KEY` (as `key id:secret`) to generate real video or a
   Higgsfield image end to end. All four adapters are implemented and tested against a fake
   transport; the live HTTP round trip is the only untested part.
-- A Supabase project and keys if cloud sync or remote should be exercised for real.
+- A Supabase project and keys if cloud sync or remote should be exercised for real. This
+  also gates the R30 screenshot pass: `scripts/r30-check.mjs` cannot create a project until
+  a real session exists, because every non-auth IPC channel refuses without one. Sign in
+  once in the window it opens, then re-run.
 - Paid provider keys and a budget decision for any non-local model work.
 - Legal sign-off on every finding marked `legalJudgement`.
 
@@ -904,3 +920,32 @@ Two honest gaps carried forward from R11:
 - Honest limits: an opt-out control that the scan cannot recognise as one (a component named
   something else) is missed; a tracker string is treated the same wherever it appears; and
   the statutes' applicability thresholds are not evaluated.
+
+## Round 25 (2026-11-29): R30 the chat page under autopilot
+
+- The right column of the Chat page is now its own component,
+  `src/renderer/src/components/BuildPanel.tsx`, holding exactly what it held before:
+  `EnvironmentSection`, the development prompt (versions, compare, enhance, copy, save,
+  restore, Assign) and `BackgroundSection`, plus its two dialogs.
+- `Workspace.tsx` renders it inline only when autopilot is off. With autopilot on the page
+  is the chat, one progress line and the composer: `.plan.solo` drops the second grid
+  column and centres the thread at 860px, so there is no empty gutter where the panel was.
+- `src/renderer/src/panels/BuildPage.tsx` opens the same component from All pages
+  (`panel: 'build'`, label "Build"), so nothing that moved became unreachable. The dock
+  still has its six items.
+- Compliance and Media got the design pass: both carried their own copy of a hex severity
+  map, and both now use one set of token-based classes (`.sev-critical`, `.sev-high`,
+  `.sev-medium`, `.sev-low`) defined once in `styles.css`. Inline `style={{ color: … }}`
+  on errors and notes is now `.err-text`/`.section-note`/`.section-block`, and the Media
+  job form is a wrapping grid (`.media-form`) instead of one flex row that squeezed the
+  number fields.
+- Tests: `tests/r30-chat-page.test.ts` (4: one progress line renders under autopilot, the
+  six-step bar returns when it is off, the column renders only when off, and it is still
+  in All pages) and `tests/r30-visual.test.ts` (6: the severity classes exist once, no
+  panel keeps a hex map, both use the classes, no inline error colour remains, the media
+  grid and the Build page column are styled).
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+- Screenshot check written but not run: `scripts/r30-check.mjs` drives the real app and
+  captures the chat page, the Build page, Compliance and Media. Every non-auth IPC channel
+  refuses until a real Supabase session exists, so it stops with "AUTH REQUIRED" on a fresh
+  profile. That verification is under "Needs the owner".

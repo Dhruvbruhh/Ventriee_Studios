@@ -1250,3 +1250,26 @@ read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join 
 - Honest limits: it reads text, so an opt-out control implemented in a component the scan
   cannot identify as one is missed; a tracker loaded by a tag manager string counts the
   same as one loaded inline; the thresholds are not evaluated.
+
+## Factory round 25: R30 the chat page under autopilot
+
+- **The right column became a component instead of being deleted.** R30 said hide the
+  Environment / Development prompt / Assign column while autopilot runs, but hiding it in
+  place would have stranded Assign. `components/BuildPanel.tsx` holds the column exactly as
+  it was, `Workspace.tsx` renders it inline with autopilot off, and `panels/BuildPage.tsx`
+  opens it from All pages, so the control stayed and the chat page got clean.
+- **No second grid column left empty.** `.plan.solo` collapses the layout to one centred
+  column, and the progress line (`StageStrip`) already collapsed the six-step bar to
+  "Step n of 6" under autopilot, which is all the page should show.
+- **Two panels had quietly forked the design.** Compliance and Media each carried a hex
+  severity map with its own colours; both now read `.sev-critical` … `.sev-low` from the
+  token set in `styles.css`. Inline error/note styles became `.err-text` and
+  `.section-note`, and the media job form is a wrapping grid so a narrow modal no longer
+  squeezes the number inputs.
+- Tests: `tests/r30-chat-page.test.ts` (4) and `tests/r30-visual.test.ts` (6). The first
+  renders the strip both ways and asserts the source renders the column only when autopilot
+  is off; the second asserts one severity definition, no hex map left, and the new classes.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+- The screenshot check (`scripts/r30-check.mjs`) exists and is honest: it stops with
+  "AUTH REQUIRED" on a fresh profile, because IPC refuses everything but auth until a real
+  Supabase session exists. Capturing those four screens is owner-gated, not skipped.

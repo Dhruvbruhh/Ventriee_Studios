@@ -34,7 +34,7 @@ describe('R21 the dock stays minimal', () => {
   })
 
   it('keeps the panels added later in the grid: Compliance and Media', () => {
-    expect(pageIds()).toEqual(expect.arrayContaining(['compliance', 'media', 'security']))
+    expect(pageIds()).toEqual(expect.arrayContaining(['compliance', 'media', 'security', 'build']))
   })
 
   it('renders every page in the grid from one list, so a new page cannot be forgotten', () => {

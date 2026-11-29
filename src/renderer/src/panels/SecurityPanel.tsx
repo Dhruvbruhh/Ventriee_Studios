@@ -3,13 +3,11 @@ import { Modal } from '../shell'
 import { cleanError, useStore } from '../store'
 import { SEVERITY_ORDER, type SecurityFinding, type SecurityReport } from '../../../shared/security'
 
-const STATE_COLOR: Record<string, string> = { critical: '#b42318', high: '#b0600f', medium: '#8a6d00', low: 'var(--text-dim, #667085)' }
-
 function Finding({ finding }: { finding: SecurityFinding }) {
   return (
     <div className="security-finding">
       <div className="security-finding-head">
-        <span className="security-sev" style={{ color: STATE_COLOR[finding.severity] }}>{finding.severity}</span>
+        <span className={`security-sev sev-${finding.severity}`}>{finding.severity}</span>
         <span className="resource-card-name">{finding.title}</span>
       </div>
       {finding.file ? (
@@ -63,7 +61,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
               <div className="seg" role="group" aria-label="Filter by severity">
                 <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
                 {SEVERITY_ORDER.filter((s) => report.summary[s] > 0).map((s) => (
-                  <button key={s} className={severity === s ? 'on' : ''} onClick={() => setSeverity(s)} style={{ color: STATE_COLOR[s] }}>{s} {report.summary[s]}</button>
+                  <button key={s} className={severity === s ? `on sev-${s}` : `sev-${s}`} onClick={() => setSeverity(s)}>{s} {report.summary[s]}</button>
                 ))}
               </div>
             ) : null}

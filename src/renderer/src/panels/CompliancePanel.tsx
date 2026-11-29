@@ -5,13 +5,15 @@ import { SEVERITY_ORDER } from '../../../shared/security'
 import { JURISDICTIONS, isJurisdiction, jurisdictionLabel, type ComplianceFinding, type ComplianceReport } from '../../../shared/compliance'
 import type { A11yFinding, A11yReport } from '../../../shared/a11y'
 
-const STATE_COLOR: Record<string, string> = { critical: '#b42318', high: '#b0600f', medium: '#8a6d00', low: 'var(--text-dim, #667085)' }
+function State({ severity }: { severity: string }) {
+  return <span className={`security-sev sev-${severity}`}>{severity}</span>
+}
 
 function Item({ finding }: { finding: ComplianceFinding }) {
   return (
     <div className="security-finding">
       <div className="security-finding-head">
-        <span className="security-sev" style={{ color: STATE_COLOR[finding.severity] }}>{finding.severity}</span>
+        <State severity={finding.severity} />
         <span className="resource-card-name">{finding.title}</span>
       </div>
       <div className="dim text-xs">
@@ -42,7 +44,7 @@ function A11yItem({ finding }: { finding: A11yFinding }) {
   return (
     <div className="security-finding">
       <div className="security-finding-head">
-        <span className="security-sev" style={{ color: STATE_COLOR[finding.severity] }}>{finding.severity}</span>
+        <State severity={finding.severity} />
         <span className="resource-card-name">{finding.title}</span>
       </div>
       <div className="dim text-xs">
@@ -134,20 +136,20 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
               <div className="seg" role="group" aria-label="Filter by severity">
                 <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
                 {SEVERITY_ORDER.filter((s) => report.summary[s] > 0).map((s) => (
-                  <button key={s} className={severity === s ? 'on' : ''} onClick={() => setSeverity(s)} style={{ color: STATE_COLOR[s] }}>{s} {report.summary[s]}</button>
+                  <button key={s} className={severity === s ? `on sev-${s}` : `sev-${s}`} onClick={() => setSeverity(s)}>{s} {report.summary[s]}</button>
                 ))}
               </div>
             ) : null}
           </div>
-          {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
-          {scanning && !report ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Reading the project for licences, data collection, third-party assets, payment terms and claims…</div> : null}
+          {error ? <p className="err-text text-sm section-note">{error}</p> : null}
+          {scanning && !report ? <p className="dim text-sm section-wide">Reading the project for licences, data collection, third-party assets, payment terms and claims…</p> : null}
           {report ? (
             <>
-              <p className="dim text-xs" style={{ margin: '8px 0' }}>
+              <p className="dim text-xs section-note">
                 {report.files} files read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
               </p>
               {findings.length === 0 ? (
-                <p className="text-sm" style={{ padding: '8px 0' }}>
+                <p className="text-sm section-note">
                   These checks found nothing to flag. That is not a compliance claim; see the limits below.
                 </p>
               ) : (
@@ -156,34 +158,34 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
                 </div>
               )}
               {report.notApplicable.length ? (
-                <details style={{ marginTop: 12 }}>
-                  <summary className="dim text-xs" style={{ cursor: 'pointer' }}>
+                <details className="findings-details">
+                  <summary className="dim text-xs">
                     {report.notApplicable.length} finding{report.notApplicable.length === 1 ? '' : 's'} not applicable where you operate
                     {place ? ` (${place})` : ''}. Shown, not deleted.
                   </summary>
-                  <div className="security-list" style={{ marginTop: 8 }}>
+                  <div className="security-list">
                     {report.notApplicable.map((f) => <Item key={f.id} finding={f} />)}
                   </div>
                 </details>
               ) : null}
-              <div className="dim text-xs" style={{ marginTop: 12 }}>
+              <div className="dim text-xs section-block">
                 {report.limits.map((l) => <div key={l}>· {l}</div>)}
               </div>
-              <div style={{ marginTop: 16 }}>
-                <div className="dim text-xs" style={{ marginBottom: 4 }}>Rendered page (runtime only)</div>
+              <div className="section-block">
+                <div className="dim text-xs">Rendered page (runtime only)</div>
                 {!a11y ? (
-                  <p className="dim text-xs" style={{ margin: 0 }}>Not audited this time. The source screen above cannot see elements JavaScript adds, or the colours the browser paints.</p>
+                  <p className="dim text-xs m-0">Not audited this time. The source screen above cannot see elements JavaScript adds, or the colours the browser paints.</p>
                 ) : !a11y.ran ? (
-                  <p className="text-xs" style={{ margin: 0 }}>{a11y.reason}</p>
+                  <p className="text-xs m-0">{a11y.reason}</p>
                 ) : (
                   <>
-                    <p className="dim text-xs" style={{ margin: '4px 0' }}>
+                    <p className="dim text-xs section-note">
                       {a11y.summary.total === 0 ? 'These checks found nothing on the rendered page.' : `${a11y.summary.total} finding${a11y.summary.total === 1 ? '' : 's'} on the rendered page.`}{' '}
                       {a11y.elements} elements walked; contrast measured on {a11y.contrast.measured}
                       {a11y.contrast.unmeasured ? `, not measurable on ${a11y.contrast.unmeasured}` : ''}.
                     </p>
                     {a11y.findings.length ? <div className="security-list">{a11y.findings.map((f) => <A11yItem key={f.id} finding={f} />)}</div> : null}
-                    <div className="dim text-xs" style={{ marginTop: 8 }}>
+                    <div className="dim text-xs section-note">
                       {a11y.limits.map((l) => <div key={l}>· {l}</div>)}
                     </div>
                   </>

@@ -23,6 +23,7 @@ import { ClientsPanel } from './panels/ClientsPanel'
 import { ResourcesPanel } from './panels/ResourcesPanel'
 import { SecurityPanel } from './panels/SecurityPanel'
 import { CompliancePanel } from './panels/CompliancePanel'
+import { BuildPage } from './panels/BuildPage'
 import { MediaPanel } from './panels/MediaPanel'
 import { AgentsPanel } from './panels/AgentsPanel'
 import { AnalyticsPanel } from './panels/AnalyticsPanel'
@@ -236,6 +237,7 @@ export function App() {
       {panel === 'security' ? <SecurityPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'compliance' ? <CompliancePanel onClose={() => setPanel('none')} /> : null}
       {panel === 'media' ? <MediaPanel onClose={() => setPanel('none')} /> : null}
+      {panel === 'build' ? <BuildPage onClose={() => setPanel('none')} /> : null}
       {panel === 'agents' ? <AgentsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'analytics' ? <AnalyticsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'workflows' ? <WorkflowsPanel onClose={() => setPanel('none')} /> : null}
@@ -295,6 +297,7 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
 }
 
 const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
+  { panel: 'build', label: 'Build', icon: <IconChat /> },
   { panel: 'runs', label: 'Runs', icon: <IconPulse /> }, { panel: 'agents', label: 'Agents', icon: <IconUsers /> },
   { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> },
   { panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> },

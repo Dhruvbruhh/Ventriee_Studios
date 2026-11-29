@@ -1174,6 +1174,8 @@
     display: grid; grid-template-columns: minmax(0, 1fr) 420px;
     min-height: 0; overflow: hidden;
   }
+  /* Autopilot on: the chat is the page, so there is no second column to reserve. */
+  .plan.solo { grid-template-columns: minmax(0, 1fr); max-width: 860px; margin: 0 auto; }
   .plan-main {
     display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
     min-height: 0; min-width: 0;
@@ -1184,6 +1186,9 @@
     overflow-y: auto; padding: 14px 16px 18px;
     background: linear-gradient(180deg, var(--bg-raised), var(--bg) 55%);
   }
+  /* The same column as its own page, so every section is reachable with the chat hidden. */
+  .build-page { display: flex; flex-direction: column; gap: var(--s-3); }
+  .build-page .side-section { border-bottom: 0; padding-bottom: 0; }
   .plan-empty { padding: 60px 40px; text-align: center; }
   .plan-empty h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
 
@@ -1946,7 +1951,7 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 .profile-card-desc { font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
 
 /* ---- Resource library panel ---- */
-.resources-toolbar { display: flex; gap: var(--s-2); margin-bottom: var(--s-3); }
+.resources-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
 .resources-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
 .resource-card { padding: var(--s-3); background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius); display: flex; flex-direction: column; gap: var(--s-1); }
 .resource-card-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
@@ -1968,7 +1973,24 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 .security-finding { padding: var(--s-3); background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius); display: flex; flex-direction: column; gap: 4px; }
 .security-finding-head { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
 .security-sev { font-size: var(--fs-xs); font-weight: 700;   min-width: 64px; }
+/* severity colours live here so every review panel reads them from the same tokens */
+.sev-critical { color: var(--err); }
+.sev-high { color: var(--warn); }
+.sev-medium { color: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+.sev-low { color: var(--muted); }
 .btn-sm { font-size: var(--fs-xs); padding: 2px 8px; }
+
+/* ---- Media panel ---- */
+.media-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3) var(--s-4); }
+.media-form .field { margin: 0; }
+.media-form .field.wide { grid-column: 1 / -1; }
+.media-brief { white-space: pre-wrap; overflow-wrap: anywhere; }
+.section-note { margin: var(--s-2) 0; }
+.section-block { margin-top: var(--s-3); }
+.section-wide { padding: var(--s-4) 0; }
+.findings-details { margin-top: var(--s-3); }
+.findings-details summary { cursor: pointer; }
+.findings-details .security-list { margin-top: var(--s-2); }
 
 /* Analytics panel */
 .analytics-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s-4); gap: var(--s-3); }
