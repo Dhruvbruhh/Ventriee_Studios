@@ -134,8 +134,8 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R31 Ponytail pass, one area per round (src/main/orchestrator.ts, rest of src/main,
       src/shared, renderer components+panels, rest of renderer, src/preload, tests)
       Area 1 (**src/main/orchestrator.ts**) done in round 26. Area 2 (rest of
-      `src/main`) done in round 27. Area 3 (`src/shared`) done in round 28. Four areas
-      remain.
+      `src/main`) done in round 27. Area 3 (`src/shared`) done in round 28. Area 4
+      (`src/renderer/src/components` and `panels`) done in round 29. Three areas remain.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
