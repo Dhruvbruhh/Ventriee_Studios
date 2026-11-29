@@ -35,7 +35,6 @@ interface UiState {
   appendOutput: (agentId: string, chunk: string) => void
   clearOutput: (agentId: string) => void
   appendChat: (messageId: string, chunk: string) => void
-  clearChatStream: (messageId: string) => void
   setChatDraft: (text: string) => void
   setDraft: (text: string) => void
   notify: (text: string, kind?: 'info' | 'error') => void
@@ -78,11 +77,6 @@ export const useStore = create<UiState>((set, get) => ({
     const current = get().chatStream[messageId] ?? ''
     const next = `${current}${chunk}`
     set({ chatStream: { ...get().chatStream, [messageId]: next } })
-  },
-  clearChatStream: (messageId) => {
-    const rest = { ...get().chatStream }
-    delete rest[messageId]
-    set({ chatStream: rest })
   },
   setChatDraft: (chatDraft) => set({ chatDraft }),
   setDraft: (draft) => set({ draft }),

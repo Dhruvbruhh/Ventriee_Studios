@@ -1390,3 +1390,28 @@ the office-life dead-code pass, the richest remaining vein in the renderer.
   `getThoughtLayout`) and `isHidden` on both bubbles.
 - Gates: both tsc configs clean (web run with `--noUnusedLocals --noUnusedParameters`),
   `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 31: R31 area 5 (part 2), the rest of the renderer
+
+Net removal: 7 files changed, 9 insertions(+), 15 deletions(-), a net 6 fewer lines with
+identical behaviour. Round 30 already took the office subfolder and the store's dead weight,
+so this part covered `App.tsx`, `shell.tsx`, `store.ts`, the whole `editor/` folder,
+`styles.css` and the helper hooks. The yield was small because the files were clean.
+
+- **`clearChatStream` deleted from the store.** A zustand action that nothing in `src`,
+  `tests` or `scripts` ever called. Its `chatStream` sibling `appendChat` is used by
+  `App.tsx` for live chunks; the clear path was orphaned.
+- **Nine over-exported symbols un-exported**, each verified zero-import across `src/`,
+  `tests/` and `scripts/` before the change: `TestsState` (`TestsPanel.tsx`), `Conflict`
+  (`conflicts.ts`), `SupportedLanguage` (`monaco.ts`), `toMonacoTheme`, `toLanguageConfiguration`,
+  `applyContributions`, `themeName` (`extensions.ts`), `VadOptions` (`voice/audio.ts`) and
+  `SpeakerConfig` (`voice/speaker.ts`). All are used only inside their own file, so the
+  `export` keyword was leaking API surface nothing consumed.
+- **Surveyed, nothing to remove:** `App.tsx` and `shell.tsx` render the dock, launcher,
+  dialog and card pieces that round 29 moved there, with every import and export live; a
+  dead-CSS scan over `styles.css` (class names checked against every `.tsx`/`.ts` file)
+  found only the dynamic `sev-*`/`tone-*`/`vx-*`/`gutter-*`/`is-*`/`feed-*`/`git-*`
+  classes and the Clerk `.cl-*` styles, all of which are applied at runtime or style a
+  library's own DOM. The `editor/` folder's components, `useAutopilot` and the voice files
+  all carry live code with no second copy anywhere.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.

@@ -9,11 +9,19 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
+Round 31 finished R31 area 5 (the rest of the renderer): `App.tsx`, `shell.tsx`, `store.ts`,
+whole `editor/` folder, `styles.css` and the helper hooks all reviewed. The yield was small
+because the area was clean: the dead `clearChatStream` store action removed, nine internal-only
+symbols un-exported (`TestsState`, `Conflict`, `SupportedLanguage`, `toMonacoTheme`,
+`toLanguageConfiguration`, `applyContributions`, `themeName`, `VadOptions`, `SpeakerConfig`).
+Area 5 is done. Next: area 6 (`src/preload`), then area 7 (`tests`).
+
 Round 30 started R31 area 5 (the rest of the renderer) with the `office/` subfolder and the
 store. Removed the dead office-life effects (cup carrying / watering / smoking), the unused
 portrait-bust pipeline, and a batch of uncalled `Character`/`Camera`/map/`Bubble` methods.
-Still to cover in area 5: `App.tsx`, `shell.tsx`, `store.ts` state remaining, `editor/`,
-`styles.css`, helper hooks. After that: `src/preload`, `tests`.
+Round 31 finished R31 area 5, the rest of the renderer. The area was clean: the only
+removals were the dead `clearChatStream` store action and nine internal-only symbols
+un-exported. Next: area 6 (`src/preload`), then area 7 (`tests`).
 
 Verified at the end of the round:
 
@@ -139,7 +147,7 @@ with a declared licence, and `poster` attributes were not treated as external me
       Area 1 (**src/main/orchestrator.ts**) done in round 26. Area 2 (rest of
       `src/main`) done in round 27. Area 3 (`src/shared`) done in round 28. Area 4
       (`src/renderer/src/components` and `panels`) done in round 29. Area 5 (rest of
-      the renderer) started in round 30: the `office/` subfolder and store cleanup done,
+      the renderer) done in rounds 30-31: the `office/` subfolder and store cleanup done,
       `App.tsx`/`shell.tsx`/`editor/`/`styles.css`/hooks remain.
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
@@ -751,9 +759,9 @@ round a net removal of lines:
 1. `src/main/orchestrator.ts`. Done, round 26.
 2. The rest of `src/main`. Done, round 27.
 3. `src/shared`. Done, round 28.
-4. `src/renderer/src/components` and `panels` (next).
-5. The rest of `src/renderer`.
-6. `src/preload`.
+4. `src/renderer/src/components` and `panels`. Done, round 29.
+5. The rest of `src/renderer`. Done, rounds 30-31.
+6. `src/preload` (next).
 7. `tests`.
 
 R30 needs one owner-gated step: run `node scripts/r30-check.mjs` on a signed-in profile to
@@ -1128,3 +1136,27 @@ panels. Counting docs and the new test too, the commit is 32 files, +409/-318.
   duplication differs in a string or a prop and must stay. A normalised 4-line window scan
   across the folder was run twice; the four consolidated pieces and the dead CSS were the
   whole yield.
+
+## Round 31 (2026-11-29): R31 area 5 (part 2), the rest of the renderer
+
+Net removal: 7 files changed, 9 insertions(+), 15 deletions(-), a net 6 fewer lines with
+identical behaviour. Round 30 took the office subfolder and the store's dead weight, so this
+part covered `App.tsx`, `shell.tsx`, `store.ts`, the whole `editor/` folder, `styles.css` and
+the helper hooks. The yield was small because the files were clean.
+
+- **`clearChatStream` deleted from the store.** A zustand action that nothing in `src`,
+  `tests` or `scripts` ever called. Its `chatStream` sibling `appendChat` is used by
+  `App.tsx` for live chunks; the clear path was orphaned.
+- **Nine over-exported symbols un-exported**, each verified zero-import across `src/`,
+  `tests/` and `scripts/` before the change: `TestsState` (`TestsPanel.tsx`), `Conflict`
+  (`conflicts.ts`), `SupportedLanguage` (`monaco.ts`), `toMonacoTheme`, `toLanguageConfiguration`,
+  `applyContributions`, `themeName` (`extensions.ts`), `VadOptions` (`voice/audio.ts`) and
+  `SpeakerConfig` (`voice/speaker.ts`). All are used only inside their own file, so the
+  `export` keyword was leaking API surface nothing consumed.
+- **Surveyed, nothing to remove:** `App.tsx` and `shell.tsx` render the dock, launcher,
+  dialog and card pieces round 29 moved there, with every import and export live; a dead-CSS
+  scan over `styles.css` found only the dynamic `sev-*`/`tone-*`/`vx-*`/`gutter-*`/`is-*`/
+  `feed-*`/`git-*` classes and the Clerk `.cl-*` styles, all applied at runtime or styling a
+  library's own DOM. The `editor/` folder, `useAutopilot` and the voice files carry live code
+  with no second copy anywhere.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.

@@ -1,5 +1,5 @@
 /** A Git merge conflict in a file, by 1-based line numbers of its three markers. */
-export interface Conflict { start: number; middle: number; end: number; base?: number }
+interface Conflict { start: number; middle: number; end: number; base?: number }
 
 /** Every complete <<<<<<< / ======= / >>>>>>> block (a ||||||| base section is allowed). */
 export function findConflicts(text: string): Conflict[] {
