@@ -2309,7 +2309,7 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
   .code-workspace { grid-template-columns: var(--code-side-w, 220px) minmax(0, 1fr); }
   .code-workspace.with-preview { grid-template-columns: var(--code-side-w, 220px) minmax(0, 1fr) 280px; }
   .shell > .drag-x { left: calc(var(--shell-side-w, 220px) - 3px); }
-  .code-workspace > .drag-x { left: calc(var(--code-side-w, 220px) - 3px); }
+  .code-workspace > .drag-x { left: calc(48px + var(--code-side-w, 220px) - 3px); }
 }
 .code-main.with-panel { grid-template-rows: 36px 34px minmax(0, 1fr) var(--code-panel-h, minmax(160px, 34%)) 27px; }
 .drag-handle { position: absolute; z-index: 30; touch-action: none; background: transparent; }
@@ -2318,7 +2318,7 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
 .drag-y { left: 0; right: 0; height: 7px; cursor: row-resize; }
 .shell > .drag-x { left: calc(var(--shell-side-w, 256px) - 3px); }
 .code-workspace { position: relative; }
-.code-workspace > .drag-x { left: calc(var(--code-side-w, 260px) - 3px); }
+.code-workspace > .drag-x { left: calc(48px + var(--code-side-w, 260px) - 3px); }
 .code-panel { position: relative; }
 .code-panel > .drag-y { top: -3px; }
 body.dragging-size { user-select: none; cursor: inherit; }
@@ -2384,6 +2384,35 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .code-sidebar-tabs button { flex: 1 1 0; min-width: 0; display: grid; place-items: center; height: 28px; padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: none; }
 .code-sidebar-tabs button:hover { color: var(--text); background: rgb(255 255 255 / 0.6); }
 .code-sidebar-tabs button.on { color: var(--accent-deep); background: #fff; border: 0; }
+
+/* Code workspace activity bar (VS Code vertical icon column) */
+.code-activity { display: flex; flex-direction: column; justify-content: space-between; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.code-activity-top, .code-activity-bottom { display: flex; flex-direction: column; align-items: stretch; padding: 6px 0; }
+.code-activity button { display: grid; place-items: center; height: 40px; color: var(--muted); position: relative; border-left: 2px solid transparent; }
+.code-activity button:hover { color: var(--text); background: var(--panel-2); }
+.code-activity button.on { color: var(--accent-deep); border-left-color: var(--accent); background: var(--panel-2); }
+.code-activity-bottom { border-top: 1px solid var(--line); }
+.code-sidebar-title { padding: 10px 12px 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--line-soft); }
+
+/* Tabs: preview (italic, replaced on single click), dirty dot that becomes an X on hover, middle-click close */
+.code-tab.preview > button:first-child { font-style: italic; }
+.code-tab > button:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: none; }
+.code-tab > .tab-close { opacity: 0; }
+.code-tab:hover > .tab-close { opacity: 1; }
+.code-tab:hover .tab-dot { display: none; }
+.code-title-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; padding: 0 6px; flex: none; border-left: 1px solid var(--line); }
+.code-title-actions .tab-close { opacity: 1; }
+
+/* Bottom panel: maximise, multi-terminal, Output */
+.code-terminal-pane { display: flex; flex-direction: column; min-height: 0; }
+.code-terminal-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line-soft); flex: none; }
+.code-terminal-bar select { font-size: 11px; }
+.code-problems.mono { font-family: var(--mono); font-size: 12px; padding: 8px 12px; white-space: pre-wrap; line-height: 1.5; }
+
+/* Status bar left group */
+.code-status-left { display: flex; align-items: center; gap: 14px; }
+.code-status .code-status-left > *, .code-status .code-status-left .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .dock-item, .dock-tip { transition: opacity 160ms, color 160ms, background 160ms; }
