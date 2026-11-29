@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN PROGRESS
 # VS Code-style UI (branch vscode-ui)
 
 ## Checklist
@@ -29,3 +29,8 @@ STATUS: COMPLETE
 - V24. Keyboard Shortcuts page (Ctrl+K Ctrl+S): a searchable table of every command and its keybinding, with recording, reset and VS Code import; Ctrl+K then Ctrl+S opens it. — DONE
 - V25. Notifications: the bell opens a notifications list; toasts appear bottom-right like VS Code. — DONE
 - V26. Welcome page when no file is open: Start actions (New File, Open Folder via a created empty project, Clone Git Repository) plus recent projects and shortcut hints. — DONE
+- V27. Settings and Keyboard Shortcuts open as editor-area tabs (opaque, Welcome hidden, shown in the tab strip, close with Ctrl+W) instead of overlays on the Welcome page. — DONE
+- V28. Search like VS Code: Aa/ab/.* toggle icon buttons inside the search input, chevron toggles Replace with Replace All (project-wide replace across all matching files with a count confirm), include/exclude globs under a "…" toggle, debounced 300 ms as-you-type search. `FileService.replaceAll` + tests. — DONE
+- V29. Source Control: commit box at top (Ctrl+Enter), then STAGED/CHANGES lists; Fetch/Pull/Push/Set Remote/Create Branch in a "…" title-bar menu; status-bar branch item opens a quick pick to switch/create a branch. — DONE
+- V30. Welcome Recent shows name with path after a space in a dimmer smaller style, max 5. — DONE
+- V31. Sidebar views keep consistent padding (Search view aligned with Explorer). — DONE

@@ -158,14 +158,22 @@
   .code-problems > button { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; width: 100%; text-align: left; padding: 5px 12px; font-size: 11px; }
   .code-problems > button:hover, .code-search-results button:hover { background: var(--panel-2); }
   .problem-error { color: var(--err); } .problem-warn { color: var(--warn); }
-  .code-search { flex: 1; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 6px; min-height: 0; padding: 10px; }
-  .code-search form { display: grid; gap: 6px; }
-  .code-search-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .code-search { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px 10px; }
+  .search-input-row { display: flex; align-items: center; gap: 4px; }
+  .search-input-row .input { flex: 1; min-width: 0; }
+  .search-options { display: flex; gap: 2px; flex: none; }
+  .search-toggle, .search-opt { display: inline-grid; place-items: center; width: 24px; height: 22px; font: 600 11px var(--mono); color: var(--muted); border-radius: 4px; background: none; }
+  .search-toggle:hover, .search-opt:hover { color: var(--text); background: var(--panel-3); }
+  .search-opt.on { color: var(--accent-deep); background: var(--panel-3); }
+  .search-replace-row { display: flex; align-items: center; gap: 4px; }
+  .search-replace-row .input { flex: 1; min-width: 0; }
+  .search-globs-head { display: flex; }
+  .search-globs { display: flex; flex-direction: column; gap: 6px; }
+  .search-globs .input { width: 100%; }
   .code-search-results { overflow: auto; min-height: 0; }
   .code-search-results h4 { margin: 8px 0 2px; font: 600 11px var(--mono); overflow-wrap: anywhere; }
   .code-search-results h4 .badge { margin-left: 6px; }
-  .search-glob { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
-  .search-glob .input { width: 90px; padding: 2px 6px; font-size: 11px; }
+  .code-search .tree-note { padding: 2px; }
   .code-search-results button { display: block; width: 100%; text-align: left; padding: 3px 6px; font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .code-ask { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; padding-bottom: 12px; border-left: 1px solid var(--line); background: var(--panel); }
   .code-ask > .textarea, .code-ask-actions, .code-ask-reply, .code-ask > .editor-error { margin: 0 12px; }
@@ -217,6 +225,11 @@
   .sc-remote { display: flex; gap: 6px; padding: 0 12px; }
   .sc-remote button { flex: 1; padding: 4px; font-size: 11px; }
   .sc-group h3 { display: flex; justify-content: space-between; padding: 10px 12px; font-size: 11px; color: var(--muted);  background: var(--panel-2); }
+  .sc-title-actions { display: flex; align-items: center; gap: 4px; }
+  .sc-menu-wrap { position: relative; }
+  .sc-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 1004; min-width: 170px; padding: 4px; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+  .sc-menu-item { display: block; width: 100%; text-align: left; padding: 6px 10px; font-size: 12px; border-radius: 4px; color: var(--text); }
+  .sc-menu-item:hover { background: var(--panel-3); }
   .sc-file { display: flex; align-items: center; min-width: 0; }
   .sc-path { display: flex; gap: 8px; flex: 1; min-width: 0; text-align: left; padding: 7px 10px; font-size: 11px; }
   .sc-path > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2468,5 +2481,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .welcome-start { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .welcome-recent { display: flex; flex-direction: column; min-width: 280px; max-width: 380px; margin: 8px 0 12px; }
 .welcome-h { font-size: 11px; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 4px; }
+.welcome-recent .outline-row { display: flex; align-items: baseline; gap: 6px; }
+.welcome-recent .outline-row .dim { font-size: 11px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clone-parent-row { display: flex; gap: 8px; }
 .clone-parent-row .input { flex: 1; min-width: 0; }

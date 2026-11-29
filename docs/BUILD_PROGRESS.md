@@ -1559,3 +1559,28 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
   hints.
 - Gates: node + web tsc clean; vitest green (vscode-layout, keybindings, code-ui,
   terminal). Clone and the welcome page are not clicked through in the running app.
+
+## Round 5 — review of V19–V26 in the running app (V27–V31)
+
+- V27: Settings and Keyboard Shortcuts now open as editor-area tabs, not overlays. Both
+  render inside `.code-editor-body` with an opaque background (Welcome hidden; Monaco
+  hidden), appear as "Settings" / "Keyboard Shortcuts" pseudo-tabs in the tab strip
+  (active accent bar, close X), and close on Ctrl+W. `KeybindingsModal` was converted
+  from a Modal to the same full-bleed `settings-view` layout used by Settings.
+- V28: Search redesigned like VS Code: Match Case (Aa) / Whole Word (ab) / Regex (.*)
+  toggles are icon buttons inside the right end of the search input; a chevron at the
+  left toggles a Replace row with Replace / Replace All (Replace All is a project-wide
+  `FileService.replaceAll` over all matching files, with a confirm showing match/file
+  counts); include/exclude globs are full-width inputs under a "…" toggle, empty by
+  default; search runs as you type (debounced 300 ms). Tests: `tests/files.test.ts`
+  covers replace-across-files (counts, matchCase, include).
+- V29: Source Control matches VS Code: commit message box + Commit (Ctrl+Enter) at the
+  top, then STAGED CHANGES and CHANGES. Fetch/Pull/Push, Set Remote… and Create Branch…
+  moved into a "…" menu in the view title bar; the branch dropdown/forms were removed
+  from the body. The status-bar branch item now opens a quick pick to switch branches or
+  create one (guarded when the working tree is dirty).
+- V30: Welcome "Recent" now shows each project as the project name with its path after a
+  space in a dimmer, smaller style; capped at 5.
+- V31: sidebar views keep consistent padding; the search view uses the same 10px left
+  padding as the explorer/other views.
+- Gates: node + web tsc clean; vitest green (files, vscode-layout, code-ui).

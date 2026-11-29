@@ -33,7 +33,7 @@ import { matchProblems, type MatchedProblem } from '../../../shared/problems'
 import { Modal } from '../shell'
 import { guard, useStore, cleanError } from '../store'
 import { twinkle } from '../fx'
-import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugFrame, DebugVariable, FileEntry, SearchResult, TextFile, EditorConfig } from '../../../shared/workspace'
+import type { CodeChangeResult, ProjectTask, TestResult, DebugBreakpoint, DebugFrame, DebugVariable, FileEntry, SearchResult, TextFile, EditorConfig, GitAction, GitState } from '../../../shared/workspace'
 import { fixWhitespace } from '../../../shared/workspace'
 import type { Catalog } from '../../../shared/catalog'
 import type { Project } from '../../../shared/types'
@@ -134,7 +134,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [panelFull, setPanelFull] = useState(false)
   const [terms, setTerms] = useState<string[]>(['term-1'])
   const [activeTerm, setActiveTerm] = useState('term-1')
-  const [git, setGit] = useState<{ repository: boolean; branch: string; ahead: number; behind: number } | null>(null)
+  const [git, setGit] = useState<GitState | null>(null)
   const [gitTick, setGitTick] = useState(0)
   const [sideW, sideDown, sideDragging, sideNudge, sideReset] = useDragSize('.code-workspace > .code-sidebar', 'code-sidebar', 'x', 180, 520)
   const [panelH, panelDown, panelDragging, panelNudge, panelReset] = useDragSize('.code-workspace .code-panel', 'code-panel', 'y', 120, 600)
@@ -159,6 +159,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [taskPick, setTaskPick] = useState<ProjectTask[] | null>(null)
   const [taskQuery, setTaskQuery] = useState('')
   const [palette, setPalette] = useState(false)
+  const [branchPick, setBranchPick] = useState(false)
+  const [branchNew, setBranchNew] = useState('')
   const [notifOpen, setNotifOpen] = useState(false)
   const toasts = useStore((s) => s.toasts)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string } | null>(null)
@@ -173,6 +175,9 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [found, setFound] = useState<SearchResult | null>(null)
   const [findBusy, setFindBusy] = useState(false)
   const [findError, setFindError] = useState('')
+  const [showReplace, setShowReplace] = useState(false)
+  const [showGlobs, setShowGlobs] = useState(false)
+  const [searchTick, setSearchTick] = useState(0)
   const searchRun = useRef(0)
   const background = useRef(new Set<monaco.editor.ITextModel>())
   const [typesInfo, setTypesInfo] = useState('')
@@ -341,18 +346,21 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     editor.current.revealLineInCenter(line)
     editor.current.focus()
   }
-  const runSearch = async () => {
+  // Search runs as you type (debounced 300 ms), sharing the UI toggles (V28).
+  useEffect(() => {
+    if (sidebar !== 'search') return
     const query = findText.trim()
-    if (!query) return
+    if (!query) { setFound(null); setFindError(''); return }
     const run = ++searchRun.current
     setFindBusy(true); setFindError('')
-    try {
-      const result = await window.ventriee.filesSearch(project.id, query, { matchCase, wholeWord, regex, include: includeGlob, exclude: excludeGlob })
-      if (mounted.current && run === searchRun.current) setFound(result)
-    } catch (error) {
-      if (mounted.current && run === searchRun.current) { setFound(null); setFindError(cleanError(error)) }
-    } finally { if (mounted.current && run === searchRun.current) setFindBusy(false) }
-  }
+    const timer = setTimeout(() => {
+      void window.ventriee.filesSearch(project.id, query, { matchCase, wholeWord, regex, include: includeGlob, exclude: excludeGlob })
+        .then((result) => { if (mounted.current && run === searchRun.current) setFound(result) })
+        .catch((error) => { if (mounted.current && run === searchRun.current) { setFound(null); setFindError(cleanError(error)) } })
+        .finally(() => { if (mounted.current && run === searchRun.current) setFindBusy(false) })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [sidebar, findText, matchCase, wholeWord, regex, includeGlob, excludeGlob, searchTick, project.id])
   /** The search pattern as a RegExp, sharing the UI toggles. Throws on an invalid pattern. */
   const searchRegex = () => regex
     ? new RegExp(findText, matchCase ? '' : 'i')
@@ -374,6 +382,35 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     }
     changed()
   }
+  /** Replace matches across every project file (not just open tabs), with a count confirm (V28). */
+  const replaceAll = async () => {
+    if (!findText.trim() || !found) return
+    try { searchRegex() } catch { return }
+    const fileCount = grouped.length
+    const matchCount = found.hits.length
+    if (!window.confirm(`Replace ${matchCount} match${matchCount === 1 ? '' : 'es'} in ${fileCount} file${fileCount === 1 ? '' : 's'}?`)) return
+    try {
+      const done = await window.ventriee.filesReplaceAll(project.id, findText, replaceText, { matchCase, wholeWord, regex, include: includeGlob, exclude: excludeGlob })
+      if (!mounted.current) return
+      useStore.getState().notify(`Replaced ${done.replacements} occurrence${done.replacements === 1 ? '' : 's'} across ${done.files} file${done.files === 1 ? '' : 's'}.`, 'info')
+      setRevision((v) => v + 1)
+      searchRun.current++; setFound(null); setReplaceText(''); setSearchTick((t) => t + 1)
+    } catch (error) { useStore.getState().notify(cleanError(error), 'error') }
+  }
+  const guardTree = (action: GitAction) => {
+    if (['checkout', 'branch', 'pull'].includes(action) && useStore.getState().editorDirty) {
+      useStore.getState().notify('Save or close unsaved files before changing the working tree.', 'error'); return false
+    }
+    return true
+  }
+  const gitAction = async (action: GitAction, value?: string) => {
+    if (!guardTree(action) || busy) return
+    if (action === 'push' && !window.confirm('Push your committed changes to the configured remote?')) return
+    try { await window.ventriee.gitAction(project.id, action, undefined, value); setGitTick((t) => t + 1) }
+    catch (error) { useStore.getState().notify(cleanError(error), 'error') }
+  }
+  const switchBranch = (name: string) => { if (guardTree('checkout')) void gitAction('checkout', name).then(() => setBranchPick(false)) }
+  const createBranch = (name: string) => { if (guardTree('branch')) void gitAction('branch', name).then(() => { setBranchPick(false); setBranchNew('') }) }
   /** Open tabs inside a file or folder; refuses when one has unsaved edits, so a move or delete never loses them. */
   const tabsUnder = (entry: FileEntry): string[] | null => {
     const hit = [...tabs.current.keys()].filter((p) => p === entry.path || (entry.directory && p.startsWith(`${entry.path}/`)))
@@ -583,7 +620,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       if (key === 's') { event.preventDefault(); void save(event.shiftKey) }
       else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSidebar((cur) => (cur ? null : 'files')) }
       else if (key === 'j' && !event.shiftKey) { event.preventDefault(); togglePanel() }
-      else if (key === 'w' && !event.shiftKey) { event.preventDefault(); if (active) close(active) }
+      else if (key === 'w' && !event.shiftKey) { event.preventDefault(); if (keysOpen) setKeysOpen(false); else if (settingsOpen) setSettingsOpen(false); else if (active) close(active) }
       else if (event.key === 'Tab') { event.preventDefault(); cycleTab() }
       else if (key === 'p' && event.shiftKey) { event.preventDefault(); setCommand(''); setPalette(true) }
       else if (key === 'p') { event.preventDefault(); setQuick(true) }
@@ -1021,18 +1058,25 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         onTerminal={(entry) => runInPanel('Terminal', `cd "${absOf(entry.path)}"`)}
         onRefresh={() => setRevision((v) => v + 1)} />
         : sidebar === 'search' ? <div className="code-search">
-          <form onSubmit={(event) => { event.preventDefault(); void runSearch() }}>
+          <div className="search-input-row">
+            <button className="search-toggle" aria-pressed={showReplace} title="Toggle Replace" aria-label="Toggle Replace" onClick={() => setShowReplace((r) => !r)}><IconChevron width={12} height={12} aria-hidden style={{ transform: showReplace ? undefined : 'rotate(-90deg)' }} /></button>
             <input className="input" autoFocus aria-label="Search text in project files" placeholder="Search in files" value={findText} onChange={(e) => setFindText(e.target.value)} maxLength={200} />
-            <div className="code-search-row"><label><input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Match case</label>
-              <label><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>
-              <label><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} /> Regex</label>
-              <button className="btn tiny primary" disabled={findBusy || !findText.trim()}>{findBusy ? 'Searching…' : 'Search'}</button></div>
-            <div className="code-search-row"><label className="search-glob">include <input className="input" aria-label="Files to include" placeholder="src" value={includeGlob} onChange={(e) => setIncludeGlob(e.target.value)} /></label>
-              <label className="search-glob">exclude <input className="input" aria-label="Files to exclude" placeholder="dist" value={excludeGlob} onChange={(e) => setExcludeGlob(e.target.value)} /></label></div>
-            {found ? <div className="code-search-row"><input className="input" aria-label="Replace with" placeholder="Replace with" value={replaceText} onChange={(e) => setReplaceText(e.target.value)} maxLength={500} />
-              <button className="btn tiny" disabled={!replaceText} onClick={() => applyReplace(false)} title="Replace matches in the open file">Replace</button>
-              <button className="btn tiny primary" disabled={!replaceText} onClick={() => applyReplace(true)} title="Replace matches in every open file">Replace All</button></div> : null}
-          </form>
+            <span className="search-options">
+              <button className={`search-opt${matchCase ? ' on' : ''}`} aria-label="Match Case" title="Match Case" aria-pressed={matchCase} onClick={() => setMatchCase((v) => !v)}>Aa</button>
+              <button className={`search-opt${wholeWord ? ' on' : ''}`} aria-label="Whole Word" title="Whole Word" aria-pressed={wholeWord} onClick={() => setWholeWord((v) => !v)}>ab</button>
+              <button className={`search-opt${regex ? ' on' : ''}`} aria-label="Regular Expression" title="Regular Expression" aria-pressed={regex} onClick={() => setRegex((v) => !v)}>.*</button>
+            </span>
+          </div>
+          {showReplace ? <div className="search-replace-row">
+            <input className="input" aria-label="Replace with" placeholder="Replace with" value={replaceText} onChange={(e) => setReplaceText(e.target.value)} maxLength={500} />
+            <button className="btn tiny" disabled={!replaceText || !found} onClick={() => applyReplace(false)} title="Replace matches in the open file">Replace</button>
+            <button className="btn tiny primary" disabled={!replaceText || !found} onClick={() => void replaceAll()} title="Replace matches in every project file">Replace All</button>
+          </div> : null}
+          <div className="search-globs-head"><button className="search-opt" aria-expanded={showGlobs} title="Toggle file filters" aria-label="Toggle file filters" onClick={() => setShowGlobs((g) => !g)}>…</button></div>
+          {showGlobs ? <div className="search-globs">
+            <input className="input" aria-label="Files to include" placeholder="Files to include (e.g. **/*.ts)" value={includeGlob} onChange={(e) => setIncludeGlob(e.target.value)} />
+            <input className="input" aria-label="Files to exclude" placeholder="Files to exclude (e.g. **/node_modules/**)" value={excludeGlob} onChange={(e) => setExcludeGlob(e.target.value)} />
+          </div> : null}
           {findError ? <p className="editor-error" role="alert">{findError}</p> : null}
           {found ? <p className="tree-note" role="status">{found.hits.length} result{found.hits.length === 1 ? '' : 's'} in {grouped.length} file{grouped.length === 1 ? '' : 's'} · {found.filesSearched} searched{found.truncated ? ' · stopped at the limit, refine the search' : ''}</p> : <p className="tree-note">Searches text files up to 2 MB. Dependency and build folders are skipped.</p>}
           <div className="code-search-results">{grouped.map(([path, hits]) => <section key={path}><h4 title={path}>{path}<span className="badge">{hits.length}</span></h4>
@@ -1057,6 +1101,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         onDragOver={(e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
         onDrop={(e) => { const from = e.dataTransfer.getData(TAB_DRAG); if (from) { e.preventDefault(); e.stopPropagation(); reorderTab(from, path) } }}>
         <button role="tab" aria-selected={path === active && !diff} title={path} onClick={() => activate(path)} onDoubleClick={() => { if (value.preview) { value.preview = false; if (previewKey.current === path) previewKey.current = null; setRender((r) => r + 1) } }} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'move'; document.body.classList.add('dragging-tab') }} onDragEnd={() => document.body.classList.remove('dragging-tab')}>{iconFor(icons, path.split('/').at(-1)!, false) ? <img className="file-icon" src={iconFor(icons, path.split('/').at(-1)!, false)} alt="" /> : null}{path.split('/').at(-1)}{value.saved !== value.model.getValue() ? <span className="tab-dot" aria-label="Unsaved" /> : null}</button><button className="tab-close" onClick={() => close(path)} aria-label={`Close ${path}`}><IconClose width={12} height={12} aria-hidden /></button></div>)}
+        {settingsOpen ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Settings">Settings</button><button className="tab-close" onClick={() => setSettingsOpen(false)} aria-label="Close Settings"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
+        {keysOpen ? <div className="code-tab on" role="tab" aria-selected="true"><button onClick={() => {}} title="Keyboard Shortcuts">Keyboard Shortcuts</button><button className="tab-close" onClick={() => setKeysOpen(false)} aria-label="Close Keyboard Shortcuts"><IconClose width={12} height={12} aria-hidden /></button></div> : null}
         <span className="code-title-actions"><button className="tab-close" onClick={() => void save()} disabled={!tab || busy || tab.saved === tab.model.getValue()} title="Save (Ctrl+S)" aria-label="Save"><IconCheck width={14} height={14} /></button>
           <button className="tab-close" onClick={() => void reload()} disabled={!tab || busy} title="Reload from disk" aria-label="Reload from disk"><IconRefresh width={14} height={14} /></button>
           <button className="tab-close" onClick={() => { setNewPath(''); setCreate('copy') }} disabled={!tab} title="Save a copy" aria-label="Save a copy"><IconCopy width={14} height={14} /></button>
@@ -1076,16 +1122,17 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           : diff ? <button className="btn tiny" onClick={() => setDiff(null)}>Back to editor</button> : null}</div>
       <div className="code-editor-body">{settingsOpen ? <SettingsView settings={{ editorFontSize, editorTabSize, editorWordWrap, editorMinimap, editorTheme, autoSave, formatOnSave }}
         onChange={(patch) => void guard(() => window.ventriee.saveSettings(patch))} onClose={() => setSettingsOpen(false)} /> : null}
+        {keysOpen ? <KeybindingsModal bindings={keybindings} onClose={() => setKeysOpen(false)} onSave={(next) => void guard(() => window.ventriee.saveSettings({ keybindings: next }))} commands={[...commands.filter((c) => !c.label.startsWith('Preferences: Turn')).map((c) => ({ id: `studio:${c.label}`, label: c.label, keys: c.keys })), ...(editor.current?.getSupportedActions() ?? []).map((a) => ({ id: a.id, label: `Editor: ${a.label}` }))]} /> : null}
         {conflictHere ? <div className="editor-conflict merge" role="region" aria-label="Merge conflict"><span>Merge conflict at lines {conflictHere.start}–{conflictHere.end}. Keep which side?</span>
         <button className="btn tiny" onClick={() => resolveHere('current')}>Accept current</button><button className="btn tiny" onClick={() => resolveHere('incoming')}>Accept incoming</button><button className="btn tiny" onClick={() => resolveHere('both')}>Accept both</button></div> : null}
         {conflict && conflict === active && !diff ? <div className="editor-conflict" role="alert"><span>{conflict} changed on disk after you opened it. Your edits are kept here and were not saved.</span>
         <button className="btn tiny" onClick={() => void compareWithDisk()}>Compare with disk</button><button className="btn tiny" onClick={() => void reload()}>Reload from disk</button><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('copy') }}>Save a copy</button></div> : null}
-        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab && !settingsOpen ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
+        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab && !settingsOpen && !keysOpen ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
         {notebookTab && active && !diff ? <div className="notebook-host"><NotebookView key={active} projectId={project.id} path={active} model={notebookTab.model} onInstall={(command) => runInPanel('Install Jupyter', command)} /></div> : null}
         {!splitPath && active && !diff ? <div className="split-drop" aria-hidden {...tabDrop((path) => setSplitPath(path))}>Drop here to split</div> : null}
         {splitPath && !diff ? <div className="split-pane" {...tabDrop((path) => setSplitPath(path))}><div className="split-head"><select aria-label="File in the split editor" value={splitPath} onChange={(e) => setSplitPath(e.target.value)}>{[...tabs.current.keys()].map((p) => <option key={p} value={p}>{p}</option>)}</select>
           <button className="tab-close" aria-label="Close split editor" onClick={() => setSplitPath(null)}><IconClose width={12} height={12} aria-hidden /></button></div><div ref={splitHost} className="split-surface" key={splitPath} /></div> : null}
-        {diff ? <DiffView diff={diff} /> : !active ? <div className="code-welcome">
+        {diff ? <DiffView diff={diff} /> : !active && !settingsOpen && !keysOpen ? <div className="code-welcome">
           <IconFolder className="code-welcome-symbol" width={44} height={44} aria-hidden />
           <h2>Welcome</h2>
           <p className="tree-note" title={project.path}>{project.name}</p>
@@ -1153,7 +1200,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
             <span>{p.message}</span><span className="dim">{p.path}:{p.line}</span></button>) : <p className="code-empty">No problems in open files. Diagnostics come from Monaco's built-in TypeScript, JavaScript, JSON, CSS and HTML support.</p>}</div>}
       </section> : null}
       <footer className="code-status"><span className="code-status-left">
-        {git?.repository ? <button className="status-btn" onClick={() => setSidebar('git')} title={`Branch ${git.branch}; click to open Source Control`}><IconFlow width={12} height={12} /> {git.branch}{git.ahead || git.behind ? ` ${git.ahead}↑${git.behind}↓` : ''}</button> : null}
+        {git?.repository ? <button className="status-btn" onClick={() => setBranchPick(true)} title={`Branch ${git.branch}; click to switch or create a branch`}><IconFlow width={12} height={12} /> {git.branch}{git.ahead || git.behind ? ` ${git.ahead}↑${git.behind}↓` : ''}</button> : null}
         <button className="status-btn" onClick={() => setPanel((open) => open === 'problems' ? null : 'problems')} aria-label={`${problems.length} problems`}>{errors} errors · {problems.length - errors} warnings</button>
         <button className="status-btn" onClick={toggleTerminal}>Terminal</button>
         <button className="status-btn" onClick={openTasks} title="Run a task from tasks.json, package.json, Makefile, Go or Cargo">Tasks</button>
@@ -1220,9 +1267,6 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       <input id="move-path" className="input" autoFocus value={newPath} onChange={(e) => setNewPath(e.target.value)} onFocus={(e) => { const name = e.target.value.lastIndexOf('/') + 1; e.target.setSelectionRange(name, e.target.value.length) }} required />
       <p className="hint">Change the name to rename it. Change the folders in the path to move it; the destination folder must exist.</p>
       <button className="btn primary" disabled={busy || !newPath.trim() || newPath.trim() === moving.path}>Rename</button></form></Modal> : null}
-    {keysOpen ? <KeybindingsModal bindings={keybindings} onClose={() => setKeysOpen(false)} onSave={(next) => void guard(() => window.ventriee.saveSettings({ keybindings: next }))}
-      commands={[...commands.filter((c) => !c.label.startsWith('Preferences: Turn')).map((c) => ({ id: `studio:${c.label}`, label: c.label, keys: c.keys })),
-        ...(editor.current?.getSupportedActions() ?? []).map((a) => ({ id: a.id, label: `Editor: ${a.label}` }))]} /> : null}
     {symbolPick ? <Modal title="Go to symbol" onClose={() => setSymbolPick(false)} narrow><input className="input" autoFocus aria-label="Find a symbol" placeholder="Class, function, method…" value={symbolQuery} onChange={(e) => setSymbolQuery(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter' && symbolHits[0]) { e.preventDefault(); void openAt(symbolHits[0].path, symbolHits[0].line, symbolHits[0].column); setSymbolPick(false) } }} />
       <div className="quick-files">{symbolHits.map((h, i) => <button key={i} onClick={() => { void openAt(h.path, h.line, h.column); setSymbolPick(false) }}><span>{h.name} <small className="dim">{SYMBOL_KINDS[h.kind]}</small></span> <small className="dim">{h.path}:{h.line}</small></button>)}
@@ -1233,6 +1277,16 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       <div className="quick-files">{shownTasks.length ? shownTasks.map((t) => <button key={`${t.source}:${t.label}`} title={t.detail ?? t.command} onClick={() => { runInPanel(t.label, t.command); setTaskPick(null) }}><span>{t.label}</span> <small className="dim">{t.source}</small></button>)
         : <p>{taskPick.length ? 'No matching tasks.' : 'This project defines no tasks. Add .vscode/tasks.json, package.json scripts, or a Makefile.'}</p>}</div>
       <p className="hint">Runs in the Run panel. Errors from tsc, ESLint, gcc/clang, Rust and Go appear in Problems.</p></Modal> : null}
+    {branchPick ? <Modal title="Switch or create a branch" onClose={() => setBranchPick(false)} narrow>
+      <div className="quick-files">{(git?.branches ?? []).map((b) => <button key={b} className={b === git?.branch ? 'on' : ''} onClick={() => void switchBranch(b)}>{b}{b === git?.branch ? ' ✓' : ''}</button>)}
+        {!git?.branches.length ? <p>No branches found.</p> : null}</div>
+      <form onSubmit={(e) => { e.preventDefault(); if (branchNew.trim()) void createBranch(branchNew.trim()) }}>
+        <label className="field-label" htmlFor="new-branch">New branch name</label>
+        <input id="new-branch" className="input" autoFocus aria-label="New branch name" placeholder="Create a new branch…" value={branchNew} onChange={(e) => setBranchNew(e.target.value)} />
+        <button className="btn primary" disabled={!branchNew.trim()}>Create Branch</button>
+      </form>
+      <p className="hint">Click a branch to switch to it. Creating one also switches to it.</p>
+    </Modal> : null}
     {quick ? <Modal title="Go to file" onClose={() => setQuick(false)} narrow><input className="input" autoFocus aria-label="Find a file by path" placeholder="Search file paths…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(event) => {
       if (event.key === 'Enter' && matches[0] && !searching) { event.preventDefault(); void open(matches[0].path); setQuick(false) }
       if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.quick-files button')?.focus() }
