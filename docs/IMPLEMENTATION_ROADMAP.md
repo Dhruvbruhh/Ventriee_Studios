@@ -115,6 +115,11 @@ into the project's assets folder, record cost when the provider reports it) and 
 adapter for Luma's official generation API. Test against a fake transport, including
 timeout, failure and cancel. Live calls need the owner's key.
 
+**Done.** `src/main/mediaPoll.ts` (`createThenPoll`, `VIDEO_TIMING`), the ray-3.2 adapter in
+`src/main/media.ts`, `durationOptionsSec` for providers that take a short list of lengths.
+Tests: `tests/media-poll.test.ts`, `tests/media-luma.test.ts`. Limits: Luma has no cancel
+endpoint, so a timed-out job is reported and left; credits are recorded, not dollars.
+
 ### R23. Second video adapter and Higgsfield
 Runway's official API on the R22 runner, then Higgsfield's official API (image and video)
 if it documents one. If an API is not public or needs terms the owner must accept,

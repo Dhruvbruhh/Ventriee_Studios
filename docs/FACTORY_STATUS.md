@@ -9,17 +9,15 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R20 (relevant skills only) and R21 (keep the interface minimal) are done, which closes
-every roadmap item from R1 to R21. Round 15 was a driver fix, not a roadmap item: the
-reported gate failure was the test suite leaking temp fixtures until `C:` was full, and it
-is fixed. Everything still open is blocked on the owner or is a documented limit, listed
-below.
+R22 (video adapter: create-then-poll) is done. R23 to R30 remain. Round 16 was the first
+gaps-pass item: Luma video is a real producer now, on a shared create-then-poll runner
+that R23 (Runway, Higgsfield) and R24 (3D) reuse.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 866 passed, 1 skipped (141 files passed, 1 skipped)
+- `npx vitest run`: 889 passed, 1 skipped (143 files passed, 1 skipped)
 
 ## Round log
 
@@ -119,6 +117,18 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R19 Model escalation
 - [x] R20 Relevant skills only
 - [x] R21 Keep the interface minimal
+
+## Gaps pass checklist (owner-added after R21)
+
+- [x] R22 Video adapter: create-then-poll jobs
+- [ ] R23 Second video adapter (Runway) and Higgsfield
+- [ ] R24 3D assets
+- [ ] R25 Lean-code gate that blocks bloat
+- [ ] R26 Skill matching by ranking, pluggable scorer
+- [ ] R27 Self-repair for projects without scripts
+- [ ] R28 Licence checks from real metadata
+- [ ] R29 Compliance coverage (US state privacy laws)
+- [ ] R30 Chat page when autopilot is on
 
 ## Round 4 (2026-11-29): R10 runtime accessibility audit (Parts 15/16)
 
@@ -480,12 +490,9 @@ folders and about 13 GB had piled up in the shared system temp and `C:` had 960 
 
 ## Next round starts here
 
-Nothing. R1 to R21 are implemented and verified. Round 15 fixed the driver's gate failure:
-the suite was leaking temp fixtures until the disk filled (see the round log). The remaining
-work needs the owner (see below) or a roadmap item the owner has not added yet. A sensible
-next step, not scoped as a roadmap item: swap the word-overlap skill matcher for embeddings
-once a local model is available, and add a real provider rate card so a first run can be
-priced before history.
+R23: Runway's official API on the R22 runner, then Higgsfield. If an API is not public or
+needs terms the owner must accept, register it as incapable with that exact reason instead
+of guessing endpoints. Then R24 (3D on the same runner), R25 to R30 in order.
 
 Two honest gaps carried forward from R11:
 
@@ -504,8 +511,11 @@ Two honest gaps carried forward from R11:
 
 - An OpenAI API key (or another provider's key) to generate a real image end to end. The
   image adapter is implemented and tested against a fake transport; the live HTTP call is
-  the only untested part. Video is not implemented: confirm whether Luma or Runway is the
-  first video provider to write an adapter for.
+  the only untested part.
+- A Luma API key in `LUMA_AGENTS_API_KEY` to generate a real video end to end. The video
+  adapter (submit, poll, download) is implemented and tested against a fake transport; the
+  live HTTP round trip is the only untested part. Confirm whether Runway is the second
+  video provider to write an adapter for (R23).
 - A Supabase project and keys if cloud sync or remote should be exercised for real.
 - Paid provider keys and a budget decision for any non-local model work.
 - Legal sign-off on every finding marked `legalJudgement`.
@@ -522,10 +532,11 @@ Two honest gaps carried forward from R11:
   checks catch a minority of real barriers: keyboard traps, focus order and screen-reader
   announcements still need a person.
 - No licence verification against real registries; static headers and symbols only.
-- Media: only OpenAI images is implemented. Video, audio and 3D adapters are registered
-  as incapable, which is honest but means Part 12's cinematic workflow is not reachable
-  until a video adapter is written. Per-output prices are shown as unknown: no adapter
-  publishes one yet.
+- Media: OpenAI images and Luma video (Ray 3.2) are implemented; audio and 3D adapters are
+  registered as incapable. Video is a multi-minute job, so a generate request holds the IPC
+  call until the provider finishes or the 10-minute deadline cancels the wait. Per-output
+  prices are shown as unknown: Luma bills in credits whose dollar value depends on the plan,
+  and OpenAI publishes no per-image rate here.
 - The lean-code gate proves duplication and nothing else. Dead declarations, unmentioned
   new dependencies and oversized changes are advisory for the reviewer. A copied block
   whose identifiers were all renamed is invisible to it, and the gate does not judge
@@ -543,3 +554,46 @@ Two honest gaps carried forward from R11:
 - The background checks are read-only evidence, not a release gate. Security is
   pattern-based, compliance never decides law, and a clean accessibility audit is not
   conformance. Each stage can be absent and then says it did not run.
+
+## Round 16 (2026-11-29): R22 video adapter, create-then-poll
+
+- `src/main/mediaPoll.ts`: `createThenPoll(spec, io)` is the shared job runner video and 3D
+  providers need. Submit once, wait, poll with exponential backoff to a cap, and stop on
+  done, failed, or a hard deadline. Every network call and the clock are injected, so
+  timeout, failure and a stalled provider are tested with no real wait. A submit failure,
+  an unreadable status, a provider failure and a timeout are results, never throws. A
+  timeout calls the optional `cancel` first, so a stalled job is not left running and
+  spending; a failing cancel never hides the real reason. One unreadable status is
+  tolerated and retried, not treated as a dead job.
+- `src/main/media.ts`: the Luma adapter is real. `lumaVideo` submits one ray-3.2
+  text-to-video generation to `https://agents.lumalabs.ai/v1/generations`, polls
+  `GET /v1/generations/{id}`, then downloads the presigned URL, which is fetched without
+  the key because it carries its own signature. Held to the endpoint's own rules:
+  `duration` is a string (`5s`/`10s`), resolution maps from the requested height
+  (540p/720p/1080p), and the visual direction is appended to the prompt as it is for images.
+  Credits are recorded when the provider reports them (`usage.credits_charged`) and stay
+  unknown when it does not.
+- `src/shared/media.ts`: `luma-video` now reports `produces: true` with its real limits
+  (six aspect ratios, 5s/10s only, up to 1080p), labelled "Luma video (Ray 3.2)", reading
+  `LUMA_AGENTS_API_KEY`. A new `durationOptionsSec` lets a provider accept a short list
+  rather than a range, so a 7s request is refused in words before anything is sent instead
+  of being silently rounded. `unitCostUsd` stays `null` because Luma bills in credits whose
+  dollar value depends on the account plan; the price is unknown, not zero.
+  `withExtension` learned `.mp4`, `.webm` and `.glb`.
+- `MediaJobResult.cost` carries what the provider said it charged, so a run can state the
+  real charge beside the estimate.
+- `MediaPanel`: a Seconds field for video, and switching to video gives the path the mp4
+  extension. Minimal, no new screen (R21 holds).
+- IPC unchanged in shape: `media:generate` now reaches a real video adapter through the
+  same check-then-produce path and the same spending cap.
+- Tests: `tests/media-poll.test.ts` (10) and `tests/media-luma.test.ts` (12), plus updated
+  assertions in `tests/media.test.ts`. Three real bugs were caught by these tests and
+  fixed: backoff started from the 30s initial wait rather than the poll interval (so the
+  first gap after the first status read was a minute), `model/gltf-binary` produced no
+  `.glb` extension, and the duration refusal test had to name the adapter because OpenAI
+  is tried first for a video job and refuses it as "does not produce video".
+- Live calls need `LUMA_AGENTS_API_KEY` in the environment; the transport is tested against
+  a fake, so the only untested part is the live HTTP round trip.
+- Honest limits: no cancel. Luma has a delete endpoint, not a cancel, so a timed-out
+  generation is reported and left rather than deleted. A presigned URL expires after an
+  hour, so the download happens immediately after completion inside the same run.

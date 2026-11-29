@@ -646,7 +646,11 @@ function registerIpc() {
   })
   // Media production costs money per output and uploads the brief to a provider,
   // so both go through the same spending cap as any other paid work.
-  const mediaKey = (envName: string) => (envName === 'OPENAI_API_KEY' ? creds.get('api-openai') : process.env[envName]?.trim() || null)
+  const mediaKey = (envName: string) => {
+    if (envName === 'OPENAI_API_KEY') return creds.get('api-openai')
+    // Video providers are not engines, so their key lives in process env only.
+    return process.env[envName]?.trim() || null
+  }
   const mediaDeps = (): MediaDeps => ({ key: mediaKey, write: mediaWriter })
   handle(IPC.mediaProviders, () => mediaProviders(Object.fromEntries(MEDIA_ADAPTERS.flatMap((a) => (a.envKey ? [[a.envKey, mediaKey(a.envKey) ?? undefined]] : [])))))
   // Accessibility is read-only on the rendered page, so it needs no spending cap or approval.

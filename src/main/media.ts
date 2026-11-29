@@ -11,6 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { checkMediaJob, mediaBrief, MEDIA_ADAPTERS, withExtension, aspectOf, type MediaAdapter, type MediaJobRequest, type MediaJobResult } from '../shared/media'
+import { createThenPoll, realClock, VIDEO_TIMING } from './mediaPoll'
 import { workspacePath } from './files'
 
 export interface MediaDeps {
@@ -19,6 +20,8 @@ export interface MediaDeps {
   fetchImpl?: typeof fetch
   /** Writes the produced bytes inside the project and returns the project-relative path. */
   write: (root: string, path: string, bytes: Uint8Array) => string
+  /** Supplied by tests to remove every real wait; production uses the real clock. */
+  clock?: { sleep: (ms: number) => Promise<void>; now: () => number }
 }
 
 export interface MediaResult extends MediaJobResult {}
@@ -75,6 +78,63 @@ async function openAiImage(job: MediaJobRequest, key: string, fetchImpl: typeof 
 }
 
 /**
+ * Luma Agents API, ray-3.2 text-to-video. Submit a generation, poll until it is
+ * completed, then download the presigned URL. The presigned URL is fetched
+ * without the key: it carries its own signature.
+ */
+async function lumaVideo(job: MediaJobRequest, key: string, fetchImpl: typeof fetch, clock: NonNullable<MediaDeps['clock']>): Promise<{ bytes: Uint8Array; mime: string; cost: string | null }> {
+  const resolution = job.height >= 1080 ? '1080p' : job.height >= 720 ? '720p' : '540p'
+  interface Generation { id?: string; state?: string; failure_reason?: string | null; failure_code?: string | null; output?: Array<{ type?: string; url?: string }>; usage?: { credits_charged?: number | null } }
+  const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json' }
+  const prompt = job.style.trim() ? `${job.prompt}\n\nVisual direction: ${job.style.trim()}` : job.prompt
+
+  const read = async (res: Response): Promise<Generation> => {
+    const text = await res.text().catch(() => '')
+    let body: Generation & { error?: { message?: string; detail?: string } } = {}
+    try { body = JSON.parse(text) } catch { /* not JSON */ }
+    if (res.ok) return body
+    const said = body?.error?.detail || body?.error?.message || text.trim().slice(0, 300)
+    if (res.status === 401 || res.status === 403) throw new Error(`Luma rejected the API key (HTTP ${res.status}). Check LUMA_AGENTS_API_KEY in Settings → Connectors.`)
+    if (res.status === 429) throw new Error(`Luma's rate limit was reached (HTTP 429)${said ? `: ${said}` : ''}`)
+    throw new Error(`Luma request failed (HTTP ${res.status})${said ? `: ${said}` : ''}`)
+  }
+
+  const polled = await createThenPoll<Generation>({
+    submit: async () => {
+      const res = await fetchImpl('https://agents.lumalabs.ai/v1/generations', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: 'ray-3.2',
+          type: 'video',
+          prompt,
+          aspect_ratio: job.aspectRatio,
+          video: { resolution, duration: `${Math.round(job.durationSec ?? 5)}s` }
+        }),
+        signal: AbortSignal.timeout(120_000)
+      })
+      const created = await read(res)
+      if (!created.id) throw new Error('Luma accepted the request but returned no generation id')
+      return { id: created.id }
+    },
+    poll: async (id) => read(await fetchImpl(`https://agents.lumalabs.ai/v1/generations/${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(60_000) })),
+    state: (g) => (g.state === 'completed' ? 'done' : g.state === 'failed' ? 'failed' : 'pending'),
+    failure: (g) => (g.failure_reason ? `${g.failure_reason}${g.failure_code ? ` (${g.failure_code})` : ''}` : null),
+    // Deleting a four-hour-old generation is not a cancel. Leaving it is honest.
+    timing: VIDEO_TIMING
+  }, clock)
+
+  if (!polled.ok) throw new Error(polled.error ?? 'Luma did not produce the video')
+  const url = polled.job?.output?.find((o) => o.url)?.url
+  if (!url) throw new Error('Luma reported the video as complete but returned no download URL')
+  const media = await fetchImpl(url, { signal: AbortSignal.timeout(300_000) })
+  if (!media.ok) throw new Error(`The generated video could not be downloaded (HTTP ${media.status})`)
+  const bytes = new Uint8Array(await media.arrayBuffer())
+  const credits = polled.job?.usage?.credits_charged
+  return { bytes, mime: 'video/mp4', cost: typeof credits === 'number' ? `${credits} Luma credits` : null }
+}
+
+/**
  * Check, brief, then (unless dry) produce. Never throws for a refusal: the
  * brief carries the reasons. A provider or disk failure is reported in `error`.
  */
@@ -90,10 +150,13 @@ export async function runMediaJob(root: string, request: unknown, deps: MediaDep
   if (!check.ok || options.dryRun) return base
 
   try {
-    if (check.adapter !== 'openai-images') throw new Error(`${adapter?.label ?? check.adapter} has no request implemented`)
-    const produced = await openAiImage(job, deps.key('OPENAI_API_KEY')!, deps.fetchImpl ?? fetch)
+    const clock = deps.clock ?? realClock
+    let produced: { bytes: Uint8Array; mime: string; cost?: string | null }
+    if (check.adapter === 'openai-images') produced = await openAiImage(job, deps.key('OPENAI_API_KEY')!, deps.fetchImpl ?? fetch)
+    else if (check.adapter === 'luma-video') produced = await lumaVideo(job, deps.key('LUMA_AGENTS_API_KEY')!, deps.fetchImpl ?? fetch, clock)
+    else throw new Error(`${adapter?.label ?? check.adapter} has no request implemented`)
     const path = deps.write(root, withExtension(job.path, produced.mime), produced.bytes)
-    return { ...base, path }
+    return { ...base, path, cost: produced.cost ?? null }
   } catch (error) {
     return { ...base, ok: false, error: (error as Error).message }
   }

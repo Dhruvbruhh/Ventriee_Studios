@@ -952,3 +952,32 @@ deletes it, so 25,466 folders and about 13 GB had accumulated in the shared syst
   never deleted by the test that made them) is unchanged, and a fixture still in use by a
   process older than 30 minutes would be skipped rather than collected. Fixing the ~140
   call sites was deliberately out of scope for a one-round driver fix.
+
+### Round 16: R22 video adapter, create-then-poll
+
+- `src/main/mediaPoll.ts` is the shared job runner the video and (later) 3D providers use:
+  submit once, wait, poll with backoff to a cap, stop on done, failed or a hard deadline.
+  All network calls and the clock are injected, so a timeout, a provider failure and a
+  stalled job are tested with no real wait. A timeout cancels first so nothing is left
+  spending; a failing cancel never hides the real reason, and one unreadable status is
+  retried rather than treated as a dead job.
+- `src/main/media.ts`: the Luma adapter is real now. `ray-3.2` text-to-video submits to
+  `https://agents.lumalabs.ai/v1/generations`, polls `GET /v1/generations/{id}`, then
+  downloads the presigned URL, which is fetched without the key because it carries its own
+  signature. Duration is the string the endpoint wants (`5s`/`10s`), resolution is mapped
+  from the requested height, and `usage.credits_charged` is recorded when reported.
+- `src/shared/media.ts`: `luma-video` reports `produces: true` with its real limits
+  (six ratios, 5s or 10s, up to 1080p), reads `LUMA_AGENTS_API_KEY`, and a new
+  `durationOptionsSec` refuses a 7s request in words instead of silently rounding it.
+  `unitCostUsd` stays `null`: Luma bills in credits, not dollars. `withExtension` learned
+  `.mp4`, `.webm` and `.glb`.
+- `MediaPanel` gained a Seconds field for video and switches the path extension with the
+  modality. No new screen (R21 still holds).
+- Tests: `tests/media-poll.test.ts` (10) and `tests/media-luma.test.ts` (12). Three real
+  defects were caught by them and fixed: backoff started from the 30s initial wait instead
+  of the poll interval, `model/gltf-binary` got no `.glb` extension, and a duration refusal
+  test had to name the adapter because OpenAI is tried first for a video job.
+- Gates: both tsc configs clean, `vitest run` 889 passed / 1 skipped (143 files).
+- Honest limits: Luma has no cancel endpoint, only delete, so a timed-out generation is
+  reported and left. The live HTTP round trip needs the owner's `LUMA_AGENTS_API_KEY`; the
+  transport is tested against a fake.

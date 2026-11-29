@@ -119,6 +119,15 @@ describe('mediaProviders', () => {
     expect(list[1].configured).toBe(false)
     expect(JSON.stringify(list)).not.toContain('sk-secret-value')
   })
+
+  it('reports Luma as a real video producer, and the key it reads', () => {
+    const luma = mediaProviders({ LUMA_AGENTS_API_KEY: 'luma-secret' }).find((p) => p.id === 'luma-video')!
+    expect(luma.envKey).toBe('LUMA_AGENTS_API_KEY')
+    expect(luma.configured).toBe(true)
+    expect(luma.capabilities[0]).toMatchObject({ modality: 'video', produces: true, durationsSec: [5, 10], durationOptionsSec: [5, 10] })
+    // Credits are not dollars, so the price stays unknown rather than guessed.
+    expect(luma.capabilities[0].unitCostUsd).toBeNull()
+  })
 })
 
 describe('withExtension', () => {
@@ -126,5 +135,7 @@ describe('withExtension', () => {
     expect(withExtension('public/hero.png', 'image/png')).toBe('public/hero.png')
     expect(withExtension('public/hero', 'image/jpeg')).toBe('public/hero.jpg')
     expect(withExtension('public/hero.png', 'image/webp')).toBe('public/hero.webp')
+    expect(withExtension('public/hero.png', 'video/mp4')).toBe('public/hero.mp4')
+    expect(withExtension('public/model', 'model/gltf-binary')).toBe('public/model.glb')
   })
 })

@@ -92,7 +92,7 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
           <div className="flex gap-8">
             <div className="field">
               <label className="field-label">Modality</label>
-              <select className="input" value={draft.modality} onChange={(e) => set('modality', e.target.value as MediaJobRequest['modality'])}>
+              <select className="input" value={draft.modality} onChange={(e) => { const m = e.target.value as MediaJobRequest['modality']; setDraft((d) => ({ ...d, modality: m, durationSec: m === 'video' ? d.durationSec ?? 5 : null, path: m === 'video' ? d.path.replace(/\.[a-z0-9]+$/i, '') + '.mp4' : d.path })) }}>
                 {['image', 'video', 'audio', '3d'].map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>
@@ -110,6 +110,12 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
               <label className="field-label">Height</label>
               <input className="input" type="number" value={draft.height} onChange={(e) => set('height', Number(e.target.value))} />
             </div>
+            {draft.modality === 'video' ? (
+              <div className="field">
+                <label className="field-label">Seconds</label>
+                <input className="input" type="number" value={draft.durationSec ?? 5} onChange={(e) => set('durationSec', Number(e.target.value))} />
+              </div>
+            ) : null}
           </div>
 
           <div className="resources-toolbar space-above">

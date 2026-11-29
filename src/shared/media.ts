@@ -25,6 +25,8 @@ export interface MediaCapability {
   maxHeight: number | null
   /** Inclusive accepted range in seconds, for timed media; null for still output. */
   durationsSec: [number, number] | null
+  /** Exact lengths the provider accepts, when it does not take a range (Luma: 5s or 10s). */
+  durationOptionsSec?: number[]
   /** USD per output as the provider publishes it; null when unpublished, never shown as free. */
   unitCostUsd: number | null
 }
@@ -55,11 +57,14 @@ export const MEDIA_ADAPTERS: MediaAdapter[] = [
   },
   {
     id: 'luma-video',
-    label: 'Luma video (not connected)',
-    envKey: 'LUMA_API_KEY',
-    note: 'Video generation is a create-then-poll job; no adapter is written for it yet.',
+    // The Luma Agents API: one request per generation, submit, poll, download.
+    // Billed in credits, whose dollar value depends on the account plan, so the
+    // per-output price stays unknown rather than invented.
+    label: 'Luma video (Ray 3.2)',
+    envKey: 'LUMA_AGENTS_API_KEY',
+    note: 'Text-to-video with ray-3.2. Billed in Luma credits; the dollar value depends on your account plan.',
     capabilities: [
-      { modality: 'video', produces: false, aspectRatios: [], maxWidth: null, maxHeight: null, durationsSec: null, unitCostUsd: null }
+      { modality: 'video', produces: true, aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'], maxWidth: 1920, maxHeight: 1080, durationsSec: [5, 10], durationOptionsSec: [5, 10], unitCostUsd: null }
     ]
   },
   {
@@ -128,6 +133,9 @@ function refusal(job: Pick<MediaJobRequest, 'modality' | 'width' | 'height' | 'd
   if (cap.durationsSec) {
     const [min, max] = cap.durationsSec
     if (job.durationSec === null || job.durationSec < min || job.durationSec > max) return `needs ${min}-${max}s of footage`
+  }
+  if (cap.durationOptionsSec && !cap.durationOptionsSec.includes(Number(job.durationSec))) {
+    return `only makes ${cap.durationOptionsSec.map((d) => `${d}s`).join(' or ')} clips, not ${job.durationSec ?? 'no'}s`
   }
   return null
 }
@@ -204,6 +212,8 @@ export interface MediaJobResult {
   brief: string
   /** The project-relative file written; null on a dry run or a refusal. */
   path: string | null
+  /** What the provider reported it charged, in its own unit; null when it did not say. */
+  cost?: string | null
   error?: string
 }
 
@@ -231,7 +241,13 @@ export function mediaProviders(env: Record<string, string | undefined>, adapters
 
 /** The requested path with the extension the produced media actually has. */
 export function withExtension(path: string, mime: string): string {
-  const ext = /png/.test(mime) ? '.png' : /jpe?g/.test(mime) ? '.jpg' : /webp/.test(mime) ? '.webp' : ''
+  const ext = /png/.test(mime) ? '.png'
+    : /jpe?g/.test(mime) ? '.jpg'
+      : /webp/.test(mime) ? '.webp'
+        : /mp4/.test(mime) ? '.mp4'
+          : /webm/.test(mime) ? '.webm'
+            : /glb|gltf/.test(mime) ? '.glb'
+              : ''
   if (!ext) return path
   const base = path.replace(/\.[a-z0-9]+$/i, '')
   return `${base}${ext}`
