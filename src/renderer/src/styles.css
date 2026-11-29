@@ -2344,8 +2344,9 @@ body.dragging-size { user-select: none; cursor: inherit; }
 .metrics, .analytics-tile, .analytics-table, .dash-progress, .dash-panel, .simple-counts, .rail-tab .count, .side-label span { font-variant-numeric: tabular-nums; }
 /* code welcome: a drawn icon and real key caps instead of glyphs */
 .code-welcome-symbol { color: var(--accent); opacity: .7; font: inherit; }
-.code-welcome kbd, .code-keys kbd { font: 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-3); color: var(--text-dim); }
-.code-keys { display: flex; gap: 16px; }
+.code-welcome kbd, .code-keys kbd { font: 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-3); color: var(--text-dim); white-space: nowrap; }
+.code-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; }
+.code-keys > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 /* the voice pill floats above the command bar instead of covering Run */
 body:has(.command) .vx-pill { bottom: 206px; }
