@@ -275,7 +275,8 @@
   .sc-path b { width: 12px; flex: none; color: var(--warn); font-family: var(--mono); }
   .sc-path b.git-A, .sc-path b.git-\? { color: var(--ok); }
   .sc-path b.git-D { color: var(--err); }
-  .sc-action { flex: none; padding: 4px 6px; color: var(--accent); font-size: 16px; }
+  .sc-action { flex: none; padding: 4px 6px; color: var(--accent); font-size: 16px; border-radius: 5px; }
+  .sc-action:hover:not(:disabled) { background: var(--panel-3); }
   .sc-action:disabled { opacity: .3; }
   .sc-log { display: flex; gap: 8px; padding: 7px 12px; font-size: 11px; }
   .sc-log code { color: var(--accent); }
