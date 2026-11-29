@@ -664,3 +664,24 @@ rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
   tsc configs clean, vitest 717 passed / 1 skipped.
 - Known limit: a stopped run is renderer state, so closing the window mid-flight loses it.
   Re-asking reproduces the same brief from the stored chat.
+
+### Round 7 — 2026-11-29 — dynamic team per project (R13)
+
+- The plan now decides the roster, not only the seed catalogue. The planner answer accepts a
+  `team` array; `src/main/team.ts` validates it (`checkTeam`): role key must be a slug, never
+  the orchestrator, never a role the project already has, at least one real instruction line,
+  tier limited to low/medium/high, skills limited to installed ids, at most 4 new roles.
+  Anything doubtful is dropped rather than guessed.
+- `parsePlanAnswer` validates the team first and lets a task name one of those new roles, so
+  a brief that needs a payments or legal specialist can actually be scheduled on one. A role
+  that is neither existing nor declared still normalises to a real one, as before.
+- `persistPlan` hires declared members before scheduling: a real `agents` row on the project,
+  on the owner's orchestrator engine/model, with the member's instructions, skills and
+  reasoning effort. The agent catalogue is not touched: a one-off need does not become a
+  permanent template the owner never asked for. A role the owner disabled is never revived.
+- `writesCode` now answers for plan-hired roles too, from a per-project record, so evidence
+  checking, worktree isolation and path claims behave the same after a restart. An unknown
+  role is treated as a writer, which is the safe default because its deliverable is checked.
+- The owner note names who was hired, so a team change is never silent.
+- Tests: `tests/dynamic-team.test.ts` (10: validation, plan parsing, hiring, restart memory,
+  disabled role). Gates: both tsc configs clean, vitest 727 passed / 1 skipped.

@@ -9,14 +9,14 @@ Last round: 2026-11-29.
 
 ## Where the last round stopped
 
-R12 (autopilot) is done in all four steps, R12a to R12d. The owner's R12 to R21 block is now
-the live queue: R13 is next, dynamic team per project.
+R13 (dynamic team per project) is done. The owner's R12 to R21 block is the live queue:
+R14 is next, prompt improvement at every hop.
 
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json`: clean
 - `npx tsc --noEmit -p tsconfig.node.json`: clean
-- `npx vitest run`: 717 passed, 1 skipped (122 files passed, 1 skipped)
+- `npx vitest run`: 727 passed, 1 skipped (123 files passed, 1 skipped)
 
 ## Round log
 
@@ -107,7 +107,7 @@ with a declared licence, and `poster` attributes were not treated as external me
 - [x] R10 Runtime accessibility audit
 - [x] R11 Pre-run cost forecast
 - [x] R12 Autopilot: one message to a finished result (R12a-R12d)
-- [ ] R13 Dynamic team per project
+- [x] R13 Dynamic team per project
 - [ ] R14 Prompt improvement at every hop
 - [ ] R15 Context compiler
 - [ ] R16 Parallel code work in isolated worktrees
@@ -211,13 +211,30 @@ The owner added R12 to R21 to the roadmap after round 4; this round cleared R12 
 - Honest limit: the run does not survive an app restart mid-flight. A stopped run lives in
   the renderer, so closing the window loses the staged brief. Re-asking reproduces it.
 
+## Round 7 (2026-11-29): R13 dynamic team per project (Part 6)
+
+- `src/main/team.ts`: `checkTeam` validates the planner's proposed team. Role key must be a
+  slug, never the orchestrator, never a role the project already has, at least one real
+  instruction line, tier low/medium/high, skills limited to installed ids, at most 4 new roles.
+  `reasoningFor(tier)` maps tier to reasoning effort; routing still picks the actual model,
+  so no model brand is hardcoded into a role.
+- `parsePlanAnswer(raw, validRoles, skillIds)` accepts a `team` array, validates it first, and
+  lets a task be scheduled on one of those new roles. A role that is neither existing nor
+  declared normalises to a real one exactly as before.
+- `persistPlan` hires the declared members before scheduling: a real project agent on the
+  owner's orchestrator engine, with its instructions, skills and reasoning effort. The agent
+  catalogue is untouched, so a one-off specialist never becomes a permanent template. A role
+  the owner disabled is never revived by a plan.
+- `writesCode(role, projectId)` answers for plan-hired roles from a per-project record, so
+  evidence checks, worktree isolation and path claims behave the same after a restart. An
+  unknown role counts as a writer, the safe default because its deliverable is checked.
+- The owner note names who was hired (`teamLine`), so a team change is never silent.
+- Tests: `tests/dynamic-team.test.ts` (10). Gates: both tsc configs clean, vitest 727
+  passed / 1 skipped.
+
 ## Next round starts here
 
-R13, dynamic team per project. Read only the roadmap entry and the files it names.
-
-Nothing. The roadmap has no unimplemented item left. A future round should start by
-re-reading `docs/IMPLEMENTATION_ROADMAP.md`; if the owner adds items there, take the first
-one exactly as written.
+R14, prompt improvement at every hop. Read only the roadmap entry and the files it names.
 
 Two honest gaps carried forward from R11:
 

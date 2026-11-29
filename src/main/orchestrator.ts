@@ -22,6 +22,7 @@ import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
 import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, type Plan } from './planner'
+import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
 import { routeModel, routeModels, type RouteChoice } from './routing'
@@ -193,6 +194,12 @@ const ROLE_PHASE: Record<string, string> = {
 
 const phaseForRole = (role: string): string => ROLE_PHASE[role] ?? 'build'
 
+/** One line naming the specialists the plan hired, so a team change is never silent. */
+const teamLine = (plan: Plan): string =>
+  plan.team?.length
+    ? `\nHired for this brief: ${plan.team.map((m) => `${m.name} (${m.title})`).join(', ')}. They are on this project only; edit or remove them in Agents.`
+    : ''
+
 const topLevel = (p: string) => p.split('/')[0].toLowerCase()
 
 const pathsOverlap = (a: string[], b: string[]) =>
@@ -264,8 +271,32 @@ export class Orchestrator {
     return this.deps.store.agentCatalogue().templates.find((t) => t.role === role)
   }
 
-  private writesCode(role: string): boolean {
-    return this.template(role)?.writesCode ?? false
+  private writesCode(role: string, projectId: string): boolean {
+    return this.template(role)?.writesCode ?? this.hiredWrites(role, projectId)
+  }
+
+  /**
+   * Whether a role the plan hired (no catalogue template) writes code. Kept per
+   * project in the key-value store, so the answer survives a restart. A role the
+   * app knows nothing about is assumed to write code: that is the safe default,
+   * because a writer's work is checked for evidence before it counts as done.
+   */
+  private hiredWrites(role: string, projectId: string): boolean {
+    const raw = this.deps.store.db.kvGet(`hiredWrites:${projectId}`)
+    if (!raw) return true
+    try {
+      return (JSON.parse(raw) as Record<string, boolean>)[role] !== false
+    } catch {
+      return true
+    }
+  }
+
+  private rememberHired(projectId: string, member: TeamMember) {
+    const raw = this.deps.store.db.kvGet(`hiredWrites:${projectId}`)
+    let all: Record<string, boolean> = {}
+    try { all = raw ? (JSON.parse(raw) as Record<string, boolean>) : {} } catch { all = {} }
+    all[member.role] = member.writesCode
+    this.deps.store.db.kvSet(`hiredWrites:${projectId}`, JSON.stringify(all))
   }
 
   /** Roles the planner may schedule: enabled workers plus any enabled catalogue template the owner has not switched off in this project. */
@@ -311,6 +342,46 @@ export class Orchestrator {
     return agent
   }
 
+  /**
+   * Hire a specialist the plan asked for. The owner's catalogue stays untouched:
+   * the worker exists in this project only, so a one-off need does not turn into a
+   * permanent agent the owner never asked for.
+   */
+  private hireMember(project: Project, member: TeamMember, roster: Agent[]): Agent | null {
+    const tpl = this.template(member.role)
+    if (tpl && !tpl.enabled) return null
+    const settings = this.deps.store.settings()
+    const agent: Agent = {
+      id: newId('agt'),
+      projectId: project.id,
+      role: member.role,
+      name: member.name,
+      title: member.title,
+      engine: settings.orchestratorEngine,
+      model: settings.orchestratorModel,
+      endpoint: '',
+      instructions: member.instructions,
+      autonomy: 'scoped',
+      reasoning: reasoningFor(member.tier),
+      skills: member.skills,
+      mcpServers: [],
+      concurrency: 1,
+      budgetUsd: 5,
+      color: '#94a3b8',
+      desk: roster.reduce((max, a) => Math.max(max, a.desk + 1), 0),
+      enabled: true,
+      status: 'idle',
+      currentTaskId: null,
+      lastError: null,
+      createdAt: Date.now()
+    }
+    this.rememberHired(project.id, member)
+    this.deps.store.insertAgent(agent)
+    this.deps.memory.bootstrapAgent(agent, project)
+    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this brief`)
+    return agent
+  }
+
   // ------------------------------------------------------------------ planning
   private planningPrompt(project: Project, instruction: string, roster: Agent[], memoryBlock: string, researchBlock = '') {
     const website = this.profiles.get(project.id) === 'website'
@@ -336,6 +407,7 @@ ${website ? '- Client website profile: use this order: researcher, then architec
 - Do not include a task for the owner.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
+- If this brief genuinely needs a specialist that is not in the role list (say a payments specialist for a store), add it to "team" and schedule tasks on its role key. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
 
 Specialists matching this brief (id: what it does):
 ${specialists || '(none installed)'}
@@ -344,7 +416,8 @@ Relevant stored memory:
 ${memoryBlock}
 ${researchBlock ? `\n${researchBlock}\n` : ''}
 JSON shape:
-{"summary":"one line","tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}`
+{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
+Leave "team" out when the existing roles cover the brief.`
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
@@ -388,7 +461,7 @@ JSON shape:
       this.deps.creds
     )
     if (result.ok) {
-      const parsed = parsePlanAnswer(result.text, validRoles)
+      const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
       if (parsed && parsed.tasks.length) {
         this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${orchestrator.engine} with ${parsed.tasks.length} tasks`)
         return { ...parsed, summary: parsed.summary }
@@ -480,7 +553,7 @@ JSON shape:
         sender: 'orchestrator',
         recipient: 'owner',
         type: 'note',
-        content: `${plan.summary}\n\n${assigned} tasks queued (${plan.source} plan).${plan.skipped.length ? `\nSkipped: ${plan.skipped.join('; ')}` : ''}\n\n${forecast.text}`.trimEnd(),
+        content: `${plan.summary}\n\n${assigned} tasks queued (${plan.source} plan).${plan.skipped.length ? `\nSkipped: ${plan.skipped.join('; ')}` : ''}${teamLine(plan)}\n\n${forecast.text}`.trimEnd(),
         status: 'read'
       })
       const ended = await this.runQueue(job, project)
@@ -568,6 +641,15 @@ JSON shape:
 
   private persistPlan(project: Project, plan: Plan, roster: Agent[]): number {
     const ordered = orderTasks(plan.tasks)
+    // R13: the plan names its own team, so hire the new specialists before any task
+    // is scheduled. A role the owner disabled stays disabled: the plan cannot
+    // override a deliberate decision.
+    const disabled = new Set(roster.filter((a) => !a.enabled).map((a) => a.role))
+    for (const member of plan.team ?? []) {
+      if (disabled.has(member.role) || roster.some((a) => a.role === member.role)) continue
+      const agent = this.hireMember(project, member, roster)
+      if (agent) roster.push(agent)
+    }
     const keyToId = new Map<string, string>()
     for (const planned of ordered) {
       let agent = roster.find((a) => a.role === planned.role && a.enabled)
@@ -712,7 +794,7 @@ JSON shape:
           }
         }
         const scope = scopeFor(agent.role)
-        const writes = this.writesCode(agent.role)
+        const writes = this.writesCode(agent.role, project.id)
         let workspace: TaskWorktree | null = null
         if (writes && isolate) {
           try {
@@ -1123,7 +1205,7 @@ JSON shape:
     this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
     this.log(project.id, agent.id, task.id, 'task', `${agent.name} delivered "${task.title}" (${evidence.summary})`)
 
-    if (this.writesCode(agent.role) && !evidence.passed) {
+    if (this.writesCode(agent.role, project.id) && !evidence.passed) {
       const how = isCliEngine(run.engine)
         ? `Produce the actual deliverable in ${cwd}, then report back.`
         : 'Reply with the deliverable as === FILE: … === blocks and nothing else outside them.'
@@ -1391,7 +1473,7 @@ ${rules}
       if (!prev || prev !== mtime) changedAll.push(file.replace(/\\/g, '/'))
     }
     const removedAll = [...before.files.keys()].filter((f) => !after.files.has(f)).map((f) => f.replace(/\\/g, '/'))
-    const writes = this.writesCode(task.role)
+    const writes = this.writesCode(task.role, task.projectId)
     // With concurrent writers on disjoint scopes, the workspace changes during this
     // task's window include other workers' files. Count only files this role owns,
     // plus root-level shared files (package.json, tsconfig, lockfiles).
@@ -1911,7 +1993,7 @@ Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","bloc
         sender: 'orchestrator',
         recipient: 'owner',
         type: 'note',
-        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).\n\n${forecast.text}`.trimEnd(),
+        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).${teamLine(plan)}\n\n${forecast.text}`.trimEnd(),
         status: 'read'
       })
       await this.runQueue(job, project)
