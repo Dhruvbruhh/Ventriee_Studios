@@ -1902,7 +1902,7 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
   .dash-progress-top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4); }
   .dash-progress-headline { font: 600 var(--fs-xl)/1.2 var(--display); letter-spacing: -0.025em; }
   .dash-progress-sub { color: var(--muted); margin-top: 4px; }
-  .dash-progress-pct { font: 650 56px/0.9 var(--display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .dash-progress-pct { font: 650 56px/1.1 var(--display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--accent); }
   .dash-progress-pct small { font-size: 24px; color: var(--muted); margin-left: 2px; }
   .dash-bar { display: flex; gap: 3px; height: 12px; margin-top: var(--s-5); border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, var(--surface-0)); border: 1px solid var(--line); overflow: hidden; }
   .dash-bar > span { min-width: 6px; border-radius: 99px; }
