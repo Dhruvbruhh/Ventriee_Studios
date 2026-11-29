@@ -1584,3 +1584,26 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
 - V31: sidebar views keep consistent padding; the search view uses the same 10px left
   padding as the explorer/other views.
 - Gates: node + web tsc clean; vitest green (files, vscode-layout, code-ui).
+
+## 2026-11-29 — VS Code-style IDE complete (branch vscode-ui)
+
+- Code page is a complete VS Code-class IDE: vertical activity bar with single-active
+  highlight, resizable side bar with collapsible sections, preview-tab editor (italic
+  preview, double-click/edit pins, dirty dot, Ctrl+W, Ctrl+Tab, middle-click, drag
+  reorder, right-click menu with role=menu/menuitem), breadcrumbs, bottom panel
+  (Problems/Output/Debug Console/Terminal, multi-terminal, maximise, drag-resize),
+  and a status bar (branch, Errors/Warnings count, Ln/Col, Spaces, encoding, EOL,
+  language mode, bell).
+- Views: Explorer (hover icon actions, F2 rename, Delete with confirm, context menu,
+  indent guides, file icons, 22px rows), Search (Aa/ab/.* toggles, replace-all
+  across files with count confirm, include/exclude globs, debounced 300ms), Source
+  Control (commit box Ctrl+Enter, STAGED/CHANGES, per-file stage/unstage/discard,
+  side-by-side Monaco diff, "…" menu), Settings editor (Ctrl+,) and Keyboard
+  Shortcuts (Ctrl+K Ctrl+S) opened as editor tabs, Welcome page with Recent.
+- Shortcuts follow VS Code (command palette, quick open, Ctrl+B/J/`/\/W/Tab,
+  Ctrl+Shift+E/F/G/D/X, Ctrl+,); Monaco essentials stay Monaco-owned (a test pins
+  our map never claims them). Auto save (off/afterDelay) and format-on-save honoured.
+- Terminal prompt bug fixed at the source: a pending buffer replays the first chunk
+  after termOpen resolves; device-attributes replies are filtered in the input path.
+- Gates: node + web tsc clean; vitest 1065 passed / 1 skipped (full suite); the
+  vscode-layout, code-ui, terminal, resize and r31-renderer suites all green.

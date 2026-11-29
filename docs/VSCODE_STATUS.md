@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 # VS Code-style UI (branch vscode-ui)
 
 ## Checklist
