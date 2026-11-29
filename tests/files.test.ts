@@ -78,4 +78,25 @@ describe('workspace editor files', () => {
     expect((await files.search(root, 'needle', { exclude: 'b.ts' })).hits.map((h) => h.path)).toEqual(['src/a.ts'])
     await expect(files.search(root, '')).rejects.toThrow()
   })
+  it('replaces matches across all project files (not just open tabs)', async () => {
+    mkdirSync(join(root, 'src'))
+    writeFileSync(join(root, 'src', 'a.ts'), 'const x = needle\nexport const y = needle\n')
+    writeFileSync(join(root, 'src', 'b.md'), 'needle only once\n')
+    writeFileSync(join(root, 'other.txt'), 'Needle uppercase\n')
+    // Match-case skips the uppercase Needle: only the two lowercase files change.
+    expect(await files.replaceAll(root, 'needle', 'N', { matchCase: true })).toEqual({ files: 2, replacements: 3 })
+    expect(readFileSync(join(root, 'src', 'a.ts'), 'utf8')).toBe('const x = N\nexport const y = N\n')
+    expect(readFileSync(join(root, 'src', 'b.md'), 'utf8')).toBe('N only once\n')
+    expect(readFileSync(join(root, 'other.txt'), 'utf8')).toBe('Needle uppercase\n')
+    // Case-insensitive by default also replaces the uppercase occurrence.
+    expect(await files.replaceAll(root, 'needle', 'NEEDLE')).toEqual({ files: 1, replacements: 1 })
+    expect(readFileSync(join(root, 'other.txt'), 'utf8')).toBe('NEEDLE uppercase\n')
+    // Include narrows which files can change; the others are left alone.
+    writeFileSync(join(root, 'src', 'a.ts'), 'needle\n')
+    writeFileSync(join(root, 'src', 'b.md'), 'needle\n')
+    expect(await files.replaceAll(root, 'needle', 'X', { include: 'src' })).toEqual({ files: 2, replacements: 2 })
+    expect(readFileSync(join(root, 'src', 'a.ts'), 'utf8')).toBe('X\n')
+    expect(readFileSync(join(root, 'src', 'b.md'), 'utf8')).toBe('X\n')
+    expect(readFileSync(join(root, 'other.txt'), 'utf8')).toBe('NEEDLE uppercase\n')
+  })
 })

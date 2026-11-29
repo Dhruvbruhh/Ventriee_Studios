@@ -23,6 +23,17 @@ export function workspacePath(root: string, path: unknown, allowRoot = false): s
   return target
 }
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+/** Count matches of a regex across text, safely (a /g copy avoids the non-global infinite loop). */
+function countMatches(text: string, re: RegExp): number {
+  let n = 0
+  const g = new RegExp(re.source, re.flags.replace(/g/g, '') + 'g')
+  let m: RegExpExecArray | null
+  while ((m = g.exec(text))) {
+    n++
+    if (m[0] === '') g.lastIndex++
+  }
+  return n
+}
 export class FileService {
   find(root: string, query: string, limit = 100): FileEntry[] {
     if (typeof query !== 'string' || query.length > 200) throw new Error('Invalid file search')
@@ -66,6 +77,44 @@ export class FileService {
       }
     }
     return { hits, filesSearched, truncated: hits.length >= 500 || files.length >= 5000 }
+  }
+  /** Replace every match across project files (not just open tabs); returns how many files and matches changed. */
+  async replaceAll(root: string, query: string, replacement: string, opts: SearchOptions = {}): Promise<{ files: number; replacements: number }> {
+    if (typeof query !== 'string' || !query || query.length > 200) throw new Error('Enter up to 200 characters to search')
+    const { matchCase = false, wholeWord = false, regex = false, include = '', exclude = '' } = opts
+    let re: RegExp
+    try {
+      re = regex
+        ? new RegExp(query, matchCase ? '' : 'i')
+        : new RegExp((wholeWord ? '\\b' : '') + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (wholeWord ? '\\b' : ''), matchCase ? '' : 'i')
+    } catch { throw new Error('Invalid regular expression') }
+    const inc = include.trim().toLowerCase()
+    const exc = exclude.trim().toLowerCase()
+    const files = this.walk(root, 5000, () => true)
+    let filesChanged = 0
+    let replacements = 0
+    for (const file of files) {
+      const lower = file.path.toLowerCase()
+      if (inc && !lower.includes(inc)) continue
+      if (exc && lower.includes(exc)) continue
+      let text: string
+      let bom = false
+      try {
+        const bytes = readFileSync(workspacePath(root, file.path))
+        if (bytes.length > MAX_TEXT_BYTES || bytes.includes(0)) continue
+        bom = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))
+        text = bytes.toString('utf8')
+      } catch { continue }
+      const matches = countMatches(text, re)
+      if (!matches) continue
+      const gRe = new RegExp(re.source, re.flags.replace(/g/g, '') + 'g')
+      const next = text.replace(gRe, () => replacement)
+      if (next === text) continue
+      writeFileSync(workspacePath(root, file.path), (bom ? '\ufeff' : '') + next)
+      filesChanged++
+      replacements += matches
+    }
+    return { files: filesChanged, replacements }
   }
   private walk(root: string, limit: number, match: (entry: FileEntry) => boolean): FileEntry[] {
     const found: FileEntry[] = []

@@ -15,6 +15,7 @@ const api: VentrieeApi = {
   filesList: (id, path) => ipcRenderer.invoke(IPC.filesList, id, path),
   filesFind: (id, query) => ipcRenderer.invoke(IPC.filesFind, id, query),
   filesSearch: (id, query, caseSensitive) => ipcRenderer.invoke(IPC.filesSearch, id, query, caseSensitive),
+  filesReplaceAll: (id, query, replacement, options) => ipcRenderer.invoke(IPC.filesReplaceAll, id, query, replacement, options),
   projectTypes: (id) => ipcRenderer.invoke(IPC.projectTypes, id),
   toolsFormat: (id, path, text) => ipcRenderer.invoke(IPC.toolsFormat, id, path, text),
   editorConfig: (id, path) => ipcRenderer.invoke(IPC.editorConfig, id, path),

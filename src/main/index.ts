@@ -449,6 +449,7 @@ function registerIpc() {
   handle(IPC.toolsLint, (event, id: string, path: string, text: string) => eslintFile(projectRoot(event, id), path, String(text)))
   handle(IPC.projectTypes, (event, id: string) => projectTypes(projectRoot(event, id), files))
   handle(IPC.filesSearch, (event, id: string, query: string, options?: SearchOptions) => files.search(projectRoot(event, id), query, options))
+  handle(IPC.filesReplaceAll, (event, id: string, query: string, replacement: string, options?: SearchOptions) => files.replaceAll(projectRoot(event, id), query, replacement, options))
   handle(IPC.updateState, () => updater.state)
   handle(IPC.updateCheck, () => updater.check())
   handle(IPC.updateInstall, () => updater.install())
