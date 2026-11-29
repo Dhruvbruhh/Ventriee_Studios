@@ -1,4 +1,5 @@
 import { cleanError } from '../store'
+import { cleanTerminalOutput } from '../../../shared/terminalClean'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -17,9 +18,10 @@ function wire() {
   if (wired) return
   wired = true
   window.ventriee.onTermData(({ id, data }) => {
+    const clean = cleanTerminalOutput(data)
     for (const slot of slots.values()) if (slot.id === id) {
-      slot.buffer = (slot.buffer + data).slice(-SCROLLBACK_CHARS)
-      for (const listener of slot.listeners) listener(data)
+      slot.buffer = (slot.buffer + clean).slice(-SCROLLBACK_CHARS)
+      for (const listener of slot.listeners) listener(clean)
     }
   })
   window.ventriee.onTermExit(({ id, code }) => {
