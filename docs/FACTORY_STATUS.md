@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN_PROGRESS
 
 # Factory Status
 

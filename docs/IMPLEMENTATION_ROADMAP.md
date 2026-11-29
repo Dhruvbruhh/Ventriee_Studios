@@ -103,6 +103,63 @@ New pages (Compliance, Media and any later ones) are reachable only from the All
 grid, never as dock items. Background checks report in the chat outcome, not as new
 screens.
 
+## Gaps pass (owner-added after R21, required before STATUS: COMPLETE)
+
+R12 to R21 are done. These close the gaps their own "Known limits" admit. One per round,
+each with tests; split big ones into verified steps.
+
+### R22. Video adapter: create-then-poll jobs
+`src/shared/media.ts` registers luma-video and runway-video as incapable. Add the shared
+create-then-poll job runner (submit, poll with backoff and a timeout, download the result
+into the project's assets folder, record cost when the provider reports it) and a real
+adapter for Luma's official generation API. Test against a fake transport, including
+timeout, failure and cancel. Live calls need the owner's key.
+
+### R23. Second video adapter and Higgsfield
+Runway's official API on the R22 runner, then Higgsfield's official API (image and video)
+if it documents one. If an API is not public or needs terms the owner must accept,
+register it as incapable with that exact reason instead of guessing endpoints.
+
+### R24. 3D assets
+A 3D adapter (text or image to GLB) on the same runner for one provider with an official
+API, plus the build side: when a plan needs 3D, the frontend worker gets the GLB path and
+the relevant 3D skills (Three.js / React Three Fiber), and visual QA checks the canvas
+renders. Optimisation guidance: file-size budget and lazy loading.
+
+### R25. Lean-code gate that blocks bloat, not only duplication
+Use the installed TypeScript compiler API to find declarations the diff adds and nothing
+uses, new dependencies the task text never asked for, and changes far larger than the
+task's difficulty. Each becomes a blocking finding with the evidence. Keep false-positive
+tests: exported API used elsewhere, type-only usages, test files.
+
+### R26. Skill matching by ranking, behind a pluggable scorer
+Replace word overlap with BM25 over each skill's name, description and headings (reuse
+the intelligence index's BM25). Put it behind a `SkillScorer` interface so a Jev scorer
+can replace it later. Tests: a skill that shares no exact words but clearly fits ranks.
+
+### R27. Self-repair for projects without scripts
+When a project has no typecheck/build/test scripts, derive safe checks from what is
+installed and present: `tsc --noEmit` when a tsconfig exists, `node --check` for plain JS,
+`python -m py_compile` for Python, and an HTML render check through the preview. Never
+install anything. State plainly when nothing applies.
+
+### R28. Licence checks from real metadata
+Read each dependency's licence from its installed package metadata and the lockfile,
+normalise to SPDX, and flag copyleft or unknown licences against the project's own
+licence. Fonts: flag fonts loaded from files with no licence file next to them. Only
+report what the metadata says; unknown stays unknown.
+
+### R29. Compliance coverage
+Add the US state privacy laws you can cite precisely by statute name (Virginia, Colorado,
+Connecticut, Utah, Texas) to the jurisdiction rules, each with its source. Anything you
+cannot cite precisely gets `legalJudgement` instead of a guess.
+
+### R30. Chat page when autopilot is on
+With autopilot on, the Chat page is chat plus one progress line: hide the right panel
+(Environment, Development prompt, Assign); its details stay reachable from All pages.
+Give the Compliance and Media pages a visual pass in the existing design (glass cards,
+tokens in styles.css), and check them in the running app with screenshots.
+
 ## Later, not scoped
 
 - A real provider rate card, so a first-ever run can be priced before any history exists.
