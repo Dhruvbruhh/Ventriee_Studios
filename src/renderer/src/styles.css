@@ -1082,7 +1082,7 @@
   .mem-body.open { max-height: none; mask-image: none; }
 
   .toast {
-    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: 18px; right: 18px; left: auto;
     z-index: 90; padding: 10px 16px; border-radius: 12px;
     background: var(--surface-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop);
     font-size: var(--fs-base); max-width: 620px;
@@ -2455,3 +2455,18 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .notif-item { padding: 6px 8px; font-size: 12px; line-height: 1.4; border-bottom: 1px solid var(--line-soft); }
 .notif-item.error { color: var(--err); }
 .notif-empty { padding: 8px; font-size: 12px; color: var(--muted); }
+.settings-view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--panel); z-index: 5; }
+.settings-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.settings-head .input { flex: 1; min-width: 0; }
+.settings-modified { background: var(--accent); color: var(--bg-deep); }
+.settings-body { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 4px; max-width: 720px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 6px; }
+.settings-row:hover { background: var(--panel-3); }
+.settings-label { font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.settings-label small { color: var(--muted); font-size: 11px; }
+.settings-control input[type=number] { width: 80px; }
+.welcome-start { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.welcome-recent { display: flex; flex-direction: column; min-width: 280px; max-width: 380px; margin: 8px 0 12px; }
+.welcome-h { font-size: 11px; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 4px; }
+.clone-parent-row { display: flex; gap: 8px; }
+.clone-parent-row .input { flex: 1; min-width: 0; }

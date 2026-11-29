@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 # VS Code-style UI (branch vscode-ui)
 
 ## Checklist
@@ -21,3 +21,11 @@ STATUS: IN PROGRESS
 - V16. Editor tab strip has VS Code proportions: ~35px tall, text vertically centred, active tab with a top accent line, editor title action icons vertically centred on the same row. — DONE
 - V17. Preview rules verified (single click replaces a clean preview, double click / edit pins) and the tab context menu (Close, Close Others, Close to the Right, Close Saved, Copy Path) now uses role="menu"/role="menuitem" and shared `closeTabTargets` logic; tests pin every menu action. — DONE
 - V18. Explorer tree rows: file-type icons, 22px row height, hover and selected backgrounds (the open file highlights). — DONE
+- V19. Search view (Ctrl+Shift+F): match case / whole word / regex toggles, include / exclude globs, results grouped by file with match counts, click to open at the line, Replace and Replace All (in open tabs). — DONE
+- V20. Source Control view (Ctrl+Shift+G): STAGED CHANGES and CHANGES sections with per-file stage / unstage / discard icons on hover, a commit message box (Ctrl+Enter commits), click a file to open a side-by-side Monaco diff, and a branch picker in the view (switch / create branch) reachable from the status bar branch item. — DONE
+- V21. Settings editor (Ctrl+,): a searchable settings page in the editor area listing editor font size, tab size, word wrap, minimap, theme, auto save (off / afterDelay) and format on save, with a "Modified" marker; changes apply live through the existing settings store. — DONE
+- V22. Editor essentials stay Monaco-owned (Ctrl+F/H/G/D, Ctrl+Shift+O, Shift+Alt+F, Alt+Up/Down, Shift+Alt+Down, Ctrl+/, Alt+Click): a test pins that our shortcut map never claims these so the built-in actions keep working. — DONE
+- V23. Auto save (off / afterDelay) and format on save settings are honoured by the editor; dirty state survives switching tabs. — DONE
+- V24. Keyboard Shortcuts page (Ctrl+K Ctrl+S): a searchable table of every command and its keybinding, with recording, reset and VS Code import; Ctrl+K then Ctrl+S opens it. — DONE
+- V25. Notifications: the bell opens a notifications list; toasts appear bottom-right like VS Code. — DONE
+- V26. Welcome page when no file is open: Start actions (New File, Open Folder via a created empty project, Clone Git Repository) plus recent projects and shortcut hints. — DONE

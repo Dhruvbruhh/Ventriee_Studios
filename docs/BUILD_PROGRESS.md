@@ -1529,3 +1529,33 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
 - Gates: node + web tsc clean; relevant vitest green (terminal, vscode-layout, code-ui,
   resize). Not clicked through in the running app.
 
+
+## Round 4 — complete the IDE (V19–V26)
+
+- V19: Search view committed earlier (match/whole-word/regex toggles, include/exclude,
+  grouped counts, click-to-open at line, Replace / Replace All in open tabs).
+- V20: Source Control finalised: per-file stage/unstage plus a discard action (↶), the
+  commit box commits on Ctrl+Enter, clicking a change opens a side-by-side Monaco diff
+  (`gitDiff` → `DiffView`), and the branch picker (switch/create) lives in the view.
+- V21: Settings editor (`SettingsView.tsx`) opens in the editor area on Ctrl+; searchable,
+  live-applying rows for font size, tab size, word wrap, minimap, theme, auto save
+  (off/afterDelay) and format on save, with a Modified marker. `autoSave` became
+  `'off' | 'afterDelay'` in `AppSettings` (main sync, palette toggle and editor honour it).
+  Note: a JSX parser quirk (`value={a ?? 13}` combined with an inline arrow using
+  `e.target`) threw TS1005; fixed by extracting handlers and a `clamp` helper.
+- V22: Monaco editor essentials (Ctrl+F/H/G/D, Ctrl+Shift+O, Shift+Alt+F, Alt+Up/Down,
+  Shift+Alt+Down, Ctrl+/, Alt+Click) are left to Monaco; `tests/vscode-layout.test.ts`
+  now pins that our shortcut map never claims them.
+- V23: auto save (afterDelay) and format on save are honoured; dirty state survives tab
+  switches (models stay alive in the tab map).
+- V24: Ctrl+K then Ctrl+S opens the keyboard-shortcuts page (chord in the keydown
+  handler). The page lists every command + keybinding, searchable, with record/reset/import.
+- V25: toasts moved to the bottom-right (VS Code style); the bell already opened the
+  notifications list.
+- V26: welcome page when no file is open: New File (reuses the create-file modal), Open
+  Folder (`pickFolder` → `createProject` with the empty template on the existing folder),
+  Clone Git Repository (new `project:clone` IPC: `git clone --depth 1` into a chosen
+  parent, then opens it as a project) and recent projects (`selectProject`), plus shortcut
+  hints.
+- Gates: node + web tsc clean; vitest green (vscode-layout, keybindings, code-ui,
+  terminal). Clone and the welcome page are not clicked through in the running app.

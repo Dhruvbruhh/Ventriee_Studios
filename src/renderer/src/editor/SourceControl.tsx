@@ -39,6 +39,7 @@ export function SourceControl({ projectId, onDiff, onOpen, refreshKey }: {
       </button>
       <button className="sc-action" disabled={busy} onClick={() => void run(staged ? 'unstage' : 'stage', change.path)} aria-label={`${staged ? 'Unstage' : 'Stage'} ${change.path}`} title={staged ? 'Unstage' : 'Stage'}>{staged ? '−' : '+'}</button>
       {change.working !== 'D' && change.index !== 'D' ? <button className="sc-action" onClick={() => onOpen(change.path)} aria-label={`Edit ${change.path}`} title="Open file"><IconExternal width={13} height={13} aria-hidden /></button> : null}
+      <button className="sc-action" disabled={busy} onClick={() => void run('discard', change.path)} aria-label={`Discard changes to ${change.path}`} title="Discard changes">↶</button>
     </div>)}
   </section>
   return <div className="source-control"><div className="code-section-head"><strong>SOURCE CONTROL</strong><button className="btn tiny" onClick={() => void refresh()} disabled={busy}>Refresh</button></div>
@@ -51,7 +52,8 @@ export function SourceControl({ projectId, onDiff, onOpen, refreshKey }: {
         <label className="field-label" htmlFor="git-remote">Origin remote</label><small className="dim" style={{ overflowWrap: 'anywhere' }}>{state.remote || 'No remote configured'}</small>
         <input id="git-remote" className="input" value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="https://github.com/owner/repo.git" /><button className="btn" disabled={busy || !remote.trim()}>Set remote</button>
       </form>
-      <div className="sc-commit"><textarea className="textarea" aria-label="Commit message" placeholder="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} rows={3} />
+      <div className="sc-commit"><textarea className="textarea" aria-label="Commit message" placeholder="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} disabled={busy} rows={3}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !busy && message.trim() && state.changes.some((c) => c.index !== ' ' && c.index !== '?')) { e.preventDefault(); void run('commit', undefined, message) } }} />
         <button className="btn primary" disabled={busy || !message.trim() || !state.changes.some((c) => c.index !== ' ' && c.index !== '?')} onClick={() => void run('commit', undefined, message)}>{busy ? 'Working…' : 'Commit staged changes'}</button></div>
       {group('STAGED CHANGES', state.changes.filter((c) => c.index !== ' ' && c.index !== '?'), true)}
       {group('CHANGES', state.changes.filter((c) => c.working !== ' '), false)}

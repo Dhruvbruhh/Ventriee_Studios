@@ -803,7 +803,7 @@ function registerIpc() {
     const data = (await auth.syncedData()).ventrieeSync as { editorTheme?: unknown; iconTheme?: unknown; vimMode?: unknown; autoSave?: unknown; formatOnSave?: unknown; clickEffects?: unknown; keybindings?: unknown; extensions?: unknown; syncedAt?: number } | undefined
     if (!data) return null
     const keybindings = Array.isArray(data.keybindings) ? data.keybindings.filter((b): b is { key: string; command: string } => typeof b?.key === 'string' && typeof b?.command === 'string').slice(0, 500) : []
-    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === true, formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
+    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === 'afterDelay' ? 'afterDelay' : 'off', formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
     debouncedNotify()
     const have = new Set(extensions.list().map((e) => e.id))
     return { syncedAt: Number(data.syncedAt ?? 0), missingExtensions: (Array.isArray(data.extensions) ? data.extensions : []).filter((x): x is string => typeof x === 'string' && !have.has(x)).slice(0, 100) }
@@ -960,6 +960,31 @@ function registerIpc() {
     const parent = BrowserWindow.fromWebContents(event.sender)
     const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openDirectory', 'createDirectory'] })
     return result.canceled ? null : result.filePaths[0] ?? null
+  })
+
+  handle(IPC.cloneProject, async (event, input: { url: string; parent: string }) => {
+    const url = input.url.trim()
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^git@/.test(url)) throw new Error('That does not look like a git repository URL.')
+    const parent = input.parent.trim()
+    if (!parent) throw new Error('Pick a folder to clone the repository into.')
+    if (!existsSync(parent)) mkdirSync(parent, { recursive: true })
+    const name = (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '')
+    const dest = join(parent, name)
+    await new Promise<void>((resolve, reject) => {
+      execFile('git', ['clone', '--depth', '1', '--', url, dest], { windowsHide: true, timeout: 300_000 }, (err, _out, stderr) => {
+        if (err) reject(new Error(`git clone failed: ${String(stderr || err.message).trim().split('\n').at(-1)}`))
+        else resolve()
+      })
+    })
+    const orgId = auth.session(event.sender.id)?.activeOrgId ?? null
+    const project = store.createProject({ name, path: dest, description: `Cloned from ${url}`, clientId: null, orgId })
+    store.setActiveProject(project.id)
+    const entry = windows.get(event.sender.id)
+    if (entry) entry.projectId = project.id
+    activateProject(project)
+    await refreshProviders()
+    debouncedNotify()
+    return project
   })
 
   handle(IPC.selectProject, async (event, id: string) => {

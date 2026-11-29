@@ -109,6 +109,7 @@ const api: VentrieeApi = {
   testEngine: (engine, model, endpoint) => ipcRenderer.invoke(IPC.testEngine, engine, model, endpoint),
   createProject: (input) => ipcRenderer.invoke(IPC.createProject, input),
   pickFolder: () => ipcRenderer.invoke(IPC.pickFolder),
+  cloneProject: (input) => ipcRenderer.invoke(IPC.cloneProject, input),
   selectProject: (id) => ipcRenderer.invoke(IPC.selectProject, id),
   openProjectWindow: (projectId) => ipcRenderer.invoke(IPC.openProjectWindow, projectId),
   updateProject: (id, patch) => ipcRenderer.invoke(IPC.updateProject, id, patch),

@@ -89,3 +89,12 @@ describe('tab context menu targets (V17)', () => {
     expect(closeTabTargets(keys, 'missing.ts', 'close-right', dirty)).toEqual([])
   })
 })
+
+describe('shortcut map does not shadow Monaco built-in editor actions (V22)', () => {
+  const keys = new Set(SHORTCUTS.map((s) => s.keys))
+  // These are handled by Monaco itself; if our map claimed them the editor action would break.
+  const monacoBuiltins = ['Ctrl+F', 'Ctrl+H', 'Ctrl+G', 'Ctrl+D', 'Ctrl+Shift+O', 'Shift+Alt+F', 'Shift+Alt+Down', 'Alt+Up', 'Alt+Down', 'Ctrl+/']
+  it('leaves editor essentials owned by Monaco alone', () => {
+    for (const k of monacoBuiltins) expect(keys.has(k)).toBe(false)
+  })
+})

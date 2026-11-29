@@ -18,6 +18,7 @@ import { TestsPanel, testAt, useTests } from './TestsPanel'
 import { loadExtensions } from './extensions'
 import { iconFor, loadIconTheme, useIconTheme } from './fileicons'
 import { ExplorerView } from './Explorer'
+import { SettingsView } from './SettingsView'
 
 // Icons for activity-bar items live in the renderer; ids, labels and order come from the shared list.
 const ACTIVITY_ICONS: Record<string, typeof IconFolder> = {
@@ -207,11 +208,23 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [create, setCreate] = useState<'file' | 'folder' | 'copy' | null>(null)
   const [moving, setMoving] = useState<FileEntry | null>(null)
   const [newPath, setNewPath] = useState('')
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneUrl, setCloneUrl] = useState('')
+  const [cloneParent, setCloneParent] = useState('')
   const [quick, setQuick] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<FileEntry[]>([])
   const [searching, setSearching] = useState(false)
+  const recentProjects = useStore((s) => s.snapshot?.projects ?? [])
+  const openFolder = async () => {
+    const folder = await window.ventriee.pickFolder()
+    if (!folder) return
+    const name = folder.split(/[\\/]/).pop() || 'Untitled project'
+    try { await window.ventriee.createProject({ name, path: folder, description: '', template: 'empty' }) }
+    catch (error) { useStore.getState().notify(String(error), 'error') }
+  }
   const mounted = useRef(true)
+  const chordPending = useRef(false)
   const saving = useRef(false)
   const opening = useRef(0)
   const comparing = useRef(0)
@@ -562,6 +575,9 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       // F1 opens the command palette; F5 continues when paused, else starts debugging.
       if (event.key === 'F1' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); setCommand(''); setPalette(true); return }
       if (event.key === 'F5' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (debug.status === 'paused') debugCommand('continue'); else if (!debugLive) void startDebug(); return }
+      // Ctrl+K then Ctrl+S opens the keyboard-shortcuts page (VS Code chord).
+      if (chordPending.current) { chordPending.current = false; if (event.key.toLowerCase() === 's') { event.preventDefault(); setKeysOpen(true); return } }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.shiftKey) { chordPending.current = true; event.preventDefault(); return }
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()
       if (key === 's') { event.preventDefault(); void save(event.shiftKey) }
@@ -575,7 +591,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       else if (key === 'g' && event.shiftKey) { event.preventDefault(); setSidebar('git') }
       else if (key === 'd' && event.shiftKey) { event.preventDefault(); setPanel('debug'); setSidebar(null) }
       else if (key === 'x' && event.shiftKey) { event.preventDefault(); setSidebar('extensions') }
-      else if (event.key === ',') { event.preventDefault(); setCommand(''); setPalette(true) }
+      else if (event.key === ',') { event.preventDefault(); setSettingsOpen((o) => !o) }
       else if (key === 't' && !event.shiftKey) { event.preventDefault(); setSymbolQuery(''); setSymbolPick(true) }
       else if (event.key === '\\') { event.preventDefault(); setSplitPath((s) => (s ? null : selected.current)) }
       else if (key === 'f' && event.shiftKey) { event.preventDefault(); setSidebar('search') }
@@ -612,13 +628,21 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const keybindings = useStore((s) => s.snapshot?.settings.keybindings) ?? []
   const keybindingKey = JSON.stringify(keybindings)
   useEffect(() => { const rules = applyKeybindings(keybindings); return () => rules.dispose() }, [keybindingKey])
+  const editorFontSize = useStore((s) => s.snapshot?.settings.editorFontSize ?? 13)
+  const editorTabSize = useStore((s) => s.snapshot?.settings.editorTabSize ?? 2)
+  const editorWordWrap = useStore((s) => s.snapshot?.settings.editorWordWrap ?? false)
+  const editorMinimap = useStore((s) => s.snapshot?.settings.editorMinimap ?? true)
+  useEffect(() => {
+    editor.current?.updateOptions({ fontSize: editorFontSize, tabSize: editorTabSize, wordWrap: editorWordWrap ? 'on' : 'off', minimap: { enabled: editorMinimap } } as monaco.editor.IEditorOptions)
+  }, [editorFontSize, editorTabSize, editorWordWrap, editorMinimap])
   const [keysOpen, setKeysOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const vimMode = useStore((s) => s.snapshot?.settings.vimMode ?? false)
-  const autoSave = useStore((s) => s.snapshot?.settings.autoSave ?? false)
+  const autoSave = useStore((s) => s.snapshot?.settings.autoSave ?? 'off')
   const formatOnSave = useStore((s) => s.snapshot?.settings.formatOnSave ?? false)
   // Auto save: a second after the last edit, while no save is running and no file is in conflict with the disk.
   useEffect(() => {
-    if (!autoSave || conflict || ![...tabs.current.values()].some((t) => !t.readOnly && t.model.getValue() !== t.saved)) return
+    if (autoSave !== 'afterDelay' || conflict || ![...tabs.current.values()].some((t) => !t.readOnly && t.model.getValue() !== t.saved)) return
     const timer = setTimeout(() => void save(true, true), 1000)
     return () => clearTimeout(timer)
   }, [edits, autoSave, conflict])
@@ -926,8 +950,9 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'View: Move split file to the main editor', run: () => { if (splitPath) { activate(splitPath); setSplitPath(null) } }, disabled: !splitPath },
     { label: 'Tasks: Run task…', run: openTasks },
     { label: 'Preferences: Keyboard shortcuts', run: () => setKeysOpen(true) },
+    { label: 'Preferences: Settings', keys: 'Ctrl+,', run: () => setSettingsOpen(true) },
     { label: `Preferences: ${vimMode ? 'Turn off' : 'Turn on'} Vim mode`, run: () => void guard(() => window.ventriee.saveSettings({ vimMode: !vimMode })) },
-    { label: `Preferences: ${autoSave ? 'Turn off' : 'Turn on'} auto save`, run: () => void guard(() => window.ventriee.saveSettings({ autoSave: !autoSave })) },
+    { label: `Preferences: ${autoSave !== 'off' ? 'Turn off' : 'Turn on'} auto save`, run: () => void guard(() => window.ventriee.saveSettings({ autoSave: autoSave !== 'off' ? 'off' : 'afterDelay' })) },
     { label: `Preferences: ${formatOnSave ? 'Turn off' : 'Turn on'} format on save`, run: () => void guard(() => window.ventriee.saveSettings({ formatOnSave: !formatOnSave })) },
     { label: 'Test: Run all tests', run: () => { setSidebar('tests'); tests.run() }, disabled: !tests.runner },
     { label: 'Test: Run tests in this file', run: () => { setSidebar('tests'); tests.run({ file: active! }) }, disabled: !tests.runner || !active },
@@ -1049,16 +1074,32 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           : diff?.proposal && proposal ? <><button className="btn tiny" onClick={() => { setProposal(null); setDiff(null) }}>Reject</button><button className="btn tiny primary" onClick={acceptProposal}>Accept into editor</button></>
           : diff?.restore !== undefined ? <><button className="btn tiny" onClick={() => setDiff(null)}>Back to editor</button><button className="btn tiny primary" onClick={() => restoreVersion(diff.restore!)}>Restore this version</button></>
           : diff ? <button className="btn tiny" onClick={() => setDiff(null)}>Back to editor</button> : null}</div>
-      <div className="code-editor-body">{conflictHere ? <div className="editor-conflict merge" role="region" aria-label="Merge conflict"><span>Merge conflict at lines {conflictHere.start}–{conflictHere.end}. Keep which side?</span>
+      <div className="code-editor-body">{settingsOpen ? <SettingsView settings={{ editorFontSize, editorTabSize, editorWordWrap, editorMinimap, editorTheme, autoSave, formatOnSave }}
+        onChange={(patch) => void guard(() => window.ventriee.saveSettings(patch))} onClose={() => setSettingsOpen(false)} /> : null}
+        {conflictHere ? <div className="editor-conflict merge" role="region" aria-label="Merge conflict"><span>Merge conflict at lines {conflictHere.start}–{conflictHere.end}. Keep which side?</span>
         <button className="btn tiny" onClick={() => resolveHere('current')}>Accept current</button><button className="btn tiny" onClick={() => resolveHere('incoming')}>Accept incoming</button><button className="btn tiny" onClick={() => resolveHere('both')}>Accept both</button></div> : null}
         {conflict && conflict === active && !diff ? <div className="editor-conflict" role="alert"><span>{conflict} changed on disk after you opened it. Your edits are kept here and were not saved.</span>
         <button className="btn tiny" onClick={() => void compareWithDisk()}>Compare with disk</button><button className="btn tiny" onClick={() => void reload()}>Reload from disk</button><button className="btn tiny" onClick={() => { setNewPath(''); setCreate('copy') }}>Save a copy</button></div> : null}
-        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
+        <div ref={host} className={`monaco-surface${splitPath && !diff ? ' split-left' : ''}`} style={{ visibility: active && !diff && !notebookTab && !settingsOpen ? 'visible' : 'hidden' }} {...tabDrop((path) => activate(path))} />
         {notebookTab && active && !diff ? <div className="notebook-host"><NotebookView key={active} projectId={project.id} path={active} model={notebookTab.model} onInstall={(command) => runInPanel('Install Jupyter', command)} /></div> : null}
         {!splitPath && active && !diff ? <div className="split-drop" aria-hidden {...tabDrop((path) => setSplitPath(path))}>Drop here to split</div> : null}
         {splitPath && !diff ? <div className="split-pane" {...tabDrop((path) => setSplitPath(path))}><div className="split-head"><select aria-label="File in the split editor" value={splitPath} onChange={(e) => setSplitPath(e.target.value)}>{[...tabs.current.keys()].map((p) => <option key={p} value={p}>{p}</option>)}</select>
           <button className="tab-close" aria-label="Close split editor" onClick={() => setSplitPath(null)}><IconClose width={12} height={12} aria-hidden /></button></div><div ref={splitHost} className="split-surface" key={splitPath} /></div> : null}
-        {diff ? <DiffView diff={diff} /> : !active ? <div className="code-welcome"><IconFolder className="code-welcome-symbol" width={44} height={44} aria-hidden /><h2>No file open</h2><p>Pick one in Explorer, or press <kbd>Ctrl+P</kbd> to find it by name.</p><p className="code-keys">{SHORTCUTS.filter((s) => ['save', 'quickOpen', 'search'].includes(s.command)).map((s) => <span key={s.command}><kbd>{s.keys}</kbd> {s.description}</span>)}</p><p>Opens UTF-8 text files up to 2 MB. Language runtimes are installed separately.</p></div> : null}
+        {diff ? <DiffView diff={diff} /> : !active ? <div className="code-welcome">
+          <IconFolder className="code-welcome-symbol" width={44} height={44} aria-hidden />
+          <h2>Welcome</h2>
+          <p className="tree-note" title={project.path}>{project.name}</p>
+          <div className="welcome-start">
+            <button className="btn" onClick={() => { setNewPath(''); setCreate('file') }}>New File…</button>
+            <button className="btn" onClick={() => void openFolder()}>Open Folder…</button>
+            <button className="btn" onClick={() => setCloneOpen(true)}>Clone Git Repository…</button>
+          </div>
+          {recentProjects.length ? <div className="welcome-recent"><strong className="welcome-h">RECENT</strong>
+            {recentProjects.slice(0, 5).map((p) => <button key={p.id} className="outline-row" title={p.path} onClick={() => void window.ventriee.selectProject(p.id)}>{p.name}<span className="dim">{p.path}</span></button>)}
+          </div> : null}
+          <p className="code-keys">{SHORTCUTS.filter((s) => ['save', 'quickOpen', 'search', 'palette', 'toggleSidebar', 'terminal'].includes(s.command)).map((s) => <span key={s.command}><kbd>{s.keys}</kbd> {s.description}</span>)}</p>
+          <p className="dim">Opens UTF-8 text files up to 2 MB. Language runtimes are installed separately.</p>
+        </div> : null}
         {loading ? <div className="editor-loading" role="status">Opening file…</div> : null}</div>
       {panel || run ? <section className={`code-panel${panelFull ? ' max' : ''}`} aria-label="Panel" style={{ display: panel ? undefined : 'none' }}>
         {panel ? <ResizeHandle axis="y" label="Resize the bottom panel" size={panelH} dragging={panelDragging} onPointerDown={panelDown} onNudge={panelNudge} onReset={panelReset} /> : null}
@@ -1197,5 +1238,15 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
       if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.quick-files button')?.focus() }
     }} />
       <div className="quick-files">{searching ? <p role="status">Searching…</p> : matches.length ? matches.map((file) => <button key={file.path} onClick={() => { void open(file.path); setQuick(false) }}>{file.path}</button>) : <p>No matching files.</p>}</div><p className="hint">Up to 100 results across 5,000 entries. Dependency and build folders are hidden.</p></Modal> : null}
+    {cloneOpen ? <Modal title="Clone Git Repository" onClose={() => setCloneOpen(false)} narrow><form onSubmit={(event) => {
+      event.preventDefault(); if (!cloneUrl.trim() || !cloneParent.trim()) return
+      void window.ventriee.cloneProject({ url: cloneUrl.trim(), parent: cloneParent.trim() }).then(() => { setCloneOpen(false); setCloneUrl(''); setCloneParent('') }).catch((error) => useStore.getState().notify(String(error), 'error'))
+    }}><label className="field-label" htmlFor="clone-url">Repository URL</label>
+      <input id="clone-url" className="input" autoFocus placeholder="https://github.com/owner/repo.git" value={cloneUrl} onChange={(e) => setCloneUrl(e.target.value)} required />
+      <label className="field-label" htmlFor="clone-parent">Destination folder</label>
+      <div className="clone-parent-row"><input id="clone-parent" className="input" readOnly placeholder="Choose a parent folder…" value={cloneParent} onClick={() => void window.ventriee.pickFolder().then((p) => p && setCloneParent(p))} />
+        <button type="button" className="btn" onClick={() => void window.ventriee.pickFolder().then((p) => p && setCloneParent(p))}>Browse…</button></div>
+      <p className="hint">Clones into a new sub-folder under the destination and opens it as a project.</p>
+      <button className="btn primary" disabled={!cloneUrl.trim() || !cloneParent.trim()}>Clone</button></form></Modal> : null}
   </div>
 }
