@@ -16,13 +16,6 @@ symbols un-exported (`TestsState`, `Conflict`, `SupportedLanguage`, `toMonacoThe
 `toLanguageConfiguration`, `applyContributions`, `themeName`, `VadOptions`, `SpeakerConfig`).
 Area 5 is done. Next: area 6 (`src/preload`), then area 7 (`tests`).
 
-Round 30 started R31 area 5 (the rest of the renderer) with the `office/` subfolder and the
-store. Removed the dead office-life effects (cup carrying / watering / smoking), the unused
-portrait-bust pipeline, and a batch of uncalled `Character`/`Camera`/map/`Bubble` methods.
-Round 31 finished R31 area 5, the rest of the renderer. The area was clean: the only
-removals were the dead `clearChatStream` store action and nine internal-only symbols
-un-exported. Next: area 6 (`src/preload`), then area 7 (`tests`).
-
 Verified at the end of the round:
 
 - `npx tsc --noEmit -p tsconfig.web.json` (incl. `--noUnusedLocals --noUnusedParameters`): clean
