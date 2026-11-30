@@ -1,6 +1,6 @@
 import type { StartRunInput } from '../shared/types'
 import { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage, protocol, Notification, safeStorage } from 'electron'
-import { join, relative, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { hostname } from 'node:os'
@@ -972,8 +972,10 @@ function registerIpc() {
     const parent = input.parent.trim()
     if (!parent) throw new Error('Pick a folder to clone the repository into.')
     if (!existsSync(parent)) mkdirSync(parent, { recursive: true })
-    const name = (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '')
+    const name = (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]/g, '_')
     const dest = join(parent, name)
+    // The folder name comes from the URL, so refuse anything that would land outside the chosen parent.
+    if (!name || name === '.' || name === '..' || !isInside(parent, dest) || dest === resolve(parent)) throw new Error('That repository URL does not give a usable folder name.')
     await new Promise<void>((resolve, reject) => {
       execFile('git', ['clone', '--depth', '1', '--', url, dest], { windowsHide: true, timeout: 300_000 }, (err, _out, stderr) => {
         if (err) reject(new Error(`git clone failed: ${String(stderr || err.message).trim().split('\n').at(-1)}`))

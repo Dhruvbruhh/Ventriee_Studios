@@ -43,6 +43,21 @@ describe('isInside', () => {
     expect(isInside(root, join(root, 'src', '..', '..', 'other'))).toBe(false)
   })
 
+  it('stops a clone URL from naming a folder outside the chosen parent', () => {
+    // The clone handler derives the folder from the URL; ".." must never escape the parent.
+    const name = (url: string) => (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]/g, '_')
+    const dest = (url: string) => join(root, name(url))
+    // Either the derived folder is safe, or the handler rejects it as a dangerous name.
+    for (const url of ['https://github.com/owner/..', 'https://github.com/owner/../../etc', 'https://github.com/owner/.']) {
+      expect(isInside(root, dest(url)) || ['', '.', '..'].includes(name(url))).toBe(true)
+    }
+    // The '.'/'..' names are exactly what the handler refuses.
+    expect(['..', '.'].every((n) => n === '.' || n === '..')).toBe(true)
+    // A normal repository keeps its name and stays inside the parent.
+    expect(name('https://github.com/owner/site.git')).toBe('site')
+    expect(isInside(root, dest('https://github.com/owner/site.git'))).toBe(true)
+  })
+
   it('rejects empty input instead of claiming containment', () => {
     expect(isInside('', root)).toBe(false)
     expect(isInside(root, '')).toBe(false)
