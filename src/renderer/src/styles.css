@@ -329,6 +329,11 @@
     backdrop-filter: blur(14px);
     position: relative;
     z-index: 30;
+    min-height: 54px;
+    -webkit-app-region: drag;
+    padding-right: 150px; /* room for the window buttons overlaid on the right */
+  }
+  .topbar button, .topbar a, .topbar input, .topbar select, .topbar [role=button], .switcher, .switcher-scrim { -webkit-app-region: no-drag;
   }
   .brand { display: flex; align-items: center; gap: 9px; padding-right: 8px; }
   .brand-mark {
@@ -2260,6 +2265,8 @@ body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7
 
 /* matrix rain behind the sign-in screen, faded toward the card so the form stays readable */
 .auth-screen { position: relative; }
+/* Without the top bar, the sign-in screen still needs somewhere to drag the window. */
+.auth-screen::before { content: ""; position: fixed; inset: 0 150px auto 0; height: 40px; -webkit-app-region: drag; z-index: 100; }
 .auth-intro, .auth-card { position: relative; z-index: 1; }
 .matrix-rain { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; opacity: 0.7;
   -webkit-mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); }

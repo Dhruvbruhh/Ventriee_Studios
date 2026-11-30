@@ -355,7 +355,9 @@ function createWindow(projectId?: string) {
     show: false,
     backgroundColor: '#14161a',
     icon: windowIcon,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // No separate OS title bar: the app's own top bar is the drag area; Windows/Linux keep their buttons overlaid on it.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#c9c2d6', height: 54 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       // The preload only touches electron APIs (contextBridge + ipcRenderer), so the
