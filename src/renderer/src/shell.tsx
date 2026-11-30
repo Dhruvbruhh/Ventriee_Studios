@@ -186,32 +186,15 @@ export function Toast() {
   )
 }
 
-type ProjectProfile = { id: string; label: string; description: string; template: 'empty' | 'static' | 'react-vite' | 'express-api' | 'fastapi' }
-const PROJECT_PROFILES: ProjectProfile[] = [
-  { id: 'full', label: 'Full Project', description: 'Research → frontend → backend → DB → deploy → SEO. The complete agency pipeline.', template: 'react-vite' },
-  { id: 'mvp', label: 'Prototype / MVP', description: 'Fast frontend + mock API. Ship something reviewable in days.', template: 'react-vite' },
-  { id: 'landing', label: 'Landing Page', description: 'Single-page marketing site. Full SEO/AEO treatment included.', template: 'static' },
-  { id: 'feature', label: 'Full-Stack Feature', description: 'Add one feature to an existing product. Backend + frontend only.', template: 'express-api' },
-  { id: 'custom', label: 'Custom', description: 'Pick agents and templates manually. Full control.', template: 'empty' },
-]
-
 export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const snapshot = useStore((s) => s.snapshot)
   const clients = snapshot?.clients ?? []
-  const [step, setStep] = useState<'profile' | 'details'>('profile')
-  const [profile, setProfile] = useState<ProjectProfile | null>(null)
   const [clientId, setClientId] = useState<string>('')
   const [name, setName] = useState('')
   const [path, setPath] = useState('')
   const [description, setDescription] = useState('')
   const [template, setTemplate] = useState<'empty' | 'static' | 'react-vite' | 'express-api' | 'fastapi'>('empty')
   const [busy, setBusy] = useState(false)
-
-  const selectProfile = (p: ProjectProfile) => {
-    setProfile(p)
-    setTemplate(p.template)
-    setStep('details')
-  }
 
   const submit = async () => {
     if (!name.trim() || !path.trim() || busy) return
@@ -225,24 +208,9 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
     if (project) onClose()
   }
 
-  if (step === 'profile') {
-    return (
-      <Modal title="New project" subtitle="Choose a project profile to get started." onClose={onClose}>
-        <div className="profile-grid">
-          {PROJECT_PROFILES.map((p) => (
-            <button key={p.id} className="profile-card" onClick={() => selectProfile(p)}>
-              <div className="profile-card-label">{p.label}</div>
-              <div className="profile-card-desc">{p.description}</div>
-            </button>
-          ))}
-        </div>
-      </Modal>
-    )
-  }
-
   return (
     <Modal
-      title={profile ? `New project — ${profile.label}` : 'New project'}
+      title="New project"
       subtitle="A workspace folder and a squad are created for you."
       onClose={onClose}
       narrow
@@ -302,7 +270,6 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
       </div>
       <div className="modal-foot">
         <p className="hint">Creating a project seeds the 14 default workers and the memory files for this project.</p>
-        <button className="btn ghost" onClick={() => setStep('profile')}>← Back</button>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" onClick={submit} disabled={!name.trim() || !path.trim() || busy}>
           {busy ? 'Creating…' : 'Create project'}
