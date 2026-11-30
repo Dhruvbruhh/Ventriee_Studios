@@ -143,7 +143,7 @@ export function Workspace() {
             useStore.getState().setRailTab('plan')
           }}
         />
-        {/* Sessions are listed in the sidebar; this row only explains how to reach another one. */}
+        {/* Sessions are switched from the top-bar project switcher; this row only explains how to reach another one. */}
         <div className="session-tabs">
           {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
           {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}

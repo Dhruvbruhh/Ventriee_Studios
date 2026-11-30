@@ -15,9 +15,10 @@ import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
 import { CloudSyncSection } from '../components/CloudSync'
 import { installUpdate, useUpdateState } from '../components/UpdateNotice'
+import { AccountButton } from '../auth'
 import type { CredentialInfo } from '../../../shared/ipc'
 
-type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github'
+type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github' | 'account'
 
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
@@ -30,6 +31,7 @@ const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; ins
 const ENGINE_ORDER = Object.keys(ENGINE_LABELS) as EngineKind[]
 
 const TABS: Array<[Tab, string, ReactNode]> = [
+  ['account', 'Account', <IconUsers key="i" />],
   ['subscriptions', 'Subscriptions', <IconKey key="i" />],
   ['engines', 'Engines', <IconCpu key="i" />],
   ['workers', 'Workers', <IconUsers key="i" />],
@@ -62,6 +64,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </div>
       }
     >
+      {tab === 'account' ? <AccountSection /> : null}
       {tab === 'subscriptions' ? <Subscriptions /> : null}
       {tab === 'engines' ? <Engines /> : null}
       {tab === 'workers' ? <Workers /> : null}
@@ -80,6 +83,21 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
 function PaneHead({ title, children }: { title: string; children?: ReactNode }) {
   return <header className="pane-head"><h3>{title}</h3>{children ? <p>{children}</p> : null}</header>
+}
+
+function AccountSection() {
+  const [email, setEmail] = useState('')
+  useEffect(() => { void window.ventriee.authStatus().then((s) => setEmail(s?.email ?? '')).catch(() => {}) }, [])
+  return <>
+    <PaneHead title="Account">Your Ventriee sign-in. Project files stay on this device; Supabase manages sign-in.</PaneHead>
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">{email || 'Signed in'}</div>
+        <div className="kv-row-sub">This studio is connected to your Ventriee account. Sign out to leave the studio on this device.</div>
+      </div>
+      <AccountButton />
+    </div>
+  </>
 }
 
 function McpTools() {
