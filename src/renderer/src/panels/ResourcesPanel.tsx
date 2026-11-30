@@ -74,7 +74,7 @@ export function ResourcesPanel({ onClose }: { onClose: () => void }) {
           <button className={state === 'missing' ? 'on' : ''} onClick={() => setState('missing')}>Needs install {counts.missing}</button>
         </div>
       </div>
-      {error ? <div className="text-sm" style={{ color: 'var(--danger, #b42318)', padding: '8px 0' }}>{error}</div> : null}
+      {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
       {loading ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Reading installed resources…</div> : null}
       <div className="resources-grid">
         {filtered.map((r) => {

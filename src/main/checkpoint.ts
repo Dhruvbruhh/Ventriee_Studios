@@ -24,7 +24,7 @@ export class CheckpointService {
   }
 
   private async git(projectId: string, root: string, args: string[]) {
-    const { stdout } = await run('git', ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=Ventriee Studios', '-c', 'user.email=checkpoints@ventriee.local',
+    const { stdout } = await run('git', ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=Ventriee', '-c', 'user.email=checkpoints@ventriee.local',
       `--git-dir=${this.gitDir(projectId)}`, `--work-tree=${root}`, ...args], { cwd: root, windowsHide: true, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
     return stdout
   }

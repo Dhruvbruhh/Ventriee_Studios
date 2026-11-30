@@ -18,7 +18,7 @@ function setup() {
   const project = store.createProject({ name: 'Roster', path: userData, description: '' })
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, userData), creds: new Credentials(store.db), emit: new EventEmitter(),
-    notify: () => {}, isProjectOpen: () => false, models: () => [], providerConfigs: () => []
+    notify: () => {}, models: () => [], providerConfigs: () => []
   })
   return { store, project, orchestrator }
 }

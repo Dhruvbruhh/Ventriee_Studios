@@ -1,6 +1,6 @@
 import { ttsLang } from './text'
 
-export interface SpeakerConfig { tts: 'system' | 'openai'; voiceName: string; rate: number; volume: number }
+interface SpeakerConfig { tts: 'system' | 'openai'; voiceName: string; rate: number; volume: number }
 
 export function pickVoice(name: string, lang: string): SpeechSynthesisVoice | null {
   const voices = speechSynthesis.getVoices()

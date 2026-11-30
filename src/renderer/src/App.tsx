@@ -11,9 +11,7 @@ import { Workspace } from './components/Workspace'
 import { Dashboard } from './components/Dashboard'
 import { SideChat } from './components/SideChat'
 import { SimpleMode } from './components/SimpleMode'
-import { CloudSyncBadge } from './components/CloudSync'
 import { OrgPicker } from './components/OrgPicker'
-import { TerminalView } from './components/Terminal'
 import { SettingsPanel } from './panels/SettingsPanel'
 import { MemoryPanel } from './panels/MemoryPanel'
 import { AutomationsPanel, SkillsPanel } from './panels/SkillsPanel'
@@ -22,6 +20,9 @@ import { RunsPanel } from './panels/RunsPanel'
 import { ClientsPanel } from './panels/ClientsPanel'
 import { ResourcesPanel } from './panels/ResourcesPanel'
 import { SecurityPanel } from './panels/SecurityPanel'
+import { CompliancePanel } from './panels/CompliancePanel'
+import { BuildPage } from './panels/BuildPage'
+import { MediaPanel } from './panels/MediaPanel'
 import { AgentsPanel } from './panels/AgentsPanel'
 import { AnalyticsPanel } from './panels/AnalyticsPanel'
 import { WorkflowsPanel } from './panels/WorkflowsPanel'
@@ -30,10 +31,8 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPulse, IconSettings, IconShield, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers } from './icons'
+import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconChevron, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPlus, IconPulse, IconPuzzle, IconSettings, IconShield, IconScale, IconMedia, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers, IconWindow } from './icons'
 import { Dock } from './components/Dock'
-import { Sidebar } from './components/Sidebar'
-import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Toolchains } from './components/Toolchains'
 import { impact } from './fx'
@@ -52,7 +51,7 @@ export function App() {
   const selectedAgentId = useStore((s) => s.selectedAgentId)
   const [newProject, setNewProject] = useState(false)
   const [showAdvisor, setShowAdvisor] = useState(false)
-  const [sidebar, setSidebar] = useState(false)
+  const [switcher, setSwitcher] = useState(false)
   const [apps, setApps] = useState(false)
   // The dock hides until the pointer reaches the bottom edge, then lingers a moment after it leaves.
   const [dockShown, setDockShown] = useState(false)
@@ -70,13 +69,7 @@ export function App() {
     }
     if (finished) impact(document.querySelector('[data-fx-anchor="tasks"]') ?? document.querySelector('.dock-item.on'))
   }, [snapshot?.tasks])
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'b' && useStore.getState().workspace !== 'code') { event.preventDefault(); setSidebar((v) => !v) } }
-    window.addEventListener('keydown', keys)
-    return () => window.removeEventListener('keydown', keys)
-  }, [])
   const [codeOpened, setCodeOpened] = useState(false)
-  const [sideW, sideDown, sideDragging, sideNudge, sideReset] = useDragSize('.shell > .sidebar', 'app-sidebar', 'x', 200, 480)
   useEffect(() => { if (workspace === 'code') setCodeOpened(true) }, [workspace])
   const theme = snapshot?.settings.theme ?? 'dark'
   const accent = snapshot?.settings.accent ?? ''
@@ -151,7 +144,7 @@ export function App() {
   if (!ready || !snapshot) {
     return (
       <div className="app">
-        <div className="skeleton">Starting Ventriee Studios…</div>
+        <div className="skeleton">Starting Ventriee…</div>
       </div>
     )
   }
@@ -165,24 +158,20 @@ export function App() {
   const sessionTitle = snapshot.conversation?.title || (sessionNumber ? `Session ${sessionNumber}` : 'Chat')
 
   return (
-    <div className={`shell${sidebar ? '' : ' no-sidebar'}`} style={sizeVar('--shell-side-w', sidebar ? sideW : null)}>
-    {sidebar ? <Sidebar onNewProject={() => setNewProject(true)} /> : null}
-    {sidebar ? <ResizeHandle axis="x" label="Resize the sidebar" size={sideW} dragging={sideDragging} onPointerDown={sideDown} onNudge={sideNudge} onReset={sideReset} /> : null}
+    <div className="shell">
     <div className="app">
       <header className="topbar">
-        <button className="icon-btn" onClick={() => setSidebar((v) => !v)} aria-label={sidebar ? 'Hide sidebar' : 'Show sidebar'} aria-expanded={sidebar} title="Toggle sidebar (Ctrl+B)">
-          <IconSidebar />
-        </button>
-        <div className="tb-title" title={project?.path}>
+        <button className="tb-title" onClick={() => setSwitcher((v) => !v)} title={project?.path} aria-expanded={switcher} aria-label="Projects and sessions">
           <span className="tb-session">{workspace === 'plan' ? sessionTitle : workspace === 'code' ? 'Code' : workspace === 'home' ? 'Dashboard' : 'Office'}</span>
           {project ? <span className="tb-project">{project.name}</span> : null}
-        </div>
+        </button>
         <div className="tb-spacer" />
         <UpdateNotice />
         <OrgPicker />
         <button className={`icon-btn${showAdvisor ? ' active' : ''}`} onClick={() => setShowAdvisor((v) => !v)} title="Side chat" aria-label="Side chat">
           <IconSpark />
         </button>
+        {switcher ? <ProjectSwitcher onClose={() => setSwitcher(false)} onNewProject={() => { setSwitcher(false); setNewProject(true) }} /> : null}
       </header>
 
       {workspace === 'home' ? (
@@ -191,11 +180,7 @@ export function App() {
         <Workspace />
       ) : workspace === 'office' ? (
         <>
-          <div className="main with-terminals">
-            {project ? <aside className="office-terminals" aria-label="Terminals">
-              <TerminalView projectId={project.id} slot="office-1" label="Terminal 1" />
-              <TerminalView projectId={project.id} slot="office-2" label="Terminal 2" />
-            </aside> : null}
+          <div className="main">
             <div className="floor-wrap">
               <Floor onNewProject={() => setNewProject(true)} />
               {selectedAgentId ? <Inspector agentId={selectedAgentId} /> : null}
@@ -221,7 +206,7 @@ export function App() {
         { id: 'apps', label: 'All pages', icon: <IconSkill width={22} height={22} />, active: apps || !['none', 'settings'].includes(panel), onSelect: () => setApps((v) => !v), divider: true },
         { id: 'settings', label: 'Settings', icon: <IconSettings width={22} height={22} />, active: panel === 'settings', onSelect: () => { setApps(false); setPanel(panel === 'settings' ? 'none' : 'settings') } }
       ]} /></div>
-      {apps ? <Launcher onClose={() => setApps(false)} onOpen={(p) => { setApps(false); setPanel(p) }} onProjects={() => { setApps(false); setSidebar(true) }} /> : null}
+      {apps ? <Launcher onClose={() => setApps(false)} onOpen={(p) => { setApps(false); setPanel(p) }} onProjects={() => { setApps(false); setSwitcher(true) }} /> : null}
       {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
       {panel === 'settings' ? <SettingsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'runs' ? <RunsPanel onClose={() => setPanel('none')} /> : null}
@@ -232,6 +217,9 @@ export function App() {
       {panel === 'clients' ? <ClientsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'resources' ? <ResourcesPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'security' ? <SecurityPanel onClose={() => setPanel('none')} /> : null}
+      {panel === 'compliance' ? <CompliancePanel onClose={() => setPanel('none')} /> : null}
+      {panel === 'media' ? <MediaPanel onClose={() => setPanel('none')} /> : null}
+      {panel === 'build' ? <BuildPage onClose={() => setPanel('none')} /> : null}
       {panel === 'agents' ? <AgentsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'analytics' ? <AnalyticsPanel onClose={() => setPanel('none')} /> : null}
       {panel === 'workflows' ? <WorkflowsPanel onClose={() => setPanel('none')} /> : null}
@@ -243,7 +231,7 @@ export function App() {
       {!project && snapshot.projects.length > 0 ? (
         <Modal title="No active project" onClose={() => setPanel('none')} narrow>
           <p className="dim text-sm">
-            Pick a project in the sidebar, or create a new one.
+            Pick a project, or create a new one.
           </p>
         </Modal>
       ) : null}
@@ -291,13 +279,14 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
 }
 
 const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
+  { panel: 'build', label: 'Build', icon: <IconPuzzle /> },
   { panel: 'runs', label: 'Runs', icon: <IconPulse /> }, { panel: 'agents', label: 'Agents', icon: <IconUsers /> },
   { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> },
   { panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> },
   { panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'browser', label: 'Browser', icon: <IconGlobe /> },
   { panel: 'remote', label: 'Remote', icon: <IconCloud /> }, { panel: 'clients', label: 'Clients', icon: <IconBriefcase /> },
   { panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> },
-  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
+  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }, { panel: 'media', label: 'Media', icon: <IconMedia /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
   { panel: 'help', label: 'Help', icon: <IconHelp /> }
 ]
 
@@ -309,6 +298,75 @@ function Launcher({ onClose, onOpen, onProjects }: { onClose: () => void; onOpen
     <div className="launcher" role="dialog" aria-label="All pages">
       <button className="launcher-item" onClick={onProjects} autoFocus><span className="launcher-icon"><IconSidebar /></span>Projects</button>
       {PAGES.map((p) => <button key={p.panel} className="launcher-item" onClick={() => onOpen(p.panel)}><span className="launcher-icon">{p.icon}</span>{p.label}</button>)}
+    </div>
+  </>
+}
+
+const switchProject = async (projectId: string) => {
+  const state = useStore.getState()
+  if (projectId === state.snapshot?.activeProjectId) return true
+  if (state.editorDirty && !window.confirm('Discard unsaved code edits and switch projects?')) return false
+  return (await guard(() => window.ventriee.selectProject(projectId))) !== null
+}
+
+/** Popover from the top bar title: switch projects and their sessions, or start new ones. */
+function ProjectSwitcher({ onClose, onNewProject }: { onClose: () => void; onNewProject: () => void }) {
+  const snapshot = useStore((s) => s.snapshot)!
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [onClose])
+
+  const toggle = (id: string) => setCollapsed((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  const openSession = async (projectId: string, conversationId: string) => {
+    if (!(await switchProject(projectId))) return
+    await guard(() => window.ventriee.chatSessionSelect(projectId, conversationId))
+    useStore.getState().setWorkspace('plan'); onClose()
+  }
+  const newSession = async (projectId: string) => {
+    if (!(await switchProject(projectId))) return
+    await guard(() => window.ventriee.chatSessionNew(projectId))
+    useStore.getState().setWorkspace('plan'); onClose()
+  }
+  const openFolder = async () => {
+    const picked = await guard(() => window.ventriee.pickFolder())
+    if (!picked) return
+    const name = picked.split(/[\\/]/).filter(Boolean).pop() ?? 'Untitled project'
+    if (await guard(() => window.ventriee.createProject({ name, path: picked, description: '', template: 'empty' }))) onClose()
+  }
+
+  const activeId = snapshot.activeProjectId
+  return <>
+    <div className="switcher-scrim" onClick={onClose} aria-hidden />
+    <div className="switcher" role="dialog" aria-label="Projects and sessions">
+      <div className="switcher-actions">
+        <button className="btn primary" disabled={!activeId} onClick={() => void newSession(activeId!)}><IconPlus width={14} height={14} /> New session</button>
+        <button className="btn" onClick={onNewProject}><IconFolder width={14} height={14} /> New project</button>
+        <button className="btn" onClick={() => void openFolder()}><IconFolder width={14} height={14} /> Open folder</button>
+      </div>
+      {snapshot.projects.length ? snapshot.projects.map((project) => {
+        const active = project.id === activeId
+        const sessions = snapshot.sessionIndex.filter((s) => s.projectId === project.id)
+        const isOpen = !collapsed.has(project.id)
+        return <section key={project.id} className="switcher-project">
+          <div className="switcher-project-head">
+            <button className="switcher-project-name" aria-expanded={isOpen} onClick={() => toggle(project.id)} title={project.path}>
+              <IconChevron width={12} height={12} aria-hidden style={{ transform: isOpen ? undefined : 'rotate(-90deg)' }} />
+              <span className="truncate">{project.name}</span>
+            </button>
+            <button className="switcher-icon" aria-label={`New session in ${project.name}`} title="New session" onClick={() => void newSession(project.id)}><IconPlus width={13} height={13} /></button>
+            <button className="switcher-icon" aria-label={`Open ${project.name} in a new window`} title="Open in a new window" onClick={() => void guard(() => window.ventriee.openProjectWindow(project.id))}><IconWindow width={13} height={13} /></button>
+          </div>
+          {isOpen ? <div className="switcher-sessions">
+            {sessions.length ? sessions.map((s, i) => {
+              const current = active && s.id === snapshot.conversation?.id
+              const parentIdx = s.branchedFrom ? sessions.findIndex((p) => p.id === s.branchedFrom) : -1
+              return <button key={s.id} className={`switcher-session${current ? ' on' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => void openSession(project.id, s.id)}>
+                <span className="truncate">{s.title || `Session ${i + 1}`}{parentIdx !== -1 ? ` (from Session ${parentIdx + 1})` : ''}</span>
+                {active && snapshot.running && current ? <span className="switcher-live" aria-label="Run in progress" /> : null}
+              </button>
+            }) : <button className="switcher-session faint" onClick={() => void newSession(project.id)}>Start a session</button>}
+          </div> : null}
+        </section>
+      }) : <p className="switcher-empty">No projects yet. <button className="ghost-link" onClick={onNewProject}>Create one</button></p>}
     </div>
   </>
 }

@@ -84,7 +84,6 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
       creds: new Credentials(store.db),
       emit: new EventEmitter(),
       notify: () => {},
-      isProjectOpen: () => false,
       models: () => [opts('alpha'), opts('beta')],
       providerConfigs: () => [provider]
     })

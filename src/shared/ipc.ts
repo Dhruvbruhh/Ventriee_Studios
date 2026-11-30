@@ -3,30 +3,29 @@ import type {
   Agent,
   AppSettings,
   AssignPromptInput,
-  Assignment,
+  AutopilotView,
   Automation,
   ChatMessage,
   ChatTemplate,
   Conversation,
+  CostForecastView,
   CreateAgentInput,
   EngineKind,
   MemoryDoc,
   MemoryVersion,
-  Message,
   ModelOption,
   ModelPrefs,
   PreviewState,
   Project,
   PromptDoc,
   ProviderConfig,
-  ProviderStatus,
   SkillRecord,
   SkillScanReport,
   Snapshot,
   StartRunInput,
   RunSummary,
   UpdateState,
-  Task,
+  ConductorStatus,
   Client,
   AnalyticsOverview,
   McpInspectResult,
@@ -45,12 +44,15 @@ import type {
 } from './types'
 import type { Resource } from './resources'
 import type { SecurityReport } from './security'
+import type { ComplianceReport } from './compliance'
+import type { A11yReport } from './a11y'
+import type { MediaJobRequest, MediaJobResult, MediaProviderInfo } from './media'
 import type { AgentCatalogue, AgentTemplate, Department } from './agents'
 import type { Catalog, LspEvent, LspStatus } from './catalog'
 import type { FileEntry, TextFile, GitState, GitAction, LineChange, BlameLine, ProjectTypes, GithubAction, ProjectTask, TestEvent, ExtensionContributions, FileIconTheme, NotebookEvent, ExtensionInfo, ExtensionSearchHit, DebugEvent, DebugBreakpoint, DebugStartInput, DebugVariable, LintMessage, SearchResult, CodeAskInput, CodeAskResult, CodeChangeInput, CodeChangeResult, CodeCompleteInput, EditorConfig } from './workspace'
 
 export const IPC = {
-  filesList: 'files:list', filesRead: 'files:read', filesSave: 'files:save', filesCreate: 'files:create', filesRename: 'files:rename', filesTrash: 'files:trash', filesFind: 'files:find', filesSearch: 'files:search', projectTypes: 'files:project-types', toolsFormat: 'tools:format', editorConfig: 'editor:config', toolsLint: 'tools:lint', codeAsk: 'code:ask', codeChange: 'code:change', codeComplete: 'code:complete', runsList: 'runs:list', spendToday: 'spend:today', runChanges: 'runs:changes', runUndo: 'runs:undo', updateState: 'update:state', updateCheck: 'update:check', updateInstall: 'update:install', updateChanged: 'update:changed',
+  filesList: 'files:list', filesRead: 'files:read', filesSave: 'files:save', filesCreate: 'files:create', filesRename: 'files:rename', filesTrash: 'files:trash', filesFind: 'files:find', filesSearch: 'files:search', filesReplaceAll: 'files:replace-all', projectTypes: 'files:project-types', toolsFormat: 'tools:format', editorConfig: 'editor:config', toolsLint: 'tools:lint', codeAsk: 'code:ask', codeChange: 'code:change', codeComplete: 'code:complete', runsList: 'runs:list', spendToday: 'spend:today', runChanges: 'runs:changes', runUndo: 'runs:undo', updateState: 'update:state', updateCheck: 'update:check', updateInstall: 'update:install', updateChanged: 'update:changed',
   gitStatus: 'git:status', gitDiff: 'git:diff', gitAction: 'git:action', gitLineChanges: 'git:line-changes', gitBlame: 'git:blame',
   termOpen: 'term:open', termShells: 'term:shells', termWrite: 'term:write', termResize: 'term:resize', termClose: 'term:close', termData: 'term:data', termExit: 'term:exit',
   debugStart: 'debug:start', debugConfigs: 'debug:configs', debugVariables: 'debug:variables', debugThread: 'debug:thread', debugCommand: 'debug:command', debugEvaluate: 'debug:evaluate', debugBreakpoints: 'debug:breakpoints', debugStop: 'debug:stop', debugEvent: 'debug:event',
@@ -76,6 +78,7 @@ export const IPC = {
   updateProject: 'project:update',
   deleteProject: 'project:delete',
   pickFolder: 'project:pickFolder',
+  cloneProject: 'project:clone',
   createAgent: 'agent:create',
   updateAgent: 'agent:update',
   deleteAgent: 'agent:delete',
@@ -118,11 +121,14 @@ export const IPC = {
   revealFile: 'shell:reveal',
   chatSend: 'chat:send', chatSessionNew: 'chat:session-new', chatSessionSelect: 'chat:session-select',
   chatBranch: 'chat:branch',
+  /** Run the whole pre-build chain from the owner's last message, no click per step. */
+  autopilotRun: 'autopilot:run',
   chatTemplateSave: 'chat:template-save', chatTemplateDelete: 'chat:template-delete', chatExport: 'chat:export',
   promptCreate: 'prompt:create',
   promptEnhance: 'prompt:enhance',
   promptSave: 'prompt:save',
   assignPrompt: 'prompt:assign',
+  costForecast: 'run:forecast',
   chatAdvisor: 'chat:advisor',
   attachmentSave: 'attachment:save',
   screenshots: 'screenshots:list',
@@ -168,6 +174,11 @@ export const IPC = {
   pluginRemove: 'plugin:remove',
   resources: 'resources:list',
   securityScan: 'security:scan',
+  complianceScan: 'compliance:scan',
+  a11yAudit: 'a11y:audit',
+  mediaProviders: 'media:providers',
+  mediaBrief: 'media:brief',
+  mediaGenerate: 'media:generate',
   agentCatalogue: 'agents:catalogue',
   agentTemplateSave: 'agents:save',
   agentTemplateDelete: 'agents:delete',
@@ -198,7 +209,8 @@ export const IPC = {
   remoteStatus: 'remote:status',
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
-  cloudSyncKeepDesktop: 'cloud:sync-keep-desktop'
+  cloudSyncKeepDesktop: 'cloud:sync-keep-desktop',
+  conductorStatus: 'conductor:status'
 } as const
 
 /** Desktop <-> cloud project/task sync (main/cloud/sync.ts). */
@@ -234,7 +246,8 @@ export interface SkillImportResult {
 export interface VentrieeApi {
   filesList(projectId: string, path?: string): Promise<FileEntry[]>
   filesFind(projectId: string, query: string): Promise<FileEntry[]>
-  filesSearch(projectId: string, query: string, caseSensitive: boolean): Promise<SearchResult>
+  filesSearch(projectId: string, query: string, options?: import('../shared/workspace').SearchOptions): Promise<SearchResult>
+  filesReplaceAll(projectId: string, query: string, replacement: string, options?: import('../shared/workspace').SearchOptions): Promise<{ files: number; replacements: number }>
   projectTypes(projectId: string): Promise<ProjectTypes>
   toolsFormat(projectId: string, path: string, text: string): Promise<string | null>
   editorConfig(projectId: string, path: string): Promise<EditorConfig>
@@ -261,7 +274,7 @@ export interface VentrieeApi {
   gitAction(projectId: string, action: GitAction, path?: string, value?: string): Promise<void>
   gitLineChanges(projectId: string, path: string): Promise<LineChange[]>
   gitBlame(projectId: string, path: string, line: number): Promise<BlameLine | null>
-  termOpen(projectId: string, cols: number, rows: number, shell?: string): Promise<string>
+  termOpen(projectId: string, cols: number, rows: number, shell?: string, cwd?: string): Promise<string>
   /** Shells installed on this computer, the default first. */
   termShells(): Promise<Array<{ id: string; label: string }>>
   termWrite(id: string, data: string): Promise<void>
@@ -328,6 +341,8 @@ export interface VentrieeApi {
   testEngine(engine: EngineKind, model: string, endpoint: string): Promise<{ ok: boolean; detail: string }>
   createProject(input: { name: string; path: string; description: string; template?: 'empty' | 'static' | 'react-vite' | 'express-api' | 'fastapi'; clientId?: string | null }): Promise<Project>
   pickFolder(): Promise<string | null>
+  /** Clone a git repository into a folder under `parent` and open it as a project. */
+  cloneProject(input: { url: string; parent: string }): Promise<Project>
   selectProject(id: string): Promise<void>
   openProjectWindow(projectId: string): Promise<void>
   updateProject(id: string, patch: Partial<Project>): Promise<void>
@@ -339,6 +354,8 @@ export interface VentrieeApi {
   startRun(input: StartRunInput): Promise<{ jobId: string }>
   /** Questions the planner wants answered before planning this brief; [] when clear, off or no engine. */
   clarifyBrief(input: { projectId: string; brief: string }): Promise<Clarification[]>
+  /** Run the whole pre-build chain from the owner's last message, no click per step. */
+  autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView>
   stopRun(projectId: string): Promise<void>
   approveTask(taskId: string): Promise<void>
   rejectTask(taskId: string, reason: string): Promise<void>
@@ -397,6 +414,8 @@ export interface VentrieeApi {
   promptEnhance(input: { projectId: string; promptId: string; engine: EngineKind; model: string; endpoint: string }): Promise<PromptDoc>
   promptSave(input: { projectId: string; promptId: string; body: string; source: 'edited' | 'restored' }): Promise<PromptDoc>
   assignPrompt(input: AssignPromptInput): Promise<{ jobId: string; taskCount: number }>
+  /** Pre-dispatch cost forecast for a set of worker roles; unknown prices stay unknown. */
+  costForecast(projectId: string, roles: string[]): Promise<CostForecastView>
   /** Advisor side-chat: talk with a model that sees the current project state. */
   chatAdvisor(input: { projectId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; images?: string[] }): Promise<{ reply: string; model: string }>
   /** Saves a pasted or dropped image in the project; returns its project-relative path. */
@@ -475,6 +494,16 @@ export interface VentrieeApi {
   resources(projectId: string | null): Promise<Resource[]>
   /** Read-only security scan of the project (secrets, patterns, npm audit, .env). */
   securityScan(projectId: string): Promise<SecurityReport>
+  /** Read-only legal/compliance risk screen. Evidence only, never legal advice. */
+  complianceScan(projectId: string): Promise<ComplianceReport>
+  /** Audit the running preview's rendered DOM for accessibility failures. */
+  a11yAudit(projectId: string): Promise<A11yReport>
+  /** Media providers, their capabilities and whether their key is configured. No network. */
+  mediaProviders(): Promise<MediaProviderInfo[]>
+  /** The brief and the capability decision for a job, with no network call and no file written. */
+  mediaBrief(projectId: string, job: MediaJobRequest): Promise<MediaJobResult>
+  /** Check, then produce the media. Requires a configured provider key. */
+  mediaGenerate(projectId: string, job: MediaJobRequest): Promise<MediaJobResult>
   /** Agent catalogue: built-in and owner templates grouped by department. */
   agentCatalogue(): Promise<AgentCatalogue>
   /** Create (create=true) or edit a template. */
@@ -525,7 +554,6 @@ export interface VentrieeApi {
   cloudSyncStatus(): Promise<SyncStatus>
   /** Resolve a sync conflict by overwriting the cloud row with this desktop's version. */
   cloudSyncKeepDesktop(kind: 'project' | 'task', localId: string): Promise<SyncStatus>
+  /** Runtime state of the built-in conductor (model present, loaded, RAM, speed). */
+  conductorStatus(): Promise<ConductorStatus>
 }
-
-export type TaskPatch = Partial<Task>
-export type MessageInput = Omit<Message, 'id' | 'createdAt'>

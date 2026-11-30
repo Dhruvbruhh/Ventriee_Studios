@@ -180,33 +180,11 @@ export class ThoughtBubble {
     this.extraLift = px;
   }
 
-  /** The bubble's base screen rect (ignoring any lift) for a given anchor, or
-   *  null when hidden. Used by the scene to detect and resolve overlaps. */
-  getLayout(px: number, py: number): { x: number; y: number; w: number; h: number } | null {
-    if (this.state === 'hidden') return null;
-    const comp = this.compensation();
-    const w = this.bgW * RENDER_SCALE * comp;
-    const h = this.bgH * RENDER_SCALE * comp;
-    let x = px - w / 2;
-    let y = py + OFFSET_Y - h;
-    if (this.boundsW > 0) {
-      // Report the CLAMPED base rect so the overlap resolver stacks bubbles
-      // where they actually render, not where they ideally would.
-      x = Math.min(Math.max(x, 1), Math.max(1, this.boundsW - w - 1));
-      y = Math.min(Math.max(y, 1), Math.max(1, this.boundsH - h - 1));
-    }
-    return { x, y, w, h };
-  }
-
   hide(): void {
     this.state = 'hidden';
     this.isThinking = false;
     this.container.alpha = 0;
     this.container.visible = false;
-  }
-
-  isHidden(): boolean {
-    return this.state === 'hidden';
   }
 
   update(dt: number): void {

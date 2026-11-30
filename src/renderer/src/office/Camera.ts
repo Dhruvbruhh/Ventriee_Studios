@@ -55,14 +55,6 @@ export class Camera {
     this.targetZoom = this.getMinZoom();
   }
 
-  /** Pan/zoom toward a world point (used when an agent is selected). */
-  focusOn(worldX: number, worldY: number, zoom?: number): void {
-    this.manualOverride = true;
-    this.targetX = worldX;
-    this.targetY = worldY;
-    this.targetZoom = Math.max(this.getMinZoom(), Math.min(4, zoom ?? this.currentZoom));
-  }
-
   /** A gentle, decaying pan toward a world point without taking manual control. */
   nudgeToward(worldX: number, worldY: number, duration = 1200): void {
     if (this.manualOverride) return;

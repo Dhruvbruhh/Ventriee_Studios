@@ -9,16 +9,16 @@ import type { RemoteStatus } from '../../../shared/ipc'
 const isCliEngine = (engine: EngineKind) => engine.startsWith('cli-')
 import { IconClose, IconCheck, IconCpu, IconDatabase, IconGithub, IconKey, IconMic, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
 import { pickVoice } from '../voice/speaker'
-import type { McpInspectResult, VoiceSettings } from '../../../shared/types'
+import type { ConductorStatus, McpInspectResult, VoiceSettings } from '../../../shared/types'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
-import { AddProviderDialog } from '../components/AddProviderDialog'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
 import { CloudSyncSection } from '../components/CloudSync'
 import { installUpdate, useUpdateState } from '../components/UpdateNotice'
+import { AccountButton } from '../auth'
 import type { CredentialInfo } from '../../../shared/ipc'
 
-type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github'
+type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github' | 'account'
 
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
@@ -31,6 +31,7 @@ const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; ins
 const ENGINE_ORDER = Object.keys(ENGINE_LABELS) as EngineKind[]
 
 const TABS: Array<[Tab, string, ReactNode]> = [
+  ['account', 'Account', <IconUsers key="i" />],
   ['subscriptions', 'Subscriptions', <IconKey key="i" />],
   ['engines', 'Engines', <IconCpu key="i" />],
   ['workers', 'Workers', <IconUsers key="i" />],
@@ -45,6 +46,9 @@ const TABS: Array<[Tab, string, ReactNode]> = [
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('subscriptions')
+  const snapshot = useStore((s) => s.snapshot)!
+  const settings = snapshot.settings
+  const update = async (patch: Parameters<typeof window.ventriee.saveSettings>[0]) => { await guard(() => window.ventriee.saveSettings(patch)) }
   return (
     <Modal
       title="Studio settings"
@@ -60,6 +64,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </div>
       }
     >
+      {tab === 'account' ? <AccountSection /> : null}
       {tab === 'subscriptions' ? <Subscriptions /> : null}
       {tab === 'engines' ? <Engines /> : null}
       {tab === 'workers' ? <Workers /> : null}
@@ -70,12 +75,29 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'voice' ? <VoiceTab /> : null}
       {tab === 'github' ? <GithubTab /> : null}
       {tab === 'appearance' ? <AppearanceTab /> : null}
+      <div className="section-label space-above">Built-in conductor</div>
+      <ConductorSection settings={settings} update={update} />
     </Modal>
   )
 }
 
 function PaneHead({ title, children }: { title: string; children?: ReactNode }) {
   return <header className="pane-head"><h3>{title}</h3>{children ? <p>{children}</p> : null}</header>
+}
+
+function AccountSection() {
+  const [email, setEmail] = useState('')
+  useEffect(() => { void window.ventriee.authStatus().then((s) => setEmail(s?.email ?? '')).catch(() => {}) }, [])
+  return <>
+    <PaneHead title="Account">Your Ventriee sign-in. Project files stay on this device; Supabase manages sign-in.</PaneHead>
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">{email || 'Signed in'}</div>
+        <div className="kv-row-sub">This studio is connected to your Ventriee account. Sign out to leave the studio on this device.</div>
+      </div>
+      <AccountButton />
+    </div>
+  </>
 }
 
 function McpTools() {
@@ -349,7 +371,6 @@ function Workers() {
 function AgentForm({ agent }: { agent: Agent }) {
   const snapshot = useStore((s) => s.snapshot)!
   const [draft, setDraft] = useState(agent)
-  const [addingProvider, setAddingProvider] = useState(false)
   useEffect(() => setDraft(agent), [agent])
 
   const save = async () => {
@@ -418,7 +439,7 @@ function AgentForm({ agent }: { agent: Agent }) {
                 const pick = resolveModel(option, snapshot.providerConfigs)
                 setDraft({ ...draft, engine: pick.engine, model: pick.model, endpoint: pick.endpoint })
               }}
-              onAddProvider={() => setAddingProvider(true)}
+              onAddProvider={() => useStore.getState().notify('Add a provider under Subscriptions, then reopen this worker.', 'info')}
             />
             {draft.model ? (
               <button className="ghost-link" onClick={() => setDraft({ ...draft, model: '' })}>clear</button>
@@ -631,7 +652,7 @@ function NewWorker({ engineDefault, onDone }: { engineDefault: EngineKind; onDon
                 engine: form.engine,
                 model: form.model,
                 endpoint: '',
-                instructions: form.instructions || `You are a ${form.role} at Ventriee Studios.`,
+                instructions: form.instructions || `You are a ${form.role} at Ventriee.`,
                 autonomy: form.autonomy,
                 reasoning: 'auto',
                 color: form.color,
@@ -724,6 +745,14 @@ function SyncAndReports() {
         <div className="kv-row-sub">One chat, no panels. Turn it off from the same place.</div>
       </div>
       <Switch on={settings.simpleMode === true} onClick={() => void guard(() => window.ventriee.saveSettings({ simpleMode: !settings.simpleMode }))} label="Simple mode" />
+    </div>
+
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">Autopilot</div>
+        <div className="kv-row-sub">One message runs the brief, plan and team through to the build. Stops only for missing credentials, budget, or a genuine blocker.</div>
+      </div>
+      <Switch on={settings.autopilot !== false} onClick={() => void guard(() => window.ventriee.saveSettings({ autopilot: settings.autopilot === false }))} label="Autopilot" />
     </div>
 
     <div className="kv-row">
@@ -936,6 +965,50 @@ function RunPolicy() {
         {settings.optimizerModel ? <button className="btn tiny" onClick={() => void update({ optimizerModel: '' })}>Use planner</button> : null}
       </div>
 
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Improve every task prompt</div>
+          <div className="kv-row-sub">
+            Each task sent to a worker keeps the owner's requirement word for word, then adds a rewritten
+            instruction capped at {settings.promptImproveBudget || 700} tokens. With no optimizer model set, a
+            local pass restates the constraints instead of paying for a rewrite.
+          </div>
+        </div>
+        <Switch on={settings.promptImprove !== false} onClick={() => void update({ promptImprove: settings.promptImprove === false })} label="Improve every task prompt" />
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Repair the project after delivery</div>
+          <div className="kv-row-sub">
+            When a run finishes, the project's own typecheck, build and test commands (plus a render check
+            when a preview is open) run in the project folder. Anything that fails becomes a fix task with
+            the failing output, up to {settings.selfRepairRounds || 3} rounds. What still fails is reported
+            in the outcome, never hidden.
+          </div>
+        </div>
+        <Switch on={settings.selfRepair !== false} onClick={() => void update({ selfRepair: settings.selfRepair === false })} label="Repair the project after delivery" />
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Context budget</div>
+          <div className="kv-row-sub">
+            Each task gets one package of decisions, memory, skills and relevant code, capped at {settings.contextBudget || 6000} tokens.
+            The task text always fits; what it had to leave out is listed in the run log.
+          </div>
+        </div>
+        <input
+          className="input w-xs"
+          type="number"
+          min={200}
+          step={500}
+          value={settings.contextBudget || 6000}
+          aria-label="Context budget in tokens"
+          onChange={(e) => void update({ contextBudget: Math.max(200, Math.round(Number(e.target.value) || 6000)) })}
+        />
+      </div>
+
       <div className="section-label space-above">Inline completions</div>
       <div className="kv-row">
         <div className="kv-row-main">
@@ -1028,7 +1101,62 @@ function RunPolicy() {
         </div>
         <Switch on={settings.researchUrls} onClick={() => void update({ researchUrls: !settings.researchUrls })} label="Reference URL research" />
       </div>
+
+      <div className="section-label space-above">Built-in conductor</div>
+      <ConductorSection settings={settings} update={update} />
     </div>
+  )
+}
+
+/** The tiny local instruction model: one switch, GPU choice, and a live status line. */
+function ConductorSection({ settings, update }: { settings: AppSettings; update: (patch: Partial<AppSettings>) => Promise<void> }) {
+  const [status, setStatus] = useState<ConductorStatus | null>(null)
+  useEffect(() => {
+    let alive = true
+    const refresh = () => void window.ventriee.conductorStatus().then((s) => { if (alive) setStatus(s) })
+    refresh()
+    const t = setInterval(refresh, 4000)
+    return () => { alive = false; clearInterval(t) }
+  }, [])
+
+  const line = status
+    ? !status.available
+      ? `Unavailable: ${status.reason ?? 'no model file'}`
+      : status.loaded
+        ? `Model loaded · ${status.rssMbAfter ?? '?'} MB · ${status.tokensPerSec != null ? `${status.tokensPerSec.toFixed(1)} tok/s` : 'idle'}`
+        : 'Model file present; loads on first use'
+    : '…'
+
+  return (
+    <>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Built-in conductor</div>
+          <div className="kv-row-sub">A tiny model on this machine that plans tasks, routes them and keeps a run alive when every engine fails. It never writes code.</div>
+        </div>
+        <Switch on={settings.conductorEnabled !== false} onClick={() => void update({ conductorEnabled: settings.conductorEnabled === false })} label="Built-in conductor" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">GPU acceleration</div>
+          <div className="kv-row-sub">Off keeps the conductor CPU-only and light on memory; Auto uses the GPU when this Mac or PC has one.</div>
+        </div>
+        <select
+          className="select w-sm"
+          value={settings.conductorGpu}
+          onChange={(e) => void update({ conductorGpu: e.target.value as AppSettings['conductorGpu'] })}
+        >
+          <option value="off">Off (CPU)</option>
+          <option value="auto">Auto</option>
+        </select>
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Status</div>
+          <div className="kv-row-sub">{line}</div>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -1053,7 +1181,7 @@ function DataTab() {
       <div className="section-label">Updates</div>
       <div className="kv-row">
         <div className="kv-row-main">
-          <div className="kv-row-title">Ventriee Studios {update?.current ?? ''}</div>
+          <div className="kv-row-title">Ventriee {update?.current ?? ''}</div>
           <div className="kv-row-sub" role="status">{update ? statusText[update.status] : 'Loading…'} Updating never touches your projects, settings or sign-in; the studio database is backed up before a new version changes it.</div>
         </div>
         {update?.status === 'ready' ? <button className="btn primary" onClick={() => void installUpdate()}>Restart to update</button>

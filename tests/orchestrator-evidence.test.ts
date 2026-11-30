@@ -48,7 +48,6 @@ function orchestrator(): Orchestrator {
     creds: new Credentials(store.db),
     emit: new EventEmitter(),
     notify: () => {},
-    isProjectOpen: () => false,
     models: () => [],
     providerConfigs: () => []
   })

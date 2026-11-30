@@ -40,7 +40,7 @@ describe('local error log', () => {
   it('prefills a GitHub issue the owner reviews before posting', () => {
     const url = new URL(issueUrl('o/r', '1.2.3', 'win32 x64', 'boom'))
     expect(url.pathname).toBe('/o/r/issues/new')
-    expect(url.searchParams.get('body')).toContain('Ventriee Studios 1.2.3 on win32 x64')
+    expect(url.searchParams.get('body')).toContain('Ventriee 1.2.3 on win32 x64')
     expect(url.searchParams.get('body')).toContain('boom')
   })
 })

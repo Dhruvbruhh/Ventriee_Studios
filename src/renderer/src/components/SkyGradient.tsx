@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // "Blossom sky", a live WebGL canvas exported from the FeralUI gradient builder (feralui.dev),
 // pinned behind the whole window. Without WebGL the CSS gradient of the same stops shows instead.
-const STOPS = ['#FFEFF6', '#F2C4DC', '#C9A6E8', '#7E8FD0']
-const TONES = { main: [0.9490196078431372, 0.7686274509803922, 0.8627450980392157], low: [0.49411764705882355, 0.5607843137254902, 0.8156862745098039], mid: [0.788235294117647, 0.6509803921568628, 0.9098039215686274], high: [1, 0.9372549019607843, 0.9647058823529412] }
+const LIGHT_STOPS = ['#FFEFF6', '#F2C4DC', '#C9A6E8', '#7E8FD0']
+const LIGHT_TONES = { main: [0.9490196078431372, 0.7686274509803922, 0.8627450980392157], low: [0.49411764705882355, 0.5607843137254902, 0.8156862745098039], mid: [0.788235294117647, 0.6509803921568628, 0.9098039215686274], high: [1, 0.9372549019607843, 0.9647058823529412] }
+const DARK_STOPS = ['#291f3d', '#1b1426', '#221a35', '#2b2445']
+const DARK_TONES = { main: [0.1059, 0.0784, 0.149], low: [0.1608, 0.1216, 0.2392], mid: [0.1333, 0.102, 0.2078], high: [0.1686, 0.1412, 0.2706] }
 const VERTEX_SHADER = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'
 const FRAGMENT_SHADER = `precision highp float;
 uniform vec2 u_res;
@@ -145,6 +147,17 @@ function compile(gl: WebGLRenderingContext, kind: number, source: string): WebGL
 export function SkyGradient() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const grainRef = useRef<HTMLDivElement>(null)
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  // The sky follows the theme (light pink or dark violet) so dark mode isn't a
+  // bright backdrop behind dark glass.
+  useEffect(() => {
+    const root = document.documentElement
+    const observer = new MutationObserver(() => setDark(root.dataset.theme === 'dark'))
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  const STOPS = dark ? DARK_STOPS : LIGHT_STOPS
+  const TONES = dark ? DARK_TONES : LIGHT_TONES
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -265,7 +278,7 @@ export function SkyGradient() {
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
     }
-  }, [])
+  }, [TONES])
 
   return (
     <div className="sky-bg" aria-hidden="true" style={{ background: `linear-gradient(180deg, ${STOPS.join(', ')})` }}>

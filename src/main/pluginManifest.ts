@@ -64,7 +64,7 @@ export function readManifest(root: string, appVersion: string): { manifest: Plug
   const version = str(raw.version, 20)
   if (!SEMVER.test(version)) throw new Error('The plugin version must look like 1.2.3')
   const minAppVersion = str(raw.minAppVersion, 20)
-  if (minAppVersion && compareVersions(appVersion, minAppVersion) < 0) throw new Error(`Needs Ventriee Studios ${minAppVersion} or newer (this is ${appVersion})`)
+  if (minAppVersion && compareVersions(appVersion, minAppVersion) < 0) throw new Error(`Needs Ventriee ${minAppVersion} or newer (this is ${appVersion})`)
   const errors: string[] = []
   const c = raw.contributes ?? {}
 

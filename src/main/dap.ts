@@ -158,7 +158,7 @@ export class DapSession implements Debugger {
         child.stdout?.on('data', (d: Buffer) => this.emit({ type: 'output', text: d.toString() }))
       } else child.stdout?.on('data', onData)
     }
-    await Promise.race([died, this.request('initialize', { clientID: 'ventriee', clientName: 'Ventriee Studios', adapterID: this.spec.id, pathFormat: 'path', linesStartAt1: true, columnsStartAt1: true, supportsVariableType: true, supportsRunInTerminalRequest: false, locale: 'en' })])
+    await Promise.race([died, this.request('initialize', { clientID: 'ventriee', clientName: 'Ventriee', adapterID: this.spec.id, pathFormat: 'path', linesStartAt1: true, columnsStartAt1: true, supportsVariableType: true, supportsRunInTerminalRequest: false, locale: 'en' })])
     // Many adapters answer launch only after configurationDone, so send it without waiting.
     const launched = this.request(String(args.request ?? 'launch') === 'attach' ? 'attach' : 'launch', args, 60_000)
     launched.catch(() => {})

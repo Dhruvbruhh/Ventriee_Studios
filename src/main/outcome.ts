@@ -12,6 +12,12 @@ export interface OutcomeInput {
   skipped: string[]
   /** Where the owner can see the result: a preview URL or the project folder. */
   where: string
+  /** R11: forecast against what the run actually cost, so the estimate is checkable. */
+  forecast?: string | null
+  /** R18: what the post-delivery check-and-repair pass found. */
+  repair?: string | null
+  /** R21: the read-only background checks, summarised for the chat rather than a new screen. */
+  checks?: string | null
 }
 
 const CAP = 6
@@ -35,5 +41,8 @@ export function outcomeReport(input: OutcomeInput): string {
   }
   if (input.where) lines.push(`\nSee it: ${input.where}`)
   if (input.skipped.length) lines.push(`\nSkipped: ${input.skipped.join('; ')}`)
+  if (input.forecast) lines.push(`\n${input.forecast}`)
+  if (input.repair) lines.push(`\n${input.repair}`)
+  if (input.checks) lines.push(`\n${input.checks}`)
   return lines.join('\n')
 }

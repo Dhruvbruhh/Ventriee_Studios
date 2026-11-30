@@ -10,7 +10,7 @@ import { CloudSync } from './cloud/sync'
 import { RemoteControl, ownsAttachedDevice, resolveRemoteProject, type Capability } from './remote'
 import { FileService, workspacePath } from './files'
 import { GitService } from './git'
-import type { TextFile, GitAction } from '../shared/workspace'
+import type { TextFile, GitAction, SearchOptions } from '../shared/workspace'
 import { registerRendererProtocol } from './renderer-protocol'
 import { supabaseUrl, supabaseKey, originOf, RENDERER_ORIGIN, RENDERER_SCHEME } from '../shared/auth-config'
 import { Store, newId } from './store'
@@ -19,7 +19,10 @@ import { MemoryService } from './memory'
 import { SkillService } from './skills'
 import { PreviewService } from './preview'
 import { Orchestrator } from './orchestrator'
+import { Conductor } from './conductor'
 import { foldClarifications } from './clarify'
+import { runAutopilot, autopilotLine, autopilotAction } from './autopilot'
+import { guessIntent } from './intent'
 import { PlanningService } from './planning'
 import { isInside } from './paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
@@ -61,6 +64,11 @@ import { listResources } from './resources'
 import { parseManifest, toManifest } from '../shared/agents'
 import { parseProviderManifest, parseWorkflowManifest, providersToManifest, workflowsToManifest } from '../shared/manifests'
 import { scanProject } from './securityScan'
+import { scanComplianceProject } from './complianceScan'
+import { runA11yAudit } from './a11yAudit'
+import { isJurisdiction } from '../shared/compliance'
+import { runMediaJob, mediaWriter, type MediaDeps } from './media'
+import { mediaProviders, MEDIA_ADAPTERS, type MediaJobRequest } from '../shared/media'
 import { RemoteJobs, E2BProvider } from './remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './workflows'
 import { BrowserAutomation } from './browserAutomation'
@@ -75,7 +83,6 @@ import type {
   Agent,
   AppSettings,
   AssignPromptInput,
-  ChatMessage,
   CreateAgentInput,
   EngineKind,
   MemoryDoc,
@@ -83,6 +90,7 @@ import type {
   ModelPrefs,
   Project,
   PromptDoc,
+  AutopilotView,
   ProviderConfig,
   ProviderStatus,
   SessionRecord,
@@ -138,6 +146,7 @@ let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
 let orchestrator: Orchestrator
+let conductor: Conductor
 let planning: PlanningService
 let checkpoints: CheckpointService
 const updater = new Updater(
@@ -151,7 +160,8 @@ let lastModels: ModelOption[] = []
 const isDev = !app.isPackaged
 
 // Isolated profile for automated runs, so tests never touch the owner's data.
-if (process.env.VENTRIEE_USERDATA) app.setPath('userData', process.env.VENTRIEE_USERDATA)
+// The data folder keeps its old name so renaming the product never loses projects.
+app.setPath('userData', process.env.VENTRIEE_USERDATA || join(app.getPath('appData'), 'ventriee-studios'))
 
 const rendererUrl = isDev && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : `${RENDERER_ORIGIN}/`
 const rendererOrigin = originOf(rendererUrl)!
@@ -222,6 +232,20 @@ function projectOf(event: Electron.IpcMainInvokeEvent): string | null {
   return win ? windowProject(win) : store.activeProjectId()
 }
 
+/** The project with this id, or a refusal. Every handler that needs one must have it. */
+function projectFor(id: string): Project {
+  const project = store.project(id)
+  if (!project) throw new Error('Project not found')
+  return project
+}
+
+/** The one place a project is brought up: memory, roster and preview follow it. */
+function activateProject(project: Project) {
+  memory.bootstrap(project)
+  orchestrator.ensureRoster(project)
+  preview.rescan(project)
+}
+
 function snapshotFor(projectId: string | null) {
   const project = projectId ? store.project(projectId) : null
   const previewState = preview.get(project?.id ?? null, project?.path)
@@ -281,10 +305,10 @@ function refreshTray() {
   const open = [...windows.values()].filter((w) => !w.win.isDestroyed())
   const running = store && auth.hasSession() ? store.projects().filter((p) => store.runningJob(p.id)).length : 0
   tray.setToolTip(
-    `Ventriee Studios — ${open.length} window${open.length === 1 ? '' : 's'}${running ? `, ${running} running` : ''}`
+    `Ventriee — ${open.length} window${open.length === 1 ? '' : 's'}${running ? `, ${running} running` : ''}`
   )
   const menu = Menu.buildFromTemplate([
-    { label: 'Ventriee Studios', enabled: false },
+    { label: 'Ventriee', enabled: false },
     { type: 'separator' },
     ...open.map(({ win }, index) => ({
       label: `${auth.session(win.webContents.id) ? store.project(windowProject(win) ?? '')?.name ?? 'No project' : 'Sign in'}${index === 0 ? '  (1)' : ''}`,
@@ -331,7 +355,9 @@ function createWindow(projectId?: string) {
     show: false,
     backgroundColor: '#14161a',
     icon: windowIcon,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // No separate OS title bar: the app's own top bar is the drag area; Windows/Linux keep their buttons overlaid on it.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#c9c2d6', height: 54 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       // The preload only touches electron APIs (contextBridge + ipcRenderer), so the
@@ -392,8 +418,7 @@ function registerIpc() {
   tests = new TestService(files)
   const projectRoot = (event: Electron.IpcMainInvokeEvent, id: string) => {
     if (id !== projectOf(event)) throw new Error('Select this project before editing its files')
-    const project = store.project(id)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(id)
     return project.path
   }
   const handle = (channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
@@ -405,13 +430,31 @@ function registerIpc() {
       return listener(event, ...args)
     })
   }
+  /** One manifest file from a save dialog, or null when the owner cancels. */
+  const saveManifest = async (event: Electron.IpcMainInvokeEvent, defaultPath: string, name: string, manifest: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath, filters: [{ name, extensions: ['json'] }] })
+    if (result.canceled || !result.filePath) return null
+    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
+    return result.filePath
+  }
+  /** One JSON file from an open dialog, parsed, or null when the owner cancels. */
+  const readManifest = async (event: Electron.IpcMainInvokeEvent, name: string, tooLarge: string): Promise<unknown | null> => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name, extensions: ['json'] }] })
+    const file = result.canceled ? null : result.filePaths[0]
+    if (!file) return null
+    if (statSync(file).size > 2_000_000) throw new Error(tooLarge)
+    try { return JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+  }
   handle(IPC.filesList, (event, id: string, path = '') => files.list(projectRoot(event, id), path))
   handle(IPC.filesFind, (event, id: string, query: string) => files.find(projectRoot(event, id), query))
   handle(IPC.toolsFormat, (event, id: string, path: string, text: string) => prettierFormat(projectRoot(event, id), path, String(text)))
   handle(IPC.editorConfig, (event, id: string, path: string) => { const root = projectRoot(event, id); return editorConfigFor(root, workspacePath(root, path)) })
   handle(IPC.toolsLint, (event, id: string, path: string, text: string) => eslintFile(projectRoot(event, id), path, String(text)))
   handle(IPC.projectTypes, (event, id: string) => projectTypes(projectRoot(event, id), files))
-  handle(IPC.filesSearch, (event, id: string, query: string, caseSensitive: boolean) => files.search(projectRoot(event, id), query, caseSensitive === true))
+  handle(IPC.filesSearch, (event, id: string, query: string, options?: SearchOptions) => files.search(projectRoot(event, id), query, options))
+  handle(IPC.filesReplaceAll, (event, id: string, query: string, replacement: string, options?: SearchOptions) => files.replaceAll(projectRoot(event, id), query, replacement, options))
   handle(IPC.updateState, () => updater.state)
   handle(IPC.updateCheck, () => updater.check())
   handle(IPC.updateInstall, () => updater.install())
@@ -561,20 +604,11 @@ function registerIpc() {
   handle(IPC.agentDepartmentsSave, (_e, departments: unknown) => store.saveDepartments(departments))
   handle(IPC.agentExport, async (event, pick: { role?: unknown; department?: unknown }) => {
     const manifest = toManifest(store.agentCatalogue(), { role: typeof pick?.role === 'string' ? pick.role : undefined, department: typeof pick?.department === 'string' ? pick.department : undefined })
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: `${pick?.role ?? pick?.department ?? 'agents'}.agents.json`, filters: [{ name: 'Agent manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, `${pick?.role ?? pick?.department ?? 'agents'}.agents.json`, 'Agent manifest', manifest)
   })
   handle(IPC.agentImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Agent manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be an agent manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Agent manifest', 'That file is too large to be an agent manifest')
+    if (raw === null) return null
     const parsed = parseManifest(raw, { skills: skills.scan().map((s) => s.id), mcpServers: store.settings().mcpServers.map((s) => s.name) })
     store.importAgents(parsed)
     debouncedNotify()
@@ -582,20 +616,11 @@ function registerIpc() {
   })
   handle(IPC.workflowExport, async (event) => {
     const manifest = workflowsToManifest(store.workflows().map((w) => ({ name: w.name, nodes: w.nodes, edges: w.edges, scheduleMinutes: w.scheduleMinutes })))
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: 'workflows.manifest.json', filters: [{ name: 'Workflow manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, 'workflows.manifest.json', 'Workflow manifest', manifest)
   })
   handle(IPC.workflowImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Workflow manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be a workflow manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Workflow manifest', 'That file is too large to be a workflow manifest')
+    if (raw === null) return null
     const parsed = parseWorkflowManifest(raw)
     for (const wf of parsed) store.saveWorkflow({ ...wf, enabled: false })
     debouncedNotify()
@@ -603,20 +628,11 @@ function registerIpc() {
   })
   handle(IPC.providerExport, async (event) => {
     const manifest = providersToManifest(store.providers().map((p) => ({ label: p.label, kind: p.kind, engine: p.engine, baseUrl: p.baseUrl, models: p.models })))
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showSaveDialog(parent ?? undefined!, { defaultPath: 'providers.manifest.json', filters: [{ name: 'Provider manifest', extensions: ['json'] }] })
-    if (result.canceled || !result.filePath) return null
-    writeFileSync(result.filePath, JSON.stringify(manifest, null, 2))
-    return result.filePath
+    return saveManifest(event, 'providers.manifest.json', 'Provider manifest', manifest)
   })
   handle(IPC.providerImport, async (event) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Provider manifest', extensions: ['json'] }] })
-    const file = result.canceled ? null : result.filePaths[0]
-    if (!file) return null
-    if (statSync(file).size > 2_000_000) throw new Error('That file is too large to be a provider manifest')
-    let raw: unknown
-    try { raw = JSON.parse(readFileSync(file, 'utf8')) } catch { throw new Error('That file is not valid JSON') }
+    const raw = await readManifest(event, 'Provider manifest', 'That file is too large to be a provider manifest')
+    if (raw === null) return null
     const parsed = parseProviderManifest(raw)
     for (const entry of parsed) {
       store.addProvider({ id: newId('prv'), label: entry.label, kind: entry.kind, engine: entry.engine, baseUrl: entry.baseUrl || defaultEndpoint(entry.engine), models: entry.models, createdAt: Date.now() })
@@ -630,6 +646,39 @@ function registerIpc() {
     const project = store.project(String(projectId))
     if (!project) throw new Error('Open a project before scanning it')
     return scanProject(project.path)
+  })
+  handle(IPC.complianceScan, async (_e, projectId: string) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before screening it')
+    return scanComplianceProject(project.path, isJurisdiction(project.jurisdiction) ? project.jurisdiction : null)
+  })
+  // Media production costs money per output and uploads the brief to a provider,
+  // so both go through the same spending cap as any other paid work.
+  const mediaKey = (envName: string) => {
+    if (envName === 'OPENAI_API_KEY') return creds.get('api-openai')
+    // Video providers are not engines, so their key lives in process env only.
+    return process.env[envName]?.trim() || null
+  }
+  const mediaDeps = (): MediaDeps => ({ key: mediaKey, write: mediaWriter })
+  handle(IPC.mediaProviders, () => mediaProviders(Object.fromEntries(MEDIA_ADAPTERS.flatMap((a) => (a.envKey ? [[a.envKey, mediaKey(a.envKey) ?? undefined]] : [])))))
+  // Accessibility is read-only on the rendered page, so it needs no spending cap or approval.
+  handle(IPC.a11yAudit, async (_e, projectId: string) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before auditing it')
+    // An audit is only meaningful against a page that is actually served.
+    const state = preview.stateForProject(project)
+    return runA11yAudit(browser, state.url ?? '')
+  })
+  handle(IPC.mediaBrief, async (_e, projectId: string, job: MediaJobRequest) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project first')
+    return runMediaJob(project.path, job, mediaDeps(), { dryRun: true })
+  })
+  handle(IPC.mediaGenerate, async (_e, projectId: string, job: MediaJobRequest) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project first')
+    capCheck(project.id)
+    return runMediaJob(project.path, job, mediaDeps())
   })
   handle(IPC.mcpSearch,(_e, query: string, cursor?: string) => searchRegistry(String(query ?? ''), typeof cursor === 'string' ? cursor : ''))
   handle(IPC.mcpInstall, (_e, server: RegistryServer, option: number, values: Record<string, string>) => {
@@ -655,7 +704,7 @@ function registerIpc() {
   handle(IPC.workflowList, () => store.workflows())
   handle(IPC.workflowSave, (_e, input: Partial<Workflow> & { name: string }) => {
     if (!String(input?.name ?? '').trim()) throw new Error('Give the workflow a name')
-    if (input.projectId && !store.project(input.projectId)) throw new Error('Project not found')
+    if (input.projectId) projectFor(input.projectId)
     const saved = store.saveWorkflow({ ...input, name: String(input.name).trim().slice(0, 80) })
     syncWorkflowTriggers()
     return saved
@@ -680,11 +729,13 @@ function registerIpc() {
   handle(IPC.browserClose, () => browser.close())
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
-  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string) => {
+  handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string, cwd?: string) => {
     const sender = event.sender
     const send = (channel: string, payload: unknown) => { if (!sender.isDestroyed()) sender.send(channel, payload) }
     const project = store.project(id)
-    return terminals.open(sender.id, projectRoot(event, id), cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
+    const root = projectRoot(event, id)
+    const dir = typeof cwd === 'string' && cwd ? workspacePath(root, cwd) : root
+    return terminals.open(sender.id, dir, cols, rows, (term, data) => send(IPC.termData, { id: term, data }), (term, code) => send(IPC.termExit, { id: term, code }), typeof shell === 'string' ? shell : undefined, project?.envVars)
   })
   handle(IPC.termWrite, (event, id: string, data: string) => terminals.write(event.sender.id, id, data))
   handle(IPC.termResize, (event, id: string, cols: number, rows: number) => terminals.resize(event.sender.id, id, cols, rows))
@@ -758,7 +809,7 @@ function registerIpc() {
     const data = (await auth.syncedData()).ventrieeSync as { editorTheme?: unknown; iconTheme?: unknown; vimMode?: unknown; autoSave?: unknown; formatOnSave?: unknown; clickEffects?: unknown; keybindings?: unknown; extensions?: unknown; syncedAt?: number } | undefined
     if (!data) return null
     const keybindings = Array.isArray(data.keybindings) ? data.keybindings.filter((b): b is { key: string; command: string } => typeof b?.key === 'string' && typeof b?.command === 'string').slice(0, 500) : []
-    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === true, formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
+    store.saveSettings({ ...(typeof data.editorTheme === 'string' ? { editorTheme: data.editorTheme } : {}), ...(typeof data.iconTheme === 'string' ? { iconTheme: data.iconTheme } : {}), vimMode: data.vimMode === true, autoSave: data.autoSave === 'afterDelay' ? 'afterDelay' : 'off', formatOnSave: data.formatOnSave === true, clickEffects: data.clickEffects === true, keybindings })
     debouncedNotify()
     const have = new Set(extensions.list().map((e) => e.id))
     return { syncedAt: Number(data.syncedAt ?? 0), missingExtensions: (Array.isArray(data.extensions) ? data.extensions : []).filter((x): x is string => typeof x === 'string' && !have.has(x)).slice(0, 100) }
@@ -847,6 +898,7 @@ function registerIpc() {
     const commands = device ? await cloud.listCommands({ deviceId: device.id, limit: 20 }).catch(() => []) : []
     return { device, enabled, commands }
   })
+  handle(IPC.conductorStatus, () => conductor.status())
   handle(IPC.remoteSetEnabled, async (event, on: boolean) => {
     const session = auth.requireSession(event.sender.id)
     if (!ownsAttachedDevice(session.userId, remoteUserId)) throw new Error('Not signed in as this device\u2019s owner')
@@ -905,9 +957,7 @@ function registerIpc() {
     // The window that created it switches to it; other windows keep theirs.
     const entry = windows.get(event.sender.id)
     if (entry) entry.projectId = project.id
-    memory.bootstrap(project)
-    orchestrator.ensureRoster(project, creds)
-    preview.rescan(project)
+    activateProject(project)
     await refreshProviders()
     debouncedNotify()
     return project
@@ -919,6 +969,31 @@ function registerIpc() {
     return result.canceled ? null : result.filePaths[0] ?? null
   })
 
+  handle(IPC.cloneProject, async (event, input: { url: string; parent: string }) => {
+    const url = input.url.trim()
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^git@/.test(url)) throw new Error('That does not look like a git repository URL.')
+    const parent = input.parent.trim()
+    if (!parent) throw new Error('Pick a folder to clone the repository into.')
+    if (!existsSync(parent)) mkdirSync(parent, { recursive: true })
+    const name = (url.replace(/\/$/, '').split('/').pop() || 'repo').replace(/\.git$/, '')
+    const dest = join(parent, name)
+    await new Promise<void>((resolve, reject) => {
+      execFile('git', ['clone', '--depth', '1', '--', url, dest], { windowsHide: true, timeout: 300_000 }, (err, _out, stderr) => {
+        if (err) reject(new Error(`git clone failed: ${String(stderr || err.message).trim().split('\n').at(-1)}`))
+        else resolve()
+      })
+    })
+    const orgId = auth.session(event.sender.id)?.activeOrgId ?? null
+    const project = store.createProject({ name, path: dest, description: `Cloned from ${url}`, clientId: null, orgId })
+    store.setActiveProject(project.id)
+    const entry = windows.get(event.sender.id)
+    if (entry) entry.projectId = project.id
+    activateProject(project)
+    await refreshProviders()
+    debouncedNotify()
+    return project
+  })
+
   handle(IPC.selectProject, async (event, id: string) => {
     store.setActiveProject(id)
     // The window that asked switches project; other windows keep theirs.
@@ -926,20 +1001,13 @@ function registerIpc() {
     const entry = win ? windows.get(win.webContents.id) : null
     if (entry) entry.projectId = id
     const project = store.project(id)
-    if (project) {
-      memory.bootstrap(project)
-      orchestrator.ensureRoster(project, creds)
-      preview.rescan(project)
-    }
+    if (project) activateProject(project)
     debouncedNotify()
   })
 
   handle(IPC.openProjectWindow, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
-    memory.bootstrap(project)
-    orchestrator.ensureRoster(project, creds)
-    preview.rescan(project)
+    const project = projectFor(projectId)
+    activateProject(project)
     createWindow(projectId)
     debouncedNotify()
   })
@@ -1022,8 +1090,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewStart, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     // The owner clicked Start: from now on this project's dev script may auto-start
     // on open. Until this kv flag exists, rescan shows the manual state instead.
     store.db.kvSet(`preview:autoapproved:${projectId}`, '1')
@@ -1033,8 +1100,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewInstall, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     const state = await preview.install(project)
     debouncedNotify()
     return state
@@ -1048,8 +1114,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewRefresh, async (_e, projectId: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     preview.rescan(project)
     const state = preview.stateForProject(project)
     debouncedNotify()
@@ -1057,8 +1122,7 @@ function registerIpc() {
   })
 
   handle(IPC.previewArtifact, async (_e, projectId: string, path: string) => {
-    const project = store.project(projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(projectId)
     return preview.readArtifact(project, path)
   })
 
@@ -1098,6 +1162,68 @@ function registerIpc() {
     } finally {
       clearTimeout(timer)
     }
+  })
+
+  // Autopilot (R12): one message runs the whole pre-build chain. Named steps first, so the
+  // IPC handlers and the sequencer call exactly the same functions.
+  const autopilotClarify = (projectId: string, brief: string) => orchestrator.clarify(projectId, brief)
+  const autopilotCreatePrompt = async (projectId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
+    const project = projectFor(projectId)
+    const doc = await planning.createPrompt(project, choice)
+    debouncedNotify()
+    return doc
+  }
+  const autopilotEnhance = async (projectId: string, promptId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
+    const project = projectFor(projectId)
+    const s = store.settings()
+    const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : choice
+    const doc = await planning.enhancePrompt(project, promptId, optimizer)
+    debouncedNotify()
+    return doc
+  }
+  const autopilotAssign = async (projectId: string, promptId: string) => {
+    // The planner's own build path: it splits the brief, picks roles and models, forecasts
+    // the cost and refuses over budget before anything is queued.
+    const result = await orchestrator.assignPrompt({ projectId, promptId, mode: 'orchestrator' })
+    debouncedNotify()
+    return result
+  }
+
+  /** The brief autopilot plans from: what the owner just said, plus the earlier ask so a short follow-up still has a subject. */
+  const autopilotBrief = (projectId: string, text: string): string => {
+    const said = text.trim()
+    const earlier = store.chatMessages(projectId).filter((m) => m.role === 'owner' && m.content.trim() && m.content.trim() !== said)
+    const first = earlier[0]
+    return first ? `${said}\n\nAsked earlier: ${first.content.slice(0, 600)}` : said
+  }
+
+  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView> => {
+    const project = projectFor(input.projectId)
+    // A question is answered in the chat; it is not a build request, so nothing is planned.
+    const intent = guessIntent(input.text)
+    if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
+    capCheck(project.id)
+    await refreshProviders()
+    // A report of something broken is planned for repair, not for a second build of it.
+    const brief = autopilotAction(intent) === 'fix' ? `${autopilotBrief(project.id, input.text)}\n\nWhat to do: fix the reported problem in the existing project. Do not rebuild it.` : autopilotBrief(project.id, input.text)
+    let taskCount = 0
+    const result = await runAutopilot<PromptDoc>(
+      {
+        clarify: () => autopilotClarify(project.id, brief),
+        createPrompt: () => autopilotCreatePrompt(project.id, input),
+        enhance: (doc) => autopilotEnhance(project.id, doc.id, input),
+        assign: async (doc) => {
+          taskCount = (await autopilotAssign(project.id, doc.id)).taskCount
+          return doc
+        },
+        report: () => debouncedNotify()
+      },
+      { brief }
+    )
+    const line = autopilotLine(result)
+    if (result.reason === 'questions') return { reason: 'questions', line, questions: result.questions, brief }
+    if (result.reason === 'error') return { reason: 'error', line, questions: [], brief }
+    return { reason: 'done', line, questions: [], brief, taskCount }
   })
 
   handle(IPC.stopRun, async (_e, projectId: string) => {
@@ -1328,7 +1454,7 @@ function registerIpc() {
 
   // ---------------------------------------------------------------- planning
   handle(IPC.chatSessionNew, (_e, projectId: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     store.createConversation(projectId)
     debouncedNotify()
   })
@@ -1337,7 +1463,7 @@ function registerIpc() {
     debouncedNotify()
   })
   handle(IPC.chatBranch, (_e, projectId: string, messageId: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     const branched = store.branchConversation(projectId, messageId)
     debouncedNotify()
     return branched
@@ -1352,7 +1478,7 @@ function registerIpc() {
     debouncedNotify()
   })
   handle(IPC.chatExport, async (event, projectId: string, conversationId?: string) => {
-    if (!store.project(projectId)) throw new Error('Project not found')
+    projectFor(projectId)
     const { title, messages } = store.exportConversation(projectId, typeof conversationId === 'string' ? conversationId : undefined)
     if (!messages.length) throw new Error('This session has no messages to export yet')
     const parent = BrowserWindow.fromWebContents(event.sender)
@@ -1365,8 +1491,7 @@ function registerIpc() {
     return result.filePath
   })
   handle(IPC.chatSend, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; images?: string[]; replaceFrom?: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     capCheck(project.id)
     const result = await planning.sendChat(project, input.text, input, attachmentPaths(project.path, input.images), typeof input.replaceFrom === 'string' ? input.replaceFrom : undefined)
     debouncedNotify()
@@ -1374,16 +1499,14 @@ function registerIpc() {
   })
 
   handle(IPC.promptCreate, async (_e, input: { projectId: string; engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const doc = await planning.createPrompt(project, input)
     debouncedNotify()
     return doc
   })
 
   handle(IPC.promptEnhance, async (_e, input: { projectId: string; promptId: string; engine: EngineKind; model: string; endpoint: string }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const s = store.settings()
     const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : input
     const doc = await planning.enhancePrompt(project, input.promptId, optimizer)
@@ -1392,8 +1515,7 @@ function registerIpc() {
   })
 
   handle(IPC.promptSave, async (_e, input: { projectId: string; promptId: string; body: string; source: 'edited' | 'restored' }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     if (!input.body.trim()) throw new Error('A prompt cannot be saved empty')
     const doc = planning.savePromptEdit(project, { id: input.promptId, body: input.body, source: input.source })
     debouncedNotify()
@@ -1406,17 +1528,24 @@ function registerIpc() {
     return result
   })
 
+  // Pre-dispatch forecast: read-only, so the plan card can show the number and
+  // the refusal before the owner commits. The dispatch path re-costs it anyway.
+  handle(IPC.costForecast, (_e, projectId: string, roles: string[]) => {
+    const project = store.project(String(projectId))
+    if (!project) throw new Error('Open a project before forecasting its cost')
+    return orchestrator.costForecast(project.id, Array.isArray(roles) ? roles.map(String) : [])
+  })
+
   /**
    * Advisor side-chat: answers on the planner engine, with a summary of the
    * current project so it can give concrete improvement advice.
    */
   handle(IPC.chatAdvisor, async (_e, input: { projectId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; images?: string[] }) => {
-    const project = store.project(input.projectId)
-    if (!project) throw new Error('Project not found')
+    const project = projectFor(input.projectId)
     const tasks = store.tasks(project.id).slice(-12).map((t) => `- [${t.status}] ${t.title} (${t.role}${t.attempts ? `, attempt ${t.attempts}` : ''})`)
     const latestPrompt = store.prompts(project.id).at(-1)
     const job = store.runningJob(project.id)
-    const system = `You are the side chat inside Ventriee Studios, a local multi-agent AI studio. The owner can talk to you about anything: what to build or do next, ideas, how something works, or general questions. You also know the state of their current project "${project.name}" (${project.description || 'no description'}) and can advise on prompts, splitting tasks, choosing models or reading failures. Be concrete and brief. You cannot start work or change files; say so if asked. Do not invent credentials or claim things ran that did not.
+    const system = `You are the side chat inside Ventriee, a local multi-agent AI studio. The owner can talk to you about anything: what to build or do next, ideas, how something works, or general questions. You also know the state of their current project "${project.name}" (${project.description || 'no description'}) and can advise on prompts, splitting tasks, choosing models or reading failures. Be concrete and brief. You cannot start work or change files; say so if asked. Do not invent credentials or claim things ran that did not.
 
 Current project state:
 - Active run: ${job ? 'running' : 'none'}
@@ -1521,8 +1650,6 @@ Answer the owner's question directly.`
     return result
   })
 }
-
-let patchAgentShape: unknown
 
 /** Renderer-supplied paths must sit inside an authorized project workspace. */
 function isSafePath(target: string) {
@@ -1816,20 +1943,30 @@ function bootstrapData() {
   if (activeProject) preview.rescan(activeProject)
 
   const worktrees = new WorktreeService(userData)
+  conductor = new Conductor({
+    modelPath: () => join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'models', 'conductor.gguf'),
+    gpu: () => store.settings().conductorGpu
+  })
   orchestrator = new Orchestrator({
     store,
     memory,
     creds,
     emit: bus,
     notify: debouncedNotify,
-    isProjectOpen: () => true,
+    conductor,
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
-    browser
+    browser,
+    a11yAudit: (id) => {
+      const p = store.project(id)
+      const s = p ? preview.stateForProject(p) : null
+      const url = s?.status === 'ready' || s?.status === 'external' ? s.url : null
+      return runA11yAudit(browser, url ?? '')
+    }
   })
 
   // Mark anything that was mid-flight at shutdown, so the UI never shows a stale spinner.
@@ -1868,7 +2005,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     // Opening the data failed (newer data, or a migration that could not finish): say so and stop before anything writes.
     const dataDir = app.getPath('userData')
-    dialog.showErrorBox('Ventriee Studios cannot open your data', `${(error as Error).message}\n\nYour data folder is ${dataDir}. Backups taken before each update are next to ventriee.db (ventriee.db.v<N>.bak).`)
+    dialog.showErrorBox('Ventriee cannot open your data', `${(error as Error).message}\n\nYour data folder is ${dataDir}. Backups taken before each update are next to ventriee.db (ventriee.db.v<N>.bak).`)
     app.quit()
     return
   }

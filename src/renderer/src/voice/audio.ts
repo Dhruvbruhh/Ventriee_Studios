@@ -1,4 +1,4 @@
-export interface VadOptions {
+interface VadOptions {
   frameMs: number
   /** Silence that ends a turn. */
   endSilenceMs: number

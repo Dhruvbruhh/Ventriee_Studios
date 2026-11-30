@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Db } from './db'
 import { builtinTemplates } from './roles'
 import { applyImport, checkDepartment, checkTemplate, mergeCatalogue, type AgentCatalogue, type AgentTemplate, type Department, type ParsedManifest, type StoredCatalogue } from '../shared/agents'
+import { isJurisdiction } from '../shared/compliance'
 import type {
   Agent,
   AppSettings,
@@ -10,7 +11,6 @@ import type {
   ChatMessage,
   ChatTemplate,
   Conversation,
-  EngineKind,
   Job,
   MemoryDoc,
   MemoryVersion,
@@ -64,11 +64,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   optimizerEngine: 'api-ollama',
   optimizerModel: '',
   optimizerEndpoint: '',
+  promptImprove: true,
+  promptImproveBudget: 700,
+  selfRepair: true,
+  selfRepairRounds: 3,
+  contextBudget: 6000,
   completionEngine: 'api-ollama',
   completionModel: '',
   editorTheme: 'ventriee',
   vimMode: false,
-  autoSave: false,
+  autoSave: 'off',
   formatOnSave: false,
   clickEffects: false,
   keybindings: [],
@@ -105,7 +110,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     stripeKey: '',
     e2bKey: ''
   },
-  simpleMode: false
+  simpleMode: false,
+  autopilot: true,
+  conductorEnabled: true,
+  conductorGpu: 'off'
 }
 
 export class Store {
@@ -198,6 +206,7 @@ export class Store {
       clientId: input.clientId ?? null,
       orgId: input.orgId ?? null,
       envVars: {},
+      jurisdiction: null,
       createdAt: now,
       updatedAt: now
     }
@@ -215,9 +224,11 @@ export class Store {
     const clientId = 'clientId' in patch ? patch.clientId : cur.clientId
     const orgId = 'orgId' in patch ? patch.orgId : cur.orgId
     const envVars = 'envVars' in patch ? validEnvVars(patch.envVars) : cur.envVars ?? {}
+    // An unrecognised value is stored as "unset" rather than echoed back as a real jurisdiction.
+    const jurisdiction = 'jurisdiction' in patch ? (isJurisdiction(patch.jurisdiction) ? patch.jurisdiction : null) : cur.jurisdiction ?? null
     this.db.run(
-      'UPDATE projects SET name=?, path=?, description=?, client_id=?, org_id=?, envVars=?, updatedAt=? WHERE id=?',
-      patch.name ?? cur.name, patch.path ?? cur.path, patch.description ?? cur.description, clientId ?? null, orgId ?? null, JSON.stringify(envVars), Date.now(), id
+      'UPDATE projects SET name=?, path=?, description=?, client_id=?, org_id=?, envVars=?, jurisdiction=?, updatedAt=? WHERE id=?',
+      patch.name ?? cur.name, patch.path ?? cur.path, patch.description ?? cur.description, clientId ?? null, orgId ?? null, JSON.stringify(envVars), jurisdiction, Date.now(), id
     )
     this.onChange?.('project', id)
   }
@@ -296,6 +307,7 @@ export class Store {
       routedBy: (r.routedBy as Task['routedBy']) ?? null,
       changedFiles: safeJson<NonNullable<Task['changedFiles']>>(r.changedFiles as string, []),
       difficulty: (r.difficulty as Task['difficulty']) ?? null,
+      reviewConfidence: r.reviewConfidence == null ? null : Number(r.reviewConfidence),
       skills: safeJson<string[]>(r.skills as string, [])
     }))
   }
@@ -324,10 +336,11 @@ export class Store {
     const n = { ...cur, ...patch, updatedAt: Date.now() }
     this.db.run(
       `UPDATE tasks SET parentId=?,title=?,description=?,acceptance=?,role=?,agentId=?,status=?,dependsOn=?,
-        output=?,review=?,attempts=?,phase=?,engine=?,model=?,endpoint=?,routedBy=?,changedFiles=?,updatedAt=? WHERE id=?`,
+        output=?,review=?,attempts=?,phase=?,engine=?,model=?,endpoint=?,routedBy=?,changedFiles=?,reviewConfidence=?,updatedAt=? WHERE id=?`,
       n.parentId, n.title, n.description, n.acceptance, n.role, n.agentId, n.status,
       JSON.stringify(n.dependsOn), n.output, n.review, n.attempts, n.phase,
-      n.engine ?? null, n.model ?? null, n.endpoint ?? null, n.routedBy ?? null, JSON.stringify(n.changedFiles ?? []), n.updatedAt, id
+      n.engine ?? null, n.model ?? null, n.endpoint ?? null, n.routedBy ?? null, JSON.stringify(n.changedFiles ?? []),
+      n.reviewConfidence ?? null, n.updatedAt, id
     )
     this.onChange?.('task', id)
   }
@@ -397,6 +410,12 @@ export class Store {
       'SELECT SUM(costUsd) AS total FROM sessions WHERE agentId = ?',
       agentId
     )
+    return Number(row?.total ?? 0)
+  }
+
+  /** Reported cost of one task; 0 when its engines reported none. */
+  taskCost(taskId: string): number {
+    const row = this.db.get<{ total: number | null }>('SELECT SUM(costUsd) AS total FROM sessions WHERE taskId = ?', taskId)
     return Number(row?.total ?? 0)
   }
 
@@ -1214,7 +1233,14 @@ function safeJson<T>(raw: string, fallback: T): T {
 type ProjectRow = Omit<Project, 'clientId' | 'orgId'> & { client_id?: string | null; org_id?: string | null; envVars?: string }
 
 function mapProject({ client_id, org_id, envVars, ...rest }: ProjectRow): Project {
-  return { ...rest, clientId: client_id ?? null, orgId: org_id ?? null, envVars: safeJson<Record<string, string>>(envVars as string, {}) }
+  return {
+    ...rest,
+    clientId: client_id ?? null,
+    orgId: org_id ?? null,
+    envVars: safeJson<Record<string, string>>(envVars as string, {}),
+    // A value written by a newer build, or typed by hand, is treated as unset rather than trusted.
+    jurisdiction: isJurisdiction(rest.jurisdiction) ? rest.jurisdiction : null
+  }
 }
 
 /** Terminal env vars: sane names, bounded size. Values are kept as typed. */

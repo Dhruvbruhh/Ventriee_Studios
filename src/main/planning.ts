@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { Store } from './store'
 import type { Credentials } from './credentials'
 import type { MemoryService } from './memory'
@@ -22,7 +21,7 @@ import { classifyIntent, protocolFor } from './intent'
  * the owner can edit, enhance, and hand to the orchestrator explicitly.
  */
 
-const CHAT_SYSTEM = `You are the planning partner inside Ventriee Studios, a software studio.
+const CHAT_SYSTEM = `You are the planning partner inside Ventriee, a software studio.
 
 The owner is describing something they want built. Your job in this conversation is to plan, not to build.
 
@@ -82,6 +81,11 @@ export class PlanningService {
     private notify: () => void,
     private emitChunk: (payload: { projectId: string; messageId: string; chunk: string }) => void
   ) {}
+
+  /** The engine/model/endpoint triple every call in this class sends, one endpoint default included. */
+  private engine(choice: { engine: EngineKind; model: string; endpoint: string }) {
+    return { engine: choice.engine, model: choice.model, endpoint: choice.endpoint || defaultEndpoint(choice.engine) }
+  }
 
   private secrets(): string[] {
     return this.creds.secretValues()
@@ -144,9 +148,7 @@ export class PlanningService {
     if (this.store.settings().clarifyBrief) {
       const intent = await classifyIntent(async (input) => {
         const r = await runEngine({
-          engine: choice.engine,
-          model: choice.model,
-          endpoint: choice.endpoint || defaultEndpoint(choice.engine),
+          ...this.engine(choice),
           system: input.system,
           prompt: input.prompt,
           maxTokens: input.maxTokens,
@@ -161,9 +163,7 @@ export class PlanningService {
     let text2 = ''
     const result = await runEngine(
       {
-        engine: choice.engine,
-        model: choice.model,
-        endpoint: choice.endpoint || defaultEndpoint(choice.engine),
+        ...this.engine(choice),
         system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
         prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
         images,
@@ -209,9 +209,7 @@ export class PlanningService {
 
     const result = await runEngine(
       {
-        engine: choice.engine,
-        model: choice.model,
-        endpoint: choice.endpoint || defaultEndpoint(choice.engine),
+        ...this.engine(choice),
         system: this.systemPrompt(project, PROMPT_SYSTEM),
         prompt: `Conversation so far:\n\n${transcript}\n\nWrite the development brief.`,
         cwd: project.path,
@@ -253,9 +251,7 @@ export class PlanningService {
 
     const result = await runEngine(
       {
-        engine: choice.engine,
-        model: choice.model,
-        endpoint: choice.endpoint || defaultEndpoint(choice.engine),
+        ...this.engine(choice),
         system: this.systemPrompt(project, ENHANCE_SYSTEM),
         prompt: `Brief to improve:\n\n${base.body}\n\nConversation context, for decisions the brief left loose:\n\n${notes}`,
         cwd: project.path,
@@ -313,7 +309,7 @@ export class PlanningService {
     // list (a stalled discovery left the picker empty on a multi-provider machine).
     const probes: Promise<ModelOption[]>[] = []
     for (const config of configs) {
-      probes.push(this.listProviderModels(config, projectRoot))
+      probes.push(this.listProviderModels(config))
     }
     for (const engine of ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama'] as EngineKind[]) {
       probes.push(this.cliModels(engine, projectRoot))
@@ -389,7 +385,7 @@ export class PlanningService {
     }
   }
 
-  private async listProviderModels(config: ProviderConfig, cwd: string): Promise<ModelOption[]> {
+  private async listProviderModels(config: ProviderConfig): Promise<ModelOption[]> {
     const key = this.providerKey(config.id)
     return this.httpModels(config.id, config.engine, config.label, config.baseUrl, key, config)
   }

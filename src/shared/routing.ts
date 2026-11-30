@@ -198,3 +198,72 @@ export function routeModels(input: RouteInput): RouteChoice[] {
 export function routeModel(input: RouteInput): RouteChoice | null {
   return routeModels(input)[0] ?? null
 }
+
+/**
+ * R19: escalation on a retry. A task that failed verification twice, or whose
+ * reviewer reported low confidence, is retried one cost/capability tier up
+ * instead of on the same model. The tier ladder is the profile's `costTier`,
+ * which the owner already overrides per model, so no model brand is hardcoded.
+ */
+export const TIER_LADDER: ReadonlyArray<ModelProfile['costTier']> = ['free', 'low', 'medium', 'high']
+
+/** The tier one step up, or null at the top of the ladder. */
+export function nextTier(tier: ModelProfile['costTier']): ModelProfile['costTier'] | null {
+  return TIER_LADDER[TIER_LADDER.indexOf(tier) + 1] ?? null
+}
+
+/** Below this reviewer confidence, a retry is escalated even on the first failure. */
+export const LOW_CONFIDENCE = 0.5
+
+export type EscalationTrigger = 'two-failures' | 'low-confidence'
+
+/** Why this retry needs a stronger model, or null when the normal routing stands. */
+export function escalationReason(attempts: number, confidence?: number | null): EscalationTrigger | null {
+  if (confidence != null && Number.isFinite(confidence) && confidence < LOW_CONFIDENCE) return 'low-confidence'
+  return attempts >= 2 ? 'two-failures' : null
+}
+
+export interface Escalation {
+  from: string
+  fromTier: ModelProfile['costTier']
+  to: string | null
+  toTier: ModelProfile['costTier'] | null
+  trigger: EscalationTrigger
+  /** One line for the run log. */
+  text: string
+}
+
+/**
+ * The ranked chain for an escalated retry: only models strictly above the tier
+ * that just failed, the nearest tier first, stronger tiers behind it. The failed
+ * model itself is never retried. At the top of the ladder the strongest ranked
+ * model is used and the escalation says so rather than pretending it moved up.
+ */
+export function escalateModels(input: RouteInput & { from: string; trigger: EscalationTrigger }): { chain: RouteChoice[]; escalation: Escalation } {
+  const ranked = routeModels(input)
+  const known = input.models.find((m) => m.model === input.from)
+  const fromProfile = effectiveProfile(
+    known ?? { provider: '', providerLabel: '', model: input.from, free: null, configured: true },
+    known ? input.profiles : undefined
+  )
+  const fromTier = fromProfile.costTier
+  const tierOf = (choice: RouteChoice) => effectiveProfile(choice.option, input.profiles).costTier
+  const start = TIER_LADDER.indexOf(fromTier)
+  // Nearest tier first, so an escalation moves one step up rather than jumping to the strongest.
+  const higher = ranked
+    .filter((c) => TIER_LADDER.indexOf(tierOf(c)) > start)
+    .sort((a, b) => TIER_LADDER.indexOf(tierOf(a)) - TIER_LADDER.indexOf(tierOf(b)))
+  const target = higher.length ? tierOf(higher[0]) : null
+  const chain = target ? higher.filter((c) => tierOf(c) === target) : ranked.filter((c) => c.option.model !== input.from)
+  const why = input.trigger === 'low-confidence' ? 'the last review was unsure' : 'the task failed verification twice'
+  const to = chain[0]?.option.model ?? null
+  const toTier = chain[0] ? tierOf(chain[0]) : null
+  const text = !ranked.length
+    ? `Cannot escalate from ${input.from}: no models were discovered.`
+    : to && target && toTier !== fromTier
+      ? `Escalated from ${input.from} (${fromTier} tier) to ${to} (${toTier} tier): ${why}.`
+      : to
+        ? `No model ranked above ${input.from}'s ${fromTier} tier: ${why}, so the retry runs on ${to} (${toTier ?? 'unknown'} tier) instead.`
+        : `No other model is available to retry ${input.from}: ${why}.`
+  return { chain, escalation: { from: input.from, fromTier, to, toTier, trigger: input.trigger, text } }
+}

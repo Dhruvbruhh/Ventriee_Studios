@@ -527,3 +527,1154 @@ Not started · In progress · In review (PR open) · Done (merged) · Blocked
   ("Why is the build slow?" is a question, not a build order).
 - Regression tests added for stopped-run wording, the moondream floor, and
   the intent reorder. Gates: tsc clean, vitest 567/1, builds green, CI green.
+
+## Factory (autonomous loop)
+
+This section is owned by the factory loop. It appends one entry per round and never
+rewrites the workstream history above it. Live status: `docs/FACTORY_STATUS.md`.
+
+### Round 1 — 2026-11-29 — audit + legal/compliance risk review (Part 17)
+
+- Part 1 audit written: `docs/CODEBASE_AUDIT.md`, `docs/VENTRIEE_VISION.md`,
+  `docs/MASTER_ARCHITECTURE.md`, `docs/IMPLEMENTATION_ROADMAP.md`. The audit
+  corrects two stale claims in `ARCHITECTURE.md` (213 IPC handlers, not 400+;
+  the Supabase cloud client exists).
+- Legal and compliance risk review department: `src/shared/compliance.ts`
+  screens licensing, privacy, consent, third-party assets and fonts, payment
+  terms, trademark symbols and accessibility, with evidence, risk, corrective
+  action and a `legalJudgement` flag. `src/main/complianceScan.ts` is the only
+  disk-touching part and reuses `collectFiles`. Panel, IPC and a per-run
+  reviewer digest are wired.
+- The screen states its own limits in every report: it is not legal advice, and a
+  clean result is not a compliance claim.
+- Gates: both tsc configs clean, vitest 601 passed / 1 skipped, 27 new tests (24 unit + 3 filesystem).
+
+### Round 2 — 2026-11-29 — creative media provider adapters (Part 12)
+
+- `src/shared/media.ts` defines the provider-agnostic media contract: modalities,
+  capability (aspect ratios, pixel limits, duration range, published price), a job
+  request/result, and the adapter registry in fallback order.
+- `checkMediaJob` refuses a job before any request: wrong modality, unsupported ratio,
+  oversized output, out-of-range duration, or a missing key named explicitly. Every
+  adapter considered is reported with its reason, so a refusal is never a mystery.
+- One adapter's HTTP request is implemented for real: OpenAI images (`gpt-image-1`) via
+  an injectable `fetch` and an injectable writer. Luma and Runway are registered as
+  `produces: false` with their real reason (create-then-poll video is not written yet).
+  No video, audio or 3D capability is claimed.
+- `runMediaJob` is check -> brief -> produce. `mediaBrief` is the dry run: brief and
+  decision, no network call, no file. The output path is validated inside the project
+  before the paid request. Generation sits behind the existing spending cap.
+- IPC `media:providers`, `media:brief`, `media:generate`; preload methods; `MediaPanel`
+  in the launcher showing each provider's real capability and configured state.
+- Gates: both tsc configs clean, vitest 625 passed / 1 skipped, 24 new tests
+  (14 contract + 10 adapter/writer).
+
+### Round 3 — 2026-11-29 — jurisdiction-aware compliance rules (Part 17)
+
+- `shared/compliance.ts` now knows where the owner operates. `Jurisdiction` covers EU/EEA,
+  UK, US-California, US-federal and elsewhere; the value is stored per project and
+  validated on write and on read, so a hand-edited or newer value reads as unset.
+- Findings may carry `appliesIn` and `sources` (name + URL). Eight rules cite their real
+  primary text: GNU licence pages, GDPR, ePrivacy, PECR, CCPA, the Consumer Rights
+  Directive, the UK Consumer Contracts Regulations and WCAG 2.2. Rules that are practice
+  questions (claims, trademark, fonts, third-party assets) carry no citation, and the panel
+  says so rather than inventing a statute.
+- Findings for another regime are listed separately as "not applicable where you operate",
+  never dropped. Unset, or "elsewhere", filters nothing at all. The report states how many
+  were set aside and for where; nothing claims a use is lawful.
+- `CompliancePanel` gained a place picker that rescans and re-groups, a collapsed
+  set-aside section, and source links that open in the browser.
+- Tests: `tests/compliance-jurisdiction.test.ts` (15), `tests/project-jurisdiction.test.ts`
+  (4). Gates: both tsc configs clean, vitest 644 passed / 1 skipped.
+
+### Round 4 — 2026-11-29 — runtime accessibility audit (Part 15/16, R10)
+
+- `src/shared/a11y.ts`: the decision half, pure and dependency-free. Six rules over a page
+  snapshot: interactive elements with no accessible name (WCAG 2.4.4 links, 4.1.2 controls),
+  form fields with no label (3.3.2), `<img>` with no alt attribute at all (1.1.1), empty
+  headings and skipped heading levels (1.3.1, advisory where it is only a jump), a page with
+  no `lang` (3.1.1), and text contrast (1.4.3 AA) computed from the colours the browser
+  actually painted.
+- Accessible names follow HTML-AAM order for the subset that can be checked: aria-labelledby,
+  aria-label, native name (input submit value, img alt, element text), then title. Form
+  fields are reported under the label rule only, so one defect is not counted twice.
+- Contrast is real maths: `parseColor`, source-over `composite`, WCAG relative luminance, the
+  4.5 / 3 / 7 thresholds, and the 24px or 18.66px-bold large-text rule. Text over an image,
+  a gradient or an unparseable colour is counted as unmeasured, never as passing.
+- `src/main/a11yAudit.ts` opens the running preview in the existing sandboxed browser and
+  injects `WALK`, a read-only DOM walk. `BrowserAutomation.evaluate` is the one new method
+  (page-context JSON). Nothing is fetched outside the browser and nothing is written.
+- `runA11yAudit` never throws: no preview, an unreachable page and an unreadable payload each
+  come back as `ran: false` with the reason, so a non-audit can never look like a pass.
+- Wired as IPC `a11y:audit` + preload method, into the orchestrator as reviewer evidence for
+  frontend deliverables (`a11yDigest`, capped at 10 lines, never a gate), and into
+  `CompliancePanel` as a "Audit rendered page" button, since it is the same kind of screen.
+- Tests: `tests/a11y.test.ts` (29) and `tests/a11y-audit.test.ts` (6), 35 together. They
+  caught one real bug: a field with no name was reported twice (name and label). Gates: both
+  tsc configs clean, vitest 679 passed / 1 skipped.
+
+### Round 5 — 2026-11-29 — pre-run cost forecast (R11)
+
+- `src/main/costEstimate.ts` now owns the one pricing rule the app uses: `forecastPlan` sums
+  one task per planned role at that role's measured average cost, read from real sessions
+  (`store.roleCostStats()`, joining `sessions.costUsd` to `tasks.role`). No rate table is
+  invented, because no provider in this repo publishes per-token prices; a model carries a
+  `free` flag, not a rate.
+- Unknown stays unknown. A role with no history is named in `unknownRoles` and left out of the
+  total; when nothing is priced, `estimatedUsd` is `null` and the card says so. `$0.00` is
+  never printed as a stand-in for "no idea". Totals and cap comparisons are done in cents, so
+  float drift cannot decide a refusal.
+- Hard stop before dispatch on all three paths (`executeJob`, `executeAssignedJob`, manual
+  `assignPrompt`): an over-budget plan queues nothing, the job is marked failed with the
+  reason, and an unread blocker message explains it in dollars. Equality passes (spending
+  exactly what is left is allowed) and a cap of 0 still means off. Unknown tasks are never
+  used to prove an overshoot, and the existing per-task cap check in `runQueue` still applies.
+- `src/main/spend.ts` gained `headroom(...)` so the gate and the preview read the same caps
+  and the same spend rather than each computing it.
+- Shown before the owner commits: IPC `run:forecast` + preload `costForecast(projectId,
+  roles)`, read-only and network-free, in `SimpleMode`'s plan card and `AssignDialog` (which
+  also disables and relabels the assign button to "Over budget"). Dispatch re-costs the real
+  plan, so the card is a labelled preview.
+- Forecast vs actual is recorded, which is what makes the estimate checkable:
+  `forecastVsActual` sums the new `store.taskCost(taskId)` and prints "Cost: forecast ~$X,
+  actual $Y" in the outcome report. When no engine reported a cost it says the actual is
+  unknown rather than zero; when the forecast itself was unknown the line is omitted.
+- Tests: `tests/cost-forecast.test.ts` (11) and `tests/orchestrator-forecast.test.ts` (7)
+  against a real store, plus 2 new cases in `tests/outcome.test.ts`. They caught a real bug:
+  a $1.20 forecast against $1.20 left was refused by floating-point drift. Gates: both tsc
+  configs clean, vitest 699 passed / 1 skipped.
+
+### Round 6 — 2026-11-29 — autopilot: one message to a build (R12)
+
+- The owner's R12 to R21 block is now the live queue. R12 landed whole, in its four steps.
+- `src/main/autopilot.ts` is a sequencer, not a second pipeline: clarify, createPrompt,
+  enhance, assign, with `report(stage)` after each finished stage and an injected dependency
+  per step. It never throws. Questions stop the run and carry the staged brief, so an answer
+  resumes the same text; a failure stops with its stage and the stages that already ran.
+- `autopilotAction(guessIntent(text))` gates the run: a question is answered in chat and
+  never planned, a fix report is briefed as a repair of the existing project rather than a
+  rebuild, everything else is a build.
+- IPC `autopilot:run` reuses the same named functions as the existing clarify/prompt/enhance/
+  assign handlers, behind `capCheck`, and ends in the orchestrator's own assign path, so the
+  existing cost forecast and budget refusal still apply before anything is queued.
+- Setting `autopilot` is on by default with a Switch in Settings. Simple mode and the
+  developer Workspace both run the chain from the composer; the six-step bar collapses to one
+  line ("Step 3 of 6: Improving it"); a stopped run shows its questions and answering resumes.
+- Tests: `tests/autopilot.test.ts` (15) and `tests/autopilot-setting.test.ts` (3). Gates: both
+  tsc configs clean, vitest 717 passed / 1 skipped.
+- Known limit: a stopped run is renderer state, so closing the window mid-flight loses it.
+  Re-asking reproduces the same brief from the stored chat.
+
+### Round 7 — 2026-11-29 — dynamic team per project (R13)
+
+- The plan now decides the roster, not only the seed catalogue. The planner answer accepts a
+  `team` array; `src/main/team.ts` validates it (`checkTeam`): role key must be a slug, never
+  the orchestrator, never a role the project already has, at least one real instruction line,
+  tier limited to low/medium/high, skills limited to installed ids, at most 4 new roles.
+  Anything doubtful is dropped rather than guessed.
+- `parsePlanAnswer` validates the team first and lets a task name one of those new roles, so
+  a brief that needs a payments or legal specialist can actually be scheduled on one. A role
+  that is neither existing nor declared still normalises to a real one, as before.
+- `persistPlan` hires declared members before scheduling: a real `agents` row on the project,
+  on the owner's orchestrator engine/model, with the member's instructions, skills and
+  reasoning effort. The agent catalogue is not touched: a one-off need does not become a
+  permanent template the owner never asked for. A role the owner disabled is never revived.
+- `writesCode` now answers for plan-hired roles too, from a per-project record, so evidence
+  checking, worktree isolation and path claims behave the same after a restart. An unknown
+  role is treated as a writer, which is the safe default because its deliverable is checked.
+- The owner note names who was hired, so a team change is never silent.
+- Tests: `tests/dynamic-team.test.ts` (10: validation, plan parsing, hiring, restart memory,
+  disabled role). Gates: both tsc configs clean, vitest 728 passed / 1 skipped.
+
+### Round 8 — 2026-11-29 — prompt improvement at every hop (R14)
+
+- Every task prompt the orchestrator dispatches now goes through one improvement step
+  (`src/main/promptImprove.ts`). The owner's requirement and acceptance criteria stay in the
+  prompt verbatim; the improvement is an extra block beside them, so a bad rewrite can only
+  add instruction and can never delete a requirement.
+- Real constraint preservation: the hop extracts the clauses that carry an obligation and
+  the literals inside them (identifiers, numbers, `900px`, number words like "three"). A
+  rewrite that drops a literal, or keeps under 60% of a clause's own words, gets that clause
+  put back under "Constraints carried from the original". A paraphrase that keeps the
+  meaning passes. Tests caught two real mistakes here: comparing modality words only flagged
+  every paraphrase, and "three" was not treated as a literal.
+- The rewrite is capped by its own token budget (default 700, settable), never counting the
+  verbatim requirement. With no optimizer model configured, or on any engine failure, a
+  local pass restates the constraints instead, so the hop works with no paid call at all.
+- Wired into `runTask`, the single place a dispatched prompt is built, so planner and manual
+  assignment paths both get it. With the setting off the prompt is byte-identical to before.
+  Each hop writes one run-log line naming the source, the token count, obligations kept and
+  restored, and why no model rewrite happened.
+- Settings: "Improve every task prompt" (on by default, older settings rows read as on) and
+  the budget, in the Prompt optimizer section.
+- Tests: `tests/prompt-improve.test.ts` (17) and `tests/orchestrator-improve.test.ts` (3, the
+  real dispatch path with a faked engine). Gates: both tsc configs clean, vitest 748 passed
+  / 1 skipped.
+
+### Round 9 — 2026-11-29 — the context compiler (R15)
+
+- One package per dispatch (`src/main/context.ts`). Before a worker is called, the task,
+  ranked memory, the skills that fit, and the code the index judged relevant are assembled
+  once, cut to one token budget, and handed over as a single labelled block. `compileContext`
+  is pure: it returns text, the kept skills, per-section token counts, the names it dropped and
+  an `overBudget` flag, so the decision is testable without a store or a model.
+- Order is need, not convenience: the task itself (counted, never trimmed, it is the owner's
+  own text), then `decisions.md` / `architecture.md`, then other memory, then skills, then
+  code. A settled decision outranks a code snippet for the same tokens.
+- One hard budget, `settings.contextBudget` (default 6000), editable under Prompt optimizer.
+  Missing, zero, negative or non-finite values fall back to the default instead of meaning "no
+  cap". A block that only partly fits is trimmed at a whole-line boundary and marked as trimmed
+  in the package; under 60 tokens of room it is dropped by name rather than cut to uselessness.
+  If the task alone does not fit, nothing else is added and the log says so.
+- `contextLine` writes one run-log line per dispatch: tokens of budget, per-section counts,
+  and what was left out. A thin prompt is explainable after the fact.
+- `IntelligenceEngine.compile` (with its own character budget) became `gather(...)`, which
+  returns snippets as parts and leaves the single token budget to the compiler. The unused
+  `CompiledContext` type is gone.
+- Wired into `runTask`, the one place a dispatched prompt is built, so planner assignment,
+  manual assignment and rework all get the same package, and the skills named in the prompt
+  are exactly the skills that fit the budget. The routing fallback reuses that prompt, which
+  is the point of compiling once per dispatch.
+- Tests: `tests/context.test.ts` (7) and `tests/orchestrator-context.test.ts` (3, real store,
+  faked engine). Gates: both tsc configs clean, vitest 758 passed / 1 skipped.
+- Known limit: snippets are ranked by the existing BM25 index and cut afterwards, so an
+  unusually small budget can leave the head of a file rather than its best function. The trim
+  notice says so, and the 6000-token default fits six snippets comfortably.
+
+### R16 (round 10): parallel code work in isolated worktrees, checked before merge
+
+- The worktree machinery (one Git worktree per code task, serialized merges, conflicts
+  returned for rework, orphan recovery on restart) already existed and is unchanged.
+  What was missing was the "runs the checks" half of the roadmap sentence: integration
+  merged any work that passed the evidence check, so a task that broke the project's
+  typecheck or build landed in the folder the owner and the preview use.
+- `src/main/checkGate.ts`: `detectChecks` reads the project's own manifest and returns
+  only checks the project already ships (`npm run typecheck`, `npm run build`, `cargo
+  check`, `go build`). No check is invented and no dependency is added. A test script is
+  deliberately not run here: project suites are often longer than a build, and the gate
+  is about not merging broken work, not about re-running QA. An empty or unparseable
+  manifest yields no checks rather than a guess.
+- `runChecks` runs them in the task's worktree before `integrate`, stops at the first
+  failure (later checks repeat the same broken state), and returns every command's
+  output. A command that cannot be spawned is a failure, never a pass, and the runner
+  spawns through `spawnTool` so Windows `.cmd` shims resolve. A 5-minute cap per check
+  kills the child and reports the timeout.
+- Orchestrator: the gate runs on `workspace.path` (the worktree), not the project, so the
+  project is untouched when a check fails. A failure sets the task to `rework` with the
+  output in its review, records the model outcome, and sends the worker the failing
+  output plus a planner follow-up when attempts remain. Nothing is merged. A project that
+  declares no checks keeps the old behaviour and says so in the run log.
+- Tests: `tests/check-gate.test.ts` (7, detection, first-failure stop, thrown runner,
+  nothing-to-run) and `tests/orchestrator-checkgate.test.ts` (2, real store + real Git +
+  a project whose own script exits 1: `a.txt` stays out of the project, the task is sent
+  back, and a passing check merges). Gates: both tsc configs clean, vitest 767 passed /
+  1 skipped.
+- Known limit: the gate runs typecheck/build only. A project whose only verification is
+  its test suite gets no gate here; R18 covers suite-level repair after delivery.
+
+### R17 (round 11): lean-code gate
+
+- `src/main/leanGate.ts` is the bloat screen. It reads what the task actually changed and
+  names four things: a copied block of six significant lines, a private declaration
+  nothing in the change uses, a dependency added to `package.json` that nothing in the
+  change imports, and a change larger than 800 added lines.
+- Only duplication blocks. The other three are advisory: a declaration can be called from
+  a file outside the diff, a dependency can be imported by one, and a big task is not
+  wrong by itself. A false block costs a whole rework round, so a fact the diff cannot
+  prove never blocks. That split is the roadmap's "deterministic checks first".
+- The diff comes from the workspace's own git: `git diff` for tracked files, and untracked
+  files are read whole because a studio-written file is untracked until it is staged and
+  staging the owner's work is not the gate's job. Lockfiles, images, fonts, archives,
+  minified bundles and `node_modules`/`dist`/`build`/`.coverage` are skipped; the scan is
+  capped at 6000 added lines and says when it capped.
+- Not a Git repository, a missing workspace, or no text change at all comes back as
+  `ran: false` with the reason, never as a silent pass.
+- Orchestrator: the gate runs after the evidence check and before the project's own
+  integration checks, in the task's worktree, so a blocking finding leaves the project
+  untouched. The task goes to `rework` with the findings in its review and the same list
+  in the worker's message, plus a planner follow-up when attempts remain. Advisory
+  findings are appended to the reviewer's evidence, so a human-judgement call is reviewed
+  rather than enforced by a regex.
+- Tests: `tests/lean-gate.test.ts` (20: duplication within and across files, window and
+  trivial-line boundaries, private vs exported declarations, dependency added/used/
+  pre-existing/unparseable manifests, oversize, diff parsing, and a real Git workspace
+  for untracked files, a tracked working-tree diff, nothing-to-screen, non-repo, missing
+  folder and skipped artifacts) and `tests/orchestrator-leangate.test.ts` (1, real store
+  and Git: a duplicated first deliverable is blocked with the finding, the repaired retry
+  merges, and the project's working tree stays clean). Gates: both tsc configs clean,
+  vitest 788 passed / 1 skipped.
+- Known limit: the duplication window is exact text after whitespace collapse, so a copy
+  where every identifier was renamed passes. That is a reviewer's call, not a regex's.
+
+### Round 12 — 2026-11-29 — self-repair loop on the built project (R18)
+
+- `src/main/repair.ts` is the loop, pure over four ports (`check`, `fix`, `roles`,
+  `stopped`) so its logic is testable without a store, Git or Electron. `selfRepair`
+  runs the checks, turns every failure into one fix task carrying the failing command
+  and its output, dispatches them, and runs the checks **again** to prove the fix.
+  `fixed` is a check that failed first and passes last; a check that never ran is not
+  a pass.
+- Bounded and honest: the round limit (default 3, `selfRepairRounds`) is stated in each
+  fix brief so a worker knows it is a bounded repair, not an invitation to redesign.
+  A summary names what was fixed, what still fails with its first line of output, and
+  why the loop stopped. A stop by the owner queues nothing.
+- The gate never touches the check: the brief forbids deleting, skipping or weakening a
+  test or changing the command. Visual QA is folded into the same shape by `withVisual`,
+  so a broken render is repaired by the same loop rather than a second mechanism, and
+  routes to the frontend worker.
+- `checkGate.detectChecks` gained a `repair` scope: typecheck, build and the project's
+  own test script. The merge gate keeps the old narrower scope, because a suite is often
+  longer than a build.
+- Orchestrator: `repairProject` runs after `runQueue` in all three dispatch paths
+  (startRun, orchestrator-mode assignment, manual assignment) in the **project folder**,
+  so it sees what the owner actually has. Fix tasks go through `persistPlan` and
+  `runQueue`, so the forecast gate, spending caps, worktree isolation and retry limits
+  apply unchanged. The outcome report gained a `repair` line; the run log keeps the full
+  account.
+- Setting `selfRepair` (on by default, read as `!== false` so an older settings row means
+  on) with a Switch in Settings, next to the prompt and context budgets.
+- Tests: `tests/repair.test.ts` (22: repair scope, gate naming, evidence shape and cap,
+  the forbidden-shortcut wording, attempt counting, worker choice, visual routing and
+  fold, the loop's pass/fix/limit/stop/nothing-to-run paths, a throwing check and a
+  throwing queue, a nonsense round count, and the summary wording),
+  `tests/orchestrator-repair.test.ts` (3, real store, Git and a project whose own test
+  script fails: the fix task is queued with the failing output, the project is really
+  repaired and the rerun proves it; off means nothing runs; an unfixable check is
+  reported as still failing), `tests/repair-setting.test.ts` (4) and 2 in
+  `tests/outcome.test.ts`. Gates: both tsc configs clean, vitest 819 passed / 1 skipped.
+- Known limit: repair is bounded by `selfRepairRounds`; a project whose failure needs a
+  scope change (a missing dependency, a wrong architecture) is reported, not escalated.
+  R19 (model escalation) is the next item and is the natural place for the second case.
+
+### Round 13 — 2026-11-29 — model escalation (R19)
+
+- `src/shared/routing.ts`: the tier ladder (`TIER_LADDER`, `nextTier`), the trigger
+  (`escalationReason`: two failed verifications, or a reviewer confidence below
+  `LOW_CONFIDENCE` = 0.5) and `escalateModels`, which re-ranks the pool and keeps only
+  models on the nearest tier strictly above the one that failed. The failed model is never
+  retried. At the top of the ladder, or when nothing higher exists, the strongest other
+  ranked model is used and the log says exactly that instead of claiming a climb. The
+  ladder is the profile's `costTier`, which the owner already overrides per model, so no
+  model brand is hardcoded.
+- `src/main/review.ts`: the reviewer may state `confidence` in its JSON verdict (number
+  or numeric string, 0-1). Out of range, absent or unparseable reads as "did not say",
+  never as low. Stored per task (`tasks.reviewConfidence`, migration plus store read and
+  write).
+- `src/main/orchestrator.ts`: `runTask` computes the trigger before routing. An escalated
+  retry gets the tier-up chain; every escalation writes one `escalation` run-log line
+  naming the model, both tiers and the reason, so it is recorded rather than silent.
+  Ordinary first attempts keep the previous routing.
+- Tests: `tests/escalation.test.ts` (14, contract: triggers, ladder steps, one-tier-not-
+  top movement, no retry of the failed model, the honest top-of-ladder and no-other-model
+  wordings, the reviewer-confidence parser) and `tests/orchestrator-escalation.test.ts`
+  (3, real store and a scripted endpoint: two failures escalate to the next tier and the
+  log records it, a low-confidence review escalates on the first failure, a confident
+  first attempt does not escalate). Gates: both tsc configs clean, vitest 836 passed /
+  1 skipped.
+- Known limit: escalation moves up the *cost* tier, which is the only capability ladder
+  the profiles carry. A provider that offers two models on one tier cannot be escalated
+  between them by tier; the pool fallback is used instead and says so, and the budget
+  caps still stop a paid escalation in `runQueue`.
+
+### Round 14 — 2026-11-29 — relevant skills only, and keeping the interface minimal (R20, R21)
+
+- R20, `src/main/skillMatch.ts`: `matchSkills` is the one decision about which skills a
+  task's worker sees. It scores a skill by its name (a hit worth 3) and its description (a
+  hit worth 1), both against the task's title, description and acceptance. A name hit is
+  enough on its own; a description hit only counts for a word of six characters or more,
+  so a generic "page" or "test" in a playbook blurb cannot attach it to every task. Plurals
+  are folded ("integration tests" matches "test-writer"), and function words are ignored.
+  `skillBlocked` refuses a skill the owner switched off *or* one the scan rated
+  `DO NOT INSTALL` / `CRITICAL`, reading the stored report rather than trusting the flag
+  alone. `MANDATORY_SKILLS` is always included, an owner binding helps but never outranks
+  a real name match, and the result is capped at `MAX_TASK_SKILLS` (6) best first, so the
+  context compiler's token budget keeps the best skill when it has to cut.
+- `src/main/orchestrator.ts`: `runTask` replaces the old "every skill bound to the worker"
+  filter with `matchSkills`. The run log records both halves of the decision: which
+  blocked skill was refused and how many installed skills did not match. A skill bound to
+  a worker now means "may use", not "use on every task".
+- R21, `src/main/backgroundChecks.ts`: `runBackgroundChecks` turns the security scan, the
+  compliance screen and the rendered accessibility audit into one block appended to the
+  run's chat outcome, so the checks report in the conversation instead of asking the owner
+  to open a page. Every stage is isolated: a stage that throws, or an audit with no preview
+  to render, is reported as "did not run" with the reason, never as a pass. The detail
+  pages stay behind All pages.
+- `src/main/outcome.ts` gained `checks`; the planned, assigned and manual dispatch paths
+  all pass it. The security scan is now cached once per folder per run
+  (`Orchestrator.security`), so the reviewer and the outcome read the same report and the
+  owner is not billed twice for the walk.
+- A manual run previously closed with no outcome message at all; it now reports the same
+  way a planned run does.
+- Tests: `tests/skill-match.test.ts` (13, contract: name over description, the incidental
+  word, plurals, an off skill, a scan-refused skill, CAUTION not blocked, a mandatory
+  skill, a bound skill that must still match, a binding that cannot beat a name hit, the
+  cap, empty and stop-word-only tasks, a nonsense limit), `tests/orchestrator-skills.test.ts`
+  (3, the real dispatch path with a faked engine: the matching playbook is offered and the
+  rest withheld with a log line, a switched-off skill is refused and named, and a
+  mandatory skill still reaches the worker while the budget still cuts),
+  `tests/background-checks.test.ts` (5) and 2 in `tests/outcome.test.ts`, plus
+  `tests/minimal-ui.test.ts` (4, reading App.tsx: the dock carries exactly the workspaces,
+  Settings and All pages, every panel is behind All pages, and the grid renders from one
+  list). Gates: both tsc configs clean, vitest 863 passed / 1 skipped.
+- Known limit: matching is word overlap, not embeddings. A skill whose description shares
+  no vocabulary with the task is not offered even when it would help; the run log names
+  every skill that was skipped, so the owner can see and bind it.
+
+### Round 15 — 2026-11-29 — stop the test suite filling the disk (driver fix)
+
+The driver reported the gates failing. Both typechecks were clean; `vitest run` failed 39
+files with `No space left on device`. The cause was not a broken test but the suite's own
+fixtures: every test makes an `mkdtempSync(join(tmpdir(), 'ventriee-…'))` folder and nothing
+deletes it, so 25,466 folders and about 13 GB had accumulated in the shared system temp and
+`C:` was 100% full with 960 KB free. Git and npm then failed mid-suite.
+
+- `tests/globalSetup.ts`, wired as `globalSetup` in `vitest.config.ts`: at the start of each
+  run it deletes `ventriee-*` folders in the system temp older than 30 minutes, so a run in
+  progress is never touched and the fixture backlog is bounded instead of growing forever.
+  Only this repo's own prefix is considered, because the temp folder and `node_modules` are
+  shared with other checkouts.
+- Fixtures deliberately stay in the real system temp. Moving them into the repo was tried
+  first and broke the premise of two honest tests (`worktrees.test.ts` asserts a folder is
+  "not a Git repository", `lean-gate.test.ts` asserts it did not run outside one); inside
+  the repo both folders are inside a working tree. The product behaviour was correct, so
+  the fixtures moved back rather than the assertions being loosened.
+- Cost control in the sweep: a stale folder is removed with `rmdirSync` first, which answers
+  in 0 ms, and only falls back to `rmSync` on `ENOTEMPTY`. On Windows `rmSync` retries for
+  about 100 ms on a directory another process still holds open, and one locked folder per
+  terminal test made a naive sweep cost 77 s. It now costs 73 ms. A folder that stays locked
+  is skipped, not retried; the next run gets it.
+- `tests/temp-sweep.test.ts` (3): a stale fixture is removed, a fresh one is kept, a foreign
+  prefix is untouched, and a stale folder with a file inside is still removed.
+- Gates after the fix: both tsc configs clean, `vitest run` 141 files passed / 1 skipped,
+  866 tests passed / 1 skipped. A run now leaves about 350 folders and 218 MB, which the
+  next run sweeps, instead of accumulating without limit.
+- Honest limit: the sweep is a timer, not leak-proofing. The underlying pattern (fixtures
+  never deleted by the test that made them) is unchanged, and a fixture still in use by a
+  process older than 30 minutes would be skipped rather than collected. Fixing the ~140
+  call sites was deliberately out of scope for a one-round driver fix.
+
+### Round 16: R22 video adapter, create-then-poll
+
+- `src/main/mediaPoll.ts` is the shared job runner the video and (later) 3D providers use:
+  submit once, wait, poll with backoff to a cap, stop on done, failed or a hard deadline.
+  All network calls and the clock are injected, so a timeout, a provider failure and a
+  stalled job are tested with no real wait. A timeout cancels first so nothing is left
+  spending; a failing cancel never hides the real reason, and one unreadable status is
+  retried rather than treated as a dead job.
+- `src/main/media.ts`: the Luma adapter is real now. `ray-3.2` text-to-video submits to
+  `https://agents.lumalabs.ai/v1/generations`, polls `GET /v1/generations/{id}`, then
+  downloads the presigned URL, which is fetched without the key because it carries its own
+  signature. Duration is the string the endpoint wants (`5s`/`10s`), resolution is mapped
+  from the requested height, and `usage.credits_charged` is recorded when reported.
+- `src/shared/media.ts`: `luma-video` reports `produces: true` with its real limits
+  (six ratios, 5s or 10s, up to 1080p), reads `LUMA_AGENTS_API_KEY`, and a new
+  `durationOptionsSec` refuses a 7s request in words instead of silently rounding it.
+  `unitCostUsd` stays `null`: Luma bills in credits, not dollars. `withExtension` learned
+  `.mp4`, `.webm` and `.glb`.
+- `MediaPanel` gained a Seconds field for video and switches the path extension with the
+  modality. No new screen (R21 still holds).
+- Tests: `tests/media-poll.test.ts` (10) and `tests/media-luma.test.ts` (12). Three real
+  defects were caught by them and fixed: backoff started from the 30s initial wait instead
+  of the poll interval, `model/gltf-binary` got no `.glb` extension, and a duration refusal
+  test had to name the adapter because OpenAI is tried first for a video job.
+- Gates: both tsc configs clean, `vitest run` 889 passed / 1 skipped (143 files).
+- Honest limits: Luma has no cancel endpoint, only delete, so a timed-out generation is
+  reported and left. The live HTTP round trip needs the owner's `LUMA_AGENTS_API_KEY`; the
+  transport is tested against a fake.
+
+## Factory round 17: the reported gate failure was the test suite
+
+The driver reported two `AttachConsole failed` errors and a 5000 ms timeout in
+`tests/orchestrator-context.test.ts`. It did not reproduce on an idle machine: the named
+test finishes in 434 ms across five runs, and the whole suite passed. Both turned out to be
+real, and one of them was a product bug.
+
+- **Timeout:** 144 worker processes on 12 cores, each driving a real SQLite file, real Git
+  repositories and spawned shells. The 5 s default measured the machine. `vitest.config.ts`
+  now sets `testTimeout` and `hookTimeout` to 30 s, which still fails a genuine hang.
+  Confirmed green with ten busy-loops pinning every core. `tests/git.test.ts` reached 31.2 s
+  at its own 30 s ceiling under the same load, so it now runs at 60 s like the repo's other
+  real-Git suites.
+- **`AttachConsole failed` was the app, not the tests.** `node-pty` uses the OS ConPTY by
+  default; on kill that ConPTY forks `conpty_console_list_agent`, which dies with that error
+  on Windows 11 and prints a stack trace. It happened on every real terminal close too.
+  `src/main/terminal.ts` now exports `spawnOptions` and sets `useConptyDll: true`, using
+  pty's shipped ConPTY, which never forks the helper.
+- **Flag checked before adopting:** with the bundled ConPTY a real shell still starts,
+  answers a computed command, resizes (read back as 120), and leaks no process
+  (`spawned=3 leaked=0` on both paths). Terminal tests went from 17.6 s to 7.6 s.
+- **Regression test:** `tests/terminal.test.ts` spawns a child that uses the service's own
+  `spawnOptions`, closes the shell and asserts the child's real stderr. It fails when the
+  flag is flipped back to `false`. An in-process assertion would have been useless here,
+  because the helper writes to the inherited handle rather than `process.stderr`; that was
+  found by watching the first version pass without the fix.
+- Gates: both tsc configs clean, `vitest run` 890 passed / 1 skipped, also green under 10x
+  CPU contention. No roadmap item this round on purpose: the gate had to be green first.
+
+## Factory round 18: R23 second video adapter and Higgsfield
+
+Two providers were registered as "not connected" with invented reasons. Both now have a
+request written against their official API, on the R22 create-then-poll runner.
+
+- **Runway** (`runwayVideo`): `POST /v1/text_to_video` with `gen4.5`, poll `GET
+  /v1/tasks/{id}`, download `output[0]`. Runway requires an `X-Runway-Version: 2024-11-06`
+  header on every call, so it is sent on submit, poll and cancel. gen4.5 accepts only
+  `1280:720` and `720:1280`, so the requested ratio picks one of the two instead of
+  pretending to honour a 1:1. Duration is 2-10 whole seconds. `DELETE /v1/tasks/{id}` really
+  cancels and Runway refunds it, so a timed-out job is stopped rather than left spending.
+  `cost.credits` is recorded as reported.
+- **Higgsfield** (`higgsfield`): one lifecycle for both modalities. The credential is a key
+  id and secret pair sent as `Authorization: Key <id>:<secret>`, so one variable holds both
+  and a rejected 401 says so. Images go to `/higgsfield-ai/soul/standard`, video to
+  `/bytedance/seedance-2.5/text-to-video`, both polled at `/requests/{id}/status` and
+  cancelled at `/requests/{id}/cancel`. Its lifecycle has four terminal states, not two:
+  `failed`, `nsfw` and `canceled` are all refusals, and `nsfw` is reported as what it is
+  (content moderation) rather than as a generic failure. 403 means an empty balance and
+  429 a full queue; both are named instead of surfacing as "request failed".
+- **Pricing became honest in two directions.** `MediaCapability.perSecondUsd` plus
+  `mediaPriceUsd` price a timed job from a published per-second rate: Runway is 12 credits
+  a second at $0.01 a credit, so a 5s clip shows `$0.60` in the brief and the forecast.
+  Higgsfield publishes no per-output or per-second dollar rate here, so its price stays
+  `null` and prints as unknown, not free. The old `unitCostUsd` path is unchanged.
+- **A silent rounding bug was closed.** Every timed provider takes whole seconds, but
+  `refusal` only bounded the range, so `4.5s` was accepted and then `Math.round`ed to `5`.
+  It is now refused in words. Found while writing the Runway 2-10s test.
+- `MediaPanel`'s empty-state text named only OpenAI; it now names the three video
+  variables and the `key id:secret` shape Higgsfield needs.
+- Tests: `tests/media-runway.test.ts` (15) and `tests/media-higgsfield.test.ts` (16).
+  Two existing assertions in `tests/media.test.ts` and `tests/media-adapter.test.ts` were
+  updated because the registry now has five adapters rather than three, so `needsKey` lists
+  both image providers.
+- Gates: both tsc configs clean, `vitest run` 920 passed / 1 skipped (145 files).
+- Honest limits: the live HTTP round trip for Runway and Higgsfield is untested, because
+  both need the owner's key; the transport is tested against a fake. Runway output URLs
+  expire after 24-48 hours, so the download happens inside the same run. Higgsfield cancels
+  only a queued request; a running one returns 400, which the runner swallows so the real
+  reason survives. The output extension now follows the served `content-type`, because an
+  mp4 written as `.png` would make the preview and the browser window disagree.
+
+## Factory round 19: R24 3D assets
+
+A 3D job now runs on the same create-then-poll runner as video, and the build side that
+actually reaches the user was finished too.
+
+- **Adapter** (`meshy-3d`): Meshy's documented text-to-3D is two calls, not one. `POST
+  /openapi/v2/text-to-3d` with `mode: preview` returns a task id, then a second POST with
+  `mode: refine` and `preview_task_id` returns the finished mesh. Both run through
+  `createThenPoll`, requesting `target_formats: ['glb']`. `consumed_credits` is summed
+  across the two tasks into the reported cost. Cancel is a `DELETE`, which refunds only a
+  still-pending task; a running one answers 409 and the runner lets the real reason win.
+  `MODEL_TIMING` allows 8 minutes, because refine is much slower than an image.
+- **A limit that is refused, not trimmed.** Meshy rejects a prompt over 800 characters.
+  `MediaCapability.maxPromptChars` carries that, and the refusal names the limit and the
+  length actually sent (including the appended visual direction). Silently cutting the
+  prompt would change what the user asked for.
+- **The build side.** `src/shared/threeD.ts` gives a code task that wants 3D the real GLB
+  paths with measured sizes, a 5 MB budget, a lazy-loading rule, a reduced-motion rule, and
+  the note that an unsized canvas renders nothing. With no model in the project it says so
+  and names `MESHY_API_KEY` rather than inventing a path. `src/main/orchestrator.ts` appends
+  that block only for a code-writing role whose task text wants 3D, and logs whether a model
+  was found, so a flat page pays no 3D token cost.
+- **Visual QA reads the canvas.** A canvas with no size, no context, or a zero-height
+  backing buffer is now a reported defect instead of an invisible one. One root cause per
+  canvas: a collapsed canvas trivially has no buffer, so listing both adds nothing.
+- **A real matcher miss.** A skill named `threejs-webgl` never matched a task saying
+  "three.js" because the two spellings scored as different words. `threejs` now folds to
+  `three`.
+- Tests: `tests/media-meshy.test.ts` (8), `tests/threeD.test.ts` (18),
+  `tests/orchestrator-threeD.test.ts` (3), plus updates to the media, skill-match and
+  visual-QA suites. The media-adapter test used `3d` as its example of an impossible
+  modality; that case moved to `audio` because 3d now works.
+- Gates: both tsc configs clean, `vitest run` 953 passed / 1 skipped (148 files).
+- Honest limits: no live Meshy call, since it needs the owner's key and spends credits; the
+  transport is faked and the request shapes come from Meshy's published v2 docs. Only
+  text-to-3D is wired. Image-to-3D is on Meshy's API but no UI path sends a reference image,
+  so it is not claimed here.
+
+## Factory round 20: R25 the lean gate blocks bloat instead of guessing
+
+- **The gap R17 left.** Only duplication blocked. An unused declaration, an unimported new
+  dependency and an oversized change were advisory, because a diff alone cannot prove a
+  declaration or a package is unused: a file outside the diff may legitimately need it.
+  Lowering the bar would have been the wrong fix. Supplying the proof was the right one.
+- **Read the project, not just the diff.** `leanGate` joins the diff with every text file
+  `collectFiles` can read, manifests excluded, so a name that appears only in its own
+  declaration really is only in its own declaration. Word-boundary matching, so `total`
+  is not counted as used by `subtotal`.
+- **What blocks now.** A private declaration nothing in the project names; a dependency
+  nothing imports and the task never mentioned; a change more than twice the size
+  `DIFFICULTY_LINES` expects for the planner's own estimate (200/400/800 for low/medium/
+  high). Exported API never blocks, a private helper another project file calls is not
+  even reported, and a package the task asked for is not a finding.
+- **What stays advisory, and says why.** With only the diff read (no project text) those
+  rules fall back to advisory, and the summary says the project was too large to read
+  whole. A false block costs a whole rework round, so the gate never guesses.
+- Tests: 15 new in `tests/lean-gate.test.ts`, 1 new in `tests/orchestrator-leangate.test.ts`
+  (real Git worktree, real project tree: the orphan helper blocks, nothing merges, the
+  repaired retry is what lands). Gates: both tsc configs clean, `vitest run` 965 passed /
+  1 skipped.
+- Honest limit: no type checker. The shipped TypeScript 7 only offers an LSP-backed API,
+  and a language server per task is more machinery than the gate is worth. "Unused" is
+  identifier matching, so a name in a string or comment counts as used. That errs towards
+  passing bloat, never towards failing working code.
+
+## Factory round 21: R26 skill ranking behind a pluggable scorer
+
+- **What was wrong with word overlap.** R20 counted matches: three for a name hit, one for
+  a description hit. That cannot tell a rare word from a common one, so "add a scroll
+  animation" scored the same for the skill about scroll pinning and the one that mentions
+  animation in passing.
+- **One BM25, not two.** `src/main/bm25.ts` is now the only implementation of the maths,
+  and both the project index and skill matching call it. `stemToken` moved with it, so the
+  index and the skill side always tokenise alike. The index's `retrieve` lost its inline
+  copy; behaviour is unchanged and its tests still pass.
+- **The seam.** `SkillScorer` is `score(task, skills) -> number[]`, with 0 meaning "does
+  not fit". Relevance and order sit behind one interface, so a Jev decision model can
+  replace the ranker without touching the gate, the cap, the mandatory list or the caller.
+  `bm25SkillScorer` is the default.
+- **The gate that had to stay.** BM25 alone would attach a playbook on one common word. A
+  name hit still always counts, and a description hit still needs a six-letter word,
+  measured before stemming. `matchSkills` reports which ranker decided, and the
+  orchestrator logs the matched skills beside the refused and unmatched ones.
+- **Failure is not a lost skill set.** A scorer that throws, or returns a short or NaN
+  array, falls back to BM25 and the log names the ranker that actually decided.
+- Tests: `tests/r26-skill-scorer.test.ts` (17). Gates: both tsc configs clean, `vitest run`
+  982 passed / 1 skipped.
+- Also fixed: `tests/lsp-real.test.ts` failed the full run at 23.5 s while passing alone in
+  2.9 s. The binding timeout was `LspServer.request`'s 20 s default, not the test's 90 s
+  ceiling: a cold basedpyright indexing under full-suite load exceeded it. Now 30 s, with
+  the reason in a comment.
+- Honest limit: still lexical. A skill that shares no vocabulary even through the short
+  alias table is skipped and named in the log for the owner to bind.
+
+## Factory round 22: R27 self-repair for projects without scripts
+
+- **The gap.** `detectChecks` read `package.json`, `Cargo.toml` and `go.mod` and nothing
+  else, so a project the owner built without a manifest (a plain JS page, a Python script,
+  a folder of HTML) had no checks at all. The repair loop then said "the project declares no
+  checks" and shipped whatever broke. R27 derives checks from what is installed instead.
+- **Only what already exists is used.** `derivedChecks` in `src/main/checkGate.ts` asks
+  `findExecutable` (the same lookup the rest of the app uses) whether `node` or `python`
+  is on this machine, and only checks files the project already contains. Nothing is
+  installed, no dependency is added, and no command writes: `python -m py_compile` would
+  leave `__pycache__` behind, so the check is an inline `compile()` through `-c`, which is
+  the same syntax check without the bytecode file.
+- **`tsc --noEmit` when both halves are there.** A `tsconfig.json`/`jsconfig.json` plus the
+  project's own installed `typescript` package, run through `node` so the merge gate never
+  depends on a global `tsc` version.
+- **Plain JS is checked per file, honestly.** `node --check` parses as CommonJS, so a
+  `.js` file written with `import`/`export` would be a false failure unless the manifest
+  says `"type": "module"`. Those files are skipped and `.mjs`/`.cjs` are always checked.
+  Verified against the real runtime: an ESM file in a `"type": "module"` package passes,
+  a broken one fails with Node's own message.
+- **Merge gate vs repair pass.** The per-file checks are only derived for the post-delivery
+  pass (`scope: 'repair'`); the merge gate gets the whole-project `tsc` only, because it
+  runs once per code task and 40 process spawns per merge would cost more than it finds.
+  Capped at 40 files either way, with the count in the label.
+- **Never a silent pass.** With nothing derivable the outcome stays `ran: false, ok: true`
+  and the reason now says "and none could be derived from what is installed".
+- Tests: `tests/r27-derived-checks.test.ts` (8: tsconfig plus installed compiler only,
+  CJS/MJS detection, ESM-by-manifest, the python compile check without py_compile, nothing
+  derivable, merge versus repair scope, and a real `node --check` run that really fails).
+  `tests/check-gate.test.ts` passes unchanged. Gates: both tsc configs clean, `vitest run`
+  990 passed / 1 skipped.
+- Honest limits: HTML gets no derived check here. Its render check already exists as the
+  preview plus visual QA, folded into the same repair loop by `withVisual`, so the HTML path
+  is covered by the page actually being looked at rather than by a parse. A project with a
+  manifest but no scripts is derived from as well, which is the common case for a hand-made
+  `package.json`.
+
+## Factory round 23: R28 licence checks from real metadata
+
+- **The gap.** The compliance screen's licensing checks read only the project's own
+  `package.json`. Every dependency it ships was unchecked, so a GPL or AGPL package inside
+  an MIT project (or a package granting no terms at all) was invisible.
+- **Metadata, not guesses.** `src/shared/licenses.ts` normalises a real metadata string to
+  one id and one class: permissive, weak copyleft (MPL/LGPL/EPL/CDDL), strong copyleft
+  (GPL), network copyleft (AGPL). `licenceOf('(MPL-2.0 OR Apache-2.0)')` is Apache-2.0,
+  because a dual licence lets the consumer choose the milder branch; `MIT AND SEE LICENSE
+  IN x` is unknown, because one branch states nothing. `-only`, `-or-later` and a trailing
+  `+` collapse to the same obligation. `UNLICENSED` and `SEE LICENSE IN` stay unknown, never
+  permissive.
+- **Compared, not merely listed.** `dependencyLicenceFindings` reports only obligations
+  stronger than the project's own declared licence, grouped by licence, so forty GPL
+  packages behind MIT are one question rather than forty findings. A dependency that
+  declares nothing is reported as unknown. When the project's own licence cannot be read,
+  weak copyleft is dropped (there is no comparison to make) but strong and network copyleft
+  are still raised, because they can force disclosure.
+- **The disk half** (`src/main/licenceScan.ts`) reads each package's installed
+  `node_modules/*/package.json` (scoped names included, the copy that actually ships),
+  falls back to `package-lock.json` for packages not installed, and reads the project's own
+  licence from `package.json` or from a `LICENSE` SPDX tag or heading line. It also reports
+  a bundled `.woff2`/`.ttf`/`.otf`/`.eot` with no licence file beside it.
+- **Wired, not duplicated.** `scanComplianceProject` passes the extra findings into
+  `buildComplianceReport`, so the existing panel, jurisdiction split, reviewer digest and
+  orchestrator evidence all carry them with no new screen.
+- Tests: `tests/r28-licences.test.ts` (25: normalisation, dual and conjunctive expressions,
+  unknown stays unknown, severity and citation per class, grouping, the cap, lockfile
+  fallback, installed-over-lockfile, LICENSE SPDX tag, LICENSE heading, font beside-file
+  licence, an unreadable manifest, and the real dependency tree of this repo).
+- Gates: both tsc configs clean, `vitest run` 1015 passed / 1 skipped.
+- Honest limits: no licence *text* is read, so a package whose metadata misstates its
+  licence is believed; compatibility between two dependencies is not analysed; a licence
+  that only appears transitively and is neither installed nor pinned is not seen.
+
+## Factory round 24: R29 US state privacy statutes
+
+Five states were added to the jurisdiction picker, each only where the statute could be
+read and cited by section. Virginia, Colorado, Connecticut, Utah and Texas join California.
+
+- **Every citation was checked against the statute text**, not a summary. Virginia § 59.1-577
+  (rights) and § 59.1-578 (controller duties) from `law.lis.virginia.gov`; Colorado
+  § 6-1-1306 (rights) and § 6-1-1308 (notice) from `colorado.public.law`; Connecticut
+  § 42-518 (rights) and § 42-520 (notice) by section in chapter 743jj; Utah § 13-61-201
+  (rights) and § 13-61-302 (notice); Texas Bus. & Com. Code § 541.051 (rights) and
+  § 541.102 (notice). Connecticut and Utah publish on hosts this machine could not reach, so
+  those two URLs were taken from the official statute hosts and confirmed by search snippets
+  of the same sections rather than by reading the page.
+- **The trap was a shared rule with different triggers.** The missing-notice finding now
+  applies in every cited US state as well as the EU/UK, because all six require a notice.
+  The new finding is the opt-out duty, which is a US-state rule: tracking with no
+  "do not sell or share", opt-out link or Global Privacy Control mention. It is never
+  claimed under `us-fed`, where there is no comprehensive statute to cite, and a federal
+  owner sees it under the "not applicable where you operate" heading.
+- **Nothing was invented for the states not added.** No rule is cited to New York,
+  Washington or any other state, and the report's limits now say exactly which six are
+  covered and that the revenue/volume thresholds that decide whether a statute applies at
+  all are the owner's or a lawyer's question.
+- Test: `tests/r29-us-states.test.ts` (9). It pins the picker to the citable set, checks
+  every applied state has a distinct HTTPS primary source by section, checks the notice
+  rule gained the states while keeping the EU/UK rule, checks the opt-out rule is silent
+  for federal, and checks the three real opt-out wordings that clear it.
+- Gates: both tsc configs clean, `vitest run` 1024 passed / 1 skipped.
+- Honest limits: it reads text, so an opt-out control implemented in a component the scan
+  cannot identify as one is missed; a tracker loaded by a tag manager string counts the
+  same as one loaded inline; the thresholds are not evaluated.
+
+## Factory round 25: R30 the chat page under autopilot
+
+- **The right column became a component instead of being deleted.** R30 said hide the
+  Environment / Development prompt / Assign column while autopilot runs, but hiding it in
+  place would have stranded Assign. `components/BuildPanel.tsx` holds the column exactly as
+  it was, `Workspace.tsx` renders it inline with autopilot off, and `panels/BuildPage.tsx`
+  opens it from All pages, so the control stayed and the chat page got clean.
+- **No second grid column left empty.** `.plan.solo` collapses the layout to one centred
+  column, and the progress line (`StageStrip`) already collapsed the six-step bar to
+  "Step n of 6" under autopilot, which is all the page should show.
+- **Two panels had quietly forked the design.** Compliance and Media each carried a hex
+  severity map with its own colours; both now read `.sev-critical` … `.sev-low` from the
+  token set in `styles.css`. Inline error/note styles became `.err-text` and
+  `.section-note`, and the media job form is a wrapping grid so a narrow modal no longer
+  squeezes the number inputs.
+- Tests: `tests/r30-chat-page.test.ts` (4) and `tests/r30-visual.test.ts` (6). The first
+  renders the strip both ways and asserts the source renders the column only when autopilot
+  is off; the second asserts one severity definition, no hex map left, and the new classes.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+- The screenshot check (`scripts/r30-check.mjs`) exists and is honest: it stops with
+  "AUTH REQUIRED" on a fresh profile, because IPC refuses everything but auth until a real
+  Supabase session exists. Capturing those four screens is owner-gated, not skipped.
+
+## Factory round 26: R31 area 1, the orchestrator ponytail pass
+
+- **The file got smaller without changing a single behaviour.** `src/main/orchestrator.ts`
+  went from 2482 to 2416 lines, and the whole diff is 88 insertions against 149 deletions
+  across 19 files. Every removal was dead weight: a `Runner` interface that only wrapped an
+  `AbortController`, an `isProjectOpen` dep no code read, a public `isRunning` with zero
+  callers, a re-export block and `phaseLabel` that nothing imported, an unused `_creds`
+  parameter on `ensureRoster`, an unused `job` on `queueAssignedTasks`, and a
+  `previousTask` dependency chain hard-wired to `null`.
+- **Two copies became one.** The manual-mode refusal in `assignPrompt` was a twelve-line
+  clone of `refuseRun`; the closing block of a manual run and of an assigned run (repair
+  pass, job status, outcome message) is now `closeAssignedRun`. The
+  `failed || rework` filter, previously written inline seven times, is one
+  `needsAttention(task)`.
+- Seventeen test fixtures stopped declaring the removed dep, which is where most of the
+  deleted lines come from. No test was weakened or deleted.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped, and
+  `--noUnusedLocals --noUnusedParameters` reports nothing in the file.
+- Not merged on purpose: `executeJob`'s close block and `closeAssignedRun` still differ in
+  when `extractLessons` runs. Folding them together would change behaviour, which R31
+  forbids, so it stays a note rather than a refactor.
+
+## Factory round 27: R31 area 2, the rest of src/main
+
+- **Fifteen same-shape lookups became one helper.** Every IPC handler that needs a project
+  wrote `store.project(id)` then threw `'Project not found'`. Nineteen copies across
+  `index.ts` are now one `projectFor(id)`. The per-window permission check that must run
+  first is untouched and still runs first.
+- **Duplicated plumbing, merged.** The create/select/open-window handlers each repeated
+  memory bootstrap, roster ensure and preview rescan: now `activateProject`. The four
+  providers in `engines.ts` each hand-built the same success object: now `answered(...)`.
+  `preview.ts` duplicated the same seven profile fields in `get` and `rescan`: now
+  `fromProfile`, and its five store-and-notify triples are `publish`. `media.ts` had four
+  copies of the read-response-or-refuse preamble: now `responseBody`.
+- **Dead weight removed.** `readFileSafe`, `roleByName`, `FILE_BLOCK_HINT`, `const DOC`,
+  `CliResult.ignoredInput`, and a set of unused imports the compiler flagged. Each was
+  checked for callers across `src`, `tests` and `scripts` before deletion.
+- Deliberately kept: `estimatePlanCost` and `MemorySecrets`, which only the test suite uses.
+  Deleting them would mean deleting real tests, which R31 forbids.
+- `git diff --shortstat`: 15 files changed, 149 insertions(+), 222 deletions(-), a net 73
+  fewer lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+
+## Factory round 28: R31 area 3, src/shared
+
+- **Three severity summarisers became one.** `summarizeA11y` and `summarizeCompliance` were
+  the same four-line count loop as `security.ts:summarize`. That function now accepts any
+  `Array<{ severity: Severity }>`, and both other names are aliases of it, so the public API
+  and the tests that call it are unchanged.
+- **Two copies of the severity order deleted.** `a11y.ts` and `compliance.ts` each declared
+  their own `['critical','high','medium','low']` for digest sorting; both now use the
+  `SEVERITY_ORDER` that the renderer panels and `backgroundChecks.ts` already sort by.
+- **Contrast measured once per report.** `buildA11yReport` called `contrastFindings` a second
+  time only to read its measured/unmeasured counters. A private `allFindings(snapshot,
+  contrast)` now serves both the public `auditSnapshot` and the report builder, so the maths
+  runs once.
+- **One package.json reader.** `declaredCopyleft` and `missingLicense` shared their
+  find-and-parse preamble via a new private `declaredLicence(files)`.
+- **Dead exports removed**, each confirmed zero-caller across `src/`, `tests/` and `scripts/`:
+  `ChatRequest`, `TaskPatch`, `MessageInput` (plus the `Task`/`Message` type imports),
+  `WCAG_SOURCE`, `MEDIA_MODALITIES`.
+- `git diff --shortstat`: 6 files changed, 32 insertions(+), 60 deletions(-), a net 28 fewer
+  lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1034 passed / 1 skipped.
+
+## Factory round 29: R31 area 4, renderer components and panels
+
+- **One finding card** for security, compliance and the rendered-page audit. Three copies of
+  the severity-chip/title/location/evidence markup collapsed into `FindingCard` in
+  `shell.tsx`; panels pass only their own lines as children.
+- **One severity sort**, `bySeverity` in `src/shared/security.ts`, replacing the same
+  one-line `SEVERITY_ORDER.indexOf` comparator in five places (both panels, `backgroundChecks`
+  twice, the a11y and compliance digests). It copies before sorting, so caller arrays are
+  untouched.
+- **One composer auto-grow**, `useAutoGrow(ref, draft, max)`, replacing the same
+  `useEffect` in `CommandBar`, `SimpleMode` and `Workspace`. Each keeps its own height cap.
+- **One questions form**, `QuestionsForm` in `Clarify.tsx`, replacing the near-identical
+  clarify and autopilot panels. Input ids are unchanged so the labels still bind.
+- **Dead code:** `IconGrip` and 15 CSS rules with no class anywhere in the app (including a
+  `.ws-toggle`/`.ws-tab` pair defined twice). `scripts/ui-check.mjs` was counting `.mem-row`,
+  a class the memory panel never rendered; it now counts `.mem-item`.
+- `git diff --shortstat` (`src/` and `scripts/`): 28 files changed, 261 insertions(+), 312
+  deletions(-), a net 51 fewer lines with identical behaviour.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped (new
+  `tests/r31-renderer.test.ts` added 6).
+
+## Factory round 30: R31 area 5 (part 1), the office subfolder and store
+
+Net removal: 9 files changed under `src/renderer/src/office/` and `store.ts`, 30
+insertions(+), 453 deletions(-), a net 423 fewer lines with identical behaviour. This was
+the office-life dead-code pass, the richest remaining vein in the renderer.
+
+- **Office-life effects deleted.** `Character` carried a full coffee-cup / watering / cigar
+  system that no code path ever started: `setCupSpot`, `setCarryingCup`, `setCupOnDesk`,
+  `hasCupOnDesk`, `isCarryingCup`, `startWatering`, `isWatering`, `stopWatering`,
+  `startSmoking`, `isSmoking`, `stopSmoking`, the `deskCup`/`cupSpot`/`carryingCup`/
+  `waterT`/`smokeT`/`steamT` state, `paintCup` (with its "clean-cup sideboard" docstring
+  for a scene that no longer exists), and the `drawCup`/`carryOffset`/`handOffset` helpers.
+  `updateFx` only renders the cheer now. The `cheer` path is untouched and still called by
+  `OfficeFloor`.
+- **Uncalled `Character` methods deleted.** `getAnimation`, `getDeskTile`, `sitInPlace`,
+  `isSitting`, `faceDirection`, `repositionTo`, `getThoughtLayout`, `isSittingAtDesk`,
+  `isCheering`, and the `pendingWork` field (its one consumer, `updateWalk`, only ever saw
+  it null because no caller set it). `CharacterAnimation` merged into `AnimState` from
+  `CharacterSprite` (same union).
+- **Portrait-bust pipeline deleted.** With `paintCastPortrait` gone (it had no callers),
+  the whole portrait-recipe compiler was dead: `paintPortrait`, `getBuf`, `bufCache`,
+  `compose`, `drawClothing`, `collarNeck`, `bodyShape`. `composeScene` and the shared
+  `drawHeadGroup`/`outlinePass` stay. `PORTRAIT_W/H` stay (the scene sprite still uses them).
+- **Other dead exports.** `Camera.focusOn` (nothing called it; `manualOverride` never true
+  now, left alone to avoid touching nudge behaviour), `TiledMapRenderer.getAllSpawnPoints`/
+  `getAllZones`, `themeLoader.loadTheme` (dead wrapper over `OFFICE_THEME`), and `store.ts`
+  `activeAgent` (unused helper). `ThoughtBubble.getLayout` (only consumer was the removed
+  `getThoughtLayout`) and `isHidden` on both bubbles.
+- Gates: both tsc configs clean (web run with `--noUnusedLocals --noUnusedParameters`),
+  `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 31: R31 area 5 (part 2), the rest of the renderer
+
+Net removal: 7 files changed, 9 insertions(+), 15 deletions(-), a net 6 fewer lines with
+identical behaviour. Round 30 already took the office subfolder and the store's dead weight,
+so this part covered `App.tsx`, `shell.tsx`, `store.ts`, the whole `editor/` folder,
+`styles.css` and the helper hooks. The yield was small because the files were clean.
+
+- **`clearChatStream` deleted from the store.** A zustand action that nothing in `src`,
+  `tests` or `scripts` ever called. Its `chatStream` sibling `appendChat` is used by
+  `App.tsx` for live chunks; the clear path was orphaned.
+- **Nine over-exported symbols un-exported**, each verified zero-import across `src/`,
+  `tests/` and `scripts/` before the change: `TestsState` (`TestsPanel.tsx`), `Conflict`
+  (`conflicts.ts`), `SupportedLanguage` (`monaco.ts`), `toMonacoTheme`, `toLanguageConfiguration`,
+  `applyContributions`, `themeName` (`extensions.ts`), `VadOptions` (`voice/audio.ts`) and
+  `SpeakerConfig` (`voice/speaker.ts`). All are used only inside their own file, so the
+  `export` keyword was leaking API surface nothing consumed.
+- **Surveyed, nothing to remove:** `App.tsx` and `shell.tsx` render the dock, launcher,
+  dialog and card pieces that round 29 moved there, with every import and export live; a
+  dead-CSS scan over `styles.css` (class names checked against every `.tsx`/`.ts` file)
+  found only the dynamic `sev-*`/`tone-*`/`vx-*`/`gutter-*`/`is-*`/`feed-*`/`git-*`
+  classes and the Clerk `.cl-*` styles, all of which are applied at runtime or style a
+  library's own DOM. The `editor/` folder's components, `useAutopilot` and the voice files
+  all carry live code with no second copy anywhere.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 32: R31 area 6, src/preload
+
+Net removal: 1 file changed, 22 insertions(+), 65 deletions(-), a net 43 fewer lines with
+identical behaviour. The preload surface is a flat map of every IPC channel to
+`ipcRenderer.invoke`/`.on`, so the only real duplication was the listener glue.
+
+- **One `subscribe` helper replaces thirteen identical `onX` blocks.** Each `onUpdate`,
+  `onTermData`, `onDebug`, `onTermExit`, `onTests`, `onNotebook`, `onLsp`, `onPatch`,
+  `onOutput`, `onChatChunk`, `onVoiceChunk`, `onWorkflowEvent` and `onBrowserEvent` repeated
+  the same listen/unsubscribe boilerplate. Now each is `subscribe(IPC.<channel>)`. Contextual
+  typing from `VentrieeApi` infers the payload type per channel, so the `(cb) => () => void`
+  contract is unchanged and every IPC channel, payload shape and unsubscribe return is
+  identical.
+- **`onAuthLocked` stays as-is**: it takes no payload (`const listener = () => cb()`), so
+  it does not fit the generic helper and was not forced into it.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+
+## Factory round 33: R31 area 7, tests
+
+Net removal: 10 files changed under `tests/`, 14 insertions(+), 52 deletions(-), a net
+38 fewer lines across the touched files plus two small shared fixtures that replace nine
+duplicated copies. All tests unchanged in intent, none weakened.
+
+- **One shared `vi.mock('electron', …)` block.** The orchestrator suites built a Store,
+  and each mocked `electron.safeStorage` with the identical ten-line factory.
+  `tests/fixtures/electron.ts` exports `mockElectron()`; `orchestrator-context`,
+  `-improve`, `-skills` and `-threeD` call `vi.mock('electron', () => mockElectron())`.
+  The `credentials.test.ts` mock spies on a `storage` object, so it stays as it is.
+- **One shared `git` helper.** Five suites ran real Git and each defined the identical
+  `git(cwd, ...args)` wrapper. `tests/fixtures/git.ts` exports it; `lean-gate`,
+  `orchestrator-checkgate`, `-leangate`, `-repair` and `-worktrees` import it and each
+  drops its now-unused `import { execFileSync }`.
+- **`routing.test.ts`** imported `CODING_FLOOR_B` without using it; removed.
+- Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+- Honest limit: only byte-identical blocks were merged. The media `deps` helpers differ
+  by provider key, the Orchestrator constructions differ in injected services, and the
+  117 temp-dir sites have 108 distinct prefixes, so those stay per-test.
+
+## Built-in conductor (workstream C)
+
+A tiny instruction model that ships inside the app and runs on CPU, so the
+studio keeps planning, routing and recovering even when every big-model engine
+is down. It never writes product code; the big models still do the real work.
+
+**What it does**
+- `plan(intent)` → a short task list (title, kind, prompt, needs).
+- `route(task, engines)` → one engine + model with a reason.
+- `recover(task, error, tried)` → retry / fallback / ask / wait.
+- `compress(context, budgetTokens)` → a smaller context for the worker model.
+
+Every call is grammar-constrained to JSON (LlamaJsonSchemaGrammar) and the
+output is validated; invalid output falls back to the existing deterministic
+router/planner, so a bad reply never breaks a run.
+
+**Files**
+- `src/main/conductor.ts` — model lifecycle (lazy load, 90 s idle unload, queue).
+- `src/main/conductor-core.ts` — schemas, validators, deterministic fallbacks.
+- `src/main/conductor-prompt.ts` — the fixed system prompt.
+- Wire-in: `src/main/orchestrator.ts` (route/recover/compress when available).
+- Settings: "Built-in conductor" switch + GPU auto/off + status line in Run policy.
+
+**RAM numbers (measured, Qwen2.5-0.5B-Instruct Q4_K_M on CPU)**
+- Context 2048 tokens, one sequence, `batchSize 256`, flash attention enabled,
+  threads = min(4, physical cores), mmap on, no mlock. The KV cache is
+  quantized to q8 (confirmed `kvCacheType` = `Q8_0`); q8 requires flash
+  attention, which is also what keeps the delta low.
+- Measured RSS: ~72 MB before load, ~280 MB loaded, peak during `plan()` ~636 MB
+  (target < 700 MB). After `unload()` the native session/context/model/llama are
+  disposed in order and RSS returns to ~168 MB (within 150 MB of the baseline).
+- The model loads lazily on first use and unloads after 90 s idle. A
+  ~0.5–3B Q4/Q8 GGUF runs comfortably on a 4–8 GB laptop.
+
+**How to drop in a model file**
+- Put a GGUF named `conductor.gguf` in `resources/models/` (dev) or
+  `models/conductor.gguf` next to the executable (packaged; `extraResources`).
+  The release pipeline fetches and verifies the exact build via
+  `scripts/fetch-conductor-model.mjs` (URL + SHA-256 in that one script).
+- If the file is missing the conductor reports `available: false` with a reason
+  and the app keeps working with the deterministic planner/router.
+
+**Guards after the model answers**
+- `needs` is filtered to earlier task titles (`sanitizePlanNeeds`).
+- `recoverGuard`: auth errors → ask; rate limit/quota/5xx → fallback to an
+  untried engine (or wait if none); never retries the same engine more than once.
+
+**Tests** — `tests/conductor.test.ts` (23): schemas, fallback ladder order,
+`sanitizePlanNeeds`, `recoverGuard`, idle unload with fake timers, missing-model
+path, and a real-model test guarded with `describe.skipIf(!existsSync(model))`
+that also asserts RSS after unload returns within 150 MB of the baseline.
+
+## 2026-11-29 — VS Code-style code UI (branch vscode-ui)
+
+Goal: the Office page has no terminals, and the Code page works like VS Code
+(same layout/UI/shortcuts) without copying Microsoft branding; the app theme stays.
+
+- V1: removed the two left terminal panes (Terminal 1 / Terminal 2) from the Office
+  page; the floor now spans that area. Dead `.office-terminals` / `.with-terminals`
+  CSS removed; App.tsx dropped its now-unused TerminalView import.
+- V2: terminal escape replies (`[?1;2c` and similar device-attributes responses) no
+  longer render as text. `src/shared/terminalClean.ts` strips DA request/reply
+  escapes from terminal output in the display path; `tests/terminal.test.ts` covers it.
+- V3: Code workspace layout reworked toward VS Code:
+  - Activity bar: thin vertical icon column (Explorer → Search → Source Control → Run
+    and Debug → Extensions → Testing, then Graph/Agents/Outline/History/GitHub; bottom
+    Accounts/Manage). Active item has a left accent bar; clicking the active view
+    collapses the sidebar; Ctrl+B toggles it.
+  - Sidebar: resizable (drag), caps view title header; views unchanged.
+  - Editor tabs: preview tab (italic, replaced on single click, pinned by double-click
+    or edit), dirty dot that becomes an X on hover, middle-click close, split right,
+    breadcrumbs under tabs, title-action icons (save/reload/save-copy/ask/preview) at
+    the right of the tab row instead of the old toolbar strip; Save stays Ctrl+S.
+    Clean empty-state watermark with shortcut keys.
+  - Bottom panel: Problems / Output / Debug Console / Terminal tabs, maximise button,
+    plus multi-terminal (a "＋ New terminal" picker per terminal slot).
+  - Status bar: left = branch + sync, errors/warnings count (opens Problems), terminal/
+    tasks/commands/saved; right = Ln/Col, Spaces/Tabs, EOL, encoding, language mode,
+    notifications bell. Items are clickable.
+- V4: shortcuts added in the code keydown map: Ctrl+Shift+P (already), Ctrl+P
+  (already), Ctrl+B, Ctrl+J, Ctrl+`, Ctrl+\, Ctrl+W, Ctrl+Tab, Ctrl+Shift+E/F/G/D/X,
+  Ctrl+, (palette stand-in for settings), F1.
+- V5: reused existing views, Monaco setup, terminal component, git/github panels,
+  debugger and tests panel; no new dependencies. `src/shared/vscode.ts` holds the pure
+  activity/shortcut/preview data so it can be tested without mounting the UI.
+- V6: `tests/vscode-layout.test.ts` (activity order/labels, caps titles, shortcut map,
+  preview rule) and `tests/code-ui.test.ts` gained a rendered activity-bar check.
+- Gates: node + web tsc clean; relevant vitest green (code-ui, resize, keybindings,
+  vscode-layout, terminal escape, minimal-ui, simple-mode, office-moods,
+  preview-lifecycle, r30-chat-page).
+
+## 2026-11-29 — VS Code UI Round 2 (branch vscode-ui, V8-V14)
+
+- V8: the Code page's Terminal tab rendered an empty xterm with no prompt. Root cause:
+  a spawn race. The shell prints its prompt in the same burst that spawns it, which is
+  sent before the `termOpen` IPC reply resolves and `slot.id` is set, so the first chunk
+  was discarded. Fixed by buffering output by pty id (`pending`) until the slot claims
+  it, then replaying it. Also filtered DA replies in the input path (`onData` → `termWrite`)
+  so they are never sent to the shell to be echoed. Tests: `tests/terminal.test.ts` adds a
+  "normal prompt passes through unchanged" case (real ConPTY + PowerShell burst) and a
+  stripped-DA-before-prompt case. Verified empirically that `cleanTerminalOutput` does not
+  alter a real PowerShell startup burst.
+- V9: activity bar highlighted two items after switching views (Run and Debug + GitHub).
+  Extracted `activityActive(id, sidebar, panel)` so exactly one item is active and it
+  matches the shown view. Test added in `tests/vscode-layout.test.ts`.
+- V10: Explorer rebuilt (`src/renderer/src/editor/Explorer.tsx`): pill buttons removed;
+  hover icon actions (New File, New Folder, Refresh, Collapse All) in the section header;
+  collapsible OPEN EDITORS + FOLDER sections; indent guides via `--guide-left`; file icons;
+  F2 rename; Delete key delete (confirm); right-click context menu (New File, New Folder,
+  Rename, Delete, Copy Path, Reveal in System Explorer, Open in Integrated Terminal).
+  Reveal reuses `revealFile`; Open in Integrated Terminal reuses the Run panel with
+  `cd "<folder>"`.
+- V11: tabs now drag to reorder (reorders the `tabs` Map, whose insertion order is the
+  visible order) and have a right-click menu (Close, Close Others, Close to the Right,
+  Close Saved, Copy Path). Preview single-click/double-click pin, dirty dot → x on hover,
+  Ctrl+W, Ctrl+Tab and middle-click were already present.
+- V12: the panel now remembers its last tab; Ctrl+J restores it and Ctrl+` opens Terminal.
+  Problems lists real Monaco diagnostics with click-to-go; Output shows run/agent output;
+  panel drag-resize was already present.
+- V13: status bar EOL is now a clickable CRLF/LF toggle (`nextEol`); the git branch button
+  opens Source Control; the "TS: N files, N packages" count only shows for a project with
+  TypeScript/JavaScript sources.
+- V14: the Explorer has collapsible OPEN EDITORS + FOLDER sections; Source Control already
+  renders STAGED CHANGES + CHANGES.
+- Gates: node + web tsc clean; relevant vitest green (terminal, vscode-layout, code-ui,
+  resize). Not clicked through in the running app.
+
+
+## Round 4 — complete the IDE (V19–V26)
+
+- V19: Search view committed earlier (match/whole-word/regex toggles, include/exclude,
+  grouped counts, click-to-open at line, Replace / Replace All in open tabs).
+- V20: Source Control finalised: per-file stage/unstage plus a discard action (↶), the
+  commit box commits on Ctrl+Enter, clicking a change opens a side-by-side Monaco diff
+  (`gitDiff` → `DiffView`), and the branch picker (switch/create) lives in the view.
+- V21: Settings editor (`SettingsView.tsx`) opens in the editor area on Ctrl+; searchable,
+  live-applying rows for font size, tab size, word wrap, minimap, theme, auto save
+  (off/afterDelay) and format on save, with a Modified marker. `autoSave` became
+  `'off' | 'afterDelay'` in `AppSettings` (main sync, palette toggle and editor honour it).
+  Note: a JSX parser quirk (`value={a ?? 13}` combined with an inline arrow using
+  `e.target`) threw TS1005; fixed by extracting handlers and a `clamp` helper.
+- V22: Monaco editor essentials (Ctrl+F/H/G/D, Ctrl+Shift+O, Shift+Alt+F, Alt+Up/Down,
+  Shift+Alt+Down, Ctrl+/, Alt+Click) are left to Monaco; `tests/vscode-layout.test.ts`
+  now pins that our shortcut map never claims them.
+- V23: auto save (afterDelay) and format on save are honoured; dirty state survives tab
+  switches (models stay alive in the tab map).
+- V24: Ctrl+K then Ctrl+S opens the keyboard-shortcuts page (chord in the keydown
+  handler). The page lists every command + keybinding, searchable, with record/reset/import.
+- V25: toasts moved to the bottom-right (VS Code style); the bell already opened the
+  notifications list.
+- V26: welcome page when no file is open: New File (reuses the create-file modal), Open
+  Folder (`pickFolder` → `createProject` with the empty template on the existing folder),
+  Clone Git Repository (new `project:clone` IPC: `git clone --depth 1` into a chosen
+  parent, then opens it as a project) and recent projects (`selectProject`), plus shortcut
+  hints.
+- Gates: node + web tsc clean; vitest green (vscode-layout, keybindings, code-ui,
+  terminal). Clone and the welcome page are not clicked through in the running app.
+
+## Round 5 — review of V19–V26 in the running app (V27–V31)
+
+- V27: Settings and Keyboard Shortcuts now open as editor-area tabs, not overlays. Both
+  render inside `.code-editor-body` with an opaque background (Welcome hidden; Monaco
+  hidden), appear as "Settings" / "Keyboard Shortcuts" pseudo-tabs in the tab strip
+  (active accent bar, close X), and close on Ctrl+W. `KeybindingsModal` was converted
+  from a Modal to the same full-bleed `settings-view` layout used by Settings.
+- V28: Search redesigned like VS Code: Match Case (Aa) / Whole Word (ab) / Regex (.*)
+  toggles are icon buttons inside the right end of the search input; a chevron at the
+  left toggles a Replace row with Replace / Replace All (Replace All is a project-wide
+  `FileService.replaceAll` over all matching files, with a confirm showing match/file
+  counts); include/exclude globs are full-width inputs under a "…" toggle, empty by
+  default; search runs as you type (debounced 300 ms). Tests: `tests/files.test.ts`
+  covers replace-across-files (counts, matchCase, include).
+- V29: Source Control matches VS Code: commit message box + Commit (Ctrl+Enter) at the
+  top, then STAGED CHANGES and CHANGES. Fetch/Pull/Push, Set Remote… and Create Branch…
+  moved into a "…" menu in the view title bar; the branch dropdown/forms were removed
+  from the body. The status-bar branch item now opens a quick pick to switch branches or
+  create one (guarded when the working tree is dirty).
+- V30: Welcome "Recent" now shows each project as the project name with its path after a
+  space in a dimmer, smaller style; capped at 5.
+- V31: sidebar views keep consistent padding; the search view uses the same 10px left
+  padding as the explorer/other views.
+- Gates: node + web tsc clean; vitest green (files, vscode-layout, code-ui).
+
+## 2026-11-29 — VS Code-style IDE complete (branch vscode-ui)
+
+- Code page is a complete VS Code-class IDE: vertical activity bar with single-active
+  highlight, resizable side bar with collapsible sections, preview-tab editor (italic
+  preview, double-click/edit pins, dirty dot, Ctrl+W, Ctrl+Tab, middle-click, drag
+  reorder, right-click menu with role=menu/menuitem), breadcrumbs, bottom panel
+  (Problems/Output/Debug Console/Terminal, multi-terminal, maximise, drag-resize),
+  and a status bar (branch, Errors/Warnings count, Ln/Col, Spaces, encoding, EOL,
+  language mode, bell).
+- Views: Explorer (hover icon actions, F2 rename, Delete with confirm, context menu,
+  indent guides, file icons, 22px rows), Search (Aa/ab/.* toggles, replace-all
+  across files with count confirm, include/exclude globs, debounced 300ms), Source
+  Control (commit box Ctrl+Enter, STAGED/CHANGES, per-file stage/unstage/discard,
+  side-by-side Monaco diff, "…" menu), Settings editor (Ctrl+,) and Keyboard
+  Shortcuts (Ctrl+K Ctrl+S) opened as editor tabs, Welcome page with Recent.
+- Shortcuts follow VS Code (command palette, quick open, Ctrl+B/J/`/\/W/Tab,
+  Ctrl+Shift+E/F/G/D/X, Ctrl+,); Monaco essentials stay Monaco-owned (a test pins
+  our map never claims them). Auto save (off/afterDelay) and format-on-save honoured.
+- Terminal prompt bug fixed at the source: a pending buffer replays the first chunk
+  after termOpen resolves; device-attributes replies are filtered in the input path.
+- Gates: node + web tsc clean; vitest 1065 passed / 1 skipped (full suite); the
+  vscode-layout, code-ui, terminal, resize and r31-renderer suites all green.
+
+## Round 6 — review of V19–V26 in the running app (V32–V34)
+
+- V32: Settings and Keyboard Shortcuts previously were two independent booleans, so both
+  could be true and both rendered stacked on top of each other. They are now a single
+  `specialTab: 'settings' | 'keys' | null` state, and every transition funnels through a
+  shared `nextSpecialTab` helper. Opening one replaces the other; activating a file editor
+  clears it. The monaco surface and Welcome gate on `!specialTab`. Tests pin the mutual-
+  exclusion, toggle and close rules.
+- V33: the Keyboard Shortcuts table is now built from the same canonical `SHORTCUTS` map the
+  key handler implements (via `shortcutTableRows`), so a working key can never show "–".
+  Keys were added for Explorer (Ctrl+Shift+E), Source Control (Ctrl+Shift+G), Extensions
+  (Ctrl+Shift+X), Close editor (Ctrl+W), Keyboard Shortcuts (Ctrl+K Ctrl+S); added the
+  missing "View: Toggle Panel" (Ctrl+J) and "View: Command Palette" (Ctrl+Shift+P) commands.
+  Tests: every handler-map key appears in the table, no key outside the map is shown, and no
+  command is listed twice.
+- V34: when a Settings or Keyboard Shortcuts tab is active the breadcrumb row shows the tab
+  name instead of "Open a file to begin".
+- Gates: node + web tsc clean; vitest green (vscode-layout — 24 tests).

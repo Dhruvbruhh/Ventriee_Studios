@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconChevron, IconCopy, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
-import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
+import { IconCheck, IconChevron, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
+import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
-import { AssignDialog, RecentAssignments } from './AssignDialog'
-import { BackgroundSection, EnvironmentSection } from './PlanSide'
+import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
+import { useAutoGrow } from '../shell'
 import { useAttachments, useVoice } from './Attachments'
-import type { ChatMessage, ChatTemplate, PromptDoc } from '../../../shared/types'
+import { useAutopilot } from './useAutopilot'
+import { AutopilotStatus } from './AutopilotStatus'
+import type { ChatMessage, ChatTemplate } from '../../../shared/types'
 
 /** Six stages, in order. Two of them leave this screen; the rest happen here. */
 type Stage = 1 | 2 | 3 | 4 | 5 | 6
@@ -20,26 +22,16 @@ export function Workspace() {
   const prompts = snapshot.prompts
   const chatStream = useStore((s) => s.chatStream)
   const [adding, setAdding] = useState(false)
-  const [assigning, setAssigning] = useState(false)
   const [sending, setSending] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   // Owner message being edited: sending replaces it and every turn after it.
   const [editingId, setEditingId] = useState<string | null>(null)
+  const auto = useAutopilot(project?.id)
+  const autopilot = settings.autopilot !== false
 
-  const latest = prompts.length ? prompts[prompts.length - 1] : null
-  const active = prompts.find((p) => p.id === selectedId) ?? latest
+  const active = prompts.length ? prompts[prompts.length - 1] : null
 
-  useEffect(() => {
-    if (selectedId && !prompts.some((p) => p.id === selectedId)) setSelectedId(null)
-  }, [prompts, selectedId])
-
-  const planner: ResolvedModel = {
-    engine: settings.plannerEngine,
-    model: settings.plannerModel,
-    endpoint: settings.plannerEndpoint,
-    providerId: null
-  }
+  const planner = plannerModel(settings)
 
   const stage: Stage = snapshot.tasks.length
     ? snapshot.tasks.some((t) => t.status === 'done')
@@ -66,10 +58,11 @@ export function Workspace() {
   const send = async (text: string, images: string[] = [], replaceFrom = editingId ?? undefined) => {
     if (!project || !text.trim() || sending) return
     setSending(true)
+    const sent = text.trim()
     const result = await guard(() =>
       window.ventriee.chatSend({
         projectId: project.id,
-        text: text.trim(),
+        text: sent,
         images,
         engine: planner.engine,
         model: planner.model,
@@ -77,11 +70,17 @@ export function Workspace() {
         replaceFrom
       })
     )
-    setSending(false)
-    if (result && replaceFrom === (editingId ?? undefined)) {
+    if (!result) {
+      setSending(false)
+      return
+    }
+    if (replaceFrom === (editingId ?? undefined)) {
       useStore.getState().setChatDraft('')
       setEditingId(null)
     }
+    // A regenerated turn is a correction, not a new build, so it never starts a run.
+    if (!replaceFrom && settings.autopilot !== false) await auto.run(sent, planner)
+    setSending(false)
   }
 
   const startEdit = (m: ChatMessage) => {
@@ -106,7 +105,7 @@ export function Workspace() {
   const createPrompt = async () => {
     if (!project || creating) return
     setCreating(true)
-    const doc = await guard(
+    await guard(
       () =>
         window.ventriee.promptCreate({
           projectId: project.id,
@@ -117,7 +116,6 @@ export function Workspace() {
       'Prompt generated'
     )
     setCreating(false)
-    if (doc) setSelectedId(doc.id)
   }
 
   if (!project) {
@@ -134,17 +132,18 @@ export function Workspace() {
   const linkedClient = project.clientId ? (snapshot.clients ?? []).find((c) => c.id === project.clientId) : null
 
   return (
-    <div className="plan">
+    <div className={`plan${autopilot ? ' solo' : ''}`}>
       <div className="plan-main">
         <StageStrip
           stage={stage}
+          autopilot={settings.autopilot !== false}
           onGoOffice={() => useStore.getState().setWorkspace('office')}
           onGoReview={() => {
             useStore.getState().setWorkspace('office')
             useStore.getState().setRailTab('plan')
           }}
         />
-        {/* Sessions are listed in the sidebar; this row only explains how to reach another one. */}
+        {/* Sessions are switched from the top-bar project switcher; this row only explains how to reach another one. */}
         <div className="session-tabs">
           {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
           {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}
@@ -153,6 +152,7 @@ export function Workspace() {
           </button>
         </div>
         <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
+        {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
         <ChatComposer
           editing={Boolean(editingId)}
           onCancelEdit={cancelEdit}
@@ -168,41 +168,31 @@ export function Workspace() {
         />
       </div>
 
-      <aside className="plan-side">
-        <EnvironmentSection />
-        <PromptPanel
-          prompts={prompts}
-          active={active}
-          onSelect={setSelectedId}
-          onAssign={() => setAssigning(true)}
-          onAddProvider={() => setAdding(true)}
-          planner={planner}
-          disabled={!active}
-        />
-        <RecentAssignments assignments={snapshot.assignments} />
-        <BackgroundSection />
-      </aside>
+      {/* Autopilot turns one message into a build, so the planning column would only be noise.
+          Its three sections live on their own page instead (Components/BuildPanel). */}
+      {autopilot ? null : (
+        <aside className="plan-side">
+          <BuildPanel />
+        </aside>
+      )}
 
       {adding ? <AddProviderDialog onClose={() => setAdding(false)} /> : null}
-      {assigning && active ? (
-        <AssignDialog
-          prompt={active}
-          onClose={() => setAssigning(false)}
-          onAssigned={(result) => {
-            setAssigning(false)
-            useStore.getState().notify(`Assigned. ${result.taskCount || 'Planning'} ${result.taskCount === 1 ? 'task' : 'tasks'} queued.`)
-            useStore.getState().setWorkspace('office')
-            useStore.getState().setRailTab('plan')
-          }}
-        />
-      ) : null}
     </div>
   )
 }
 
 const STAGES = ['Chat', 'Prompt', 'Enhance', 'Assign', 'Execute', 'Review']
 
-function StageStrip({ stage, onGoOffice, onGoReview }: { stage: Stage; onGoOffice: () => void; onGoReview: () => void }) {
+export function StageStrip({ stage, autopilot = false, onGoOffice, onGoReview }: { stage: Stage; autopilot?: boolean; onGoOffice: () => void; onGoReview: () => void }) {
+  // Autopilot runs all six stages from one message, so a six-step bar would be a lie:
+  // one plain line says where the work is instead.
+  if (autopilot) {
+    return (
+      <p className="stage-line" role="status" aria-label="Progress">
+        <span className="stage-dot" aria-hidden /> Step {stage} of 6: {STAGES[stage - 1]}
+      </p>
+    )
+  }
   return (
     <ol className="stages" aria-label="Workflow">
       {STAGES.map((label, i) => {
@@ -376,12 +366,7 @@ function ChatComposer({
   const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 190)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 190)
 
   return (
     <div className="chat-composer">
@@ -433,182 +418,6 @@ function ChatComposer({
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-function PromptPanel({
-  prompts,
-  active,
-  onSelect,
-  onAssign,
-  onAddProvider,
-  planner,
-  disabled
-}: {
-  prompts: PromptDoc[]
-  active: PromptDoc | null
-  onSelect: (id: string | null) => void
-  onAssign: () => void
-  onAddProvider: () => void
-  planner: ResolvedModel
-  disabled: boolean
-}) {
-  const [body, setBody] = useState(active?.body ?? '')
-  const [compare, setCompare] = useState(false)
-  const [busy, setBusy] = useState<'enhance' | 'save' | null>(null)
-
-  useEffect(() => {
-    setBody(active?.body ?? '')
-    setCompare(false)
-  }, [active?.id, active?.body])
-
-  const original = useMemo(() => {
-    if (!active) return null
-    if (!active.parentId) return active
-    return prompts.find((p) => p.id === active.parentId) ?? null
-  }, [active, prompts])
-
-  if (!active) {
-    return (
-      <div className="prompt-panel empty">
-        <div className="section-label">Development prompt</div>
-        <p className="faint text-sm lh-relaxed">
-          Nothing generated yet. Talk through the idea, then press <strong>Create prompt</strong>. The prompt
-          is built from this project's conversation and stays editable.
-        </p>
-      </div>
-    )
-  }
-
-  const dirty = body !== active.body
-
-  const enhance = async () => {
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    setBusy('enhance')
-    const doc = await guard(
-      () =>
-        window.ventriee.promptEnhance({
-          projectId,
-          promptId: active.id,
-          engine: planner.engine,
-          model: planner.model,
-          endpoint: planner.endpoint
-        }),
-      'Enhanced version ready to compare'
-    )
-    setBusy(null)
-    if (doc) onSelect(doc.id)
-  }
-
-  const save = async () => {
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    setBusy('save')
-    const doc = await guard(
-      () => window.ventriee.promptSave({ projectId, promptId: active.id, body, source: 'edited' }),
-      'Saved as a new revision'
-    )
-    setBusy(null)
-    if (doc) onSelect(doc.id)
-  }
-
-  const restore = async () => {
-    if (!original) return
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    const doc = await guard(
-      () =>
-        window.ventriee.promptSave({
-          projectId,
-          promptId: active.id,
-          body: original.body,
-          source: 'restored'
-        }),
-      'Original text restored as a new revision'
-    )
-    if (doc) onSelect(doc.id)
-  }
-
-  return (
-    <div className="prompt-panel">
-      <div className="prompt-head">
-        <div>
-          <div className="section-label m-0">Development prompt</div>
-          <div className="prompt-title">{active.title || 'Untitled prompt'}</div>
-        </div>
-        <span className={`badge${active.source === 'enhanced' ? ' ok' : active.source === 'generated' ? ' accent' : ''}`}>
-          v{active.version} {active.source}
-        </span>
-      </div>
-
-      {prompts.length > 1 ? (
-        <div className="prompt-versions" role="tablist" aria-label="Prompt versions">
-          {prompts.map((p) => (
-            <button
-              key={p.id}
-              className={`ver${p.id === active.id ? ' on' : ''}`}
-              onClick={() => onSelect(p.id)}
-              role="tab"
-              aria-selected={p.id === active.id}
-              title={`${p.source} · ${new Date(p.createdAt).toLocaleTimeString()}`}
-            >
-              v{p.version}
-            </button>
-          ))}
-          {original && active.parentId ? (
-            <button className={`ver ver-compare${compare ? ' on' : ''}`} onClick={() => setCompare((v) => !v)}>
-              {compare ? 'Editing' : 'Compare'}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {compare && original ? (
-        <div className="compare">
-          <div className="compare-col">
-            <div className="compare-label">Original · v{original.version}</div>
-            <div className="compare-body">{original.body}</div>
-          </div>
-          <div className="compare-col">
-            <div className="compare-label">Enhanced · v{active.version}</div>
-            <div className="compare-body">{active.body}</div>
-          </div>
-        </div>
-      ) : (
-        <textarea
-          className="prompt-editor"
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          spellCheck={false}
-          aria-label="Prompt editor"
-        />
-      )}
-
-      <div className="prompt-actions">
-        <button className="btn" onClick={enhance} disabled={busy !== null}>
-          <IconSpark width={12} height={12} /> {busy === 'enhance' ? 'Enhancing…' : 'Enhance'}
-        </button>
-        <button className="btn" onClick={() => void navigator.clipboard.writeText(body)} title="Copy the prompt">
-          <IconCopy width={12} height={12} /> Copy
-        </button>
-        {dirty ? (
-          <button className="btn" onClick={save} disabled={busy !== null}>
-            {busy === 'save' ? 'Saving…' : 'Save edit'}
-          </button>
-        ) : null}
-        {original && active.parentId ? (
-          <button className="btn" onClick={restore} title="Restore the parent revision as a new version">
-            <IconRefresh width={12} height={12} /> Restore
-          </button>
-        ) : null}
-        <button className="btn primary ml-auto" onClick={onAssign} disabled={!active.body.trim() || dirty}>
-          <IconCheck width={12} height={12} /> Assign
-        </button>
-      </div>
-      {dirty ? <p className="hint">Unsaved edit. Save it as a revision before assigning, or the approved text stays unchanged.</p> : null}
-      {!dirty && active.body.trim() ? <p className="hint">Nothing is overwritten: every edit, enhancement and restore is a new version.</p> : null}
-      <button className="ghost-link self-start space-above" onClick={onAddProvider}>
-        Change which model writes prompts
-      </button>
     </div>
   )
 }

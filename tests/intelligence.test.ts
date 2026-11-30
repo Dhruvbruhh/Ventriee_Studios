@@ -87,7 +87,7 @@ describe('intelligence retrieval', () => {
 })
 
 describe('intelligence compiler', () => {
-  it('keeps the package within the budget and preserves the memory block', () => {
+  it('gathers relevant code as parts for the context compiler', () => {
     const root = workspace({
       'src/auth.ts': `export function authenticateUser(token: string) {\n${'  // token handling line\n'.repeat(200)}  return token\n}`,
       'src/other.ts': 'export const x = 1'
@@ -95,20 +95,16 @@ describe('intelligence compiler', () => {
     const intel = new IntelligenceEngine()
     intel.sync(root)
 
-    const memory = '<memory>owner prefers graphite UI</memory>'
-    const compiled = intel.compile(root, { query: 'authenticate user token', memoryBlock: memory, budget: 600 })
-
-    expect(compiled.text.length).toBeLessThanOrEqual(600)
-    expect(compiled.text).toContain('owner prefers graphite UI') // memory is never trimmed
-    expect(compiled.files[0].path).toBe('src/auth.ts')
+    const code = intel.gather(root, 'authenticate user token')
+    expect(code[0].path).toBe('src/auth.ts')
+    expect(code[0].score).toBeGreaterThan(0)
+    expect(code[0].text.length).toBeLessThanOrEqual(1400)
   })
 
-  it('still returns the memory block when no code is relevant', () => {
+  it('returns no code when nothing in the index matches', () => {
     const root = workspace({ 'src/a.ts': 'export const a = 1' })
     const intel = new IntelligenceEngine()
     intel.sync(root)
-    const compiled = intel.compile(root, { query: 'zzzznomatch', memoryBlock: 'remember this' })
-    expect(compiled.text).toContain('remember this')
-    expect(compiled.files).toEqual([])
+    expect(intel.gather(root, 'zzzznomatch')).toEqual([])
   })
 })

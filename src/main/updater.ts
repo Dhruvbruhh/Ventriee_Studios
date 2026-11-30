@@ -20,13 +20,14 @@ function releaseUrl(version: string): string | undefined {
 
 /**
  * Checks GitHub Releases for a newer version, downloads it in the background and
- * says so; installing waits for the owner (or the next normal quit). User data lives
+ * says so; the window then restarts into it after a short countdown (or the next normal quit). User data lives
  * in the app data folder, which the installer never touches, and the database backs
  * itself up before a newer version changes its format.
  */
 export class Updater {
   state: UpdateState = { status: 'unsupported', current: app.getVersion() }
   private notified = ''
+  private installing = false
 
   constructor(private onChange: (state: UpdateState) => void, private blockedReason: () => string | null) {}
 
@@ -52,7 +53,7 @@ export class Updater {
       this.set({ status: 'ready', version: info.version })
       if (this.notified !== info.version && Notification.isSupported()) {
         this.notified = info.version
-        new Notification({ title: `Ventriee Studios ${info.version} is ready`, body: 'Restart to update now, or it installs the next time you close the app. Your projects and settings stay as they are.' }).show()
+        new Notification({ title: `Ventriee ${info.version} is ready`, body: 'It restarts to update in a few seconds, unless files are unsaved or you choose Later. Your projects and settings stay as they are.' }).show()
       }
     })
     // Offline or GitHub unreachable: say it quietly, keep working, try again later.
@@ -79,6 +80,9 @@ export class Updater {
     if (this.state.status !== 'ready') throw new Error('No update has been downloaded yet')
     const reason = this.blockedReason()
     if (reason) throw new Error(reason)
+    // Every window counts down on its own; only the first call installs.
+    if (this.installing) return
+    this.installing = true
     // Silent install into the same folder, then start the new version.
     setImmediate(() => autoUpdater.quitAndInstall(true, true))
   }

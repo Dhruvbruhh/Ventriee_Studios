@@ -423,6 +423,31 @@ export interface AssignPromptInput {
   clarifications?: Clarification[]
 }
 
+/** What an autopilot pass did, so the chat can show one calm line and the UI can offer a resume. */
+export interface AutopilotView {
+  /** `skipped` means the message was a question, so nothing was planned. */
+  reason: 'done' | 'questions' | 'error' | 'skipped'
+  line: string
+  /** Questions the brief cannot answer; answering them resumes the run. */
+  questions: Clarification[]
+  /** The staged brief, kept so a resume plans the same text. */
+  brief: string
+  taskCount?: number
+}
+
+/** Pre-dispatch cost forecast, shaped for the plan card. */
+export interface CostForecastView {
+  /** Sum of the priced roles; null when nothing has been measured, never 0 as a stand-in. */
+  estimatedUsd: number | null
+  samples: number
+  /** Roles with no recorded cost; their part is unknown, not free. */
+  unknownRoles: string[]
+  /** One or two sentences to show as-is. */
+  text: string
+  /** Why the run would be refused at dispatch, or null when it fits. */
+  refusal: string | null
+}
+
 /** A planner question and the owner's answer (the model's suggested default until edited). */
 export interface Clarification {
   question: string
@@ -453,6 +478,8 @@ export interface Project {
   orgId?: string | null
   /** Environment variables applied to new terminal sessions for this project. */
   envVars?: Record<string, string>
+  /** Where the owner sells or operates, used to separate the compliance rules that do not apply. */
+  jurisdiction?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -509,6 +536,8 @@ export interface Task {
   changedFiles?: Array<{ path: string; removed: boolean }>
   /** Planner's estimate; null when the plan did not say. */
   difficulty?: Difficulty | null
+  /** The last reviewer's own certainty (0-1), when it stated one. R19 uses a low value to escalate the retry. */
+  reviewConfidence?: number | null
   /** Specialist skill ids the planner picked for this task, added to the worker's own. */
   skills?: string[]
   createdAt: number
@@ -677,6 +706,16 @@ export interface AppSettings {
   runMode: 'sequential' | 'hybrid' | 'parallel'
   /** MCP servers offered to Claude Code workers (passed with --mcp-config). */
   mcpServers: McpServer[]
+  /** Improve every task prompt before dispatch (verbatim requirement plus a capped rewrite). */
+  promptImprove: boolean
+  /** Tokens allowed for the rewrite part of a task prompt. */
+  promptImproveBudget: number
+  /** After a run finishes, run the project's own checks and repair what fails. */
+  selfRepair: boolean
+  /** How many repair rounds are allowed before the rest is reported to the owner. */
+  selfRepairRounds: number
+  /** Tokens allowed for one task's whole context package: task, memory, skills and code. */
+  contextBudget: number
   /** Model that runs Enhance (often a local Ollama model). Empty model means "use the planner". */
   optimizerEngine: EngineKind
   optimizerModel: string
@@ -687,8 +726,13 @@ export interface AppSettings {
   /** Monaco theme: 'ventriee' or an installed extension theme id. */
   editorTheme: string
   vimMode: boolean
-  /** Save edited files a second after typing stops. */
-  autoSave: boolean
+  /** Editor display settings; defaults match the built-in workspace. */
+  editorFontSize?: number
+  editorTabSize?: number
+  editorWordWrap?: boolean
+  editorMinimap?: boolean
+  /** Auto-save mode: 'off' or 'afterDelay' (a second after typing stops). */
+  autoSave: 'off' | 'afterDelay'
   /** Format with the project's Prettier (or the language's formatter) before each save. */
   formatOnSave: boolean
   /** Anime impact effects (Sakuga VFX) on sends, confirms, finished tasks and notices. */
@@ -725,8 +769,34 @@ export interface AppSettings {
   }
   /** Chat-first surface for non-technical owners; false (default) keeps the full developer IDE. */
   simpleMode?: boolean
+  /** Run the whole pre-build chain from one message; undefined means on. */
+  autopilot?: boolean
   /** Mirror projects and tasks to the cloud workspace while signed in; undefined means on. */
   cloudSync?: boolean
+  /** Built-in conductor (tiny local instruction model); undefined means on. */
+  conductorEnabled?: boolean
+  /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
+  conductorGpu: 'auto' | 'off'
+}
+
+/** Runtime state of the built-in conductor, for the Settings line and IPC. */
+export interface ConductorStatus {
+  /** The model file exists and the conductor can be used; false never breaks the app. */
+  available: boolean
+  /** Why it is unavailable (missing file, load error), when not available. */
+  reason?: string
+  /** The model is currently loaded into memory. */
+  loaded: boolean
+  modelPath: string | null
+  /** RSS before/after loading the model, in MB; null until loaded. */
+  rssMbBefore: number | null
+  rssMbAfter: number | null
+  /** Tokens per second of the last call, or null before the first call. */
+  tokensPerSec: number | null
+  /** The last job it ran, or null. */
+  lastJob: string | null
+  /** KV cache quantization actually in use (Q8_0 or F16), when loaded. */
+  kvCacheType: string | null
 }
 
 export type ArtifactKind =
@@ -845,17 +915,6 @@ export interface CreateAgentInput {
   budgetUsd: number
 }
 
-export interface ChatRequest {
-  engine: EngineKind
-  model: string
-  endpoint: string
-  system: string
-  prompt: string
-  maxTokens?: number
-  signal?: AbortSignal
-  onDelta?: (text: string) => void
-}
-
 /** A file the Project Intelligence Engine judged relevant to a task. */
 export interface RetrievedFile {
   path: string
@@ -871,8 +930,4 @@ export interface IndexSyncResult {
   total: number
 }
 
-/** The bounded context package a worker receives: memory docs plus relevant code. */
-export interface CompiledContext {
-  files: RetrievedFile[]
-  text: string
-}
+/** A worker's bounded context package lives in src/main/context.ts (ContextPackage). */

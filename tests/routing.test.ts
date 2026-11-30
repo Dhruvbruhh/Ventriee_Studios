@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routeModel, routeModels, deriveProfile, paramsFromName, CODING_FLOOR_B, NO_MODEL_ERROR } from '../src/main/routing'
+import { routeModel, routeModels, deriveProfile, paramsFromName, NO_MODEL_ERROR } from '../src/main/routing'
 import { parsePlanAnswer } from '../src/main/planner'
 import type { ModelOption } from '../src/shared/types'
 

@@ -52,4 +52,24 @@ describe('visualQa', () => {
     expect(result.ran).toBe(true)
     expect(result.ok).toBe(false)
   })
+
+  it('reports a broken 3D canvas as a problem, not just a screenshot', async () => {
+    const browser = {
+      ...fakeBrowser(),
+      evaluate: async () => JSON.stringify([{ selector: '#scene', width: 0, height: 0, bufferWidth: 0, bufferHeight: 0, context: 'webgl2' }])
+    }
+    const result = await visualQa(browser as never, 'http://localhost:5173', '')
+    expect(result.ok).toBe(false)
+    expect(result.problems.some((p) => p.includes('#scene is rendered with no size'))).toBe(true)
+  })
+
+  it('passes a sized canvas, and skips the check when the browser cannot evaluate', async () => {
+    const browser = {
+      ...fakeBrowser(),
+      evaluate: async () => JSON.stringify([{ selector: '#scene', width: 900, height: 600, bufferWidth: 900, bufferHeight: 600, context: 'webgl2' }])
+    }
+    expect((await visualQa(browser as never, 'http://localhost:5173', '')).ok).toBe(true)
+    // fakeBrowser has no evaluate at all: the canvas check must not invent a pass or a failure.
+    expect((await visualQa(fakeBrowser() as never, 'http://localhost:5173', '')).ok).toBe(true)
+  })
 })

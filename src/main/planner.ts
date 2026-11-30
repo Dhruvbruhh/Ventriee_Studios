@@ -1,5 +1,6 @@
 import type { Phase } from './roles'
 import type { Difficulty } from '../shared/types'
+import { checkTeam, type TeamMember } from './team'
 
 export interface PlannedTask {
   key: string
@@ -20,6 +21,8 @@ export interface Plan {
   tasks: PlannedTask[]
   source: 'model' | 'heuristic'
   skipped: string[]
+  /** Specialists the planner hired for this brief, beyond the ones the project already had. */
+  team?: TeamMember[]
 }
 
 export type ProjectCategory =
@@ -444,7 +447,7 @@ export function normalizeRole(raw: string, valid: string[]): string {
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
-export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null {
+export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = []): Plan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
   const candidate = fenced?.[1] ?? raw
   const start = candidate.indexOf('{')
@@ -453,6 +456,8 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
   try {
     const parsed = JSON.parse(candidate.slice(start, end + 1)) as {
       summary?: string
+      /** R13: specialists this brief needs that the project does not have yet. */
+      team?: unknown
       tasks?: Array<{
         title?: string
         description?: string
@@ -466,6 +471,10 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
       }>
     }
     if (!Array.isArray(parsed.tasks) || parsed.tasks.length === 0) return null
+    // R13: the team is decided from the brief. New specialists are validated first
+    // so a task can be scheduled on one that does not exist yet.
+    const team = checkTeam(parsed.team, validRoles, skillIds)
+    const roles = [...validRoles, ...team.map((t) => t.role)]
     const tasks: PlannedTask[] = []
     /** Model-provided key/title -> our generated key, so dependencies survive renaming. */
     const aliases = new Map<string, string>()
@@ -479,12 +488,14 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
       const rawKey = String((t as { key?: unknown }).key ?? '').trim()
       if (rawKey) aliases.set(rawKey.toLowerCase(), key)
       aliases.set(title.toLowerCase(), key)
+      const declared = String(t.role ?? 'frontend').trim().toLowerCase()
+      const taskRole = roles.includes(declared) ? declared : normalizeRole(declared, validRoles)
       tasks.push({
         key,
         title: title.slice(0, 160),
         description: String(t.description ?? title).slice(0, 2000),
         acceptance: String(t.acceptance ?? 'Deliverable exists and is verifiable.').slice(0, 600),
-        role: normalizeRole(String(t.role ?? 'frontend'), validRoles),
+        role: taskRole,
         phase: (String(t.phase ?? 'build').toLowerCase() as Phase) ?? 'build',
         dependsOnKeys: dependsRaw.map((d) => String(d)),
         ...(['low', 'medium', 'high'].includes(String(t.difficulty).toLowerCase()) ? { difficulty: String(t.difficulty).toLowerCase() as Difficulty } : {}),
@@ -512,7 +523,8 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
       summary: String(parsed.summary ?? 'Planned by orchestrator').slice(0, 600),
       tasks,
       source: 'model',
-      skipped: []
+      skipped: [],
+      ...(team.length ? { team } : {})
     }
   } catch {
     return null

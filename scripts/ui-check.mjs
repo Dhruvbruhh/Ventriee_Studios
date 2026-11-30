@@ -46,7 +46,7 @@ await evaluate(`[...document.querySelectorAll('button')].find((b) => /memory/i.t
 await sleep(900)
 const memory = await evaluate(`({
   open: Boolean(document.querySelector('.modal')),
-  rows: document.querySelectorAll('.mem-row').length,
+  rows: document.querySelectorAll('.mem-item').length,
   text: document.querySelector('.modal')?.innerText?.slice(0, 200) ?? ''
 })`)
 check('memory panel opens', memory.open)

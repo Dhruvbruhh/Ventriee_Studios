@@ -24,7 +24,7 @@ export class StudioAuth {
     return current
   }
   hasSession() { return [...this.sessions.keys()].some((id) => this.session(id)) }
-  requireSession(id: number) { const session = this.session(id); if (!session) throw new Error('Sign in to Ventriee Studios to continue'); return session }
+  requireSession(id: number) { const session = this.session(id); if (!session) throw new Error('Sign in to Ventriee to continue'); return session }
   clear(id: number) { this.sessions.delete(id) }
   clearAll() { this.epoch++; this.tokens = null; this.loading = null; this.sessions.clear(); this.storage.clear() }
   private async api(path: string, body?: unknown, token?: string, method?: 'PUT'): Promise<AuthReply> {

@@ -456,48 +456,6 @@ function drawGlasses(buf: Buf): void {
 
 // ─── clothing ────────────────────────────────────────────────────────────────
 type Cloth = 'suit' | 'dressshirt' | 'polo' | 'blouse' | 'cardigan' | 'sweater';
-function bodyShape(buf: Buf, col: RGB, heavy = false): void {
-  const [, base, sh] = shades(col);
-  const rows: [number, number, number][] = heavy
-    ? [[19, 5, 12], [20, 3, 14], [21, 2, 15], [22, 1, 16], [23, 1, 16], [24, 0, 17], [25, 0, 17], [26, 0, 17], [27, 0, 17]]
-    : [[19, 6, 11], [20, 4, 13], [21, 3, 14], [22, 2, 15], [23, 2, 15], [24, 1, 16], [25, 1, 16], [26, 1, 16], [27, 1, 16]];
-  for (const [y, a, b] of rows) rect(buf, a, y, b, y, base);
-  const [lo, hi] = heavy ? [1, 16] : [2, 15];
-  for (let y = 22; y < 28; y++) { set(buf, lo, y, sh); set(buf, hi, y, sh); }
-}
-function drawClothing(buf: Buf, kind: Cloth, c1: RGB, c2: RGB | undefined, tie: RGB | undefined, skin: string, heavy = false): void {
-  const [hi, base, sh] = shades(c1);
-  bodyShape(buf, c1, heavy);
-  if (kind === 'suit') {
-    const white: RGB = [238, 238, 236];
-    for (const [x, y] of [[8, 19], [9, 19], [7, 20], [8, 20], [9, 20], [10, 20], [8, 21], [9, 21]] as const) set(buf, x, y, white);
-    for (const [x, y] of [[6, 20], [7, 21], [11, 20], [10, 21], [6, 21], [11, 21]] as const) set(buf, x, y, sh);
-    if (tie) { for (let y = 20; y < 26; y++) { set(buf, 8, y, tie); set(buf, 9, y, tie); } set(buf, 8, 20, shades(tie)[0]); }
-    else for (let y = 22; y < 26; y++) { set(buf, 8, y, white); set(buf, 9, y, white); }
-  } else if (kind === 'dressshirt') {
-    for (const [x, y] of [[6, 19], [7, 19], [10, 19], [11, 19], [7, 20], [10, 20]] as const) set(buf, x, y, sh);
-    for (let y = 20; y < 27; y += 2) set(buf, 8, y, sh);
-    if (tie) for (let y = 19; y < 26; y++) { set(buf, 8, y, tie); set(buf, 9, y, tie); }
-  } else if (kind === 'polo') {
-    for (const [x, y] of [[6, 19], [7, 19], [10, 19], [11, 19]] as const) set(buf, x, y, hi);
-    set(buf, 8, 20, sh); set(buf, 8, 22, sh);
-    const accent = c2 ? shades(c2)[1] : hi;
-    for (const [x, y] of [[7, 20], [9, 20]] as const) set(buf, x, y, accent);
-  } else if (kind === 'blouse') {
-    const s = SKIN[skin];
-    for (const [x, y] of [[7, 19], [8, 19], [9, 19], [10, 19], [8, 20], [9, 20]] as const) set(buf, x, y, s.sh);
-    for (let x = 5; x < 13; x++) if (eq(rgbAt(buf, x, 20), base)) set(buf, x, 20, hi);
-  } else if (kind === 'cardigan') {
-    const inner: RGB = c2 ? shades(c2)[1] : [235, 233, 226];
-    for (let y = 19; y < 27; y++) { set(buf, 8, y, inner); set(buf, 9, y, inner); }
-    for (const [x, y] of [[6, 19], [7, 19], [10, 19], [11, 19]] as const) set(buf, x, y, sh);
-  } else if (kind === 'sweater') {
-    for (const [x, y] of [[6, 19], [7, 19], [8, 19], [9, 19], [10, 19], [11, 19]] as const) set(buf, x, y, sh);
-  }
-}
-function collarNeck(buf: Buf, skin: string): void {
-  rect(buf, 7, 18, 10, 19, SKIN[skin].sh);
-}
 
 // ─── scene body (full standing figure: torso + legs, front or back) ──────────
 // Proportioned for standing (not the portrait bust): a narrower torso over real
@@ -718,17 +676,6 @@ function defaultPants(r: Recipe): RGB {
   return r.cloth === 'suit' ? shades(r.c1)[2] : [54, 56, 70];
 }
 
-/** Portrait bust: shoulders-height clothing + front head group. */
-function compose(r: Recipe, mood?: Mood): Buf {
-  CUR_W = PORTRAIT_W; CUR_H = PORTRAIT_H;
-  const buf = new Uint8ClampedArray(PORTRAIT_W * PORTRAIT_H * 4);
-  drawClothing(buf, r.cloth, r.c1, r.c2, r.tie, r.skin, r.heavy ?? false);
-  collarNeck(buf, r.skin);
-  drawHeadGroup(buf, r, mood);
-  outlinePass(buf);
-  return buf;
-}
-
 /** Full-body 18×32 scene sprite. `back=false` reuses the portrait's exact face. */
 function composeScene(r: Recipe, phase: number, back: boolean, mood?: Mood): Buf {
   CUR_W = SCENE_W; CUR_H = SCENE_H;
@@ -740,21 +687,9 @@ function composeScene(r: Recipe, phase: number, back: boolean, mood?: Mood): Buf
   return buf;
 }
 
-// ─── public render ───────────────────────────────────────────────────────────
-const bufCache = new Map<string, Buf>();
-const sceneCache = new Map<string, SceneFrames>();
-
-function getBuf(name: OfficeCharacterName, mood?: Mood): Buf {
-  const key = `${name}:${mood ?? ''}`;
-  let buf = bufCache.get(key);
-  if (!buf) {
-    buf = compose(RECIPES[name] ?? RECIPES.sakura, mood);
-    bufCache.set(key, buf);
-  }
-  return buf;
-}
-
 export interface SceneFrames { front: Buf[]; back: Buf[]; }
+
+const sceneCache = new Map<string, SceneFrames>();
 
 /** Walk-phase frames (stand, step-L, step-R) for the in-scene sprite, front + back; `mood` changes the face. */
 export function sceneFrameBufs(name: OfficeCharacterName, mood?: Mood): SceneFrames {
@@ -769,19 +704,4 @@ export function sceneFrameBufs(name: OfficeCharacterName, mood?: Mood): SceneFra
     sceneCache.set(key, frames);
   }
   return frames;
-}
-
-/** Paint a character's procedural portrait onto `ctx`, nearest-neighbor at `scale`. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, name: OfficeCharacterName, scale = 2, mood?: Mood): void {
-  const buf = getBuf(name, mood);
-  // Stage at 1× on an offscreen canvas, then blit scaled with smoothing off.
-  const stage = document.createElement('canvas');
-  stage.width = PORTRAIT_W; stage.height = PORTRAIT_H;
-  const sctx = stage.getContext('2d')!;
-  const img = sctx.createImageData(PORTRAIT_W, PORTRAIT_H);
-  img.data.set(buf);
-  sctx.putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, PORTRAIT_W * scale, PORTRAIT_H * scale);
-  ctx.drawImage(stage, 0, 0, PORTRAIT_W, PORTRAIT_H, 0, 0, PORTRAIT_W * scale, PORTRAIT_H * scale);
 }

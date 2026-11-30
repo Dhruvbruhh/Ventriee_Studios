@@ -3,7 +3,7 @@ import { guard } from '../store'
 import { impact } from '../fx'
 import type { TestResult } from '../../../shared/workspace'
 
-export interface TestsState {
+interface TestsState {
   runners: Array<{ id: string; name: string }>
   runner: string
   setRunner(id: string): void

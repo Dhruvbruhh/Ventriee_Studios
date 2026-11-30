@@ -1,10 +1,10 @@
-# Ventriee Studios user manual
+# Ventriee user manual
 
-Ventriee Studios is a desktop studio where you plan software in chat, turn the plan into a prompt, hand it to a team of AI workers, watch them work in the Office, and edit the result yourself in a built-in code editor. Your project files stay on your computer.
+Ventriee is a desktop studio where you plan software in chat, turn the plan into a prompt, hand it to a team of AI workers, watch them work in the Office, and edit the result yourself in a built-in code editor. Your project files stay on your computer.
 
 ## 1. First start
 
-1. Install and open Ventriee Studios (Windows 10/11, 64-bit). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway** if you trust the source.
+1. Install and open Ventriee (Windows 10/11, 64-bit). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway** if you trust the source.
 2. **Create an account** with your email and a password, confirm the email Supabase sends you, then **Sign in**.
 3. **New project**: give it a name, pick a folder, and choose what to start from (empty folder, static website, React + Vite, Node API or Python API). Starter files are only written into an empty folder.
 
@@ -101,5 +101,5 @@ The installed app checks for a new version a few seconds after it starts and eve
 ## 11. Good to know
 
 - Workers and terminals act on your real files. Use Git or the run checkpoints, and back up valuable projects.
-- Projects and history live in `%APPDATA%\Ventriee Studios` on this PC. They are not synced to the cloud; sign-in is the only online account feature.
+- Projects and history live in `%APPDATA%\ventriee-studios` on this PC. They are not synced to the cloud; sign-in is the only online account feature.
 - A worker that fails shows why in the Office and in Runs. Retry, change its model, or split the task.

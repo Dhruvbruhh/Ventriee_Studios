@@ -12,7 +12,7 @@ export function voiceEngine(s: AppSettings): { engine: EngineKind; model: string
 }
 
 export function voiceSystemPrompt(input: { projects: Project[]; active: Project | null; running: boolean; tasks: string[] }): string {
-  return `You are Ventriee, the voice assistant inside Ventriee Studios, an AI studio where an agency builds client websites and apps with a team of AI agents.
+  return `You are Ventriee, the voice assistant inside Ventriee, an AI studio where an agency builds client websites and apps with a team of AI agents.
 Your words are spoken aloud, so:
 - Reply in 1-2 short sentences unless the owner asks for detail or an explanation.
 - No markdown, lists, code blocks or emoji. Write numbers and names the way they are said.

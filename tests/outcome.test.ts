@@ -50,4 +50,48 @@ describe('outcome report (W49)', () => {
     expect(text).toContain('Run stopped before every task was done.')
     expect(text).not.toContain('Run complete')
   })
+
+  it('appends the forecast-versus-actual cost line so the estimate is checkable (R11)', () => {
+    const text = outcomeReport({
+      ended: 'done',
+      failed: [],
+      done: [t('Setup')],
+      skipped: [],
+      where: '',
+      forecast: 'Cost: forecast ~$0.40, actual $0.53.'
+    })
+    expect(text).toContain('Cost: forecast ~$0.40, actual $0.53.')
+  })
+
+  it('omits the cost line when the run has no forecast', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', forecast: null })
+    expect(text).not.toContain('Cost:')
+  })
+
+  it('appends what the post-delivery check-and-repair pass found (R18)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      repair: 'Self-repair: npm run test was fixed in 1 round, and the project\'s checks now pass.'
+    })
+    expect(text).toContain('was fixed in 1 round')
+  })
+
+  it('omits the repair line when the pass did not run', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', repair: null })
+    expect(text).not.toContain('Self-repair')
+  })
+
+  it('appends the background checks so they report in the chat (R21)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      checks: 'Background checks (read-only, not a release gate):\n- Security: 0 finding(s) (0 critical, 0 high) across 4 files.'
+    })
+    expect(text).toContain('Background checks (read-only, not a release gate):')
+    expect(text).toContain('Security: 0 finding(s)')
+  })
+
+  it('omits the background block when no check ran', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', checks: null })
+    expect(text).not.toContain('Background checks')
+  })
 })

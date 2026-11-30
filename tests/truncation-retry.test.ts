@@ -110,7 +110,6 @@ async function runFrontend(reply: (attempt: number) => string) {
     creds: new Credentials(store.db),
     emit: new EventEmitter(),
     notify: () => {},
-    isProjectOpen: () => false,
     models: () => [],
     providerConfigs: () => []
   })

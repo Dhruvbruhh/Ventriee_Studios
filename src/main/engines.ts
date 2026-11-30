@@ -293,7 +293,7 @@ function parseCodexJson(raw: string) {
 export async function runEngine(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
   let model = modelFor(input.engine, input.model)
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
-    try { model = await providerModel(input.engine, input.endpoint.trim(), creds.get(input.engine)) } catch (error) { return { ok: false, text: '', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: '', error: (error as Error).message } }
+    try { model = await providerModel(input.engine, input.endpoint.trim(), creds.get(input.engine)) } catch (error) { return fail((error as Error).message, '') }
   }
   if (isCliEngine(input.engine)) {
     // CLI agents open files themselves, so attached images are named by path.
@@ -433,7 +433,7 @@ async function openaiCompatible(
   if (key) headers.authorization = `Bearer ${key}`
   if (input.engine === 'api-openrouter') {
     headers['HTTP-Referer'] = 'https://ventriee.local'
-    headers['X-Title'] = 'Ventriee Studios'
+    headers['X-Title'] = 'Ventriee'
   }
   let text = ''
   let reasoning = ''
@@ -492,32 +492,18 @@ async function openaiCompatible(
     // A model that ran out of budget mid-thought has no answer, only a plan. Say so plainly
     // rather than handing the reviewer an empty string.
     if (!text.trim() && reasoning.trim()) {
-      return {
-        ok: true,
-        text: reasoning.trim(),
-        reasoningOnly: true,
-        inputTokens: inTok,
-        outputTokens: outTok || Math.round(reasoning.length / 4),
-        costUsd: 0,
-        externalId: null,
-        command: `POST ${url} (reasoning only)`
-      }
+      return answered(reasoning, `POST ${url} (reasoning only)`, { inputTokens: inTok, outputTokens: outTok, reasoningOnly: true })
     }
-    return {
-      ok: true,
-      text: text.trim(),
+    return answered(text, `POST ${url}`, {
+      inputTokens: inTok,
+      outputTokens: outTok,
       // A file written from a reply that stopped at max_tokens is only half a
       // file. finish_reason is the clean signal, but not every provider sends it:
       // Deploy answered three times with no finish_reason, exactly max_tokens
       // reported, and a tsconfig cut off mid-object was accepted as done. So a
       // reply that spent its whole budget without saying it stopped is cut off.
-      truncated: finish === 'length' || (finish !== 'stop' && outTok >= input.maxTokens),
-      inputTokens: inTok,
-      outputTokens: outTok || Math.round(text.length / 4),
-      costUsd: 0,
-      externalId: null,
-      command: `POST ${url}`
-    }
+      truncated: finish === 'length' || (finish !== 'stop' && outTok >= input.maxTokens)
+    })
   } catch (error) {
     return fail((error as Error).message, `POST ${url}`)
   }
@@ -577,16 +563,7 @@ async function anthropic(
         /* ignore */
       }
     })
-    return {
-      ok: true,
-      text: text.trim(),
-      truncated,
-      inputTokens: inTok,
-      outputTokens: outTok || Math.round(text.length / 4),
-      costUsd: 0,
-      externalId: null,
-      command: `POST ${url}`
-    }
+    return answered(text, `POST ${url}`, { inputTokens: inTok, outputTokens: outTok, truncated })
   } catch (error) {
     return fail((error as Error).message, 'anthropic')
   }
@@ -630,17 +607,27 @@ async function gemini(
         /* ignore */
       }
     })
-    return {
-      ok: true,
-      text: text.trim(),
-      inputTokens: 0,
-      outputTokens: outTok || Math.round(text.length / 4),
-      costUsd: 0,
-      externalId: null,
-      command: `POST ${url.replace(key, '***')}`
-    }
+    return answered(text, `POST ${url.replace(key, '***')}`, { inputTokens: 0, outputTokens: outTok })
   } catch (error) {
     return fail((error as Error).message, 'gemini')
+  }
+}
+
+/** One successful reply. Cost is 0 because no provider here publishes a per-token rate. */
+function answered(
+  text: string,
+  command: string,
+  extra: { inputTokens?: number; outputTokens?: number; truncated?: boolean; reasoningOnly?: boolean } = {}
+): EngineRunOutput {
+  return {
+    ok: true,
+    text: text.trim(),
+    ...extra,
+    inputTokens: extra.inputTokens ?? 0,
+    outputTokens: extra.outputTokens || Math.round(text.length / 4),
+    costUsd: 0,
+    externalId: null,
+    command
   }
 }
 

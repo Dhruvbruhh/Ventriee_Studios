@@ -1,4 +1,4 @@
-# Ventriee Studios
+# Ventriee
 
 **A private, local-first, multi-agent AI creation studio.**
 
@@ -14,7 +14,7 @@ services. No application telemetry or fake workers.
 
 ## What it is
 
-Ventriee Studios is a desktop app (Electron) that turns your computer into a small software
+Ventriee is a desktop app (Electron) that turns your computer into a small software
 studio. It does **not** replace your tools — it orchestrates them:
 
 - **Chat-first planning.** Describe what you want to build. The planner asks questions and
@@ -54,8 +54,8 @@ creation studio.
 
 Download the installer from the latest release:
 
-- **`Ventriee Studios-<version>-setup.exe`** — NSIS installer (recommended)
-- **`Ventriee Studios-<version>-portable.exe`** — portable, no install needed
+- **`Ventriee-<version>-setup.exe`** — NSIS installer (recommended)
+- **`Ventriee-<version>-portable.exe`** — portable, no install needed
 
 Run the installer; it places the app in `%LOCALAPPDATA%\Programs\ventriee-studios` and adds
 a desktop shortcut. Your data lives in `%APPDATA%\ventriee-studios` (database + markdown

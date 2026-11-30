@@ -1,26 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Modal } from '../shell'
+import { FindingCard, Modal, SeverityFilter } from '../shell'
 import { cleanError, useStore } from '../store'
-import { SEVERITY_ORDER, type SecurityFinding, type SecurityReport } from '../../../shared/security'
-
-const STATE_COLOR: Record<string, string> = { critical: '#b42318', high: '#b0600f', medium: '#8a6d00', low: 'var(--text-dim, #667085)' }
-
-function Finding({ finding }: { finding: SecurityFinding }) {
-  return (
-    <div className="security-finding">
-      <div className="security-finding-head">
-        <span className="security-sev" style={{ color: STATE_COLOR[finding.severity] }}>{finding.severity}</span>
-        <span className="resource-card-name">{finding.title}</span>
-      </div>
-      {finding.file ? (
-        <div className="dim text-xs">{finding.file}{finding.line ? `:${finding.line}` : ''}</div>
-      ) : null}
-      {finding.evidence ? <code className="resource-install">{finding.evidence}</code> : null}
-      <div className="text-xs" style={{ marginTop: 4 }}><strong>Impact:</strong> {finding.impact}</div>
-      <div className="text-xs"><strong>Fix:</strong> {finding.fix}</div>
-    </div>
-  )
-}
+import { bySeverity, type SecurityReport } from '../../../shared/security'
 
 /** Read-only security report over the active project. Nothing is fixed automatically. */
 export function SecurityPanel({ onClose }: { onClose: () => void }) {
@@ -50,7 +31,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id])
 
-  const findings = report ? [...report.findings].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)) : []
+  const findings = report ? bySeverity(report.findings) : []
   const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
 
   return (
@@ -60,12 +41,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
           <div className="resources-toolbar">
             <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Scanning…' : 'Scan again'}</button>
             {report ? (
-              <div className="seg" role="group" aria-label="Filter by severity">
-                <button className={severity === 'all' ? 'on' : ''} onClick={() => setSeverity('all')}>All {findings.length}</button>
-                {SEVERITY_ORDER.filter((s) => report.summary[s] > 0).map((s) => (
-                  <button key={s} className={severity === s ? 'on' : ''} onClick={() => setSeverity(s)} style={{ color: STATE_COLOR[s] }}>{s} {report.summary[s]}</button>
-                ))}
-              </div>
+              <SeverityFilter value={severity} summary={report.summary} total={findings.length} onChange={setSeverity} />
             ) : null}
           </div>
           {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
@@ -81,7 +57,18 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
                 </p>
               ) : (
                 <div className="security-list">
-                  {shown.map((f) => <Finding key={f.id} finding={f} />)}
+                  {shown.map((f) => (
+                    <FindingCard
+                      key={f.id}
+                      severity={f.severity}
+                      title={f.title}
+                      meta={f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : ''}
+                      evidence={f.evidence}
+                    >
+                      <div className="text-xs" style={{ marginTop: 4 }}><strong>Impact:</strong> {f.impact}</div>
+                      <div className="text-xs"><strong>Fix:</strong> {f.fix}</div>
+                    </FindingCard>
+                  ))}
                 </div>
               )}
               <div className="dim text-xs" style={{ marginTop: 12 }}>

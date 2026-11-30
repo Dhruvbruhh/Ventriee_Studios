@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FileService } from '../files'
-import type { CompiledContext, IndexSyncResult, RetrievedFile } from '../../shared/types'
+import { bm25, stemToken } from '../bm25'
+import type { ContextCode } from '../context'
+import type { IndexSyncResult, RetrievedFile } from '../../shared/types'
 
 /**
  * Project Intelligence Engine v1 — gives a worker the minimum relevant code
@@ -53,19 +55,10 @@ function splitIdentifier(raw: string): string[] {
 }
 
 /**
- * Light suffix stemmer so "staging" matches "stage"/"staged" and "commits" matches
- * "commit". A recall boost, not linguistics: suffixes are only stripped above a
- * length floor, so short tokens and the index/query sides always stem the same way.
+ * Light suffix stemmer, shared with skill matching so both rank the same way.
+ * Kept as a local name so the rest of this file reads as before.
  */
-function stem(token: string): string {
-  let t = token
-  if (t.length > 5 && t.endsWith('ing')) t = t.slice(0, -3)
-  else if (t.length > 4 && t.endsWith('ed')) t = t.slice(0, -2)
-  if (t.length > 3 && t.endsWith('s') && !t.endsWith('ss')) t = t.slice(0, -1)
-  if (t.length > 3 && t.endsWith('e')) t = t.slice(0, -1)
-  if (t.length > 3 && /(.)\1$/.test(t) && !/(ll|ss)$/.test(t)) t = t.slice(0, -1) // running -> runn -> run
-  return t
-}
+const stem = stemToken
 
 function keep(token: string): boolean {
   return token.length >= 2 && token.length <= 40 && !STOP.has(token) && !/^\d+$/.test(token)
@@ -194,70 +187,35 @@ export class IntelligenceEngine {
     const queryTokens = [...tokenize(query).keys()]
     if (!queryTokens.length) return []
 
-    const N = paths.length
-    const avgdl = paths.reduce((sum, p) => sum + index.files[p].len, 0) / N || 1
-    const k1 = 1.5
-    const b = 0.75
+    const scores = bm25(
+      queryTokens,
+      paths.map((p) => index.files[p])
+    )
 
-    const df = new Map<string, number>()
-    for (const token of queryTokens) {
-      let n = 0
-      for (const p of paths) if (index.files[p].t[token]) n++
-      df.set(token, n)
-    }
-
-    const scored = paths.map((path) => {
-      const entry = index.files[path]
-      let score = 0
-      for (const token of queryTokens) {
-        const tf = entry.t[token]
-        if (!tf) continue
-        const idf = Math.log(1 + (N - (df.get(token) ?? 0) + 0.5) / ((df.get(token) ?? 0) + 0.5))
-        score += idf * ((tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * entry.len) / avgdl)))
-      }
-      return { path, score }
-    })
-
-    return scored
+    return paths
+      .map((path, i) => ({ path, score: scores[i] }))
       .filter((s) => s.score > 0)
-      .sort((a, b2) => b2.score - a.score)
+      .sort((a, b) => b.score - a.score)
       .slice(0, topN)
       .map((s) => ({ path: s.path, score: Number(s.score.toFixed(3)) }))
   }
 
   /**
-   * Assemble a bounded context package: the memory docs (preserved whole, they
-   * carry the task's own guidance) plus the most relevant code snippets, trimmed
-   * to a character budget. Code is what gets trimmed first, never memory.
+   * The most relevant code, already snipped, as parts rather than assembled text:
+   * the context compiler (context.ts) owns the one token budget now.
    */
-  compile(root: string, input: { query: string; memoryBlock?: string; budget?: number; topN?: number; snippetChars?: number }): CompiledContext {
-    const budget = input.budget ?? 14_000
-    const memory = input.memoryBlock?.trim() ? input.memoryBlock.trim() : ''
-    const files = this.retrieve(root, input.query, input.topN ?? 6)
-    const queryTokens = new Set([...tokenize(input.query).keys()])
-
-    const header = '### Relevant code in the workspace\n'
-    let codeBudget = Math.max(0, budget - memory.length - header.length - 2)
-    const blocks: string[] = []
+  gather(root: string, query: string, topN = 6, snippetChars = 1400): ContextCode[] {
+    const files = this.retrieve(root, query, topN)
+    const queryTokens = new Set([...tokenize(query).keys()])
+    const out: ContextCode[] = []
     for (const file of files) {
-      if (codeBudget <= 0) break
-      let text = ''
       try {
-        text = this.files.read(root, file.path).text
+        out.push({ ...file, text: snippet(this.files.read(root, file.path).text, queryTokens, snippetChars) })
       } catch {
-        continue
+        /* unreadable now (deleted, binary): not context */
       }
-      const snip = snippet(text, queryTokens, input.snippetChars ?? 1400)
-      let block = `// ${file.path}  (relevance ${file.score})\n${snip}\n`
-      if (block.length > codeBudget) block = block.slice(0, codeBudget) // keep the package within budget
-      blocks.push(block)
-      codeBudget -= block.length
     }
-
-    const text = [memory, blocks.length ? header + blocks.join('\n') : '']
-      .filter(Boolean)
-      .join('\n\n')
-    return { files, text }
+    return out
   }
 }
 

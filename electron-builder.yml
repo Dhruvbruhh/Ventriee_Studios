@@ -1,6 +1,6 @@
 appId: com.ventriee.studios
-productName: Ventriee Studios
-copyright: Copyright © 2026 Ventriee Studios
+productName: Ventriee
+copyright: Copyright © 2026 Ventriee
 
 directories:
   output: dist
@@ -9,6 +9,9 @@ directories:
 files:
   - out/**
   - package.json
+  # CUDA builds of node-llama-cpp are ~500 MB and never used (the conductor runs
+  # on CPU, or Vulkan/Metal/ARM). Keep the smaller cpu/vulkan/metal/arm payloads.
+  - "!**/node_modules/@node-llama-cpp/*cuda*/**"
 
 extraResources:
   # Runs Jupyter kernels for notebooks (with the owner's Python and jupyter_client).
@@ -17,8 +20,16 @@ extraResources:
   # The running window reads this; the exe and shortcuts get the .ico.
   - from: build/icon.png
     to: icon.png
+  # The built-in conductor's model, shipped next to the executable.
+  - from: resources/models/conductor.gguf
+    to: models/conductor.gguf
 
 asar: true
+# node-llama-cpp and its per-platform binaries must be read straight from disk
+# (they cannot run from inside an asar archive).
+asarUnpack:
+  - "**/node_modules/node-llama-cpp/**"
+  - "**/node_modules/@node-llama-cpp/**"
 compression: normal
 # node-pty is N-API and ships prebuilt binaries per platform, so nothing needs
 # compiling against Electron's headers (which would require C++ build tools).
@@ -37,7 +48,7 @@ linux:
   icon: build/icon.png
   category: Development
   syncDesktopName: true
-  maintainer: Ventriee Studios <ventriee@example.com>
+  maintainer: Ventriee <ventriee@example.com>
   # AppImage and deb need a Linux machine (the release workflow builds them);
   # from Windows, `npm run dist:linux -- --linux tar.gz` still gives the portable tarball.
   target:
@@ -47,11 +58,11 @@ linux:
       arch: [x64]
     - target: tar.gz
       arch: [x64]
-  artifactName: Ventriee-Studios-${version}-${arch}.${ext}
+  artifactName: Ventriee-${version}-${arch}.${ext}
   executableName: ventriee-studios
   synopsis: Local-first multi-agent AI creation studio
   description: >-
-    Ventriee Studios is a private, local-first AI software studio. Plan in chat,
+    Ventriee is a private, local-first AI software studio. Plan in chat,
     generate works refine a development prompt, assign real CLI agents (OpenCode,
     Claude Code, Codex, Gemini, Ollama) and watch them work in a live office with
     an always-visible preview.
@@ -64,7 +75,7 @@ mac:
       arch: [x64, arm64]
     - target: zip
       arch: [x64, arm64]
-  artifactName: Ventriee-Studios-${version}-mac-${arch}.${ext}
+  artifactName: Ventriee-${version}-mac-${arch}.${ext}
   # Unsigned until there is an Apple Developer ID: set CSC_LINK / CSC_KEY_PASSWORD and
   # APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID, remove `identity: null`, and set notarize: true.
   identity: null
@@ -79,16 +90,16 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Ventriee Studios
+  shortcutName: Ventriee
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
   # No spaces: GitHub renames them in uploads, which would break the updater's download path.
-  artifactName: Ventriee-Studios-${version}-setup.${ext}
+  artifactName: Ventriee-${version}-setup.${ext}
   deleteAppDataOnUninstall: false
 
 portable:
-  artifactName: Ventriee-Studios-${version}-portable.${ext}
+  artifactName: Ventriee-${version}-portable.${ext}
 
 # Where installed copies look for updates (latest.yml is attached to each release).
 publish:

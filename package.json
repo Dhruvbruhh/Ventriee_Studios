@@ -2,7 +2,7 @@
   "name": "ventriee-studios",
   "version": "0.3.8",
   "private": true,
-  "description": "Ventriee Studios - local-first multi-agent AI software studio",
+  "description": "Ventriee - local-first multi-agent AI software studio",
   "author": {
     "name": "Ventriee Studios",
     "email": "ventriee@example.com"
@@ -44,6 +44,7 @@
     "fflate": "^0.8.3",
     "monaco-editor": "0.55.1",
     "monaco-vim": "^0.4.4",
+    "node-llama-cpp": "^3.22.4",
     "node-pty": "^1.1.0",
     "pixi.js": "^8.22.0",
     "react": "^19.3.1",

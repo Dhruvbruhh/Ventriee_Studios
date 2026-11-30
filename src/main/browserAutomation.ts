@@ -101,6 +101,12 @@ export class BrowserAutomation {
     return this.window().webContents.executeJavaScript(code, true) as Promise<T>
   }
 
+  /** Run page-context JavaScript and return its value as JSON (read-only audits use this). */
+  async evaluate(code: string): Promise<string> {
+    const value = await this.js<unknown>(`JSON.stringify(${code})`)
+    return typeof value === 'string' ? value : 'null'
+  }
+
   private async approve(host: string, approved: Set<string>, action: string) {
     if (isLocalHost(host) || approved.has(host)) return
     const win = this.window()

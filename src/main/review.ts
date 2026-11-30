@@ -2,6 +2,14 @@ export interface Verdict {
   verdict: 'pass' | 'fail' | null
   reasoning: string
   blockers: string[]
+  /** The reviewer's own 0-1 certainty, when it gave one. Null means it did not say. */
+  confidence: number | null
+}
+
+/** A stated certainty, from a number or a numeric string; null when absent or out of range. */
+function confidenceOf(parsed: { confidence?: unknown } | null, raw: string): number | null {
+  const value = Number(parsed?.confidence ?? /"confidence"\s*:\s*"?([0-9.]+)"?/.exec(raw)?.[1])
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null
 }
 
 /** Pulls one string field out of JSON a reviewer mangled (unescaped quotes, truncation). */
@@ -18,7 +26,7 @@ function field(raw: string, name: string): string {
 export function parseVerdict(raw: string): Verdict {
   const start = raw.indexOf('{')
   const end = raw.lastIndexOf('}')
-  let parsed: { verdict?: unknown; reasoning?: unknown; blockers?: unknown } | null = null
+  let parsed: { verdict?: unknown; reasoning?: unknown; blockers?: unknown; confidence?: unknown } | null = null
   if (start !== -1 && end > start) {
     try {
       parsed = JSON.parse(raw.slice(start, end + 1))
@@ -36,6 +44,7 @@ export function parseVerdict(raw: string): Verdict {
   return {
     verdict: word === 'pass' || word === 'fail' ? word : null,
     reasoning,
-    blockers
+    blockers,
+    confidence: confidenceOf(parsed, raw)
   }
 }

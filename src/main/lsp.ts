@@ -108,13 +108,19 @@ export class LspServer {
     child.on('error', (e) => this.fail(e))
     child.on('exit', (code) => { this.fail(new Error(`${this.spec.name} stopped${this.stderr ? `: ${this.stderr.trim().split('\n').at(-1)}` : ''}`)); this.child = null; this.onExit(code ?? 1) })
     const rootUri = pathToFileURL(this.root).href
-    const init = await this.request('initialize', { processId: process.pid, clientInfo: { name: 'Ventriee Studios' }, rootUri, rootPath: this.root,
+    const init = await this.request('initialize', { processId: process.pid, clientInfo: { name: 'Ventriee' }, rootUri, rootPath: this.root,
       workspaceFolders: [{ uri: rootUri, name: basename(this.root) }], capabilities: CLIENT_CAPABILITIES, initializationOptions: this.spec.initializationOptions }, 60_000) as { capabilities?: Record<string, unknown> }
     this.capabilities = init?.capabilities ?? {}
     this.notify('initialized', {})
   }
 
-  request(method: string, params: unknown, timeout = 20_000): Promise<unknown> {
+  /**
+   * A cold language server answers its first hover only after it has indexed the
+   * workspace, which on a loaded machine can pass 20 s. The default is 30 s: long
+   * enough that a first request does not fail as if the server were broken, short
+   * enough that a genuinely dead server still surfaces an error.
+   */
+  request(method: string, params: unknown, timeout = 30_000): Promise<unknown> {
     if (!this.child?.stdin?.writable) return Promise.reject(new Error(`${this.spec.name} is not running`))
     const id = ++this.seq
     return new Promise((resolve, reject) => {
