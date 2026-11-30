@@ -1454,6 +1454,19 @@ duplicated copies. All tests unchanged in intent, none weakened.
   by provider key, the Orchestrator constructions differ in injected services, and the
   117 temp-dir sites have 108 distinct prefixes, so those stay per-test.
 
+## Factory round 34: re-verification of the COMPLETE state
+
+No roadmap item was started. Re-verified the documented COMPLETE state (R1-R31) by
+running the gates fresh:
+
+- `npx tsc --noEmit -p tsconfig.web.json`: clean
+- `npx tsc --noEmit -p tsconfig.node.json`: clean
+- `npx vitest run --maxWorkers=2`: 160 files passed, 1 skipped (1105 passed / 1 skipped).
+
+Environment note recorded in FACTORY_STATUS.md: under default parallelism the suite OOMs
+(`Out of memory, malloc failed`, `The paging file is too small`) on five tests that pass
+in isolation and under `--maxWorkers=2`. Same load class as round 17, not a product defect.
+
 ## Built-in conductor (workstream C)
 
 A tiny instruction model that ships inside the app and runs on CPU, so the
