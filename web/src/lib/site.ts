@@ -2,6 +2,23 @@
 // Kept separate from the components so the counting rules are testable.
 import type { SiteEvent, UptimeCheck } from './types'
 
+/** A company row with the optional `kind` grouping flag (migration 0013). */
+export function splitCompanies<T extends { kind?: string | null }>(list: T[]): {
+  clients: T[]
+  privateProjects: T[]
+  internal: T[]
+} {
+  const clients: T[] = []
+  const privateProjects: T[] = []
+  const internal: T[] = []
+  for (const c of list) {
+    if (c.kind === 'private_project') privateProjects.push(c)
+    else if (c.kind === 'internal') internal.push(c)
+    else clients.push(c)
+  }
+  return { clients, privateProjects, internal }
+}
+
 const DAY_MS = 86_400_000
 
 /** Start of the UTC day for a Date, as a YYYY-MM-DD string. */

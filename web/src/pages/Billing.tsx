@@ -172,7 +172,7 @@ function CreateDocModal({ kind, orgId, companies, defaultNumber, onClose, onCrea
         <Field label="Client">
           <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} style={{ minWidth: 220 }}>
             <option value="">— none —</option>
-            {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {companies.filter((c) => !c.kind || c.kind === 'client').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
       </div>

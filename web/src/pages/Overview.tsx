@@ -93,9 +93,12 @@ function DashboardOverview({ orgId, name }: { orgId: string | null; name: string
   if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />
   const { deals, leads, invoices, statuses } = state.data!
   const pipe = derivePipelineStats(deals)
-  const upNow = statuses.filter((s) => s.upNow === true).length
-  const downNow = statuses.filter((s) => s.upNow === false).length
-  const visitorsWeek = statuses.reduce((s, x) => s + x.visitors, 0)
+  // "Active clients" and the client-site table count real clients only; our
+  // private projects and the internal site have their own views on the Clients page.
+  const clients = statuses.filter((s) => !s.c.kind || s.c.kind === 'client')
+  const upNow = clients.filter((s) => s.upNow === true).length
+  const downNow = clients.filter((s) => s.upNow === false).length
+  const visitorsWeek = clients.reduce((s, x) => s + x.visitors, 0)
   const invoicesDue = invoices.filter((i) => i.status === 'sent').length
 
   return (
@@ -104,7 +107,7 @@ function DashboardOverview({ orgId, name }: { orgId: string | null; name: string
       <p className="page-sub">{name} — clients, sites and pipeline</p>
 
       <div className="grid grid-4" style={{ marginBottom: 24 }}>
-        <Stat label="Active clients" value={statuses.length} />
+        <Stat label="Active clients" value={clients.length} />
         <Stat label="Sites up now" value={upNow} />
         <Stat label="Sites down now" value={downNow} danger={downNow > 0} />
         <Stat label="Visitors this week" value={visitorsWeek} />
@@ -116,13 +119,13 @@ function DashboardOverview({ orgId, name }: { orgId: string | null; name: string
 
       <div className="section-head"><h2>Client sites</h2></div>
       <div className="card" style={{ overflow: 'hidden' }}>
-        {statuses.length === 0 ? (
+        {clients.length === 0 ? (
           <EmptyState title="No clients yet" hint="Add a company under Contacts & Companies to track their site." />
         ) : (
           <table>
             <thead><tr><th>Client</th><th>Site</th><th>Status now</th><th>Visitors/week</th></tr></thead>
             <tbody>
-              {statuses.map((s) => (
+              {clients.map((s) => (
                 <tr key={s.c.id}>
                   <td style={{ fontWeight: 600 }}>{s.c.name}</td>
                   <td className="muted">{s.c.website || '—'}</td>

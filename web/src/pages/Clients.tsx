@@ -3,7 +3,7 @@ import { useSession } from '../state/session'
 import { useAsync } from '../lib/useAsync'
 import { listCompanies, listContacts, listProjects, listSiteEvents, listUptimeChecks } from '../lib/api'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
-import { deriveUptime, deriveVisitors, uptimePercent } from '../lib/site'
+import { deriveUptime, deriveVisitors, splitCompanies, uptimePercent } from '../lib/site'
 import { formatDate } from '../lib/format'
 import type { Company, SiteEvent, UptimeCheck } from '../lib/types'
 
@@ -33,7 +33,17 @@ export function Clients() {
   if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />
   const { perCompany, contacts, projects } = state.data!
 
-  if (perCompany.length === 0) {
+  const { clients, privateProjects, internal } = splitCompanies(
+    perCompany.map((d) => ({ ...d, kind: d.company.kind })),
+  )
+  const groups = [
+    { label: 'Clients', items: clients },
+    { label: 'Private projects', items: privateProjects },
+    { label: 'Internal sites', items: internal },
+  ].filter((g) => g.items.length > 0)
+  const all = [...clients, ...privateProjects, ...internal]
+
+  if (all.length === 0) {
     return (
       <div>
         <h1 className="page-title">Clients</h1>
@@ -43,39 +53,46 @@ export function Clients() {
     )
   }
 
-  const selected = perCompany.find((d) => d.company.id === selectedId) ?? perCompany[0]
+  const selected = all.find((d) => d.company.id === selectedId) ?? all[0]
 
   return (
     <div>
       <h1 className="page-title">Clients</h1>
-      <p className="page-sub">{workspace.name} — {perCompany.length} client site{perCompany.length === 1 ? '' : 's'}</p>
+      <p className="page-sub">{workspace.name} — {all.length} tracked site{all.length === 1 ? '' : 's'}</p>
 
       <div className="grid" style={{ gridTemplateColumns: '280px 1fr' }}>
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <table>
-            <tbody>
-              {perCompany.map((d) => {
-                const pct = uptimePercent(d.checks)
-                const visitors = deriveVisitors(d.events).total
-                const active = selected.company.id === d.company.id
-                return (
-                  <tr key={d.company.id} onClick={() => setSelectedId(d.company.id)}
-                    style={{ cursor: 'pointer', background: active ? 'var(--accent-soft)' : undefined }}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{d.company.name}</div>
-                      <div className="muted" style={{ fontSize: 12 }}>{d.company.website || '—'}</div>
-                      <div className="row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
-                        <Badge tone={pct === null ? 'default' : pct >= 99 ? 'ok' : pct >= 95 ? 'warn' : 'danger'}>
-                          {pct === null ? 'No checks' : `${pct}% up`}
-                        </Badge>
-                        <span className="faint" style={{ fontSize: 12 }}>{visitors} visits/30d</span>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <div>
+          {groups.map((g) => (
+            <div key={g.label}>
+              <div className="section-head"><h2>{g.label}</h2></div>
+              <div className="card" style={{ overflow: 'hidden', marginBottom: 14 }}>
+                <table>
+                  <tbody>
+                    {g.items.map((d) => {
+                      const pct = uptimePercent(d.checks)
+                      const visitors = deriveVisitors(d.events).total
+                      const active = selected.company.id === d.company.id
+                      return (
+                        <tr key={d.company.id} onClick={() => setSelectedId(d.company.id)}
+                          style={{ cursor: 'pointer', background: active ? 'var(--accent-soft)' : undefined }}>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{d.company.name}</div>
+                            <div className="muted" style={{ fontSize: 12 }}>{d.company.website || '—'}</div>
+                            <div className="row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
+                              <Badge tone={pct === null ? 'default' : pct >= 99 ? 'ok' : pct >= 95 ? 'warn' : 'danger'}>
+                                {pct === null ? 'No checks' : `${pct}% up`}
+                              </Badge>
+                              <span className="faint" style={{ fontSize: 12 }}>{visitors} visits/30d</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
         </div>
         <ClientDetail orgId={orgId} data={selected} contacts={contacts.filter((c) => c.company_id === selected.company.id)}
           projects={projects.filter((p) => p.client_id === selected.company.id)} />

@@ -42,6 +42,8 @@ export interface Workspace {
 export interface Company {
   id: string; org_id: string | null; owner_id: string
   name: string; domain: string; website: string; created_at: string
+  /** 'client' (default) | 'private_project' | 'internal' (migration 0013). */
+  kind?: string
 }
 export interface Contact {
   id: string; org_id: string | null; owner_id: string; company_id: string | null

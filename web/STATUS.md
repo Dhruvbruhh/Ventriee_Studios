@@ -51,6 +51,12 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
   for the `owner_id` FK); a fallback UPDATE in the file attaches them to a
   differently-named org. Same for "Not checked yet" and per-site copyable
   tracking snippet in the empty states.
+- **Site grouping** (`supabase/migrations/0013_company_kinds.sql`, unapplied):
+  adds `companies.kind` (`client` | `private_project` | `internal`), seeds the
+  missing policyadda.co.in client, and marks techsc0ut/exyo as **private projects**
+  (shown in a separate "Private projects" group on Clients — no CRM/invoices, same
+  visitors/uptime views) and ventriee.in as internal (uptime only). Dashboard
+  Overview and Billing's client selector count/show clients only.
 - **Tracking snippet + workers (stubs, not deployed):**
   - `web/public/track.js` — privacy-friendly snippet clients embed (no IPs stored;
     country/device derived client-side).
@@ -64,7 +70,7 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 ## Checked
 
 - `npm run typecheck` — passes.
-- `npx vitest run` — passes (21 tests, 6 files).
+- `npx vitest run` — passes (22 tests, 6 files).
 - `npm run build` — passes.
 - **Surface check (headless Chromium via Playwright)** — `?surface=app` renders the
   full landing (features, FAQ, mockup, and the Install section live-fetches the
@@ -92,4 +98,3 @@ reported by the desktop or are not deployable from this repo:
 - **Progress** within a run — not stored; only terminal model/agent fields.
 - **macOS / Linux installers** — coming soon by design (landing states this).
 
-TODO next round: policyadda.co.in is a client; techsc0ut.vercel.app and exyo.cc.cd are private projects (separate group, no CRM/invoices); ventriee.in internal uptime only. Fix migration 0012 accordingly (it is not applied yet, so edit it).

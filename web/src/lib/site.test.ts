@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveUptime, deriveVisitors, uptimePercent } from './site'
+import { deriveUptime, deriveVisitors, splitCompanies, uptimePercent } from './site'
 import type { SiteEvent, UptimeCheck } from './types'
 
 const NOW = new Date('2026-12-01T12:00:00Z').getTime()
@@ -74,5 +74,18 @@ describe('uptime', () => {
     expect(u.incidents[1].ongoing).toBe(false)
     // incident 1 spans the two consecutive fails until the recovery check: 60s
     expect(u.incidents[1].durationMs).toBe(60_000)
+  })
+})
+
+describe('splitCompanies', () => {
+  it('groups by kind, defaulting missing kind to client', () => {
+    const list = [
+      { kind: 'client' }, { kind: 'private_project' }, { kind: 'internal' },
+      { kind: undefined }, { kind: 'private_project' },
+    ]
+    const g = splitCompanies(list)
+    expect(g.clients).toHaveLength(2)
+    expect(g.privateProjects).toHaveLength(2)
+    expect(g.internal).toHaveLength(1)
   })
 })
