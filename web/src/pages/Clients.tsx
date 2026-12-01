@@ -77,15 +77,15 @@ export function Clients() {
             </tbody>
           </table>
         </div>
-        <ClientDetail data={selected} contacts={contacts.filter((c) => c.company_id === selected.company.id)}
+        <ClientDetail orgId={orgId} data={selected} contacts={contacts.filter((c) => c.company_id === selected.company.id)}
           projects={projects.filter((p) => p.client_id === selected.company.id)} />
       </div>
     </div>
   )
 }
 
-function ClientDetail({ data, contacts, projects }: {
-  data: CompanyData; contacts: { name: string; email: string; phone: string }[]; projects: { name: string; status: string }[]
+function ClientDetail({ orgId, data, contacts, projects }: {
+  orgId: string | null; data: CompanyData; contacts: { name: string; email: string; phone: string }[]; projects: { name: string; status: string }[]
 }) {
   const [tab, setTab] = useState<'visitors' | 'uptime'>('visitors')
   return (
@@ -124,7 +124,9 @@ function ClientDetail({ data, contacts, projects }: {
         <button className={`tab ${tab === 'visitors' ? 'active' : ''}`} onClick={() => setTab('visitors')}>Visitors</button>
         <button className={`tab ${tab === 'uptime' ? 'active' : ''}`} onClick={() => setTab('uptime')}>Uptime</button>
       </div>
-      {tab === 'visitors' ? <VisitorsTab events={data.events} /> : <UptimeTab checks={data.checks} />}
+      {tab === 'visitors'
+        ? <VisitorsTab orgId={orgId} company={data.company} events={data.events} />
+        : <UptimeTab checks={data.checks} />}
     </div>
   )
 }
@@ -133,10 +135,19 @@ function normalizeUrl(u: string): string {
   return /^https?:\/\//.test(u) ? u : `https://${u}`
 }
 
-function VisitorsTab({ events }: { events: SiteEvent[] }) {
+function VisitorsTab({ orgId, company, events }: { orgId: string | null; company: Company; events: SiteEvent[] }) {
   const v = deriveVisitors(events)
   if (v.total === 0) {
-    return <div className="card"><EmptyState title="No visits yet" hint="Embed the tracking snippet on the client's site to start collecting traffic." /></div>
+    return (
+      <div className="card card-pad">
+        <div className="stat-label" style={{ marginBottom: 6 }}>No visits yet</div>
+        <p className="muted" style={{ fontSize: 13.5, marginBottom: 12 }}>
+          Add the tracking snippet to <strong>{company.website || company.domain}</strong> to start collecting traffic.
+        </p>
+        {orgId && <pre className="snippet">{trackSnippet(orgId, company.id)}</pre>}
+        {!orgId && <div className="muted" style={{ fontSize: 13 }}>Select a workspace to get a copyable snippet.</div>}
+      </div>
+    )
   }
   const max = Math.max(1, ...v.byDay.map((d) => d.count))
   return (
@@ -182,7 +193,7 @@ function Breakdown({ title, rows }: { title: string; rows: Array<{ label: string
 function UptimeTab({ checks }: { checks: UptimeCheck[] }) {
   const u = deriveUptime(checks)
   if (u.checkCount === 0) {
-    return <div className="card"><EmptyState title="No uptime checks yet" hint="Run the check worker to start monitoring the client's site." /></div>
+    return <div className="card"><EmptyState title="Not checked yet" hint="The uptime check worker hasn't pinged this site. Run the check worker to start monitoring." /></div>
   }
   return (
     <div>
@@ -220,6 +231,16 @@ function formatDuration(ms: number): string {
   const min = Math.round(ms / 60_000)
   if (min < 60) return `${min}m`
   return `${Math.round(min / 60)}h`
+}
+
+/** The snippet to paste into <head> of the client's site (see web/public/track.js). */
+function trackSnippet(orgId: string, companyId: string): string {
+  const host = typeof location !== 'undefined' ? location.origin : 'https://YOUR_HOST'
+  return [
+    `<script async defer src="${host}/track.js"></script>`,
+    `<meta name="ventriee-org" content="${orgId}">`,
+    `<meta name="ventriee-company" content="${companyId}">`,
+  ].join('\n')
 }
 
 // --- Demo data (only when ?demo=1) ----------------------------------------

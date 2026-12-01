@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 
 # Ventriee web — three surfaces
 
@@ -44,6 +44,13 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 - **Schema**: `supabase/migrations/0011_site_analytics.sql` (unapplied) adds
   `site_events` and `uptime_checks` with RLS by role mirroring 0001/0010, plus
   realtime publication.
+- **Real client seed**: `supabase/migrations/0012_seed_real_clients.sql`
+  (unapplied) seeds the 8 agency sites — donayan.com, twoplus.fit, 7greens.in,
+  quintelist.in, gym56.cc.cd, techsc0ut.vercel.app, exyo.cc.cd, and ventriee.in
+  (internal, uptime only). Seeded into the org named "Ventriee" (using its owner
+  for the `owner_id` FK); a fallback UPDATE in the file attaches them to a
+  differently-named org. Same for "Not checked yet" and per-site copyable
+  tracking snippet in the empty states.
 - **Tracking snippet + workers (stubs, not deployed):**
   - `web/public/track.js` — privacy-friendly snippet clients embed (no IPs stored;
     country/device derived client-side).
