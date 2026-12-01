@@ -3,7 +3,8 @@
 // forbidden row is simply absent, and a forbidden write errors.
 import { supabase } from './supabase'
 import type {
-  Membership, MembershipRole, Organization, Profile, Project, Task, TaskAssignment, TaskComment, Workspace,
+  Activity, CommandStatus, Company, Contact, Deal, Device, Invoice, Lead, LineItem, Membership, MembershipRole,
+  Organization, Profile, Project, Proposal, RemoteCommand, Task, TaskAssignment, TaskComment, Workspace,
 } from './types'
 
 /** Unwrap a Supabase `{ data, error }`, throwing a clean message on failure. */
@@ -211,3 +212,134 @@ export async function addComment(taskId: string, body: string): Promise<TaskComm
     await supabase.from('task_comments').insert({ task_id: taskId, author_id: authorId, body }).select().single(),
   )
 }
+
+// --- CRM + business tools -------------------------------------------------
+
+/** Org-scoped list; null lists the personal workspace. */
+async function listOrg<T>(table: string, orgId: string | null): Promise<T[]> {
+  const q = supabase.from(table).select('*').order('created_at', { ascending: false })
+  return must(await (orgId === null ? q.is('org_id', null) : q.eq('org_id', orgId)))
+}
+
+/** The signed-in user id, or throw. */
+async function requireUserId(): Promise<string> {
+  const { data: auth } = await supabase.auth.getUser()
+  if (!auth.user?.id) throw new Error('Not signed in')
+  return auth.user.id
+}
+
+export function listCompanies(orgId: string | null): Promise<Company[]> { return listOrg<Company>('companies', orgId) }
+export async function createCompany(orgId: string | null, name: string, domain = '', website = ''): Promise<Company> {
+  return must(await supabase.from('companies').insert({ org_id: orgId, owner_id: await requireUserId(), name, domain, website }).select().single())
+}
+export function listContacts(orgId: string | null): Promise<Contact[]> { return listOrg<Contact>('contacts', orgId) }
+export async function createContact(orgId: string | null, input: { companyId?: string | null; name: string; email?: string; phone?: string }): Promise<Contact> {
+  return must(await supabase.from('contacts').insert({
+    org_id: orgId, owner_id: await requireUserId(), company_id: input.companyId ?? null,
+    name: input.name, email: input.email ?? '', phone: input.phone ?? '',
+  }).select().single())
+}
+export function listLeads(orgId: string | null): Promise<Lead[]> { return listOrg<Lead>('leads', orgId) }
+export async function createLead(orgId: string | null, input: {
+  companyId?: string | null; source?: string; status?: string; value?: number; notes?: string; nextFollowUp?: string | null
+}): Promise<Lead> {
+  return must(await supabase.from('leads').insert({
+    org_id: orgId, owner_id: await requireUserId(), company_id: input.companyId ?? null,
+    source: input.source ?? '', status: input.status ?? 'new', value: input.value ?? 0,
+    notes: input.notes ?? '', next_follow_up: input.nextFollowUp ?? null,
+  }).select().single())
+}
+export async function updateLead(leadId: string, patch: Partial<Pick<Lead, 'status' | 'value' | 'notes' | 'source'>> & { nextFollowUp?: string | null }): Promise<Lead> {
+  const { nextFollowUp, ...rest } = patch
+  const body = nextFollowUp !== undefined ? { ...rest, next_follow_up: nextFollowUp } : rest
+  return must(await supabase.from('leads').update(body).eq('id', leadId).select().single())
+}
+export function listDeals(orgId: string | null): Promise<Deal[]> { return listOrg<Deal>('deals', orgId) }
+export async function createDeal(orgId: string | null, input: {
+  title: string; companyId?: string | null; leadId?: string | null; stage?: string; value?: number; notes?: string
+}): Promise<Deal> {
+  return must(await supabase.from('deals').insert({
+    org_id: orgId, owner_id: await requireUserId(), company_id: input.companyId ?? null, lead_id: input.leadId ?? null,
+    title: input.title, stage: input.stage ?? 'new', value: input.value ?? 0, notes: input.notes ?? '',
+  }).select().single())
+}
+/** Move a deal through the pipeline; terminal stages stamp closed_at. */
+export async function updateDealStage(dealId: string, stage: string): Promise<Deal> {
+  const closedAt = stage === 'won' || stage === 'lost' ? new Date().toISOString() : null
+  return must(await supabase.from('deals').update({ stage, closed_at: closedAt }).eq('id', dealId).select().single())
+}
+export function listActivities(orgId: string | null): Promise<Activity[]> { return listOrg<Activity>('activities', orgId) }
+export async function addActivity(orgId: string | null, input: { kind: string; dealId?: string | null; body: string }): Promise<Activity> {
+  return must(await supabase.from('activities').insert({
+    org_id: orgId, owner_id: await requireUserId(), kind: input.kind,
+    deal_id: input.dealId ?? null, body: input.body,
+  }).select().single())
+}
+
+export function listProposals(orgId: string | null): Promise<Proposal[]> { return listOrg<Proposal>('proposals', orgId) }
+export function listInvoices(orgId: string | null): Promise<Invoice[]> { return listOrg<Invoice>('invoices', orgId) }
+export async function listProposalItems(proposalIds: string[]): Promise<LineItem[]> {
+  if (proposalIds.length === 0) return []
+  return must(await supabase.from('proposal_items').select('*').in('proposal_id', proposalIds))
+}
+export async function listInvoiceItems(invoiceIds: string[]): Promise<LineItem[]> {
+  if (invoiceIds.length === 0) return []
+  return must(await supabase.from('invoice_items').select('*').in('invoice_id', invoiceIds))
+}
+
+export interface DocInput {
+  number?: string; companyId?: string | null; dealId?: string | null; notes?: string
+  lines: Array<{ description: string; quantity: number; unit_price: number }>
+}
+async function insertDocItems(table: 'proposal_items' | 'invoice_items', parentId: string, items: DocInput['lines']): Promise<LineItem[]> {
+  if (items.length === 0) return []
+  const key = table === 'proposal_items' ? 'proposal_id' : 'invoice_id'
+  const rows = items.map((i) => ({ [key]: parentId, description: i.description, quantity: i.quantity, unit_price: i.unit_price }))
+  return must(await supabase.from(table).insert(rows).select())
+}
+export async function createProposal(orgId: string | null, input: DocInput & { status?: string }): Promise<{ proposal: Proposal; lines: LineItem[] }> {
+  const proposal = must(await supabase.from('proposals').insert({
+    org_id: orgId, owner_id: await requireUserId(), number: input.number ?? '', company_id: input.companyId ?? null,
+    deal_id: input.dealId ?? null, status: input.status ?? 'draft', notes: input.notes ?? '',
+  }).select().single()) as Proposal as Proposal
+  const lines = await insertDocItems('proposal_items', proposal.id, input.lines)
+  return { proposal, lines }
+}
+export async function updateProposalStatus(proposalId: string, status: string): Promise<Proposal> {
+  const sentAt = status === 'sent' ? new Date().toISOString() : null
+  return must(await supabase.from('proposals').update({ status, sent_at: sentAt }).eq('id', proposalId).select().single())
+}
+export async function createInvoice(orgId: string | null, input: DocInput & { status?: string }): Promise<{ invoice: Invoice; lines: LineItem[] }> {
+  const invoice = must(await supabase.from('invoices').insert({
+    org_id: orgId, owner_id: await requireUserId(), number: input.number ?? '', company_id: input.companyId ?? null,
+    deal_id: input.dealId ?? null, status: input.status ?? 'draft', notes: input.notes ?? '',
+  }).select().single()) as Invoice as Invoice
+  const lines = await insertDocItems('invoice_items', invoice.id, input.lines)
+  return { invoice, lines }
+}
+export async function updateInvoiceStatus(invoiceId: string, status: string): Promise<Invoice> {
+  const now = new Date().toISOString()
+  const patch = status === 'sent' ? { status, sent_at: now } : status === 'paid' ? { status, paid_at: now } : { status }
+  return must(await supabase.from('invoices').update(patch).eq('id', invoiceId).select().single())
+}
+
+// --- Desktop IDE monitor (dashboard surface) ------------------------------
+
+/** Devices of an org (RLS: owner/admin see them; project_manager sees none). */
+export async function listDevices(orgId: string | null): Promise<Device[]> {
+  if (orgId === null) return []
+  return must(await supabase.from('devices').select('*').eq('org_id', orgId).order('last_seen_at', { ascending: false }))
+}
+/** Enqueue a remote command to a device you can control (RLS enforces). */
+export async function enqueueCommand(input: {
+  deviceId: string; orgId: string | null; type: string; payload?: Record<string, unknown>; requiresConfirmation?: boolean
+}): Promise<RemoteCommand> {
+  return must(await supabase.from('commands').insert({
+    device_id: input.deviceId, org_id: input.orgId, type: input.type,
+    payload: input.payload ?? {}, requires_confirmation: input.requiresConfirmation ?? false,
+  }).select().single())
+}
+export async function listCommands(deviceId: string): Promise<RemoteCommand[]> {
+  return must(await supabase.from('commands').select('*').eq('device_id', deviceId).order('created_at', { ascending: false }).limit(50))
+}
+export type { CommandStatus }

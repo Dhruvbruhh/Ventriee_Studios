@@ -8,9 +8,15 @@ import { TaskBoard } from './pages/TaskBoard'
 import { Team } from './pages/Team'
 import { Workload } from './pages/Workload'
 import { MyWork } from './pages/MyWork'
+import { CRM } from './pages/crm'
+import { Contacts } from './pages/Contacts'
+import { Billing } from './pages/Billing'
+import { Devices } from './pages/Devices'
+import { Runs } from './pages/Runs'
 import { surface, DESKTOP_DOWNLOAD_URL } from './lib/surface'
 
-type View = 'overview' | 'projects' | 'board' | 'team' | 'workload' | 'mywork' | 'download' | 'denied'
+type View = 'overview' | 'projects' | 'board' | 'team' | 'workload'
+  | 'mywork' | 'download' | 'denied' | 'crm' | 'contacts' | 'billing' | 'devices' | 'runs'
 
 interface NavDef { view: View; label: string; icon: string }
 
@@ -25,6 +31,9 @@ export function Shell() {
         { view: 'board', label: 'Task board', icon: '▦' },
         ...(canManageMembers(workspace.role) ? [{ view: 'team' as View, label: 'Team', icon: '◎' }] : []),
         { view: 'workload', label: 'Workload', icon: '▥' },
+        { view: 'crm', label: 'CRM', icon: '◈' },
+        { view: 'contacts', label: 'Contacts', icon: '☰' },
+        { view: 'billing', label: 'Billing', icon: '₡' },
       ]
     : [{ view: 'mywork', label: 'My work', icon: '✓' }]
 
@@ -37,6 +46,8 @@ export function Shell() {
               { view: 'overview', label: 'Overview', icon: '◇' },
               { view: 'projects', label: 'Projects', icon: '▤' },
               { view: 'workload', label: 'Workload', icon: '▥' },
+              { view: 'devices', label: 'IDE devices', icon: '▣' },
+              { view: 'runs', label: 'Live runs', icon: '▸' },
             ]
           : [{ view: 'denied', label: 'Dashboard', icon: '◇' }]
         : workspaceNav
@@ -93,6 +104,11 @@ function Page({ view }: { view: View }) {
     case 'board': return <TaskBoard />
     case 'team': return <Team />
     case 'workload': return <Workload />
+    case 'crm': return <CRM />
+    case 'contacts': return <Contacts />
+    case 'billing': return <Billing />
+    case 'devices': return <Devices />
+    case 'runs': return <Runs />
     case 'mywork': return <MyWork />
     case 'download': return (
       <div className="state">

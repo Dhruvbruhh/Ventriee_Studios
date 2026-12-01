@@ -1,7 +1,9 @@
 import { useSession } from '../state/session'
 import { useAsync } from '../lib/useAsync'
-import { listMembers, listProjects, listTasksForProjects } from '../lib/api'
+import { listDeals, listLeads, listMembers, listProjects, listTasksForProjects } from '../lib/api'
 import { deriveOverview } from '../lib/metrics'
+import { derivePipelineStats, followUpsDue } from '../lib/crm'
+import { formatMoney } from '../lib/billing'
 import { Spinner, Stat, ErrorState, EmptyState, Badge } from '../components/ui'
 import { formatDate } from '../lib/format'
 import { isOpen } from '../lib/tasks'
@@ -14,13 +16,15 @@ export function Overview() {
     const projects = await listProjects(orgId)
     const tasks = await listTasksForProjects(projects.map((p) => p.id))
     const employees = orgId ? (await listMembers(orgId)).length : null
-    return { projects, tasks, employees }
+    const [deals, leads] = await Promise.all([listDeals(orgId), listLeads(orgId)])
+    return { projects, tasks, employees, deals, leads }
   }, [orgId])
 
   if (state.loading) return <Spinner />
   if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />
-  const { projects, tasks, employees } = state.data!
+  const { projects, tasks, employees, deals, leads } = state.data!
   const o = deriveOverview(projects, tasks)
+  const pipe = derivePipelineStats(deals)
 
   return (
     <div>
@@ -33,6 +37,18 @@ export function Overview() {
         <Stat label="Completed projects" value={o.completedProjects} />
         <Stat label="Pending tasks" value={o.pendingTasks} />
         <Stat label="Overdue tasks" value={o.overdueTasks} danger />
+        <div className="card card-pad stat">
+          <div className="stat-label">Pipeline value</div>
+          <div className="stat-money">{formatMoney(pipe.pipelineValue)}</div>
+        </div>
+        <div className="card card-pad stat">
+          <div className="stat-label">Won this month</div>
+          <div className="stat-value">{pipe.wonThisMonth}</div>
+        </div>
+        <div className="card card-pad stat">
+          <div className="stat-label">Follow-ups due</div>
+          <div className="stat-value">{followUpsDue(leads)}</div>
+        </div>
       </div>
 
       <div className="section-head"><h2>Projects</h2></div>
