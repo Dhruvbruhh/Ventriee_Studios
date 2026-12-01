@@ -5,6 +5,8 @@ import { SessionProvider } from './state/session'
 import { SignIn } from './pages/SignIn'
 import { ResetPassword } from './pages/ResetPassword'
 import { Shell } from './Shell'
+import { AppLanding } from './pages/Landing'
+import { surface } from './lib/surface'
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -34,7 +36,7 @@ export function App() {
   }
   if (!ready) return <div className="auth-wrap"><div className="spinner" /></div>
   if (session && recovering) return <ResetPassword onDone={() => setRecovering(false)} />
-  if (!session) return <SignIn />
+  if (!session) return surface === 'app' ? <AppLanding /> : <SignIn />
 
   return (
     <SessionProvider user={session.user} onSignedOut={() => setSession(null)}>

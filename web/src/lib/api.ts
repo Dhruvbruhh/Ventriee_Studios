@@ -4,7 +4,8 @@
 import { supabase } from './supabase'
 import type {
   Activity, CommandStatus, Company, Contact, Deal, Device, Invoice, Lead, LineItem, Membership, MembershipRole,
-  Organization, Profile, Project, Proposal, RemoteCommand, Task, TaskAssignment, TaskComment, Workspace,
+  Organization, Profile, Project, Proposal, RemoteCommand, SiteEvent, Task, TaskAssignment, TaskComment,
+  UptimeCheck, Workspace,
 } from './types'
 
 /** Unwrap a Supabase `{ data, error }`, throwing a clean message on failure. */
@@ -343,3 +344,17 @@ export async function listCommands(deviceId: string): Promise<RemoteCommand[]> {
   return must(await supabase.from('commands').select('*').eq('device_id', deviceId).order('created_at', { ascending: false }).limit(50))
 }
 export type { CommandStatus }
+
+// --- Client-site analytics (migration 0011) -------------------------------
+
+/** Visitor events for a company within the last N days, newest first. */
+export async function listSiteEvents(companyId: string, days = 30): Promise<SiteEvent[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString()
+  return must(await supabase.from('site_events').select('*').eq('company_id', companyId).gte('created_at', since))
+}
+
+/** Uptime checks for a company within the last N days, newest first. */
+export async function listUptimeChecks(companyId: string, days = 30): Promise<UptimeCheck[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString()
+  return must(await supabase.from('uptime_checks').select('*').eq('company_id', companyId).gte('checked_at', since))
+}

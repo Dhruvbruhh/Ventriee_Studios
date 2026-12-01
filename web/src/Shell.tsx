@@ -13,9 +13,10 @@ import { Contacts } from './pages/Contacts'
 import { Billing } from './pages/Billing'
 import { Devices } from './pages/Devices'
 import { Runs } from './pages/Runs'
+import { Clients } from './pages/Clients'
 import { surface, DESKTOP_DOWNLOAD_URL } from './lib/surface'
 
-type View = 'overview' | 'projects' | 'board' | 'team' | 'workload'
+type View = 'overview' | 'projects' | 'board' | 'team' | 'workload' | 'clients'
   | 'mywork' | 'download' | 'denied' | 'crm' | 'contacts' | 'billing' | 'devices' | 'runs'
 
 interface NavDef { view: View; label: string; icon: string }
@@ -23,6 +24,7 @@ interface NavDef { view: View; label: string; icon: string }
 export function Shell() {
   const { user, workspace, workspaces, setWorkspaceByOrg, signOut } = useSession()
   const manager = dashboardMode(workspace.role) === 'manager'
+  const canSeeDevices = workspace.role === 'owner' || workspace.role === 'admin'
 
   const workspaceNav: NavDef[] = manager
     ? [
@@ -31,25 +33,26 @@ export function Shell() {
         { view: 'board', label: 'Task board', icon: '▦' },
         ...(canManageMembers(workspace.role) ? [{ view: 'team' as View, label: 'Team', icon: '◎' }] : []),
         { view: 'workload', label: 'Workload', icon: '▥' },
-        { view: 'crm', label: 'CRM', icon: '◈' },
+        ...(canSeeDevices ? [{ view: 'devices' as View, label: 'IDE devices', icon: '▣' }] : []),
+        ...(canSeeDevices ? [{ view: 'runs' as View, label: 'Live runs', icon: '▸' }] : []),
+      ]
+    : [{ view: 'mywork', label: 'My work', icon: '✓' }]
+
+  const dashboardNav: NavDef[] = manager
+    ? [
+        { view: 'overview', label: 'Overview', icon: '◇' },
+        { view: 'clients', label: 'Clients', icon: '◈' },
+        { view: 'crm', label: 'CRM', icon: '▤' },
         { view: 'contacts', label: 'Contacts', icon: '☰' },
         { view: 'billing', label: 'Billing', icon: '₡' },
       ]
-    : [{ view: 'mywork', label: 'My work', icon: '✓' }]
+    : [{ view: 'denied', label: 'Dashboard', icon: '◇' }]
 
   const nav: NavDef[] =
     surface === 'app'
       ? [{ view: 'mywork', label: 'My work', icon: '✓' }, { view: 'download', label: 'Desktop app', icon: '↓' }]
       : surface === 'dashboard'
-        ? manager
-          ? [
-              { view: 'overview', label: 'Overview', icon: '◇' },
-              { view: 'projects', label: 'Projects', icon: '▤' },
-              { view: 'workload', label: 'Workload', icon: '▥' },
-              { view: 'devices', label: 'IDE devices', icon: '▣' },
-              { view: 'runs', label: 'Live runs', icon: '▸' },
-            ]
-          : [{ view: 'denied', label: 'Dashboard', icon: '◇' }]
+        ? dashboardNav
         : workspaceNav
 
   const [view, setView] = useState<View>(nav[0].view)
@@ -107,6 +110,7 @@ function Page({ view }: { view: View }) {
     case 'crm': return <CRM />
     case 'contacts': return <Contacts />
     case 'billing': return <Billing />
+    case 'clients': return <Clients />
     case 'devices': return <Devices />
     case 'runs': return <Runs />
     case 'mywork': return <MyWork />

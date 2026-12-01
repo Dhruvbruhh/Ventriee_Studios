@@ -1,61 +1,82 @@
 STATUS: IN PROGRESS
 
-# Ventriee web — Workspace CRM + IDE monitor
+# Ventriee web — three surfaces
 
-Two additions on top of the existing web app (one build, three subdomains via
-`src/lib/surface.ts`).
+One build serves three subdomains; `src/lib/surface.ts` picks what shows.
+
+- `app.ventriee.in` — public product + install page (no sign-in needed to view).
+- `workspace.ventriee.in` — the IDE↔web connection for signed-in team members.
+- `dashboard.ventriee.in` — agency CLIENTS and their data (owner/admin/project manager).
 
 ## Done
 
-- **Workspace (workspace.ventriee.in) — CRM + business tools**
-  - Pipeline (New → Contacted → Proposal → Won/Lost) with native drag-and-drop.
-  - Leads (source, status, value, owner, notes, next follow-up).
-  - Contacts and Companies.
-  - Deals link to clients; projects link to a client (new nullable `projects.client_id`).
-  - Activity timeline (`activities`) with a UI to log and browse notes/calls/emails.
-  - Proposals and invoices with line items, status (draft/sent/paid for invoices),
-    and a printable view (print CSS isolates the open document; no real payments).
-  - Overview now shows pipeline value, won this month, and follow-ups due.
-- **Dashboard (dashboard.ventriee.in) — IDE monitor and connect**
-  - Devices: each signed-in desktop IDE, online/offline from `last_seen_at`,
-    platform, remote-enabled state.
-  - Live runs: tasks carrying `run_status`/`run_model`/`run_agent` (from the
-    desktop sync, migration 0005), split into Active / Failures.
-  - Connect: enqueue remote commands the desktop already speaks
-    (`project.status`, `preview.open`, `run.start`, `run.stop`) through the
-    existing `commands` bus. RLS (`can_control_device`) is the gate; high-risk
-    commands require confirmation. Reuses `commands`/`device_grants` from 0002.
-  - Realtime: subscription on `devices`, `commands`, `tasks`, `leads`, `deals`,
-    `activities` (publication added in migration 0010).
-- **Schema**: `supabase/migrations/0010_crm_business.sql` (unapplied; add
-  tables, RLS by role mirroring the existing patterns, and realtime publication).
-- **Pure logic + tests** (all green): `src/lib/crm.ts`, `billing.ts`,
-  `devices.ts` with `*.test.ts` for pipeline totals, follow-ups due, invoice
-  totals, and device online/offline.
-- **Design**: dark glassmorphism theme in `src/index.css` (near-black base with
-  gradient glows, frosted surfaces with thin light borders and backdrop blur,
-  pill buttons, large tight headlines). Keeps the existing class hooks.
-  Reduced-motion and keyboard focus (`:focus-visible`) included.
+- **App surface (public, `src/pages/Landing.tsx`).**
+  - Replaces the old employee portal on `app.ventriee.in`; anonymous visitors get the
+    landing page instead of the sign-in screen (`App.tsx` branches on `surface`).
+  - What Ventriee is (local-first AI IDE), features, "how it works", system
+    requirements, FAQ, and a pure-HTML/CSS editor mockup (no fake screenshots).
+  - Install section fetches the GitHub releases API at runtime (latest version +
+    setup.exe link) and falls back to the releases page; macOS/Linux "coming soon".
+  - SEO: `document.title`, meta description, OG tags.
+  - "My work" stays reachable in the workspace (employee nav).
+- **Workspace surface — IDE monitor.** Kept overview / projects / task board / team /
+  workload / my work. Moved here from the old dashboard mapping:
+  - **Devices** (`pages/Devices.tsx`): each signed-in desktop IDE, online/offline
+    from `last_seen_at`, platform, remote-enabled, last seen, Connect modal.
+  - **Live runs** (`pages/Runs.tsx`): tasks carrying `run_status` split into Active /
+    Failures.
+  - **Connect**: enqueues only what the desktop already speaks (`project.status`,
+    `preview.open`, `run.start`, `run.stop`) through the existing `commands` bus
+    (migration 0002). High-risk commands require confirmation. Realtime on
+    `devices`/`commands`/`tasks`.
+  - IDE devices are shown to owner/admin only (matches devices RLS in 0001).
+- **Dashboard surface — agency clients + CRM.** Now hosts the client business tools
+  (moved from the old workspace mapping):
+  - **Overview** (`pages/Overview.tsx`): active clients, sites up/down now, visitors
+    this week, pipeline value, won this month, invoices due, follow-ups due.
+  - **Clients** (`pages/Clients.tsx`): client list + detail (contacts, projects,
+    website). Per-client **Visitors** (traffic over time, top pages, referrers,
+    countries, devices) and **Uptime** (percent, defaults response, incidents with
+    ongoing detection). Real empty states; demo data only behind `?demo=1`.
+  - **CRM** (`pages/crm.tsx`): pipeline with drag-and-drop, leads, activity timeline.
+  - **Contacts & Companies** (`pages/Contacts.tsx`), **Billing** (`pages/Billing.tsx`):
+    proposals/invoices with line items, status, printable view.
+- **Schema**: `supabase/migrations/0011_site_analytics.sql` (unapplied) adds
+  `site_events` and `uptime_checks` with RLS by role mirroring 0001/0010, plus
+  realtime publication.
+- **Tracking snippet + workers (stubs, not deployed):**
+  - `web/public/track.js` — privacy-friendly snippet clients embed (no IPs stored;
+    country/device derived client-side).
+  - `supabase/functions/track-visit/index.ts` — Edge Function that writes events.
+  - `supabase/functions/check-uptime/index.ts` — periodic checker that pings client
+    sites and writes `uptime_checks`.
+- **Pure logic + tests** (all green): `src/lib/site.ts` with `deriveVisitors`,
+  `uptimePercent`, `deriveUptime`, and `site.test.ts`. Existing surface routing,
+  pipeline totals, invoice totals, and device online/offline tests still pass.
 
 ## Checked
 
 - `npm run typecheck` — passes.
-- `npx vitest run` — passes.
+- `npx vitest run` — passes (21 tests, 6 files).
 - `npm run build` — passes.
 
-## Left / desktop needs (write these into the desktop app in another session)
+## Left / requires the desktop or a deploy
 
-The dashboard shows only what the existing backend stores. These are not yet
-reported by the desktop, so they render as `—` or are omitted:
+The dashboard/workspace show only what the backend stores. These are not yet
+reported by the desktop or are not deployable from this repo:
 
-- **App version** on a device — `devices` has `name`/`platform` only. The
-  desktop should send a version (e.g. in `registerDevice`/`updateDevice`) and a
-  nullable `devices.app_version` column should be added.
-- **Current project** per device — not stored. Desktop should report the active
-  project id/name and write it to the device row.
-- **Cost / spend today** — no cloud spend table exists; the desktop tracks spend
-  locally (`src/main/spend.ts`). To show it, the desktop should mirror a daily
-  spend row (new table) or we expose it another way.
-- **Which device ran a task** — `tasks.run_*` columns carry status/model/agent
-  but no device id. Add a `run_device_id` if per-device attribution is wanted.
+- **Install page live check** — I could not run `npm run dev` and view
+  `?surface=app` / `workspace` / `dashboard` here (non-interactive session). Check
+  the three surfaces visually before marking COMPLETE.
+- **Tracking + uptime deployment** — the snippet and both Edge Functions are stubs;
+  they need env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and deployment
+  (`supabase functions deploy track-visit check-uptime`), a cron for the checker,
+  and the snippet installed on client sites. Do not deploy secrets via VITE_.
+- **App version** on a device — `devices` has `name`/`platform` only; desktop should
+  send a version (nullable `devices.app_version` column to be added).
+- **Current project** per device — not stored; desktop should report it.
+- **Cost / spend today** — no cloud-spend table; desktop tracks spend locally.
+- **Which device ran a task** — tasks `run_*` carry status/model/agent but no device
+  id; add `run_device_id` for per-device attribution.
 - **Progress** within a run — not stored; only terminal model/agent fields.
+- **macOS / Linux installers** — coming soon by design (landing states this).

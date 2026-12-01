@@ -8,7 +8,7 @@ export type MembershipRole = 'owner' | 'admin' | 'project_manager' | 'employee'
 export interface Organization { id: string; name: string; owner_id: string; created_at: string }
 export interface Membership { id: string; org_id: string; user_id: string; role: MembershipRole; created_at: string }
 /** org_id null => the user's personal workspace. */
-export interface Project { id: string; org_id: string | null; owner_id: string; name: string; status: string; created_at: string }
+export interface Project { id: string; org_id: string | null; owner_id: string; name: string; status: string; created_at: string; client_id?: string | null }
 export interface Task {
   id: string
   project_id: string
@@ -70,6 +70,27 @@ export interface Invoice {
   id: string; org_id: string | null; owner_id: string; number: string
   deal_id: string | null; company_id: string | null; status: string; notes: string
   sent_at: string | null; paid_at: string | null; created_at: string
+}
+
+// --- Client-site analytics (migration 0011) -------------------------------
+
+export interface SiteEvent {
+  id: string
+  org_id: string | null
+  company_id: string | null
+  path: string
+  ref_domain: string
+  country: string
+  device_type: string
+  created_at: string
+}
+export interface UptimeCheck {
+  id: string
+  org_id: string | null
+  company_id: string | null
+  ok: boolean
+  response_ms: number
+  checked_at: string
 }
 
 // --- Desktop IDE monitor (dashboard surface) ------------------------------
