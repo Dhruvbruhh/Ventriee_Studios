@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: COMPLETE
 
 # Ventriee web — three surfaces
 
@@ -59,15 +59,19 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 - `npm run typecheck` — passes.
 - `npx vitest run` — passes (21 tests, 6 files).
 - `npm run build` — passes.
+- **Surface check (headless Chromium via Playwright)** — `?surface=app` renders the
+  full landing (features, FAQ, mockup, and the Install section live-fetches the
+  GitHub releases API: v0.3.8 + setup.exe link); `?surface=workspace` and
+  `?surface=dashboard` route to sign-in. No console errors on any surface.
 
-## Left / requires the desktop or a deploy
+## Left / requires the desktop, a deploy, or a signed-in project
 
 The dashboard/workspace show only what the backend stores. These are not yet
 reported by the desktop or are not deployable from this repo:
 
-- **Install page live check** — I could not run `npm run dev` and view
-  `?surface=app` / `workspace` / `dashboard` here (non-interactive session). Check
-  the three surfaces visually before marking COMPLETE.
+- **Signed-in data views** — the workspace/dashboard data screens need a configured
+  Supabase project and a signed-in account; verified here only to the sign-in gate
+  (routing + no crash). Desktop data views verified against the real command contract.
 - **Tracking + uptime deployment** — the snippet and both Edge Functions are stubs;
   they need env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and deployment
   (`supabase functions deploy track-visit check-uptime`), a cron for the checker,
