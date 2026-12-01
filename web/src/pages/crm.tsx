@@ -2,26 +2,28 @@ import { useState } from 'react'
 import { useSession } from '../state/session'
 import { useAsync } from '../lib/useAsync'
 import {
-  createDeal, createLead, listCompanies, listDeals, listLeads, updateDealStage, updateLead,
+  addActivity, createDeal, createLead, listActivities, listCompanies, listDeals, listLeads, updateDealStage, updateLead,
 } from '../lib/api'
 import { Badge, Button, EmptyState, ErrorState, Field, Modal, Spinner } from '../components/ui'
 import { DEAL_STAGES, DEAL_STAGE_LABELS, isDealOpen } from '../lib/crm'
 import { formatMoney } from '../lib/billing'
 import { formatDateTime } from '../lib/format'
-import type { Deal, Lead } from '../lib/types'
+import type { Activity, Deal, Lead } from '../lib/types'
 
 export function CRM() {
   const { workspace } = useSession()
   const orgId = workspace.orgId
-  const [tab, setTab] = useState<'pipeline' | 'leads'>('pipeline')
+  const [tab, setTab] = useState<'pipeline' | 'leads' | 'activity'>('pipeline')
   const state = useAsync(async () => {
-    const [leads, deals, companies] = await Promise.all([listLeads(orgId), listDeals(orgId), listCompanies(orgId)])
-    return { leads, deals, companies }
+    const [leads, deals, companies, activities] = await Promise.all([
+      listLeads(orgId), listDeals(orgId), listCompanies(orgId), listActivities(orgId),
+    ])
+    return { leads, deals, companies, activities }
   }, [orgId])
 
   if (state.loading) return <Spinner />
   if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />
-  const { leads, deals, companies } = state.data!
+  const { leads, deals, companies, activities } = state.data!
   const companyName = (id: string | null | undefined) => companies.find((c) => c.id === id)?.name ?? '—'
 
   const openDeals = deals.filter((d) => isDealOpen(d.stage))
@@ -35,11 +37,80 @@ export function CRM() {
       <div className="tabs">
         <button className={`tab ${tab === 'pipeline' ? 'active' : ''}`} onClick={() => setTab('pipeline')}>Pipeline</button>
         <button className={`tab ${tab === 'leads' ? 'active' : ''}`} onClick={() => setTab('leads')}>Leads</button>
+        <button className={`tab ${tab === 'activity' ? 'active' : ''}`} onClick={() => setTab('activity')}>Activity</button>
       </div>
 
-      {tab === 'pipeline'
-        ? <Pipeline deals={deals} companyName={companyName} orgId={orgId} onChanged={state.reload} />
-        : <Leads leads={leads} companyName={companyName} orgId={orgId} onChanged={state.reload} />}
+      {tab === 'pipeline' && <Pipeline deals={deals} companyName={companyName} orgId={orgId} onChanged={state.reload} />}
+      {tab === 'leads' && <Leads leads={leads} companyName={companyName} orgId={orgId} onChanged={state.reload} />}
+      {tab === 'activity' && <Activity activities={activities} deals={deals} orgId={orgId} onChanged={state.reload} />}
+    </div>
+  )
+}
+
+function Activity({ activities, deals, orgId, onChanged }: {
+  activities: Activity[]; deals: Deal[]; orgId: string | null; onChanged: () => void
+}) {
+  const [kind, setKind] = useState('call')
+  const [body, setBody] = useState('')
+  const [dealId, setDealId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const dealName = (id: string | null | undefined) => deals.find((d) => d.id === id)?.title ?? '—'
+
+  async function submit() {
+    if (!body.trim()) return
+    setBusy(true); setError(null)
+    try {
+      await addActivity(orgId, { kind, dealId: dealId || null, body: body.trim() })
+      setBody(''); setDealId(''); onChanged()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed') }
+    setBusy(false)
+  }
+
+  return (
+    <div className="grid grid-2">
+      <div className="card card-pad">
+        <h2 style={{ fontSize: 15, marginBottom: 12 }}>Log an activity</h2>
+        {error && <div className="form-error">{error}</div>}
+        <div className="row">
+          <Field label="Type">
+            <select style={{ width: 'auto' }} value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="call">Call</option>
+              <option value="email">Email</option>
+              <option value="meeting">Meeting</option>
+              <option value="note">Note</option>
+            </select>
+          </Field>
+          <Field label="Deal">
+            <select style={{ width: 'auto', minWidth: 170 }} value={dealId} onChange={(e) => setDealId(e.target.value)}>
+              <option value="">— none —</option>
+              {deals.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label="Detail"><textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="What happened?" /></Field>
+        <Button variant="primary" disabled={busy || !body.trim()} onClick={() => void submit()}>{busy ? 'Adding…' : 'Add activity'}</Button>
+      </div>
+
+      <div className="card card-pad">
+        <h2 style={{ fontSize: 15, marginBottom: 12 }}>Timeline</h2>
+        {activities.length === 0 ? (
+          <div className="muted" style={{ fontSize: 13 }}>No activity yet.</div>
+        ) : (
+          <div className="stack" style={{ gap: 10 }}>
+            {activities.map((a) => (
+              <div key={a.id} style={{ borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+                <div className="row between">
+                  <Badge tone="accent">{a.kind}</Badge>
+                  <span className="faint" style={{ fontSize: 11.5 }}>{formatDateTime(a.created_at)}</span>
+                </div>
+                <div style={{ marginTop: 6, fontSize: 13.5 }}>{a.body}</div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Deal: {dealName(a.deal_id)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
