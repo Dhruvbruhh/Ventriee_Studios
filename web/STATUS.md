@@ -12,7 +12,7 @@ Two additions on top of the existing web app (one build, three subdomains via
   - Leads (source, status, value, owner, notes, next follow-up).
   - Contacts and Companies.
   - Deals link to clients; projects link to a client (new nullable `projects.client_id`).
-  - Activity timeline table (`activities`) in the schema (API + table in place).
+  - Activity timeline (`activities`) with a UI to log and browse notes/calls/emails.
   - Proposals and invoices with line items, status (draft/sent/paid for invoices),
     and a printable view (print CSS isolates the open document; no real payments).
   - Overview now shows pipeline value, won this month, and follow-ups due.
