@@ -1,4 +1,4 @@
-STATUS: COMPLETE
+STATUS: IN PROGRESS
 
 # Ventriee web — three surfaces
 
@@ -91,3 +91,5 @@ reported by the desktop or are not deployable from this repo:
   id; add `run_device_id` for per-device attribution.
 - **Progress** within a run — not stored; only terminal model/agent fields.
 - **macOS / Linux installers** — coming soon by design (landing states this).
+
+TODO next round: policyadda.co.in is a client; techsc0ut.vercel.app and exyo.cc.cd are private projects (separate group, no CRM/invoices); ventriee.in internal uptime only. Fix migration 0012 accordingly (it is not applied yet, so edit it).
