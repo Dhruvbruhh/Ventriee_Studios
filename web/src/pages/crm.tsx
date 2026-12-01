@@ -172,6 +172,11 @@ function Pipeline({ deals, companyName, orgId, onChanged }: {
                       <span className="muted" style={{ fontSize: 12 }}>{companyName(d.company_id)}</span>
                       <span className="faint" style={{ fontSize: 12 }}>{formatMoney(d.value)}</span>
                     </div>
+                    <select style={{ width: '100%', marginTop: 6 }} value={d.stage}
+                      aria-label={`Move ${d.title} to another stage`}
+                      onChange={(e) => void drop(d.id, e.target.value)}>
+                      {DEAL_STAGES.map((s) => <option key={s} value={s}>{DEAL_STAGE_LABELS[s]}</option>)}
+                    </select>
                   </div>
                 ))}
               </div>

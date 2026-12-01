@@ -242,8 +242,9 @@ tr:hover td { background: rgba(255, 255, 255, 0.025); }
 .print-area th { color: #555; }
 .print-area .muted { color: #666; }
 @media print {
-  body.modal-open .app > *:not(.overlay) { display: none !important; }
-  body.modal-open .overlay { position: static; background: #fff; padding: 0; overflow: visible; }
-  .sidebar, .topbar, .no-print { display: none !important; }
-  .print-area { color: #111 !important; box-shadow: none; }
+  body.modal-open .app, body.modal-open .auth-wrap { display: none !important; }
+  .overlay { position: static !important; background: #fff !important; padding: 0 !important; overflow: visible !important; }
+  .modal { box-shadow: none !important; border: none !important; }
+  .no-print { display: none !important; }
+  .print-area { color: #111 !important; }
 }

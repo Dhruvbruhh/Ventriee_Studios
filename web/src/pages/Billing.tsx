@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSession } from '../state/session'
 import { useAsync } from '../lib/useAsync'
 import {
@@ -198,7 +199,7 @@ function PrintModal({ kind, doc, lines, companyName, onClose }: {
 }) {
   const total = docTotal(lines)
   const label = kind === 'proposals' ? 'Proposal' : 'Invoice'
-  return (
+  return createPortal(
     <div className="overlay">
       <div className="modal wide">
         <div className="modal-head no-print"><h3>{label} · {doc.number || '—'}</h3><Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Button></div>
@@ -238,7 +239,8 @@ function PrintModal({ kind, doc, lines, companyName, onClose }: {
           <Button onClick={onClose}>Close</Button>
           <Button variant="primary" onClick={() => window.print()}>Print / Save PDF</Button>
         </div>
-      </div>
-    </div>
+        </div>
+      </div>,
+    document.body,
   )
 }
