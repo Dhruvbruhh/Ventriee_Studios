@@ -239,4 +239,10 @@ function setMeta(property: string, content: string) {
   let el = document.head.querySelector(`meta[property="${property}"]`) as HTMLMetaElement | null
   if (!el) { el = document.createElement('meta'); el.setAttribute('property', property); document.head.appendChild(el) }
   el.setAttribute('content', content)
+  // The standard name="description" meta is what most search engines read.
+  if (property === 'description') {
+    let named = document.head.querySelector('meta[name="description"]') as HTMLMetaElement | null
+    if (!named) { named = document.createElement('meta'); named.setAttribute('name', 'description'); document.head.appendChild(named) }
+    named.setAttribute('content', content)
+  }
 }

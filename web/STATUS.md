@@ -73,6 +73,16 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 
 ## Checked
 
+- **Round Dec 2026 (re-verify):** `npm run typecheck` + `npm run build` pass;
+  `npx vitest run` passes (22 tests, 6 files). Live dev-server check via Playwright
+  (headless Chromium): `?surface=app` renders the full landing — hero, 6 features,
+  4 steps, HTML/CSS IDE mockup, system-requirements table, 5 FAQs, and the Install
+  section live-fetches the GitHub releases API (v0.3.8 + setup.exe link), with no
+  console/page errors. `?surface=workspace` and `?surface=dashboard` route to the
+  sign-in gate (email + password + button). Screenshots captured to
+  `C:\Users\Vidhan\AppData\Local\Temp\opencode\shots\`; pixel-level review deferred
+  because this session's model cannot read images — structure verified via DOM
+  instead.
 - `npm run typecheck` — passes.
 - `npx vitest run` — passes (22 tests, 6 files).
 - `npm run build` — passes.
