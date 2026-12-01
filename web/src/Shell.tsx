@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSession } from './state/session'
 import { canManageMembers, dashboardMode, ROLE_LABELS } from './lib/roles'
 import { Button } from './components/ui'
@@ -59,6 +59,8 @@ export function Shell() {
   // Keep the active view valid when the workspace (and so the nav) changes.
   const active = nav.some((n) => n.view === view) ? view : nav[0].view
 
+  const { open, setOpen, q, setQ, highlight, setHighlight, results } = useCommandPalette(active, (v) => setView(v), nav)
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -96,6 +98,12 @@ export function Shell() {
           <Page view={active} />
         </main>
       </div>
+
+      {open && (
+        <CommandPalette q={q} setQ={setQ} highlight={highlight} setHighlight={setHighlight}
+          results={results} active={active} onClose={() => setOpen(false)}
+          onPick={(v) => { setView(v); setOpen(false) }} />
+      )}
     </div>
   )
 }
@@ -128,4 +136,77 @@ function Page({ view }: { view: View }) {
       </div>
     )
   }
+}
+
+/** Cmd/Ctrl+K command palette: navigate anywhere by name, keyboard-first. */
+function useCommandPalette(active: View, onPick: (v: View) => void, nav: NavDef[]) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [highlight, setHighlight] = useState(0)
+  const results = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return needle
+      ? nav.filter((n) => n.label.toLowerCase().includes(needle))
+      : nav
+  }, [q, nav])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen((o) => !o)
+        setQ(''); setHighlight(0)
+        return
+      }
+      if (!open) return
+      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); return }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight((h) => Math.min(h + 1, results.length - 1)); return }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight((h) => Math.max(h - 1, 0)); return }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        const item = results[highlight]
+        if (item) onPick(item.view)
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, q, highlight, results, onPick, active, nav])
+
+  return { open, setOpen, q, setQ, highlight, setHighlight, results }
+}
+
+function CommandPalette({ q, setQ, highlight, setHighlight, results, active, onClose, onPick }: {
+  q: string; setQ: (s: string) => void
+  highlight: number; setHighlight: (n: number) => void
+  results: NavDef[]; active: View; onClose: () => void; onPick: (v: View) => void
+}) {
+  return (
+    <div className="overlay" style={{ paddingTop: 120 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="palette-input">
+          <span className="faint">⌘K</span>
+          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHighlight(0) }}
+            placeholder="Jump to a page…" aria-label="Go to page"
+            style={{ border: 'none', boxShadow: 'none', background: 'transparent', padding: '0 4px' }} />
+        </div>
+        {results.length === 0 ? (
+          <div className="muted" style={{ padding: 18, fontSize: 13 }}>No matches for “{q}”</div>
+        ) : (
+          <div className="palette-list">
+            {results.map((n, i) => (
+              <button key={n.view} className={`palette-item ${i === highlight ? 'sel' : ''} ${active === n.view ? 'active-view' : ''}`}
+                onMouseEnter={() => setHighlight(i)}
+                onClick={() => onPick(n.view)}>
+                <span aria-hidden style={{ width: 18, textAlign: 'center' }}>{n.icon}</span>
+                <span>{n.label}</span>
+                {active === n.view && <span className="faint" style={{ marginLeft: 'auto', fontSize: 11 }}>current</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }

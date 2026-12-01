@@ -220,8 +220,7 @@ tr:hover td { background: rgba(255, 255, 255, 0.025); }
 .center { display: flex; align-items: center; justify-content: center; min-height: 160px; }
 
 /* Modal ---------------------------------------------------------------- */
-.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-start; justify-content: center; padding: 60px 20px; z-index: 50; overflow-y: auto; }
-.modal {
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-start; justify-content: center; padding: 60px 20px; z-index: 50; overflow-y: auto; }.modal {
   background: rgba(18, 23, 33, 0.92); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow-lg); backdrop-filter: blur(24px) saturate(1.3); -webkit-backdrop-filter: blur(24px) saturate(1.3);
   width: 100%; max-width: 480px;
@@ -231,6 +230,30 @@ tr:hover td { background: rgba(255, 255, 255, 0.025); }
 .modal-head h3 { font-size: 16px; }
 .modal-body { padding: 20px; }
 .modal-foot { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Command palette (Cmd/Ctrl+K) ----------------------------------------- */
+.palette {
+  width: 100%; max-width: 520px;
+  background: rgba(18, 23, 33, 0.94); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(24px) saturate(1.3); -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  overflow: hidden;
+}
+.palette-input {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 14px;
+}
+.palette-input kbd { font-family: inherit; font-size: 11px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; color: var(--text-muted); }
+.palette-list { max-height: 320px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.palette-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  background: none; border: none; color: var(--text); font-size: 13.5px; font-weight: 540;
+  text-align: left; cursor: pointer;
+}
+.palette-item.sel { background: var(--accent-soft); color: var(--accent); }
+.palette-item.active-view { color: var(--text-muted); }
+.palette-item.sel.active-view { color: var(--accent); }
 
 /* Sign in -------------------------------------------------------------- */
 .auth-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
