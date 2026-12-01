@@ -66,6 +66,10 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 - **Pure logic + tests** (all green): `src/lib/site.ts` with `deriveVisitors`,
   `uptimePercent`, `deriveUptime`, and `site.test.ts`. Existing surface routing,
   pipeline totals, invoice totals, and device online/offline tests still pass.
+- **Keyboard-first navigation**: Cmd/Ctrl+K command palette in `Shell.tsx`
+  (navigate any workspace/dashboard view by name; arrow keys + Enter + Esc;
+  click-outside to close). Added `useCommandPalette` hook + palette styles in
+  `index.css`. No new dependencies.
 
 ## Checked
 
@@ -76,6 +80,9 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
   full landing (features, FAQ, mockup, and the Install section live-fetches the
   GitHub releases API: v0.3.8 + setup.exe link); `?surface=workspace` and
   `?surface=dashboard` route to sign-in. No console errors on any surface.
+- **Command palette** — typechecks and builds; runtime keyboard behavior verified
+  by code review (local env has placeholder Supabase creds, so the authenticated
+  Shell screens can't be reached without a real signed-in session).
 
 ## Left / requires the desktop, a deploy, or a signed-in project
 
