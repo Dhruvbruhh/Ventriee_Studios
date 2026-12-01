@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Card, Field } from '../components/ui'
 import { resetPassword, signIn } from '../lib/api'
+import { surface } from '../lib/surface'
 
 /** Email + password sign-in against the same Supabase users as the desktop app. */
 export function SignIn() {
@@ -10,6 +11,11 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const subtitle = surface === 'dashboard' ? 'Agency dashboard' : 'Workspace'
+
+  useEffect(() => {
+    document.title = surface === 'dashboard' ? 'Ventriee — Agency Dashboard' : 'Ventriee — Workspace'
+  }, [])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -34,7 +40,7 @@ export function SignIn() {
     <div className="auth-wrap">
       <Card className="auth-card">
         <div className="brand">Ventriee<span>.</span></div>
-        <div className="tagline">Agency dashboard</div>
+        <div className="tagline">{subtitle}</div>
         <form onSubmit={submit}>
           {sent ? (
             <p style={{ fontSize: 14 }}>

@@ -6,6 +6,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { listWorkspaces, signOut as apiSignOut } from '../lib/api'
 import type { Workspace } from '../lib/types'
+import { DEMO_ORG_ID, isDemo } from '../lib/demoConfig'
 
 interface SessionValue {
   user: User
@@ -32,7 +33,11 @@ export function SessionProvider({ user, onSignedOut, children }: {
       const list = await listWorkspaces(user.id)
       setWorkspaces(list)
       // Keep the current selection if it still exists, else fall back to personal.
-      setOrgId((prev) => (list.some((w) => w.orgId === prev) ? prev : null))
+      // In the demo preview, land on the Ventriee org so the surfaces show data.
+      setOrgId((prev) => {
+        if (isDemo() && list.some((w) => w.orgId === DEMO_ORG_ID)) return DEMO_ORG_ID
+        return list.some((w) => w.orgId === prev) ? prev : null
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load workspaces')
     }
