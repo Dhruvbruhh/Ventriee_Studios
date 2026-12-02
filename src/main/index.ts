@@ -77,6 +77,7 @@ import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
+import { createRateLimiter } from './webhookRateLimit'
 import { WEBHOOK_PORT } from '../shared/types'
 import { NotebookService } from './notebook'
 import type { GithubAction, CodeAskInput, CodeChangeInput, CodeCompleteInput, DebugBreakpoint, DebugEvent, DebugStartInput } from '../shared/workspace'
@@ -1739,7 +1740,7 @@ function startWorkflow(id: string, input = '', depth = 0): { runId: string; done
       sendToProject(null, IPC.workflowEvent, { workflowId: id, runId: rId, nodeId, status: 'running', output: `Waiting for approval: ${title}`, at: Date.now() })
     })
   }, (e) => sendToProject(null, IPC.workflowEvent, e), runId, controller.signal, input)
-    .catch((error) => { sendToProject(null, IPC.workflowEvent, { workflowId: id, runId, nodeId: null, status: 'failed', output: (error as Error).message, at: Date.now() }); return null })
+    .catch((error) => { const message = (error as Error).message; errors?.record('workflow', message); sendToProject(null, IPC.workflowEvent, { workflowId: id, runId, nodeId: null, status: 'failed', output: message, at: Date.now() }); return null })
     .finally(() => { workflowRuns.delete(id); workflowFinishedAt.set(id, Date.now()); debouncedNotify() })
   return { runId, done }
 }
@@ -1775,21 +1776,37 @@ function syncWorkflowTriggers() {
         timer = setTimeout(() => {
           const files = [...pending].slice(0, 50).join('\n')
           pending = new Set()
-          try { startWorkflow(wf.id, `Changed files:\n${files}`) } catch { /* already running */ }
+          try { startWorkflow(wf.id, `Changed files:\n${files}`) } catch (error) {
+            if ((error as Error).message !== 'This workflow is already running') {
+              const message = (error as Error).message
+              errors?.record('workflow-trigger', message)
+              sendToProject(null, IPC.workflowEvent, { workflowId: wf.id, runId: null, nodeId: null, status: 'failed', output: message, at: Date.now() })
+            }
+          }
         }, 3000)
       })
       watcher.on('error', () => watcher.close())
       fileWatchers.set(wf.id, watcher)
-    } catch { /* the folder is gone; the workflow simply does not fire */ }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors?.record('workflow-trigger', `Could not watch ${project.path}: ${message}`)
+      sendToProject(null, IPC.workflowEvent, { workflowId: wf.id, runId: null, nodeId: null, status: 'failed', output: `File watcher could not start: ${message}`, at: Date.now() })
+    }
   }
 }
 
 /** Webhook triggers: POST http://127.0.0.1:<port>/hooks/<workflow id>/<token>, body becomes the Start input. */
 function startWebhookServer() {
+  const limiter = createRateLimiter()
   const server = createServer((req, res) => {
     const m = /^\/hooks\/([\w-]+)\/([\w-]+)$/.exec(req.url ?? '')
     const reply = (code: number, body: object) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
     if (req.method !== 'POST' || !m || !auth.hasSession()) return reply(404, { error: 'not found' })
+    // Per remote address: at most 30 POSTs per minute; prune old entries on each call.
+    const remote = req.socket.remoteAddress ?? 'unknown'
+    if (!limiter.allow(remote)) return reply(429, { error: 'too many requests' })
+    // Short tokens are rejected without a hint, so the endpoint stays discovery-proof.
+    if (m[2].length < 24) return reply(404, { error: 'not found' })
     const wf = store.workflow(m[1])
     const trigger = wf ? triggerOf(wf) : null
     const sameToken = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -1798,7 +1815,12 @@ function startWebhookServer() {
     req.setEncoding('utf8')
     req.on('data', (chunk: string) => { body += chunk; if (body.length > 64 * 1024) req.destroy() })
     req.on('end', () => {
-      try { reply(202, { runId: startWorkflow(wf.id, body).runId }) } catch (e) { reply(409, { error: (e as Error).message }) }
+      try { reply(202, { runId: startWorkflow(wf.id, body).runId }) } catch (e) {
+        const message = (e as Error).message
+        errors?.record('workflow-webhook', message)
+        sendToProject(null, IPC.workflowEvent, { workflowId: wf.id, runId: null, nodeId: null, status: 'failed', output: message, at: Date.now() })
+        reply(409, { error: message })
+      }
     })
   })
   server.on('error', (e) => errors?.record('webhooks', `Workflow webhooks unavailable on port ${WEBHOOK_PORT}: ${e.message}`))
@@ -1817,7 +1839,15 @@ async function checkEventTriggers() {
     const project = store.project(projectId)
     if (!project) continue
     const fire = (kind: string, input: string) => {
-      for (const wf of flows) if (wf.projectId === projectId && triggerOf(wf).on === kind && !workflowRuns.has(wf.id)) { try { startWorkflow(wf.id, input) } catch { /* reported in its log */ } }
+      for (const wf of flows) if (wf.projectId === projectId && triggerOf(wf).on === kind && !workflowRuns.has(wf.id)) {
+        try { startWorkflow(wf.id, input) } catch (error) {
+          if ((error as Error).message !== 'This workflow is already running') {
+            const message = (error as Error).message
+            errors?.record('workflow-trigger', message)
+            sendToProject(null, IPC.workflowEvent, { workflowId: wf.id, runId: null, nodeId: null, status: 'failed', output: message, at: Date.now() })
+          }
+        }
+      }
     }
     if (kinds.includes('git')) {
       const head = await new Promise<string>((resolve) => execFile('git', ['log', '-1', '--pretty=%H %s'], { cwd: project.path, windowsHide: true }, (err, out) => resolve(err ? '' : out.trim())))
@@ -2016,7 +2046,7 @@ function bootstrapData() {
 app.whenReady().then(async () => {
   // Ties the window to the installed shortcut so the taskbar shows our icon, not Electron's.
   if (process.platform === 'win32') app.setAppUserModelId('com.ventriee.studios')
-  if (!(isDev && process.env.ELECTRON_RENDERER_URL)) registerRendererProtocol(join(__dirname, '../renderer'), supabaseUrl, backgroundsDir(app.getPath('userData')))
+  registerRendererProtocol(join(__dirname, '../renderer'), supabaseUrl, backgroundsDir(app.getPath('userData')), isDev && Boolean(process.env.ELECTRON_RENDERER_URL))
   try {
     bootstrapData()
   } catch (error) {
@@ -2029,6 +2059,26 @@ app.whenReady().then(async () => {
   errors = new ErrorLog(join(app.getPath('userData'), 'errors.log'), () => store.settings().errorReports, () => creds.secretValues().filter((v): v is string => Boolean(v)))
   // Observe only: these listeners record, they do not change how errors are handled.
   process.on('uncaughtExceptionMonitor', (error) => errors?.record('main', error.message, error.stack))
+  // A real handler keeps the app alive: record, then offer Restart (never auto-quit).
+  let crashDialogOpen = false
+  process.on('uncaughtException', (error) => {
+    errors?.record('main', error.message, error.stack)
+    if (!app.isReady() || crashDialogOpen) return
+    crashDialogOpen = true
+    dialog.showMessageBox({
+      type: 'error',
+      title: 'Ventriee',
+      message: 'Ventriee hit an unexpected error',
+      detail: String(error?.message ?? error),
+      buttons: ['Keep working', 'Restart'],
+      cancelId: 0,
+      defaultId: 0,
+      noLink: true
+    }).then(({ response }) => {
+      crashDialogOpen = false
+      if (response === 1) { app.relaunch(); app.exit(0) }
+    }).catch(() => { crashDialogOpen = false })
+  })
   process.on('unhandledRejection', (reason) => errors?.record('main-promise', reason instanceof Error ? reason.message : String(reason), reason instanceof Error ? reason.stack : ''))
   app.on('render-process-gone', (_e, _contents, details) => errors?.record('renderer-gone', `${details.reason} (exit ${details.exitCode})`))
   app.on('child-process-gone', (_e, details) => errors?.record('process-gone', `${details.type} ${details.reason} (exit ${details.exitCode})`))

@@ -493,6 +493,8 @@ export interface Agent {
   engine: EngineKind
   model: string
   endpoint: string
+  /** The provider row that resolved this agent's engine/model, for per-provider key resolution. */
+  providerId?: string | null
   instructions: string
   autonomy: Autonomy
   /** How much the model may think per turn. Recorded on the session so a run can be explained. */

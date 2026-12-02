@@ -233,6 +233,11 @@ const MIGRATIONS: string[] = [
   // R19: the last reviewer's stated certainty, so a retry can escalate on a low one.
   `
   ALTER TABLE tasks ADD COLUMN reviewConfidence REAL;
+  `,
+  // A manually assigned agent records which provider row resolved its engine/model,
+  // so its run resolves the per-provider key instead of falling back to the shared one.
+  `
+  ALTER TABLE agents ADD COLUMN providerId TEXT;
   `
 ]
 

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { Db } from './db'
 import { builtinTemplates } from './roles'
 import { applyImport, checkDepartment, checkTemplate, mergeCatalogue, type AgentCatalogue, type AgentTemplate, type Department, type ParsedManifest, type StoredCatalogue } from '../shared/agents'
@@ -119,9 +121,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export class Store {
   readonly db: Db
+  /** Where project-delete backups land. Defaults to <userData>/deleted-projects. */
+  private readonly backupsDir: string
   /** Called after a project or task row is written; cloud sync listens here. Must not throw. */
   onChange?: (kind: 'project' | 'task', id: string) => void
-  constructor(file: string) {
+  constructor(file: string, backupsDir?: string) {
+    this.backupsDir = backupsDir ?? join(dirname(file), 'deleted-projects')
     this.db = new Db(file)
     // Seed the graphify MCP server once, disabled by default (owner enables it
     // in settings). Queries graphify-out/graph.json relative to the session cwd.
@@ -235,6 +240,37 @@ export class Store {
   }
 
   deleteProject(id: string) {
+    // A JSON backup of every row about to be deleted lands in the app data folder
+    // before anything is removed. If the backup cannot be written the delete is
+    // refused, so a surprising data loss can always be recovered.
+    const project = this.project(id)
+    const safeName = (project?.name ?? id).replace(/[^\w.-]+/g, '_').slice(0, 60) || 'project'
+    const target = join(this.backupsDir, `${safeName}-${Date.now()}.json`)
+    const payload = {
+      project: project ?? null,
+      agents: this.db.all('SELECT * FROM agents WHERE projectId = ?', id),
+      tasks: this.db.all('SELECT * FROM tasks WHERE projectId = ?', id),
+      messages: this.db.all('SELECT * FROM messages WHERE projectId = ?', id),
+      events: this.db.all('SELECT * FROM events WHERE projectId = ?', id),
+      sessions: this.db.all('SELECT * FROM sessions WHERE projectId = ?', id),
+      memories: this.db.all('SELECT * FROM memories WHERE projectId = ?', id),
+      automations: this.db.all('SELECT * FROM automations WHERE projectId = ?', id),
+      jobs: this.db.all('SELECT * FROM jobs WHERE projectId = ?', id),
+      memoryVersions: this.db.all('SELECT * FROM memory_versions WHERE memoryId IN (SELECT id FROM memories WHERE projectId = ?)', id)
+    }
+    const temp = join(this.backupsDir, `.${basename(target)}.${randomUUID()}.tmp`)
+    let fd: number | undefined
+    try {
+      mkdirSync(this.backupsDir, { recursive: true })
+      fd = openSync(temp, 'wx')
+      writeFileSync(fd, JSON.stringify(payload, null, 2)); fsyncSync(fd); closeSync(fd); fd = undefined
+      renameSync(temp, target)
+    } catch (error) {
+      throw new Error(`Could not back up the project before deleting it: ${(error as Error).message}`)
+    } finally {
+      if (fd !== undefined) closeSync(fd)
+      if (existsSync(temp)) unlinkSync(temp)
+    }
     for (const t of ['agents', 'tasks', 'messages', 'events', 'sessions', 'memories', 'automations', 'jobs']) {
       this.db.run(`DELETE FROM ${t} WHERE projectId = ?`, id)
     }
@@ -266,10 +302,10 @@ export class Store {
 
   insertAgent(a: Agent) {
     this.db.run(
-      `INSERT INTO agents(id,projectId,role,name,title,engine,model,endpoint,instructions,autonomy,
+      `INSERT INTO agents(id,projectId,role,name,title,engine,model,endpoint,providerId,instructions,autonomy,
         reasoning,skills,mcpServers,concurrency,budgetUsd,color,desk,enabled,status,currentTaskId,lastError,createdAt)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      a.id, a.projectId, a.role, a.name, a.title, a.engine, a.model, a.endpoint, a.instructions,
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      a.id, a.projectId, a.role, a.name, a.title, a.engine, a.model, a.endpoint, a.providerId ?? null, a.instructions,
       a.autonomy, a.reasoning ?? 'auto', JSON.stringify(a.skills ?? []), JSON.stringify(a.mcpServers ?? []),
       a.concurrency, a.budgetUsd, a.color, a.desk, bolt(a.enabled), a.status, a.currentTaskId, a.lastError, a.createdAt
     )
@@ -280,10 +316,10 @@ export class Store {
     if (!cur) return
     const n = { ...cur, ...patch }
     this.db.run(
-      `UPDATE agents SET role=?,name=?,title=?,engine=?,model=?,endpoint=?,instructions=?,autonomy=?,
+      `UPDATE agents SET role=?,name=?,title=?,engine=?,model=?,endpoint=?,providerId=?,instructions=?,autonomy=?,
         reasoning=?,skills=?,mcpServers=?,concurrency=?,budgetUsd=?,color=?,desk=?,enabled=?,status=?,currentTaskId=?,lastError=?
         WHERE id=?`,
-      n.role, n.name, n.title, n.engine, n.model, n.endpoint, n.instructions, n.autonomy,
+      n.role, n.name, n.title, n.engine, n.model, n.endpoint, n.providerId ?? null, n.instructions, n.autonomy,
       n.reasoning ?? 'auto', JSON.stringify(n.skills ?? []), JSON.stringify(n.mcpServers ?? []),
       n.concurrency, n.budgetUsd, n.color, n.desk, bolt(n.enabled), n.status, n.currentTaskId, n.lastError, id
     )
