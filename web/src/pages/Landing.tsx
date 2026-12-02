@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { IdeStage } from '../components/IdeStage'
 import { Button } from '../components/ui'
 import { DESKTOP_DOWNLOAD_URL } from '../lib/surface'
 
@@ -57,12 +58,25 @@ export function AppLanding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Cards get a soft accent glow that follows the pointer (CSS reads --mx / --my).
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const card = (e.target as Element | null)?.closest?.('.glow') as HTMLElement | null
+      if (!card) return
+      const r = card.getBoundingClientRect()
+      card.style.setProperty('--mx', `${e.clientX - r.left}px`)
+      card.style.setProperty('--my', `${e.clientY - r.top}px`)
+    }
+    document.addEventListener('pointermove', onMove, { passive: true })
+    return () => document.removeEventListener('pointermove', onMove)
+  }, [])
+
   return (
     <div className="landing">
       <PillNav onOpenWs={openWs} />
 
       <header className="hero" id="top">
-        <IdeMock />
+        <IdeStage />
         <div className="hero-content">
           <div className="hero-row">
             <h1>A local-first AI IDE<br /><em>that builds with you</em></h1>
@@ -177,7 +191,7 @@ function PillNav({ onOpenWs }: { onOpenWs: () => void }) {
 
 function BuildCard({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
   return (
-    <article className="build-card card card-pad">
+    <article className="build-card card card-pad glow">
       <div className="build-visual">{children}</div>
       <h3>{title}</h3>
       <p className="muted">{body}</p>
@@ -187,7 +201,7 @@ function BuildCard({ title, body, children }: { title: string; body: string; chi
 
 function ValueCard({ title, body }: { title: string; body: string }) {
   return (
-    <div className="value-card card card-pad">
+    <div className="value-card card card-pad glow">
       <h3>{title}</h3>
       <p className="muted">{body}</p>
     </div>
@@ -196,7 +210,7 @@ function ValueCard({ title, body }: { title: string; body: string }) {
 
 function TrackStep({ n, title, body }: { n: string; title: string; body: string }) {
   return (
-    <div className="track-step">
+    <div className="track-step glow">
       <div className="track-n">{n}</div>
       <h3>{title}</h3>
       <p className="muted">{body}</p>
@@ -268,38 +282,6 @@ function MiniLocal() {
     <div className="mini-local" aria-hidden="true">
       <div className="local-icon"><span className="local-screen" /><span className="local-base" /></div>
       <div className="local-tag">100% local</div>
-    </div>
-  )
-}
-
-/** A pure-HTML/CSS mock of the IDE window (no fake screenshots). */
-function IdeMock() {
-  return (
-    <div className="ide-mock" aria-hidden="true">
-      <div className="mock-bar"><span className="dot" /><span className="dot" /><span className="dot" /><span className="mock-title">project — Ventriee IDE</span></div>
-      <div className="mock-body">
-        <div className="mock-sidebar">
-          {['Explorer', 'Search', 'Git', 'Run', 'Agents'].map((s, i) => <div key={s} className={i === 4 ? 'mock-nav active' : 'mock-nav'}>{s}</div>)}
-        </div>
-        <div className="mock-main">
-          <div className="mock-chat">
-            <div className="mock-line user"><span className="mock-bubble">Build me a landing page for the agency.</span></div>
-            <div className="mock-line agent"><span className="mock-bubble">Got it. I'll scaffold the page, add sections, and open a live preview.</span></div>
-            <div className="mock-line agent-meta"><span className="mock-bubble faint">planning · agent: conductor · model: local</span></div>
-          </div>
-          <div className="mock-split">
-            <div className="mock-editor">
-              <div className="mock-code"><span className="c1">const</span> <span className="c2">hero</span> = <span className="c1">document</span>.querySelector(<span className="c3">'.hero'</span>)</div>
-              <div className="mock-code"><span className="c1">hero</span>.innerHTML = <span className="c3">renderHero(agent.copy)</span></div>
-            </div>
-            <div className="mock-terminal">
-              <div className="term-line"><span className="c1">$</span> npm run dev</div>
-              <div className="term-line c2">  VITE v5.4.0 ready in 320ms</div>
-              <div className="term-line"><span className="c3">➜ local:</span> http://localhost:5173</div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   )
 }
