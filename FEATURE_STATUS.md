@@ -100,7 +100,7 @@ Last updated: 2026-11-26
 | Per-agent server access | ✅ | `mcpServers[]` on agent; `writeMcpConfig` filters to that list; picker in Settings → Workers |
 | MCP tool-call logs | ✅ | `mcp_tool_calls` table; `mcpToolCalls` IPC; Inspector → MCP tab shows calls for the latest session |
 | Reviews | ❌ | The registry has none |
-| Secret storage | 🟡 | Server env/header values live in Studio settings (local database), not the OS keychain |
+| Secret storage | ✅ | Server env/header values encrypted at rest with Electron safeStorage (W40); plain-text fallback with a visible warning when safeStorage is unavailable |
 
 ## Phase 6 — Skills System
 | Feature | Status | Notes |
@@ -239,7 +239,7 @@ Last updated: 2026-11-26
 | Modes | ✅ | Hands-free, Push-to-talk, Wake word ("Hey Ventriee" + 8 s follow-up), Text only |
 | Voice activity detection | ✅ | voice/audio.ts: adaptive noise floor, min-speech, end-of-turn silence (setting) |
 | Noise handling | ✅ | Browser echo cancellation + noise suppression + adaptive VAD floor |
-| Speech recognition | 🟡 | Turn-based, not word-streaming: VAD cuts a turn, then Whisper. Fast with a local Whisper server (Settings → Voice); the built-in `whisper` CLI reloads its model each turn (seconds) |
+| Speech recognition | 🟡 | Turn-based with live partials: while hearing a turn, a configured local Whisper server (Settings → Voice) transcribes audio so far every ~1.5 s, shown dimmed as a "listening" line until the turn ends. The built-in `whisper` CLI stays turn-based (it reloads its model each call, seconds); never more than one partial in flight, and a partial is dropped if the turn ends first. Only the final transcript is sent to the AI |
 | Hindi / English / Hinglish | ✅ | Whisper prompt keeps Hinglish in Latin script; replies follow the speaker's style |
 | Streaming AI → streaming TTS | ✅ | Reply tokens stream; each finished sentence is spoken while the rest is generated |
 | TTS | ✅ | System voices (local) or OpenAI voices (prefetched per sentence); voice, speed, volume |

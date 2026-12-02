@@ -7,9 +7,37 @@
       content="__STUDIO_CSP__"
     />
     <title>Ventriee Studios</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #14161a; }
+      #root { height: 100%; }
+      .splash {
+        position: fixed; inset: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: #14161a; color: #dfe3e9;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .splash-title { font-size: 18px; font-weight: 600; letter-spacing: 0.02em; }
+      .splash-dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #6fa8f5;
+        animation: splash-pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes splash-pulse {
+        0%, 100% { opacity: 0.25; transform: scale(0.8); }
+        50% { opacity: 1; transform: scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-dot { animation: none; opacity: 1; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="splash" aria-hidden="true">
+        <span class="splash-title">Ventriee Studios</span>
+        <span class="splash-dot"></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

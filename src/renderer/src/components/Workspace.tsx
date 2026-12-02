@@ -168,7 +168,7 @@ export function Workspace() {
         />
       </div>
 
-      <aside className="plan-side">
+      <aside className="plan-side" data-glass>
         <EnvironmentSection />
         <PromptPanel
           prompts={prompts}
@@ -391,7 +391,7 @@ function ChatComposer({
           <button className="btn ghost" onClick={onCancelEdit}>Cancel</button>
         </div>
       ) : null}
-      <div className="chat-box">
+      <div className="chat-box" data-glass>
         <textarea
           id="owner-input"
           ref={ref}

@@ -35,7 +35,7 @@ export function Sidebar({ onNewProject }: { onNewProject: () => void }) {
     useStore.getState().setWorkspace('plan')
   }
 
-  return <nav className="sidebar" aria-label="Studio">
+  return <nav className="sidebar" data-glass aria-label="Studio">
     <div className="side-brand"><div className="brand-mark" role="img" aria-label="" /><span>Ventriee Studios</span></div>
 
     <div className="side-actions">

@@ -75,7 +75,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         </div>
       </header>
 
-      <section className="dash-progress" aria-label="Task progress">
+      <section className="dash-progress" data-glass aria-label="Task progress">
         <div className="dash-progress-top">
           <div>
             <div className="dash-progress-headline">{headline}</div>
@@ -91,7 +91,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         </ul>
       </section>
 
-      <div className="metrics dash-metrics">
+      <div className="metrics dash-metrics" data-glass>
         <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Workers active" />
         <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Tasks done" />
         <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Tokens used" />
@@ -99,7 +99,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
       </div>
 
       <section className="dash-board" aria-label="Pipeline">
-        {lanes.map((lane) => <div key={lane.id} className="dash-lane">
+        {lanes.map((lane) => <div key={lane.id} className="dash-lane" data-glass>
           <div className="dash-lane-head"><span className={`dot tone-${lane.tone}`} />{lane.label}<b>{lane.tasks.length}</b></div>
           <div className="dash-lane-body">
             {lane.tasks.slice(0, 5).map((t) => <TaskCard key={t.id} task={t} snapshot={snapshot} />)}

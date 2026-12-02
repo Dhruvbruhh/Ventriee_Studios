@@ -14,7 +14,7 @@ export function Rail() {
   const unread = snapshot.messages.filter((m) => m.status === 'unread' && m.type !== 'handover').length
 
   return (
-    <aside className="rail">
+    <aside className="rail" data-glass>
       <div className="rail-tabs" role="tablist" aria-label="Run details">
         <button className={`rail-tab${railTab === 'plan' ? ' on' : ''}`} onClick={() => setRailTab('plan')} role="tab" aria-selected={railTab === 'plan'}>
           Plan
