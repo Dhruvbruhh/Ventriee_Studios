@@ -7,12 +7,13 @@ Findings verified against source; no style nits.
 - Fixed: 1 (background image on disk), 3 (git clone URL check + `--`), 4 (uncaughtException dialog with Restart),
   5 (JSON backup in `<userData>/deleted-projects` before delete), 6 (per-provider keys, including manually assigned
   agents via `agents.providerId`), 9 (automation errors recorded and shown as workflow events),
-  10 (30 req/min per address, tokens under 24 chars refused). Dependencies: cross-spawn and tar advisories cleared
-  (`tar@<8.0.2` overridden to ^8.0.5).
+  10 (30 req/min per address, tokens under 24 chars refused). Dependencies: cross-spawn advisory cleared.
 - Not an issue: 8. The snapshot already caps sessions at 120; the 5000 cap is in the on-demand `runsList` call, and
   lowering it would undercount run totals.
 - Open: 2 (needs Windows and Apple signing certificates), 7 (MCP secrets stay plaintext when no OS keychain exists;
-  the app already shows a warning, and failing closed would break Linux users without a keyring).
+  the app already shows a warning, and failing closed would break Linux users without a keyring), tar 7.5.24 advisory
+  (tar 8 drops the streaming `tar.extract(options)` form that node-gyp and cmake-js use, so an override breaks
+  native builds; wait for cmake-js / node-gyp to move to tar 8).
 
 ---
 
