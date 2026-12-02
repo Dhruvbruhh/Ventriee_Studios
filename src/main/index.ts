@@ -12,6 +12,7 @@ import { FileService, workspacePath } from './files'
 import { GitService } from './git'
 import type { TextFile, GitAction, SearchOptions } from '../shared/workspace'
 import { registerRendererProtocol } from './renderer-protocol'
+import { backgroundsDir, clearBackgroundFiles, copyBackgroundFile, allowedBackgroundExt } from './backgroundFiles'
 import { supabaseUrl, supabaseKey, originOf, RENDERER_ORIGIN, RENDERER_SCHEME } from '../shared/auth-config'
 import { Store, newId } from './store'
 import { Credentials } from './credentials'
@@ -975,9 +976,10 @@ function registerIpc() {
     const file = result.canceled ? null : result.filePaths[0] ?? null
     if (!file) return null
     if (statSync(file).size > 10_000_000) throw new Error('That image is larger than 10 MB; pick a smaller one.')
-    const ext = file.split('.').pop()?.toLowerCase() ?? ''
-    const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'bmp' ? 'image/bmp' : ext === 'gif' ? 'image/gif' : 'image/png'
-    return `data:${mime};base64,${readFileSync(file).toString('base64')}`
+    if (!allowedBackgroundExt(file)) throw new Error('That file is not a supported image type.')
+    // Copy to <userData>/backgrounds and return a small URL; the old data-URL
+    // approach pushed up to 10 MB into every IPC snapshot.
+    return copyBackgroundFile(app.getPath('userData'), file)
   })
 
   handle(IPC.cloneProject, async (event, input: { url: string; parent: string }) => {
@@ -1393,6 +1395,9 @@ function registerIpc() {
     for (const key of ['dailyBudgetUsd', 'projectBudgetUsd'] as const) if (patch && key in patch) patch = { ...patch, [key]: Math.min(100_000, Math.max(0, Number(patch[key]) || 0)) }
     const before = store.settings().companyPack
     const next = store.saveSettings(patch)
+    // A preset (non-image) background means the copied custom image is no longer
+    // wanted; drop it so the backgrounds folder does not grow.
+    if ('background' in patch && !String(patch.background).startsWith('image:')) clearBackgroundFiles(app.getPath('userData'))
     debouncedNotify()
     // a new pack address installs right away, so a wrong address or missing access shows up here
     if (next.companyPack.trim() && next.companyPack !== before) { await plugins.syncPack(next.companyPack); skills.scan(); debouncedNotify() }
@@ -1617,9 +1622,10 @@ Answer the owner's question directly.`
     // The key is stored under the provider id and never returned to the renderer.
     if (input.apiKey.trim()) {
       creds.setKey(`cred:provider:${config.id}`, input.apiKey.trim())
-      // Execution resolves a key by engine, so mirror it into that slot too.
-      // shortcut: two custom providers on the same engine share the last key, split per-provider if that matters
-      creds.set(config.engine, input.apiKey.trim())
+      // Back-compat for a single provider: seed the shared engine slot only when
+      // it is empty, so two providers on the same engine never clobber each
+      // other's key. Resolution prefers the per-provider key anyway.
+      if (!creds.get(config.engine)) creds.set(config.engine, input.apiKey.trim())
     }
     await refreshProviders()
     await refreshModels(store.activeProjectId())
@@ -2010,7 +2016,7 @@ function bootstrapData() {
 app.whenReady().then(async () => {
   // Ties the window to the installed shortcut so the taskbar shows our icon, not Electron's.
   if (process.platform === 'win32') app.setAppUserModelId('com.ventriee.studios')
-  if (!(isDev && process.env.ELECTRON_RENDERER_URL)) registerRendererProtocol(join(__dirname, '../renderer'), supabaseUrl)
+  if (!(isDev && process.env.ELECTRON_RENDERER_URL)) registerRendererProtocol(join(__dirname, '../renderer'), supabaseUrl, backgroundsDir(app.getPath('userData')))
   try {
     bootstrapData()
   } catch (error) {

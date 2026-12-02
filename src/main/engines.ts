@@ -38,6 +38,8 @@ export interface EngineRunInput {
   images?: string[]
   /** Extra environment for CLI agents, such as connector keys. */
   env?: Record<string, string>
+  /** The custom provider row this run belongs to, if any; its own key wins. */
+  providerId?: string | null
 }
 
 /** Connector keys as the variable names their SDKs read; empty ones are left out. */
@@ -290,10 +292,23 @@ function parseCodexJson(raw: string) {
   return { text: text || raw, inTok, outTok, externalId }
 }
 
+/**
+ * The key for a run: a custom provider's own key wins; the engine slot is only
+ * a fallback so a single-provider config keeps working. Never mirrors one
+ * provider's key onto another that shares the same engine.
+ */
+export function resolveKey(creds: Credentials, engine: EngineKind, providerId?: string | null): string {
+  if (providerId) {
+    const own = creds.getKey(`cred:provider:${providerId}`)
+    if (own) return own
+  }
+  return creds.get(engine) ?? ''
+}
+
 export async function runEngine(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
   let model = modelFor(input.engine, input.model)
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
-    try { model = await providerModel(input.engine, input.endpoint.trim(), creds.get(input.engine)) } catch (error) { return fail((error as Error).message, '') }
+    try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
   }
   if (isCliEngine(input.engine)) {
     // CLI agents open files themselves, so attached images are named by path.
@@ -427,7 +442,7 @@ async function openaiCompatible(
   creds: Credentials,
   endpoint: string
 ): Promise<EngineRunOutput> {
-  const key = creds.get(input.engine)
+  const key = resolveKey(creds, input.engine, input.providerId)
   const url = `${endpoint.replace(/\/$/, '')}/chat/completions`
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   if (key) headers.authorization = `Bearer ${key}`

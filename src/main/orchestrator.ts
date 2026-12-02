@@ -1010,9 +1010,12 @@ Leave "team" out when the existing roles cover the brief.`
 
     // Automatic routing picks per task, so an easy task can run on a cheaper model than a hard one.
     const run = { engine: agent.engine, model: agent.model, endpoint: agent.endpoint }
+    // Which custom provider row this run uses, for per-provider key resolution.
+    let runProviderId: string | null = null
     // The ranked candidate chain; the run loop below escalates to the next entry when a model fails.
     const runFromChoice = (choice: RouteChoice) => {
       const config = this.deps.providerConfigs().find((p) => p.id === choice.option.provider)
+      runProviderId = config?.id ?? null
       return { engine: (config?.engine ?? choice.option.provider) as EngineKind, model: choice.option.model, endpoint: config?.baseUrl ?? '' }
     }
     let chain: RouteChoice[] = []
@@ -1138,6 +1141,7 @@ Leave "team" out when the existing roles cover the brief.`
           engine: run.engine,
           model: run.model,
           endpoint: run.endpoint,
+          providerId: runProviderId,
           mcpConfig: run.engine === 'cli-claude' ? this.deps.mcpConfig?.(agent.mcpServers?.length ? agent.mcpServers : undefined) || undefined : undefined,
           env: connectorEnv(this.deps.store.settings().connectors),
           system: withRules(agent.instructions, project.path),

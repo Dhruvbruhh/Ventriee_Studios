@@ -158,7 +158,9 @@ export class SkillService {
     try {
       // Allow simple directory-URL or bare git URL
       const cleanUrl = url.trim()
-      await run('git', ['clone', '--depth', '1', cleanUrl, tmpDir], { timeout: 60_000 })
+      // Same rule as plugins.ts: https only, and `--` so a value starting with '-' can never be read as a git option.
+      if (!/^https:\/\/[\w.-]+\/[\w./-]+$/.test(cleanUrl)) throw new Error('Use an https:// Git address')
+      await run('git', ['clone', '--depth', '1', '--', cleanUrl, tmpDir], { timeout: 60_000 })
       return await this.vetImport(this.installFrom(tmpDir))
     } catch (e) {
       throw new Error(`Could not install skill from URL: ${(e as Error).message}`)
