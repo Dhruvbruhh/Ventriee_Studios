@@ -117,7 +117,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={async () => {
               const unsaved = useStore.getState().editorDirty ? ' Unsaved code edits will be discarded.' : ''
-              if (!window.confirm(`Delete "${project.name}" from the studio? The workspace folder and files are not touched; memory is archived.${unsaved}`)) return
+              if (!window.confirm(`Delete "${project.name}" from the studio? The workspace folder and files are not touched; a backup of its data is kept in the app data folder.${unsaved}`)) return
               const ok = await guard(() => window.ventriee.deleteProject(project.id), 'Project removed from studio')
               if (ok === null) return
               onClose()

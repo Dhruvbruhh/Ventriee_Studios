@@ -1068,6 +1068,10 @@ Leave "team" out when the existing roles cover the brief.`
       }
     }
 
+    // Manually assigned agents record their provider row; resolve its key even though
+    // automatic routing skipped the per-choice lookup above.
+    if (!runProviderId && agent.providerId) runProviderId = agent.providerId
+
     const session: SessionRecord = {
       id: sessionId,
       projectId: project.id,
@@ -2160,7 +2164,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       const config = this.configFor(agent, pick, settings.routingMode, routed.map((r) => r.model))
       routed.push({ agent, ...config })
       // Persisting the choice is the difference between a label and real routing.
-      this.deps.store.updateAgent(agent.id, { engine: config.engine, model: config.model, endpoint: config.endpoint })
+      this.deps.store.updateAgent(agent.id, { engine: config.engine, model: config.model, endpoint: config.endpoint, providerId: config.providerId ?? null })
     }
 
     const job: Job = {
@@ -2361,7 +2365,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     pick: { model?: string; providerId?: string | null; engine?: EngineKind; endpoint?: string },
     mode: RoutingMode,
     inUse: string[]
-  ): { engine: EngineKind; model: string; endpoint: string; routedBy: RoutingMode } {
+  ): { engine: EngineKind; model: string; endpoint: string; providerId?: string | null; routedBy: RoutingMode } {
     const providerId = pick.providerId ?? null
     const model = pick.model
     const fromProvider = providerId ? this.deps.providerConfigs().find((p) => p.id === providerId) : null
@@ -2375,14 +2379,15 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         engine: (fromProvider?.engine ?? pick.engine ?? agent.engine) as EngineKind,
         model: model.trim(),
         endpoint: fromProvider?.baseUrl ?? pick.endpoint ?? agent.endpoint,
+        providerId,
         routedBy: mode
       }
     }
     if (fromProvider) {
-      return { engine: fromProvider.engine, model: fromProvider.models[0] ?? '', endpoint: fromProvider.baseUrl, routedBy: mode }
+      return { engine: fromProvider.engine, model: fromProvider.models[0] ?? '', endpoint: fromProvider.baseUrl, providerId, routedBy: mode }
     }
     if (mode === 'manual' || (mode === 'hybrid' && agent.model.trim())) {
-      return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, routedBy: mode }
+      return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, providerId: agent.providerId ?? null, routedBy: mode }
     }
     try {
       const choice = routeModel({
@@ -2395,19 +2400,20 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       })
       if (!choice) {
         // No discovered models: keep the worker's own config rather than guessing.
-        return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, routedBy: 'manual' }
+        return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, providerId: agent.providerId ?? null, routedBy: 'manual' }
       }
       const config = this.deps.providerConfigs().find((p) => p.id === choice.option.provider)
       return {
         engine: (config?.engine ?? choice.option.provider) as EngineKind,
         model: choice.option.model,
         endpoint: config?.baseUrl ?? '',
+        providerId: config?.id ?? null,
         routedBy: mode
       }
     } catch {
       // Tiny-only pool for this role: keep the worker's own config instead of
       // aborting the whole assignment; the per-task fail-fast still applies at run time.
-      return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, routedBy: 'manual' }
+      return { engine: agent.engine, model: agent.model, endpoint: agent.endpoint, providerId: agent.providerId ?? null, routedBy: 'manual' }
     }
   }
 
