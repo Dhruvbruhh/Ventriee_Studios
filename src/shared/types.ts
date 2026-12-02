@@ -753,9 +753,11 @@ export interface AppSettings {
   /** Set true once the first-run engine onboarding has been dismissed. */
   onboardingSeen?: boolean
   /** A built-in theme, or `plugin:<plugin id>:<theme id>`. */
-  theme: 'dark' | 'light' | 'system' | `plugin:${string}`
+  theme: 'dark' | 'light' | 'system' | 'midnight' | `plugin:${string}`
   /** Custom accent colour as a #rrggbb hex; '' keeps the theme's own accent. */
   accent: string
+  /** Background scene: a preset id ('gradient', 'solid', 'ocean', 'sunset') or `image:<src>`. */
+  background: string
   voice: VoiceSettings
   /** API keys for outbound services injected into agent environment. */
   connectors: {

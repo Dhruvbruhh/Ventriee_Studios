@@ -36,6 +36,7 @@ import { Dock } from './components/Dock'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Toolchains } from './components/Toolchains'
 import { impact } from './fx'
+import { normaliseBackground } from '../../shared/background'
 const CodeWorkspace = lazy(() => import('./editor/CodeWorkspace'))
 
 export function App() {
@@ -73,6 +74,7 @@ export function App() {
   useEffect(() => { if (workspace === 'code') setCodeOpened(true) }, [workspace])
   const theme = snapshot?.settings.theme ?? 'dark'
   const accent = snapshot?.settings.accent ?? ''
+  const background = normaliseBackground(snapshot?.settings.background)
   useEffect(() => {
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: light)')
@@ -81,8 +83,13 @@ export function App() {
     const apply = () => { if (!theme.startsWith('plugin:')) root.dataset.theme = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme }
     // the owner's accent sits on top of every theme, plugin ones included
     const applyAccent = () => { if (accent) root.style.setProperty('--accent', accent); else root.style.removeProperty('--accent') }
+    const applyBg = () => {
+      if (background.startsWith('image:')) { root.dataset.bg = 'image'; root.style.setProperty('--bg-image', `url("${background.slice(6)}")`) }
+      else { root.dataset.bg = background === 'gradient' ? '' : background; root.style.removeProperty('--bg-image') }
+    }
     apply()
     applyAccent()
+    applyBg()
     if (theme.startsWith('plugin:')) {
       const [, pluginId, themeId] = theme.split(':')
       void window.ventriee.pluginList().then((list) => {
@@ -91,12 +98,13 @@ export function App() {
         root.dataset.theme = t?.base ?? 'dark'
         for (const [k, v] of Object.entries(t?.colors ?? {})) root.style.setProperty(k, v)
         applyAccent()
+        applyBg()
         vars = Object.keys(t?.colors ?? {})
       }).catch(() => { root.dataset.theme = 'dark' })
     }
     media.addEventListener('change', apply)
-    return () => { cancelled = true; media.removeEventListener('change', apply); for (const k of vars) root.style.removeProperty(k); root.style.removeProperty('--accent') }
-  }, [theme, accent])
+    return () => { cancelled = true; media.removeEventListener('change', apply); for (const k of vars) root.style.removeProperty(k); root.style.removeProperty('--accent'); root.style.removeProperty('--bg-image'); delete root.dataset.bg }
+  }, [theme, accent, background])
 
   useEffect(() => {
     let mounted = true
@@ -278,26 +286,46 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-const PAGES: { panel: Panel; label: string; icon: ReactNode }[] = [
-  { panel: 'build', label: 'Build', icon: <IconPuzzle /> },
-  { panel: 'runs', label: 'Runs', icon: <IconPulse /> }, { panel: 'agents', label: 'Agents', icon: <IconUsers /> },
-  { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> },
-  { panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> },
-  { panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'browser', label: 'Browser', icon: <IconGlobe /> },
-  { panel: 'remote', label: 'Remote', icon: <IconCloud /> }, { panel: 'clients', label: 'Clients', icon: <IconBriefcase /> },
-  { panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> },
-  { panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }, { panel: 'media', label: 'Media', icon: <IconMedia /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> },
-  { panel: 'help', label: 'Help', icon: <IconHelp /> }
+type Page = { panel: Panel | 'projects'; label: string; icon: ReactNode }
+/** Launcher pages: category → sub-group → pages. */
+const CATEGORIES: { name: string; groups: { name: string; pages: Page[] }[] }[] = [
+  { name: 'Build', groups: [
+    { name: 'Projects', pages: [{ panel: 'projects', label: 'Projects', icon: <IconSidebar /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> }] },
+    { name: 'Make', pages: [{ panel: 'build', label: 'Build', icon: <IconPuzzle /> }, { panel: 'runs', label: 'Runs', icon: <IconPulse /> }] },
+    { name: 'Automate', pages: [{ panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> }] }
+  ] },
+  { name: 'AI', groups: [
+    { name: 'Team', pages: [{ panel: 'agents', label: 'Agents', icon: <IconUsers /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> }] },
+    { name: 'Knowledge', pages: [{ panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> }] }
+  ] },
+  { name: 'Tools', groups: [
+    { name: 'Connect', pages: [{ panel: 'browser', label: 'Browser', icon: <IconGlobe /> }, { panel: 'remote', label: 'Remote', icon: <IconCloud /> }] },
+    { name: 'Extend', pages: [{ panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'media', label: 'Media', icon: <IconMedia /> }] }
+  ] },
+  { name: 'Business', groups: [
+    { name: 'Clients', pages: [{ panel: 'clients', label: 'Clients', icon: <IconBriefcase /> }, { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }] },
+    { name: 'Trust', pages: [{ panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }] },
+    { name: 'Support', pages: [{ panel: 'help', label: 'Help', icon: <IconHelp /> }] }
+  ] }
 ]
 
-/** Every page that is not in the dock, as one quiet grid above it. */
+/** Every page that is not in the dock, as category tabs with labelled sub-groups above it. */
 function Launcher({ onClose, onOpen, onProjects }: { onClose: () => void; onOpen: (panel: Panel) => void; onProjects: () => void }) {
+  const [cat, setCat] = useState(0)
   useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [onClose])
+  const open = (p: Page) => (p.panel === 'projects' ? onProjects() : onOpen(p.panel))
   return <>
     <div className="launcher-scrim" onClick={onClose} aria-hidden />
     <div className="launcher" role="dialog" aria-label="All pages">
-      <button className="launcher-item" onClick={onProjects} autoFocus><span className="launcher-icon"><IconSidebar /></span>Projects</button>
-      {PAGES.map((p) => <button key={p.panel} className="launcher-item" onClick={() => onOpen(p.panel)}><span className="launcher-icon">{p.icon}</span>{p.label}</button>)}
+      <div className="launcher-tabs" role="tablist">
+        {CATEGORIES.map((c, i) => <button key={c.name} role="tab" aria-selected={i === cat} className={i === cat ? 'on' : ''} onClick={() => setCat(i)} autoFocus={i === 0}>{c.name}</button>)}
+      </div>
+      {CATEGORIES[cat].groups.map((g) => <section key={g.name} className="launcher-group">
+        <div className="launcher-group-label">{g.name}</div>
+        <div className="launcher-grid">
+          {g.pages.map((p) => <button key={p.panel} className="launcher-item" onClick={() => open(p)}><span className="launcher-icon">{p.icon}</span>{p.label}</button>)}
+        </div>
+      </section>)}
     </div>
   </>
 }

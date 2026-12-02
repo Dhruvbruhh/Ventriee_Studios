@@ -117,6 +117,56 @@
     color-scheme: dark;
   }
 
+  /* Midnight: a premium dark agency look. Near-black page, glass surfaces with a subtle
+     inset ring + glow instead of hard borders, a white primary button, display headings. */
+  :root[data-theme="midnight"] {
+    --bg: rgb(5 5 6);
+    --bg-deep: rgb(12 12 14); /* solid: Monaco and xterm need a plain colour */
+    --panel: rgb(255 255 255 / 0.02);
+    --panel-2: rgb(255 255 255 / 0.04);
+    --panel-3: rgb(255 255 255 / 0.06);
+    --line: rgb(255 255 255 / 0.043);
+    --line-soft: rgb(255 255 255 / 0.03);
+    --line-strong: rgb(255 255 255 / 0.1);
+    --accent-line: rgb(255 255 255 / 0.12);
+    --selection: rgb(213 218 226 / 0.18);
+    --text: rgb(213 218 226);
+    --text-dim: rgb(213 218 226 / 0.72);
+    --muted: rgb(213 218 226 / 0.5);
+    --faint: rgb(213 218 226 / 0.4);
+    --accent: #8ea2e6; /* overridden by the owner's accent picker */
+    --accent-deep: #6f82c9;
+    --accent-ink: #050506;
+    --bg-raised: rgb(255 255 255 / 0.03);
+    --status-bg: rgb(255 255 255 / 0.04);
+    --status-ink: rgb(213 218 226);
+    --ok: #57c7a3;
+    --warn: #edb25e;
+    --err: #f2768a;
+    --info: #7ea0f4;
+    --radius-sm: 10px;
+    --radius: 16px;
+    --radius-lg: 18px;
+    --radius-xl: 20px;
+    --shadow: 0 24px 60px -20px rgb(0 0 0 / 0.8);
+    --shadow-pop: 0 24px 60px -20px rgb(0 0 0 / 0.85), inset 0 0 0 1px rgb(255 255 255 / 0.043);
+    --surface-0: rgb(255 255 255 / 0.02);
+    --surface-1: var(--panel);
+    --surface-2: var(--panel-2);
+    --surface-3: var(--panel-3);
+    --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.043), inset 0 0 22px rgb(255 255 255 / 0.055);
+    --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+    --accent-faint: color-mix(in srgb, var(--accent) 8%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+    --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
+    --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
+    --err-soft: color-mix(in srgb, var(--err) 14%, transparent);
+    --info-soft: color-mix(in srgb, var(--info) 14%, transparent);
+    --sans: "Google Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --display: "Funnel Display", "Google Sans", "Segoe UI Variable Display", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+  }
+
   body {
     font-family: var(--sans);
     background: var(--bg);
@@ -2189,8 +2239,28 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 @keyframes glow-spin { to { --glow-angle: 360deg; } }
 
 /* "Blossom sky" (feralui.dev): a live WebGL canvas fixed behind everything (components/SkyGradient.tsx) */
-body { background: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7e8fd0); }
-:root[data-theme="dark"] body { background: linear-gradient(180deg, #291f3d, #1b1426 45%, #221a35 78%, #2b2445); }
+body { background: var(--bg-layer); }
+:root {
+  --bg-layer: linear-gradient(180deg, #fff0f6, #f2c4dc 40%, #c9a6e8 72%, #7e8fd0);
+}
+:root[data-theme="dark"] {
+  --bg-layer: linear-gradient(180deg, #291f3d, #1b1426 45%, #221a35 78%, #2b2445);
+}
+:root[data-theme="midnight"] {
+  --bg-layer: radial-gradient(90% 70% at 100% 100%, rgb(255 140 60 / 0.08), transparent 55%), radial-gradient(80% 60% at 0% 0%, rgb(96 150 255 / 0.06), transparent 55%), #050506;
+}
+/* Midnight corner glows on top of the dark sky field (warm bottom-right, faint cool top-left) */
+:root[data-theme="midnight"] .sky-bg::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(90% 70% at 100% 100%, rgb(255 140 60 / 0.06), transparent 55%), radial-gradient(80% 60% at 0% 0%, rgb(96 150 255 / 0.045), transparent 50%);
+}
+/* background presets (Settings → Appearance): solid, two extra gradients, or a custom image */
+:root[data-bg="solid"], :root[data-bg="solid"][data-theme="dark"] { --bg-layer: var(--bg); }
+:root[data-bg="ocean"] { --bg-layer: linear-gradient(180deg, #eaf4ff, #bed9f7 45%, #94bdea 75%, #74a3db); }
+:root[data-bg="ocean"][data-theme="dark"], :root[data-bg="ocean"][data-theme="midnight"] { --bg-layer: linear-gradient(180deg, #101c30, #0d1728 45%, #14243c 75%, #1a2f4a); }
+:root[data-bg="sunset"] { --bg-layer: linear-gradient(180deg, #ffeae6, #ffcfc2 45%, #f2a9a0 75%, #d98a86); }
+:root[data-bg="sunset"][data-theme="dark"], :root[data-bg="sunset"][data-theme="midnight"] { --bg-layer: linear-gradient(180deg, #311c22, #281620 45%, #3a2531 75%, #47303c); }
+:root[data-bg="image"] { --bg-layer: var(--bg-image) center / cover no-repeat fixed, var(--bg); }
 .sky-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .sky-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sky-grain { position: absolute; inset: 0; background-size: 256px 256px; image-rendering: pixelated; mix-blend-mode: overlay; }
@@ -2406,12 +2476,17 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .launcher-scrim { position: fixed; inset: 0; z-index: 48; }
 .launcher {
   position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 49;
-  display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start;
-  width: 412px; gap: 4px; padding: 12px;
+  display: flex; flex-direction: column;
+  width: 412px; gap: 10px; padding: 12px;
   border-radius: 22px; background: var(--panel-2); backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid var(--line-strong); box-shadow: 0 24px 48px -24px rgb(80 40 110 / 0.5);
   animation: launcher-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
+.launcher-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--panel-3); }
+.launcher-tabs button { flex: 1; padding: 6px 8px; border-radius: 9px; font-size: var(--fs-xs); color: var(--text-dim, var(--text)); }
+.launcher-tabs button.on { background: var(--panel-2); color: var(--accent-deep); font-weight: 600; box-shadow: 0 1px 4px -2px rgb(80 40 110 / 0.35); }
+.launcher-group-label { padding: 0 6px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim, var(--text)); opacity: 0.8; }
+.launcher-grid { display: flex; flex-wrap: wrap; gap: 4px; }
 .launcher-item { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; font-size: var(--fs-xs); color: var(--text); width: 96px; }
 .launcher-item:hover, .launcher-item:focus-visible { background: var(--panel-3); }
 .launcher-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--panel-3); color: var(--accent-deep); box-shadow: 0 2px 8px -4px rgb(80 40 110 / 0.35); }
@@ -2534,3 +2609,32 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .welcome-recent .outline-row .dim { font-size: 11px; opacity: .65; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clone-parent-row { display: flex; gap: 8px; }
 .clone-parent-row .input { flex: 1; min-width: 0; }
+
+/* Midnight (data-theme="midnight"): premium dark agency surface language overrides */
+:root[data-theme="midnight"] h1,
+:root[data-theme="midnight"] h2,
+:root[data-theme="midnight"] h3 {
+  font-family: var(--display); font-weight: 700; letter-spacing: -0.025em;
+}
+:root[data-theme="midnight"] .section-label {
+  text-transform: uppercase; letter-spacing: 0.12em; color: var(--faint); font-size: var(--fs-xs);
+}
+:root[data-theme="midnight"] .btn {
+  border-radius: 999px; border: 0; background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.043), inset 0 0 22px rgb(255 255 255 / 0.055);
+  transition: box-shadow 200ms var(--ease), background 200ms var(--ease), color 200ms var(--ease);
+}
+:root[data-theme="midnight"] .btn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), inset 0 0 22px rgb(255 255 255 / 0.07);
+  background: rgb(255 255 255 / 0.06);
+}
+:root[data-theme="midnight"] .btn.primary,
+:root[data-theme="midnight"] .btn.primary:hover:not(:disabled) {
+  background: rgb(242 247 255); color: rgb(5 5 6); border: 0; filter: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.9);
+}
+:root[data-theme="midnight"] .btn.tiny,
+:root[data-theme="midnight"] .vx-chip { border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="midnight"] .btn { transition: none; }
+}

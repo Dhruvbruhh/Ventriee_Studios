@@ -1190,3 +1190,21 @@ the helper hooks. The yield was small because the files were clean.
   library's own DOM. The `editor/` folder, `useAutopilot` and the voice files carry live code
   with no second copy anywhere.
 - Gates: both tsc configs clean, `vitest run` 1040 passed / 1 skipped.
+
+## Round 34 (2026-12-01): re-verification of the COMPLETE state
+
+No roadmap item was started this round. Re-verified the documented COMPLETE state
+(R1-R31, all areas) by running the three gates fresh:
+
+- `npx tsc --noEmit -p tsconfig.web.json`: clean
+- `npx tsc --noEmit -p tsconfig.node.json`: clean
+- `npx vitest run --maxWorkers=2`: 160 files passed, 1 skipped (1105 passed / 1 skipped).
+
+One environment note worth recording. The full suite under **default** parallelism failed
+five tests (`terminal`, `worktrees`, `notebook`, `orchestrator-worktrees`) with `Out of
+memory, malloc failed` and `The paging file is too small for this operation to complete`.
+All five pass in isolation, and the whole suite passes with `--maxWorkers=2`. This is the
+same load class as Round 17, not a product defect: the shared SQLite file, real Git
+repos and spawned shells hit the machine's paging limit when ~160 workers start at once.
+On this machine the gate is verified with `--maxWorkers=2`; a future round on a box with
+a larger paging file can use the default.

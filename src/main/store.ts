@@ -86,6 +86,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingSeen: false,
   theme: 'dark',
   accent: '',
+  background: 'gradient',
   voice: {
     source: 'cloud',
     localModel: '',

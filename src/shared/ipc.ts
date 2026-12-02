@@ -78,6 +78,7 @@ export const IPC = {
   updateProject: 'project:update',
   deleteProject: 'project:delete',
   pickFolder: 'project:pickFolder',
+  pickImage: 'project:pickImage',
   cloneProject: 'project:clone',
   createAgent: 'agent:create',
   updateAgent: 'agent:update',
@@ -341,6 +342,8 @@ export interface VentrieeApi {
   testEngine(engine: EngineKind, model: string, endpoint: string): Promise<{ ok: boolean; detail: string }>
   createProject(input: { name: string; path: string; description: string; template?: 'empty' | 'static' | 'react-vite' | 'express-api' | 'fastapi'; clientId?: string | null }): Promise<Project>
   pickFolder(): Promise<string | null>
+  /** Pick an image file and return its data URL (or null when cancelled). */
+  pickImage(): Promise<string | null>
   /** Clone a git repository into a folder under `parent` and open it as a project. */
   cloneProject(input: { url: string; parent: string }): Promise<Project>
   selectProject(id: string): Promise<void>
