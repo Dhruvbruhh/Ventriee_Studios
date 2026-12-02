@@ -10,8 +10,8 @@ export function Button(
   return <button className={cls} {...rest}>{children}</button>
 }
 
-export function Card({ children, pad = true, className = '' }: { children: ReactNode; pad?: boolean; className?: string }) {
-  return <div className={`card ${pad ? 'card-pad' : ''} ${className}`}>{children}</div>
+export function Card({ children, pad = true, className = '', style }: { children: ReactNode; pad?: boolean; className?: string; style?: React.CSSProperties }) {
+  return <div className={`card ${pad ? 'card-pad' : ''} ${className}`} style={style}>{children}</div>
 }
 
 export function Stat({ label, value, danger }: { label: string; value: number | string; danger?: boolean }) {

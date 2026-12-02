@@ -44,6 +44,7 @@ grant usage on schema public, auth to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+create publication supabase_realtime;
 `
 
 // Act as a signed-in user: RLS applies exactly as it does behind PostgREST.
@@ -98,6 +99,10 @@ describe('cloud migrations', () => {
       '0007_actor_defaults.sql',
       '0008_push_tokens.sql',
       '0009_per_project_grants.sql',
+      '0010_crm_business.sql',
+      '0011_site_analytics.sql',
+      '0012_seed_real_clients.sql',
+      '0013_company_kinds.sql',
     ])
   })
 
@@ -105,7 +110,7 @@ describe('cloud migrations', () => {
     const res = await db.query<{ tablename: string; rowsecurity: boolean }>(
       `select tablename, rowsecurity from pg_tables where schemaname = 'public' order by tablename`
     )
-    expect(res.rows.length).toBe(13)
+    expect(res.rows.length).toBe(24)
     for (const r of res.rows) expect(r.rowsecurity, r.tablename).toBe(true)
   })
 
