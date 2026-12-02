@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button, Card, Field } from '../components/ui'
 import { resetPassword, signIn } from '../lib/api'
 import { surface } from '../lib/surface'
@@ -12,10 +12,6 @@ export function SignIn() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const subtitle = surface === 'dashboard' ? 'Agency dashboard' : 'Workspace'
-
-  useEffect(() => {
-    document.title = surface === 'dashboard' ? 'Ventriee — Agency Dashboard' : 'Ventriee — Workspace'
-  }, [])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()

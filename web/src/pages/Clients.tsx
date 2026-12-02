@@ -176,7 +176,7 @@ function VisitorsTab({ orgId, company, events }: { orgId: string | null; company
         </div>
         <div className="row" style={{ alignItems: 'flex-end', gap: 3, height: 96 }}>
           {v.byDay.map((d) => (
-            <div key={d.date} style={{ flex: 1 }} title={`${d.date} · ${d.count}`}>
+            <div key={d.date} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }} title={`${d.date} · ${d.count}`}>
               <div style={{ height: `${Math.round((d.count / max) * 100)}%`, minHeight: d.count ? 2 : 0, background: 'var(--accent)', borderRadius: 2, opacity: d.count ? 1 : 0.15 }} />
             </div>
           ))}
