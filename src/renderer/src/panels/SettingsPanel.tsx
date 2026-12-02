@@ -3,6 +3,7 @@ import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
 import { ENGINE_LABELS, type Agent, type AppSettings, type EngineKind, type Difficulty, type ModelProfile } from '../../../shared/types'
 import { ACCENT_PRESETS } from '../../../shared/accent'
+import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
 // CLI adapters spawn a process per request; mirrors isCliEngine in main.
@@ -1431,11 +1432,15 @@ function GithubTab() {
 function AppearanceTab() {
   const theme = useStore((s) => s.snapshot!.settings.theme)
   const accent = useStore((s) => s.snapshot!.settings.accent) ?? ''
+  const background = useStore((s) => normaliseBackground(s.snapshot!.settings.background))
+  const [bgUrl, setBgUrl] = useState('')
   const [pluginThemes, setPluginThemes] = useState<Array<[AppSettings['theme'], string]>>([])
   useEffect(() => { void window.ventriee.pluginList().then((list) => setPluginThemes(list.flatMap((p) => p.themes.map((t): [AppSettings['theme'], string] => [`plugin:${p.id}:${t.id}`, `${t.name} (${p.name})`])))) }, [])
-  const options: Array<[AppSettings['theme'], string]> = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match Windows']]
+  const options: Array<[AppSettings['theme'], string]> = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match Windows'], ['midnight', 'Midnight']]
   const pick = (id: AppSettings['theme']) => void guard(() => window.ventriee.saveSettings({ theme: id }))
   const pickAccent = (value: string) => void guard(() => window.ventriee.saveSettings({ accent: value }), value ? 'Accent colour updated' : 'Accent reset to the theme default')
+  const pickBg = (value: string) => void guard(() => window.ventriee.saveSettings({ background: normaliseBackground(value) }))
+  const applyImage = () => { const v = bgUrl.trim(); if (v) pickBg(`image:${v}`) }
   return <>
     <PaneHead title="Appearance">The studio's colours. The code editor keeps its own theme (Code → editor theme).</PaneHead>
     <div className="vx-modes" role="radiogroup" aria-label="Theme" style={{ maxWidth: 360 }}>
@@ -1443,6 +1448,15 @@ function AppearanceTab() {
         <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
       ))}
     </div>
+    <div className="section-label space-above">Background</div>
+    <div className="mk-chips" role="group" aria-label="Background">
+      {BACKGROUND_PRESETS.map((p) => <button key={p.id} className="vx-chip" aria-pressed={background === p.id} onClick={() => pickBg(p.id)}>{background === p.id ? '✓ ' : ''}{p.label}</button>)}
+      <button className="vx-chip" aria-pressed={background.startsWith('image:')} onClick={() => void window.ventriee.pickImage().then((data) => data && pickBg(`image:${data}`))}>Image file…</button>
+    </div>
+    {background.startsWith('image:') ? <div className="flex gap-8 space-above" style={{ maxWidth: 360 }}>
+      <input className="input mono" aria-label="Background image URL" placeholder="Image URL" value={bgUrl} onChange={(e) => setBgUrl(e.target.value)} />
+      <button className="btn tiny primary" onClick={applyImage}>Use URL</button>
+    </div> : null}
     <div className="section-label space-above">Accent colour</div>
     <div className="mk-chips" role="group" aria-label="Accent colour">
       {ACCENT_PRESETS.map((hex) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{hex}</button>)}

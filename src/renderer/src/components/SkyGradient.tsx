@@ -147,12 +147,12 @@ function compile(gl: WebGLRenderingContext, kind: number, source: string): WebGL
 export function SkyGradient() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const grainRef = useRef<HTMLDivElement>(null)
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== 'light')
   // The sky follows the theme (light pink or dark violet) so dark mode isn't a
-  // bright backdrop behind dark glass.
+  // bright backdrop behind dark glass. Midnight is dark too.
   useEffect(() => {
     const root = document.documentElement
-    const observer = new MutationObserver(() => setDark(root.dataset.theme === 'dark'))
+    const observer = new MutationObserver(() => setDark(root.dataset.theme !== 'light'))
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
     return () => observer.disconnect()
   }, [])

@@ -17,9 +17,9 @@ function dockIds(): string[] {
   return [...block.matchAll(/\{ id: '([a-z-]+)'/g)].map((m) => m[1])
 }
 
-/** The panel ids listed in the All pages grid. */
+/** The panel ids listed in the All pages grid (category → sub-group → pages). */
 function pageIds(): string[] {
-  const block = /const PAGES[\s\S]*?\n\]/.exec(source)?.[0] ?? ''
+  const block = /const CATEGORIES[\s\S]*?(?=\nfunction Launcher)/.exec(source)?.[0] ?? ''
   return [...block.matchAll(/panel: '([a-z-]+)'/g)].map((m) => m[1])
 }
 
@@ -38,6 +38,6 @@ describe('R21 the dock stays minimal', () => {
   })
 
   it('renders every page in the grid from one list, so a new page cannot be forgotten', () => {
-    expect(source).toMatch(/PAGES\.map\(\(p\) => <button key=\{p\.panel\}/)
+    expect(source).toMatch(/g\.pages\.map\(\(p\) => <button key=\{p\.panel\}/)
   })
 })

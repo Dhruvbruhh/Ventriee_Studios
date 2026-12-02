@@ -969,6 +969,17 @@ function registerIpc() {
     return result.canceled ? null : result.filePaths[0] ?? null
   })
 
+  handle(IPC.pickImage, async (event) => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(parent ?? undefined!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }] })
+    const file = result.canceled ? null : result.filePaths[0] ?? null
+    if (!file) return null
+    if (statSync(file).size > 10_000_000) throw new Error('That image is larger than 10 MB; pick a smaller one.')
+    const ext = file.split('.').pop()?.toLowerCase() ?? ''
+    const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'bmp' ? 'image/bmp' : ext === 'gif' ? 'image/gif' : 'image/png'
+    return `data:${mime};base64,${readFileSync(file).toString('base64')}`
+  })
+
   handle(IPC.cloneProject, async (event, input: { url: string; parent: string }) => {
     const url = input.url.trim()
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^git@/.test(url)) throw new Error('That does not look like a git repository URL.')
