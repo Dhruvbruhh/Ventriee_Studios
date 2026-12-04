@@ -61,6 +61,8 @@ export interface ActivityTerrainProps {
   title?: string;
   /** Start in the flat, heatmap view. */
   defaultFlat?: boolean;
+  /** What one count is, singular and plural. */
+  unit?: [string, string];
   className?: string;
 }
 
@@ -278,6 +280,7 @@ export default function ActivityTerrain({
   endDate = "2026-10-11",
   title = "Activity",
   defaultFlat = false,
+  unit = ["contribution", "contributions"],
   className,
 }: ActivityTerrainProps) {
   const cells = useMemo(() => buildCells(data, endDate), [data, endDate]);
@@ -344,10 +347,11 @@ export default function ActivityTerrain({
     const lift = clamp(s.pitch / PITCH_TERRAIN, 0, 1.2);
     // Fit the whole board, at its current turn and tilt, into the canvas.
     const w = weeks;
+    // The left and top margins leave room for the day and month labels.
     const corners = [
-      [0, 0],
-      [w, 0],
-      [0, DAYS],
+      [-2, -1.5],
+      [w, -1.5],
+      [-2, DAYS],
       [w, DAYS],
     ];
     const probe: Pose = { yaw: s.yaw, pitch: s.pitch, scale: 1, cx: 0, cy: 0 };
@@ -410,6 +414,7 @@ export default function ActivityTerrain({
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       let month = -1;
+      const months: Cell[] = [];
       for (const cell of list) {
         if (cell.row !== 0 && cell.index !== 0) {
           continue;
@@ -417,10 +422,17 @@ export default function ActivityTerrain({
         const m = cell.date.getUTCMonth();
         if (m !== month && cell.col < weeks - 1) {
           month = m;
-          const [x, y] = project(p, cell.col - weeks / 2, 0, -0.75 - DAYS / 2);
-          ctx.fillText(formatMonth(cell.date), x, y);
+          months.push(cell);
         }
       }
+      // A month that starts too close to the next one would print over it.
+      months.forEach((cell, i) => {
+        if (months[i + 1] && months[i + 1].col - cell.col < 3) {
+          return;
+        }
+        const [x, y] = project(p, cell.col - weeks / 2, 0, -0.75 - DAYS / 2);
+        ctx.fillText(formatMonth(cell.date), x, y);
+      });
       ctx.textAlign = "right";
       for (let row = 0; row < DAYS; row++) {
         if (LABELS[row]) {
@@ -815,8 +827,8 @@ export default function ActivityTerrain({
   };
 
   const readout = active
-    ? `${active.count} ${active.count === 1 ? "contribution" : "contributions"} on ${formatDay(active.date)}`
-    : `${total.toLocaleString("en-US")} contributions in the last ${weeks} weeks`;
+    ? `${active.count} ${unit[active.count === 1 ? 0 : 1]} on ${formatDay(active.date)}`
+    : `${total.toLocaleString("en-US")} ${unit[total === 1 ? 0 : 1]} in the last ${weeks} weeks`;
 
   return (
     <div
@@ -861,7 +873,7 @@ export default function ActivityTerrain({
       </div>
 
       <canvas
-        aria-label={`${title}: ${total.toLocaleString("en-US")} contributions over ${weeks} weeks. Use the arrow keys to read each day.`}
+        aria-label={`${title}: ${total.toLocaleString("en-US")} ${unit[1]} over ${weeks} weeks. Use the arrow keys to read each day.`}
         className={cn(
           "block h-72 w-full touch-pan-y rounded-b-3xl outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-inset",
           dragging ? "cursor-grabbing" : "cursor-grab"
