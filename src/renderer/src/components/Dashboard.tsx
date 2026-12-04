@@ -5,7 +5,6 @@ import type { Agent, RunEvent, Snapshot, Task, TaskStatus } from '../../../share
 import AIAgentLanes, { type AgentLane, type ToolKind } from './kokonutui/ai-agent-lanes'
 import ActivityTerrain from './kokonutui/activity-terrain'
 import './dashboard.css'
-import WidgetGrid, { type WidgetGridItem } from './kokonutui/bento-grid'
 import DynamicText from './kokonutui/dynamic-text'
 import SplitFlapText from './kokonutui/split-flap-text'
 
@@ -131,8 +130,8 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
     useStore.getState().setWorkspace('plan')
   }
 
-  // Activity terrain: daily run counts over the past 8 weeks, oldest first (from real session timestamps).
-  const terrainWeeks = 8
+  // Activity terrain: daily run counts over the past year, oldest first (from real session timestamps).
+  const terrainWeeks = 53
   const terrainDays = terrainWeeks * 7
   const today = new Date()
   const dayMS = 86_400_000
@@ -145,12 +144,12 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
   const terrainEnd = new Date(startOfToday).toISOString().slice(0, 10)
   const hasHistory = snapshot.sessions.some((s) => s.startedAt <= startOfToday)
 
-  const metrics: WidgetGridItem[] = [
-    { id: 'workers', title: 'Workers active', icon: <IconUsers width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Working now" /> },
-    { id: 'tasks', title: 'Tasks done', icon: <IconTasks width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Accepted by the team" /> },
-    { id: 'tokens', title: 'Tokens used', icon: <IconPulse width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Across all sessions" /> },
-    { id: 'spend', title: 'API spend', icon: <IconCoins width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconCoins />} value={spend ? `$${spend.toFixed(2)}` : '$0'} label={`${engines} ${engines === 1 ? 'engine' : 'engines'} ready`} /> }
-  ]
+  const metrics = <>
+    <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Workers active now" />
+    <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Tasks accepted" />
+    <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Tokens, all sessions" />
+    <Metric icon={<IconCoins />} value={spend ? `$${spend.toFixed(2)}` : '$0'} label={`API spend, ${engines} ${engines === 1 ? 'engine' : 'engines'} ready`} />
+  </>
 
   return <div className="dash">
     <div className="dash-inner">
@@ -224,23 +223,13 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         </div>
       </section>
 
+      <section className="metrics" aria-label="Project metrics">{metrics}</section>
+
       {hasHistory ? (
         <section className="dash-terrain" aria-label="Activity terrain">
-          <ActivityTerrain data={counted} endDate={terrainEnd} title="Run activity" defaultFlat className="w-full max-w-none" />
+          <ActivityTerrain data={counted} endDate={terrainEnd} title="Run activity" unit={['run', 'runs']} defaultFlat className="w-full max-w-none" />
         </section>
       ) : null}
-
-      <WidgetGrid
-        className="dash-metrics"
-        aria-label="Project metrics"
-        defaultLayout={[
-          { id: 'workers', span: 2 },
-          { id: 'tasks', span: 2 },
-          { id: 'tokens', span: 2 },
-          { id: 'spend', span: 2 }
-        ]}
-        items={metrics}
-      />
 
       <section className="dash-board" aria-label="Pipeline">
         {lanes.map((lane) => <div key={lane.id} className="dash-lane">
