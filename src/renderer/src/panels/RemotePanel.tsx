@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../shell'
 import { guard } from '../store'
+import { Server } from 'lucide-react'
 import StackedEmptyState from '../components/kokonutui/stacked-empty-state'
 import type { RemoteJob, RemoteJobInput } from '../../../shared/types'
 
@@ -81,7 +82,7 @@ export function RemotePanel({ onClose }: { onClose: () => void }) {
 
         <section className="rm-jobs">
           <div className="wf-toolbar"><div className="section-label">Runs</div><button className="btn tiny" onClick={() => void act('refresh', () => Promise.all(jobs.filter((j) => j.status === 'running').map((j) => window.ventriee.remoteRefresh(j.id))))}>Refresh</button></div>
-          {!jobs.length ? <StackedEmptyState className="py-8" title="No remote runs yet" description="Start a run on a machine you control and it keeps working after you close Ventriee." /> : jobs.map((j) => (
+          {!jobs.length ? <StackedEmptyState icon={Server} className="py-8" title="No remote runs yet" description="Start a run on a machine you control and it keeps working after you close Ventriee." /> : jobs.map((j) => (
             <article key={j.id} className={`rm-job ${j.status}`}>
               <button className="rm-job-head" onClick={() => setOpen(open === j.id ? null : j.id)} aria-expanded={open === j.id}>
                 <span className={`badge ${j.status === 'done' ? 'ok' : j.status === 'running' || j.status === 'starting' ? 'accent' : j.status === 'cleaned' ? '' : 'warn'}`}>{STATUS[j.status]}</span>

@@ -326,7 +326,6 @@ export function VoiceAssistant() {
     return (
       <button className="vx-pill" onClick={() => setOpen(true)} title="Talk to Ventriee (Ctrl+Alt+V)" aria-label="Open the Ventriee voice assistant">
         <span className="vx-pill-bars" aria-hidden>{[0.5, 0.9, 0.6, 1, 0.55].map((h, i) => <i key={i} style={{ height: `${h * 100}%` }} />)}</span>
-        <span>Ventriee</span>
       </button>
     )
   }
