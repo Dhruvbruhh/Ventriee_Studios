@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Modal } from '../shell'
 import { cleanError, useStore } from '../store'
+import AICitations from '../components/kokonutui/ai-citations'
 import { discoverResources, type Resource, type ResourceKind, type ResourceState } from '../../../shared/resources'
 
 const STATE_LABEL: Record<ResourceState, string> = {
@@ -57,6 +58,23 @@ export function ResourcesPanel({ onClose }: { onClose: () => void }) {
   const matches = useMemo(() => discoverResources(resources, search), [resources, search])
   const filtered = matches.filter((r) => (state === 'all' || r.state === state) && (category === 'All' || r.category === category))
 
+  // Citations: every resource with a home page becomes a source for the summary.
+  const citations = useMemo(() => {
+    const sources = resources.filter((r) => r.url).map((r) => {
+      let site: string | undefined
+      try { site = new URL(r.url!).hostname.replace(/^www\./, '') } catch { site = undefined }
+      return { id: r.id, title: r.name, url: r.url!, site, snippet: r.description }
+    })
+    const cited = sources.slice(0, 3).map((s) => s.id)
+    return {
+      sources,
+      parts: [
+        { text: `${resources.length} ${resources.length === 1 ? 'resource is' : 'resources are'} available${project ? ` for ${project.name}` : ''}. ` },
+        { text: cited.length ? 'The most relevant sources are listed below, ready to open.' : 'No external sources to cite yet.', cite: cited }
+      ]
+    }
+  }, [resources, project])
+
   return (
     <Modal title="Resource Library" subtitle={project ? `Skills, tools and libraries for ${project.name}. Library state is read from this project's package.json.` : 'Open a project to detect installed libraries. Skills, plugins, MCP servers and workers are shown as they are.'} onClose={onClose}>
       <div className="resources-toolbar">
@@ -76,6 +94,7 @@ export function ResourcesPanel({ onClose }: { onClose: () => void }) {
       </div>
       {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
       {loading ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Reading installed resources…</div> : null}
+      {citations.sources.length ? <AICitations className="space-below max-w-none" parts={citations.parts} sources={citations.sources} /> : null}
       <div className="resources-grid">
         {filtered.map((r) => {
           const manage = MANAGE[r.kind]

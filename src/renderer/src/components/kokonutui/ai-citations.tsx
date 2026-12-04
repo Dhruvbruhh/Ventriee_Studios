@@ -236,8 +236,8 @@ function usePreview() {
 }
 
 export default function AICitations({
-  parts = DEMO_PARTS,
-  sources = DEMO_SOURCES,
+  parts = [],
+  sources = [],
   className,
 }: AICitationsProps) {
   const rootRef = useRef<HTMLDivElement>(null);

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import LiquidSlider from '../components/kokonutui/liquid-slider'
 
 interface Settings {
   editorFontSize?: number
@@ -30,13 +31,15 @@ export function SettingsView({ settings, onChange, onClose }: {
   const rows: Array<{ label: string; hint: string; match: string; node: React.ReactNode }> = [
     {
       label: 'Editor: Font Size', hint: 'Pixels; the editor font', match: 'font',
-      node: <input type="number" className="input" min={8} max={32} value={draft.editorFontSize ?? 13}
-        onChange={(e) => set({ editorFontSize: clamp(Number(e.target.value), 8, 32) })} />,
+      node: <LiquidSlider label="Font size" unit="px" min={8} max={32} step={1}
+        value={draft.editorFontSize ?? 13}
+        onValueChange={(v) => set({ editorFontSize: clamp(v, 8, 32) })} />,
     },
     {
       label: 'Editor: Tab Size', hint: 'Spaces per tab', match: 'tab',
-      node: <input type="number" className="input" min={1} max={8} value={draft.editorTabSize ?? 2}
-        onChange={(e) => set({ editorTabSize: clamp(Number(e.target.value), 1, 8) })} />,
+      node: <LiquidSlider label="Tab size" unit="spaces" min={1} max={8} step={1}
+        value={draft.editorTabSize ?? 2}
+        onValueChange={(v) => set({ editorTabSize: clamp(v, 1, 8) })} />,
     },
     {
       label: 'Editor: Word Wrap', hint: 'Wrap long lines', match: 'wrap',

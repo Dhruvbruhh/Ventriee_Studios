@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { homepage } from '../../shared/auth-config'
 import { guard, useStore, type Panel } from './store'
 import { Modal, NewProjectDialog, Toast } from './shell'
-import Loader from './components/kokonut/loader'
+import Loader from './components/kokonutui/loader'
+import GradientButton from './components/kokonutui/gradient-button'
+import TypewriterTitle from './components/kokonutui/type-writer'
 import { Floor } from './components/Floor'
 import { Rail } from './components/Rail'
 import { Preview } from './components/Preview'
@@ -154,6 +156,14 @@ export function App() {
     return (
       <div className="app">
         <Loader title="Starting Ventriee" subtitle="Restoring your workspace…" />
+        <TypewriterTitle
+          className="startup-typewriter"
+          textClassName="text-[13px] text-[color:var(--muted)]"
+          sequences={[{ text: 'Bringing your team online…' }, { text: 'Restoring sessions…' }, { text: 'Loading projects…' }]}
+          autoLoop
+          typingSpeed={45}
+          startDelay={300}
+        />
       </div>
     )
   }
@@ -278,7 +288,7 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
       <div className="section-label space-above">Your coding tools</div>
       <Toolchains />
       <div className="flex gap-8 space-above">
-        <button className="btn primary" onClick={onClose}>I'll set it up</button>
+        <GradientButton variant="purple" onClick={onClose}>I'll set it up</GradientButton>
         <button className="btn" onClick={() => void guard(() => window.ventriee.openExternal(`${homepage}#engines`))}>
           Read the guide
         </button>

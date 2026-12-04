@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { resolve } from 'node:path'
 
 export default defineConfig({
+  // Same '@' alias as the renderer build (electron.vite.config.ts).
+  resolve: { alias: { '@': resolve('src/renderer/src') } },
   test: {
     // Test fixtures stay in the real system temp (some tests assert "outside a
     // Git repository"), so this sweeps the stale ones each run instead.

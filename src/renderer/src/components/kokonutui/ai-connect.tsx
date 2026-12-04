@@ -136,11 +136,11 @@ function shownText(text: Shown, isDemo: boolean): Shown {
     return text;
   }
   return {
-    prompt: text.prompt ?? DEMO_TEXT.prompt,
-    target: text.target ?? DEMO_TEXT.target,
-    result: text.result ?? DEMO_TEXT.result,
-    answer: text.answer ?? DEMO_TEXT.answer,
-    skipped: text.skipped ?? DEMO_TEXT.skipped,
+    prompt: text.prompt ?? "",
+    target: text.target ?? "",
+    result: text.result ?? "",
+    answer: text.answer ?? "",
+    skipped: text.skipped ?? "",
   };
 }
 
@@ -182,7 +182,7 @@ export default function AIConnect({
   appLogo,
   appColor = "#1f2328",
   reason = "to open a pull request on kokonut/web",
-  scopes = DEMO_SCOPES,
+  scopes = [],
   running = "Opening a pull request",
   done = "Opened a pull request",
   target,

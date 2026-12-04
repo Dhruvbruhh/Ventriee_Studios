@@ -1011,7 +1011,7 @@ function WidgetCell({
 /* -------------------------------------------------------------------------- */
 
 export default function WidgetGrid({
-  items = DEMO_WIDGETS,
+  items = [],
   layout,
   defaultLayout,
   onLayoutChange,

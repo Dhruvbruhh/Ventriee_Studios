@@ -240,12 +240,12 @@ function shownContent(
 ) {
   if (isDemo) {
     return {
-      prompt: props.prompt ?? DEMO.prompt,
-      message: props.message ?? DEMO.message,
-      filename: props.filename ?? DEMO.filename,
-      stdout: props.stdout ?? DEMO.stdout,
-      bars: props.bars ?? DEMO_BARS,
-      answer: props.answer ?? DEMO_ANSWER,
+      prompt: props.prompt ?? "",
+      message: props.message ?? "",
+      filename: props.filename ?? "",
+      stdout: props.stdout ?? "",
+      bars: props.bars ?? [],
+      answer: props.answer ?? "",
     };
   }
   return {
@@ -293,7 +293,7 @@ export default function AICodeRun({
     { prompt, message, filename, stdout, bars, answer },
     isDemo
   );
-  const lines = (code ?? DEMO_CODE).split("\n");
+  const lines = (code ?? "").split("\n");
   const playback = usePlayback(lines, lineMs, !driven);
   const status = statusProp ?? playback.status;
   const view = driven ? drivenView(status, activeLine, shown.stdout) : playback;

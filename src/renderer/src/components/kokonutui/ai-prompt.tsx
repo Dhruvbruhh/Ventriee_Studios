@@ -749,7 +749,7 @@ function EffortMenu({
 }
 
 export default function AI_Prompt({
-  models = DEFAULT_MODELS,
+  models = [],
   defaultModel = "Claude Opus 5.5",
   placeholder = "Ask anything. Type / for commands",
   headerText = "Claude Fable 5.1 is free this weekend",
@@ -758,7 +758,7 @@ export default function AI_Prompt({
   onSubmit,
   onStop,
   onAttach,
-  commands = DEFAULT_COMMANDS,
+  commands = [],
   className,
 }: AIPromptProps) {
   const [value, setValue] = useState("");

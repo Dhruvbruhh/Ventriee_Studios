@@ -149,9 +149,9 @@ function shownText(
     return text;
   }
   return {
-    prompt: text.prompt ?? DEMO_TEXT.prompt,
-    message: text.message ?? DEMO_TEXT.message,
-    confirmation: text.confirmation ?? DEMO_TEXT.confirmation,
+    prompt: text.prompt ?? "",
+    message: text.message ?? "",
+    confirmation: text.confirmation ?? (() => null),
   };
 }
 
@@ -173,7 +173,7 @@ export default function AISchedule({
   onBook = () => wait(900),
   className,
 }: AIScheduleProps) {
-  const slots = slotsProp ?? DEMO_SLOTS;
+  const slots = slotsProp ?? [];
   const shown = shownText(
     { prompt, message, confirmation },
     slotsProp === undefined
@@ -295,14 +295,14 @@ export default function AISchedule({
         </div>
 
         <AnimatePresence>
-          {status === "booked" && shown.confirmation ? (
+          {status === "booked" && shown.confirmation?.(slot) ? (
             <motion.p
               animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
               className="text-pretty text-[15px] text-zinc-800 leading-7 dark:text-zinc-200"
               initial={{ opacity: 0, filter: "blur(4px)", y: 4 }}
               transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.45 }}
             >
-              {shown.confirmation(slot)}
+              {shown.confirmation?.(slot)}
             </motion.p>
           ) : null}
         </AnimatePresence>

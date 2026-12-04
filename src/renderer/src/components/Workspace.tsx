@@ -5,8 +5,9 @@ import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './M
 import { AddProviderDialog } from './AddProviderDialog'
 import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
-import { useAutoGrow } from '../shell'
 import { useAttachments, useVoice } from './Attachments'
+import { AIAutocomplete } from './kokonutui/ai-autocomplete'
+import AITextLoading from './kokonutui/ai-text-loading'
 import { useAutopilot } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
 import type { ChatMessage, ChatTemplate } from '../../../shared/types'
@@ -86,7 +87,7 @@ export function Workspace() {
   const startEdit = (m: ChatMessage) => {
     setEditingId(m.id)
     useStore.getState().setChatDraft(m.content)
-    document.getElementById('owner-input')?.focus()
+    document.getElementById('owner-input')?.querySelector('textarea')?.focus()
   }
   const cancelEdit = () => {
     setEditingId(null)
@@ -361,12 +362,9 @@ function ChatComposer({
 }) {
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
-  const ref = useRef<HTMLTextAreaElement>(null)
   const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
   const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
-
-  useAutoGrow(ref, draft, 190)
 
   return (
     <div className="chat-composer">
@@ -377,27 +375,30 @@ function ChatComposer({
         </div>
       ) : null}
       <div className="chat-box">
-        <textarea
+        <div
           id="owner-input"
-          ref={ref}
-          value={draft}
-          rows={1}
-          placeholder="Describe the idea, or answer the question above…"
-          onChange={(e) => setDraft(e.target.value)}
+          {...attach.handlers}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              submit()
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.target instanceof HTMLTextAreaElement && e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
               e.preventDefault()
               submit()
             }
           }}
-          aria-label="Message the planner"
-          {...attach.handlers}
-        />
+        >
+          <AIAutocomplete
+            value={draft}
+            onValueChange={setDraft}
+            placeholder="Describe the idea, or answer the question above…"
+            label="Message the planner"
+            className="max-h-[190px] overflow-y-auto"
+            suggest={(text) => {
+              const q = text.trim().toLowerCase()
+              if (!q.startsWith('/')) return null
+              const t = templates.find((tm) => tm.name.toLowerCase().includes(q.slice(1)))
+              return t ? t.content : null
+            }}
+          />
+        </div>
         {attach.strip}
         <div className="chat-box-foot">
           <ModelPicker value={planner} onPick={(o) => onPick(resolveModel(o, useStore.getState().snapshot!.providerConfigs))} onAddProvider={onAddProvider} compact />
@@ -413,7 +414,11 @@ function ChatComposer({
               <IconSpark width={12} height={12} /> {creating ? 'Writing…' : 'Create prompt'}
             </button>
             <button className="btn primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
-              <IconSend width={12} height={12} /> {sending ? 'Thinking…' : editing ? 'Resend' : 'Send'}
+              {sending ? (
+                <AITextLoading texts={['Thinking…']} label="Working" className="!text-xs !font-medium !text-white" />
+              ) : (
+                <><IconSend width={12} height={12} /> {editing ? 'Resend' : 'Send'}</>
+              )}
             </button>
           </div>
         </div>

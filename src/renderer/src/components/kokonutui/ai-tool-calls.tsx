@@ -180,7 +180,7 @@ function usePlayback(calls: ToolCallItem[], active: boolean) {
     }
     const next = setTimeout(
       () => setCurrent((i) => i + 1),
-      calls[current].duration ?? DEMO_DURATION
+      calls[current].duration ?? 0
     );
     return () => clearTimeout(next);
   }, [active, current, calls]);
@@ -305,7 +305,7 @@ export default function AIToolCalls({
 }: AIToolCallsProps) {
   const listId = useId();
   const isDemo = callsProp === undefined;
-  const calls = useCalls(callsProp ?? DEMO_CALLS);
+  const calls = useCalls(callsProp ?? []);
   const { elapsed } = useTimings(calls);
   const { finished, summary, total, active } = summarize(calls, elapsed);
   const { doneAtMount, open, setOpen, answered } = useFold(finished);

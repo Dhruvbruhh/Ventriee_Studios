@@ -46,11 +46,15 @@ describe('R31 area 4 shared markup', () => {
 
   it('grows every composer through the one helper', () => {
     expect(shell).toContain('export function useAutoGrow')
-    for (const file of ['CommandBar', 'SimpleMode', 'Workspace']) {
+    for (const file of ['CommandBar', 'SimpleMode']) {
       const source = read(`src/renderer/src/components/${file}.tsx`)
       expect(source).toContain('useAutoGrow(ref, draft,')
       expect(source).not.toContain("el.style.height = 'auto'")
     }
+    // The planner composer is KokonutUI's AIAutocomplete, which sizes itself to its text; capped like the others.
+    const workspace = read('src/renderer/src/components/Workspace.tsx')
+    expect(workspace).toContain('<AIAutocomplete')
+    expect(workspace).toContain('max-h-[190px]')
   })
 
   it('asks clarify and autopilot questions with one form', () => {

@@ -918,7 +918,7 @@ function DecodeLayer({
   }, [text, running, reducedRef]);
 
   return (
-    <span aria-hidden="true" className="font-mono" ref={hostRef}>
+    <span aria-hidden="true" ref={hostRef}>
       {chars.map((char, i) => (
         <span
           className="inline-block w-[1ch] text-center data-flash:text-(--dynamic-text-accent) data-scramble:opacity-45"

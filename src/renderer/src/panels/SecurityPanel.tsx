@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FindingCard, Modal, SeverityFilter } from '../shell'
 import { cleanError, useStore } from '../store'
+import AIRedact from '../components/kokonutui/ai-redact'
+import { Spoiler } from '../components/kokonutui/spoiler-text'
 import { bySeverity, type SecurityReport } from '../../../shared/security'
+
+/** A value that reads like a secret: the name says so, or it is long. */
+const secretLike = (v: string) => /key|secret|token|password|passwd|sk_|ghp_|-----BEGIN/i.test(v) || v.length > 40
 
 /** Read-only security report over the active project. Nothing is fixed automatically. */
 export function SecurityPanel({ onClose }: { onClose: () => void }) {
@@ -46,6 +51,15 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
           </div>
           {error ? <div className="text-sm" style={{ color: 'var(--err)', padding: '8px 0' }}>{error}</div> : null}
           {scanning && !report ? <div className="dim text-sm" style={{ padding: '16px 0' }}>Walking the project, checking secrets, patterns and dependencies…</div> : null}
+          {report && shown.length && secretLike(shown[0].evidence) ? (
+            <AIRedact
+              className="space-below max-w-none"
+              title="Scrub a finding"
+              defaultValue={shown[0].evidence}
+              names={[]}
+              respond={() => 'Masked on this machine. The secret never leaves; only the placeholder is shown to a model.'}
+            />
+          ) : null}
           {report ? (
             <>
               <p className="dim text-xs" style={{ margin: '8px 0' }}>
@@ -63,8 +77,13 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
                       severity={f.severity}
                       title={f.title}
                       meta={f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : ''}
-                      evidence={f.evidence}
+                      evidence={secretLike(f.evidence) ? undefined : f.evidence}
                     >
+                      {secretLike(f.evidence) ? (
+                        <div className="text-xs" style={{ marginTop: 4 }}>
+                          <span className="dim">Evidence:</span> <Spoiler>{f.evidence}</Spoiler>
+                        </div>
+                      ) : null}
                       <div className="text-xs" style={{ marginTop: 4 }}><strong>Impact:</strong> {f.impact}</div>
                       <div className="text-xs"><strong>Fix:</strong> {f.fix}</div>
                     </FindingCard>

@@ -414,8 +414,8 @@ function keyStep(key: string, last: number) {
 export default function MetricCard({
   label = "Revenue",
   segments = ["Plans", "Usage", "Services"],
-  data = DEFAULT_DATA,
-  events = DEFAULT_EVENTS,
+  data = [],
+  events = [],
   periods = [7, 30, 90],
   defaultPeriod = 30,
   format = "currency",

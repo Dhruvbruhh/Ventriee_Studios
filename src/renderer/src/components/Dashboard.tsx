@@ -3,6 +3,9 @@ import { guard, useStore } from '../store'
 import { IconCoins, IconExternal, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
 import type { Agent, Snapshot, Task, TaskStatus } from '../../../shared/types'
 import ActivityTerrain from './kokonutui/activity-terrain'
+import WidgetGrid, { type WidgetGridItem } from './kokonutui/bento-grid'
+import DynamicText from './kokonutui/dynamic-text'
+import SplitFlapText from './kokonutui/split-flap-text'
 
 /** Pipeline lanes, in the order work moves through them. */
 const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[] }> = [
@@ -73,6 +76,13 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
   const terrainEnd = new Date(startOfToday).toISOString().slice(0, 10)
   const hasHistory = snapshot.sessions.some((s) => s.startedAt <= startOfToday)
 
+  const metrics: WidgetGridItem[] = [
+    { id: 'workers', title: 'Workers active', icon: <IconUsers width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Working now" /> },
+    { id: 'tasks', title: 'Tasks done', icon: <IconTasks width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Accepted by the team" /> },
+    { id: 'tokens', title: 'Tokens used', icon: <IconPulse width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Across all sessions" /> },
+    { id: 'spend', title: 'API spend', icon: <IconCoins width={14} height={14} />, defaultSpan: 2, render: () => <Metric icon={<IconCoins />} value={spend ? `$${spend.toFixed(2)}` : '$0'} label={`${engines} ${engines === 1 ? 'engine' : 'engines'} ready`} /> }
+  ]
+
   return <div className="dash">
     <div className="dash-inner">
       <header className="dash-head">
@@ -93,10 +103,10 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
       <section className="dash-progress" aria-label="Task progress">
         <div className="dash-progress-top">
           <div>
-            <div className="dash-progress-headline">{headline}</div>
+            <div className="dash-progress-headline"><DynamicText text={headline} mode="decode" /></div>
             <div className="dash-progress-sub">{tasks.length ? `${done} of ${tasks.length} tasks accepted` : 'Plan a session and assign the prompt to queue work.'}</div>
           </div>
-          <div className="dash-progress-pct" aria-label={`${pct}% complete`}>{pct}<small>%</small></div>
+          <div className="dash-progress-pct" aria-label={`${pct}% complete`}><SplitFlapText text={String(pct)} length={String(pct).length} className="dash-flap" /><span className="dash-flap-unit">%</span></div>
         </div>
         <div className="dash-bar" role="img" aria-label={lanes.map((l) => `${l.label} ${l.tasks.length}`).join(', ')}>
           {lanes.slice().reverse().map((l) => l.tasks.length ? <span key={l.id} className={`tone-${l.tone}`} style={{ flexGrow: l.tasks.length }} /> : null)}
@@ -106,12 +116,23 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         </ul>
       </section>
 
-      <div className="metrics dash-metrics">
-        <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Workers active" />
-        <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Tasks done" />
-        <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Tokens used" />
-        <Metric icon={<IconCoins />} value={spend ? `$${spend.toFixed(2)}` : '$0'} label={`API spend, ${engines} ${engines === 1 ? 'engine' : 'engines'} ready`} />
-      </div>
+      {hasHistory ? (
+        <section className="dash-terrain" aria-label="Activity terrain">
+          <ActivityTerrain data={counted} endDate={terrainEnd} title="Run activity" defaultFlat className="w-full max-w-none" />
+        </section>
+      ) : null}
+
+      <WidgetGrid
+        className="dash-metrics"
+        aria-label="Project metrics"
+        defaultLayout={[
+          { id: 'workers', span: 2 },
+          { id: 'tasks', span: 2 },
+          { id: 'tokens', span: 2 },
+          { id: 'spend', span: 2 }
+        ]}
+        items={metrics}
+      />
 
       <section className="dash-board" aria-label="Pipeline">
         {lanes.map((lane) => <div key={lane.id} className="dash-lane">
@@ -123,12 +144,6 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           </div>
         </div>)}
       </section>
-
-      {hasHistory ? (
-        <section className="glass-l1 dash-terrain dash" aria-label="Activity terrain">
-          <ActivityTerrain data={counted} endDate={terrainEnd} title="Run activity" defaultFlat />
-        </section>
-      ) : null}
 
       <div className="dash-cols">
         <section className="dash-panel" aria-label="Team">

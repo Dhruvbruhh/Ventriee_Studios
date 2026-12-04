@@ -3,7 +3,7 @@ import { BACKGROUND_PRESETS, normaliseBackground } from '../src/shared/backgroun
 
 describe('background selection and persistence', () => {
   it('offers the preset library including the default gradient', () => {
-    expect(BACKGROUND_PRESETS.map((p) => p.id)).toEqual(['gradient', 'solid', 'ocean', 'sunset'])
+    expect(BACKGROUND_PRESETS.map((p) => p.id)).toEqual(['gradient', 'solid', 'ocean', 'sunset', 'paths', 'caustics', 'drape', 'dots', 'flow', 'halftone', 'ink', 'rain-glass', 'topo'])
   })
 
   it('keeps a known preset id', () => {

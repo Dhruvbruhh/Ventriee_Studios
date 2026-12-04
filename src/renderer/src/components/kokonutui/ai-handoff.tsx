@@ -124,9 +124,9 @@ function shownText(
     return text;
   }
   return {
-    prompt: text.prompt ?? DEMO.prompt,
-    message: text.message ?? DEMO.message,
-    reply: text.reply ?? DEMO.reply,
+    prompt: text.prompt ?? "",
+    message: text.message ?? "",
+    reply: text.reply ?? "",
   };
 }
 
@@ -183,8 +183,8 @@ export default function AIHandoff({
   prompt,
   message,
   team = "Billing",
-  shared = DEMO_SHARED,
-  agents = DEMO_AGENTS,
+  shared = [],
+  agents = [],
   position = 3,
   status: statusProp,
   reply,

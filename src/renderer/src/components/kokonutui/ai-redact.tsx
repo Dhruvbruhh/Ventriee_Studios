@@ -247,8 +247,8 @@ const uid = () => {
 
 export default function AIRedact({
   title = "Support assistant",
-  defaultValue = DEMO_TEXT,
-  names = DEMO_NAMES,
+  defaultValue = "",
+  names = [],
   respond = demoRespond,
   className,
 }: AIRedactProps) {

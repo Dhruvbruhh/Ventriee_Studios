@@ -5,6 +5,8 @@ import { guard, useStore } from '../store'
 import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { useClarify } from './Clarify'
+import AIHandoff from './kokonutui/ai-handoff'
+import type { HandoffAgent } from './kokonutui/ai-handoff'
 import type { Assignment, Clarification, PromptDoc } from '../../../shared/types'
 
 export function AssignDialog({
@@ -99,6 +101,18 @@ export function AssignDialog({
         }
       >
         {clarify.panel}
+        {workers.length ? (
+          <div className="space-above">
+            <AIHandoff
+              agents={workers.map((a): HandoffAgent => ({ name: a.name, initials: a.name.slice(0, 1), tone: 'bg-zinc-100 text-zinc-700 dark:bg-white/10 dark:text-zinc-200' }))}
+              team="Workers"
+              shared={[prompt.title || 'Prompt']}
+              status="waiting"
+              position={workers.length}
+              waitHint={`${workers.length} worker${workers.length === 1 ? '' : 's'} ready`}
+            />
+          </div>
+        ) : null}
         <div className="assign-modes" role="radiogroup" aria-label="Assignment mode">
           <button
             className={`assign-mode${mode === 'orchestrator' ? ' on' : ''}`}

@@ -8,6 +8,10 @@ import { useAttachments, useVoice } from './Attachments'
 import { useClarify } from './Clarify'
 import { useAutopilot, type AutopilotPick } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
+import AILoadingState from './kokonutui/ai-loading'
+import type { AgentStep } from './kokonutui/ai-loading'
+import AIToolApproval from './kokonutui/ai-tool-approval'
+import type { ToolCall } from './kokonutui/ai-tool-approval'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
 import type { ChatMessage, Clarification, EngineKind, PromptDoc, Task } from '../../../shared/types'
@@ -260,6 +264,19 @@ function BuildView({ tasks, running, done, onStartOver }: {
   const current = tasks.find((t) => t.status === 'running') ?? null
   const finishedWithIssues = done === false && !running && failed.length > 0
 
+  const steps: AgentStep[] = tasks.map((t) => ({
+    id: t.id,
+    label: t.title,
+    status: t.status === 'done' ? 'done' : t.status === 'failed' || t.status === 'rework' ? 'error' : t.status === 'running' ? 'running' : 'pending'
+  }))
+  const approvalCalls: ToolCall[] = approvals.map((t) => ({
+    id: t.id,
+    tool: 'approval',
+    title: t.title,
+    input: t.review ?? t.title,
+    state: 'approval-requested'
+  }))
+
   return (
     <div className="simple-stage build">
       <section className="simple-progress">
@@ -278,32 +295,17 @@ function BuildView({ tasks, running, done, onStartOver }: {
           </div>
         </div>
 
-        {approvals.length ? (
+        {approvalCalls.length ? (
           <div className="simple-approvals">
             <div className="section-label">Waiting for your OK</div>
-            {approvals.map((t) => (
-              <div key={t.id} className="simple-approval">
-                <div className="simple-approval-main">
-                  <div className="simple-approval-title">{t.title}</div>
-                  {t.review ? <div className="faint text-sm clamp-3">{t.review}</div> : null}
-                </div>
-                <button className="btn primary" onClick={() => void guard(() => window.ventriee.approveTask(t.id), 'Approved')}>
-                  <IconCheck width={12} height={12} /> Approve
-                </button>
-              </div>
-            ))}
+            <AIToolApproval
+              calls={approvalCalls}
+              onRespond={(id: string, approved: boolean) => { if (approved) void guard(() => window.ventriee.approveTask(id), 'Approved') }}
+            />
           </div>
         ) : null}
 
-        <ol className="simple-steps" aria-label="Steps">
-          {tasks.map((t) => (
-            <li key={t.id} className={`simple-step ${t.status}`}>
-              <span className="simple-step-dot" />
-              <span className="simple-step-title">{t.title}</span>
-              <span className="simple-step-status">{STATUS_WORD[t.status] ?? t.status}</span>
-            </li>
-          ))}
-        </ol>
+        {tasks.length ? <AILoadingState steps={steps} /> : null}
 
         {(done || finishedWithIssues) ? (
           <div className="simple-progress-actions">
@@ -315,11 +317,6 @@ function BuildView({ tasks, running, done, onStartOver }: {
       <aside className="simple-preview"><Preview /></aside>
     </div>
   )
-}
-
-const STATUS_WORD: Partial<Record<Task['status'], string>> = {
-  todo: 'queued', ready: 'queued', running: 'working', review: 'checking',
-  rework: 'redoing', blocked: 'waiting', approval: 'needs you', done: 'done', failed: 'failed'
 }
 
 /** Technology-stack picker (W47): presets first, every field stays editable. */

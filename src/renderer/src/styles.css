@@ -2268,6 +2268,8 @@ body { background: var(--bg-layer); }
 :root[data-bg="sunset"][data-theme="dark"], :root[data-bg="sunset"][data-theme="midnight"] { --bg-layer: linear-gradient(180deg, #311c22, #281620 45%, #3a2531 75%, #47303c); }
 :root[data-bg="image"] { --bg-layer: var(--bg-image) center / cover no-repeat fixed, var(--bg); }
 .sky-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.kokonut-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.startup-typewriter { position: absolute; bottom: 18vh; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
 .sky-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sky-grain { position: absolute; inset: 0; background-size: 256px 256px; image-rendering: pixelated; mix-blend-mode: overlay; }
 .app, .auth-screen { background: transparent; }
@@ -2695,3 +2697,8 @@ body:has(.command) .vx-pill { bottom: 206px; }
 /* Light and dark ends of the Tailwind palette (see tw.css). Per theme, so components never hard-code colour. */
 :root { --tone-light: var(--bg-raised); --tone-dark: var(--text); }
 :root[data-theme="dark"], :root[data-theme="midnight"] { --tone-light: var(--text); --tone-dark: var(--bg-deep); }
+
+/* Dashboard: activity terrain sits under the progress card, full width, glass like the other panels. */
+.dash-terrain > div { background: var(--panel); border-color: var(--line); backdrop-filter: var(--glass); box-shadow: var(--shadow), var(--glass-edge); }
+.dash-progress-pct { display: flex; align-items: center; gap: 6px; }
+.dash-flap-unit { font-size: 22px; font-weight: 600; color: var(--muted); }
