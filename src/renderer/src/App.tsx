@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { homepage } from '../../shared/auth-config'
 import { guard, useStore, type Panel } from './store'
-import { Modal, NewProjectDialog, Toast } from './shell'
+import { Modal, NewProjectDialog, PageMode, Toast } from './shell'
+import { CommandPalette, Sidebar, pageLabel, openSession as openProjectSession, newSession as newProjectSession } from './components/AppNav'
 import Loader from './components/kokonutui/loader'
 import GradientButton from './components/kokonutui/gradient-button'
 import TypewriterTitle from './components/kokonutui/type-writer'
@@ -34,8 +35,7 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { VoiceAssistant } from './components/VoiceAssistant'
-import { IconBooks, IconBriefcase, IconChartBar, IconChat, IconChevron, IconClock, IconCloud, IconCode, IconFlow, IconFolder, IconGlobe, IconGrid, IconHelp, IconMemory, IconPlus, IconPulse, IconPuzzle, IconSettings, IconShield, IconScale, IconMedia, IconSidebar, IconSkill, IconSpark, IconStore, IconUsers, IconWindow } from './icons'
-import { Dock } from './components/Dock'
+import { IconChevron, IconFolder, IconPlus, IconSpark, IconWindow } from './icons'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Toolchains } from './components/Toolchains'
 import { impact } from './fx'
@@ -56,12 +56,6 @@ export function App() {
   const [newProject, setNewProject] = useState(false)
   const [showAdvisor, setShowAdvisor] = useState(false)
   const [switcher, setSwitcher] = useState(false)
-  const [apps, setApps] = useState(false)
-  // The dock hides until the pointer reaches the bottom edge, then lingers a moment after it leaves.
-  const [dockShown, setDockShown] = useState(false)
-  const dockTimer = useRef<number>(0)
-  const showDock = () => { window.clearTimeout(dockTimer.current); setDockShown(true) }
-  const hideDock = () => { window.clearTimeout(dockTimer.current); dockTimer.current = window.setTimeout(() => setDockShown(false), 1200) }
   // A task that turns done while you watch gets the impact effect, on the task counter or the open view's tab.
   const statuses = useRef(new Map<string, string>())
   useEffect(() => {
@@ -71,8 +65,11 @@ export function App() {
       if (task.status === 'done' && before && before !== 'done') finished = true
       statuses.current.set(task.id, task.status)
     }
-    if (finished) impact(document.querySelector('[data-fx-anchor="tasks"]') ?? document.querySelector('.dock-item.on'))
+    if (finished) impact(document.querySelector('[data-fx-anchor="tasks"]') ?? document.querySelector('.sidebar-item.on'))
   }, [snapshot?.tasks])
+  const close = () => setPanel('none')
+  // Signed in: the Kokonut-native look (styles.css). The sign-in screen never has it, so it keeps its sky.
+  useEffect(() => { const root = document.documentElement; root.dataset.ui = 'native'; return () => { delete root.dataset.ui } }, [])
   const [codeOpened, setCodeOpened] = useState(false)
   useEffect(() => { if (workspace === 'code') setCodeOpened(true) }, [workspace])
   const theme = snapshot?.settings.theme ?? 'dark'
@@ -127,11 +124,6 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        document.getElementById('owner-input')?.focus()
-      }
       if (e.key === 'Escape' && useStore.getState().selectedAgentId) {
         useStore.getState().select(null)
       }
@@ -171,19 +163,46 @@ export function App() {
   if (snapshot.settings.simpleMode) return <SimpleMode />
 
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const working = snapshot.agents.filter((a) => a.status === 'working').length
   const configured = snapshot.providers.filter((p) => p.available).length
   const sessionNumber = snapshot.conversations.findIndex((c) => c.id === snapshot.conversation?.id) + 1
   const sessionTitle = snapshot.conversation?.title || (sessionNumber ? `Session ${sessionNumber}` : 'Chat')
 
+  const pages: Record<Exclude<Panel, 'none'>, ReactNode> = {
+    settings: <SettingsPanel onClose={close} />,
+    runs: <RunsPanel onClose={close} />,
+    memory: <MemoryPanel onClose={close} />,
+    skills: <SkillsPanel onClose={close} />,
+    automations: <AutomationsPanel onClose={close} />,
+    project: <ProjectPanel onClose={close} />,
+    clients: <ClientsPanel onClose={close} />,
+    resources: <ResourcesPanel onClose={close} />,
+    security: <SecurityPanel onClose={close} />,
+    compliance: <CompliancePanel onClose={close} />,
+    media: <MediaPanel onClose={close} />,
+    build: <BuildPage onClose={() => setPanel('none')} />,
+    agents: <AgentsPanel onClose={close} />,
+    analytics: <AnalyticsPanel onClose={close} />,
+    workflows: <WorkflowsPanel onClose={close} />,
+    browser: <BrowserPanel onClose={close} />,
+    remote: <RemotePanel onClose={close} />,
+    marketplace: <MarketplacePanel onClose={close} />,
+    help: <HelpPanel onClose={close} />
+  }
+  const onPage = panel !== 'none'
+  const heading = onPage ? pageLabel(panel) : workspace === 'plan' ? sessionTitle : workspace === 'code' ? 'Code' : workspace === 'home' ? 'Dashboard' : 'Office'
+
   return (
     <div className="shell">
+    <Sidebar onProjects={() => setSwitcher(true)} />
     <div className="app">
       <header className="topbar">
         <button className="tb-title" onClick={() => setSwitcher((v) => !v)} title={project?.path} aria-expanded={switcher} aria-label="Projects and sessions">
-          <span className="tb-session">{workspace === 'plan' ? sessionTitle : workspace === 'code' ? 'Code' : workspace === 'home' ? 'Dashboard' : 'Office'}</span>
           {project ? <span className="tb-project">{project.name}</span> : null}
+          <span className="tb-session">{heading}</span>
+          <IconChevron width={12} height={12} aria-hidden />
         </button>
+        <div className="tb-spacer" />
+        <CommandPalette onNewProject={() => setNewProject(true)} onProjects={() => setSwitcher(true)} onSideChat={() => setShowAdvisor((v) => !v)} />
         <div className="tb-spacer" />
         <UpdateNotice />
         <OrgPicker />
@@ -193,7 +212,9 @@ export function App() {
         {switcher ? <ProjectSwitcher onClose={() => setSwitcher(false)} onNewProject={() => { setSwitcher(false); setNewProject(true) }} /> : null}
       </header>
 
-      {workspace === 'home' ? (
+      {onPage ? (
+        <PageMode.Provider value={true}>{pages[panel]}</PageMode.Provider>
+      ) : workspace === 'home' ? (
         <Dashboard onNewProject={() => setNewProject(true)} />
       ) : workspace === 'plan' ? (
         <Workspace />
@@ -212,40 +233,11 @@ export function App() {
           <CommandBar />
         </>
       ) : null}
-      {codeOpened && project ? <Suspense fallback={workspace === 'code' ? <div className="code-empty">Loading code workspace…</div> : null}>
-        <CodeWorkspace key={project.id} project={project} visible={workspace === 'code'} onNavigate={setWorkspace} />
-      </Suspense> : workspace === 'code' && !project ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
+      {codeOpened && project ? <Suspense fallback={workspace === 'code' && !onPage ? <div className="code-empty">Loading code workspace…</div> : null}>
+        <CodeWorkspace key={project.id} project={project} visible={workspace === 'code' && !onPage} onNavigate={setWorkspace} />
+      </Suspense> : workspace === 'code' && !project && !onPage ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
 
-      <div className={`dock-bar${dockShown || apps ? ' show' : ''}`} onMouseEnter={showDock} onMouseLeave={hideDock} onFocus={showDock} onBlur={hideDock}><Dock label="Navigate" items={[
-        { id: 'plan', label: 'Chat', icon: <IconChat width={22} height={22} />, active: workspace === 'plan' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('plan') } },
-        { id: 'code', label: 'Code', icon: <IconCode width={22} height={22} />, active: workspace === 'code' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('code') } },
-        { id: 'home', label: 'Dashboard', icon: <IconGrid width={22} height={22} />, active: workspace === 'home' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('home') } },
-        { id: 'office', label: working > 0 ? `Office, ${working} working` : 'Office', icon: <IconUsers width={22} height={22} />, active: workspace === 'office' && panel === 'none', onSelect: () => { setPanel('none'); setWorkspace('office') },
-          extra: working > 0 ? <span className="ws-live" aria-hidden /> : null },
-        { id: 'apps', label: 'All pages', icon: <IconSkill width={22} height={22} />, active: apps || !['none', 'settings'].includes(panel), onSelect: () => setApps((v) => !v), divider: true },
-        { id: 'settings', label: 'Settings', icon: <IconSettings width={22} height={22} />, active: panel === 'settings', onSelect: () => { setApps(false); setPanel(panel === 'settings' ? 'none' : 'settings') } }
-      ]} /></div>
-      {apps ? <Launcher onClose={() => setApps(false)} onOpen={(p) => { setApps(false); setPanel(p) }} onProjects={() => { setApps(false); setSwitcher(true) }} /> : null}
       {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
-      {panel === 'settings' ? <SettingsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'runs' ? <RunsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'memory' ? <MemoryPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'skills' ? <SkillsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'automations' ? <AutomationsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'project' ? <ProjectPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'clients' ? <ClientsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'resources' ? <ResourcesPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'security' ? <SecurityPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'compliance' ? <CompliancePanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'media' ? <MediaPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'build' ? <BuildPage onClose={() => setPanel('none')} /> : null}
-      {panel === 'agents' ? <AgentsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'analytics' ? <AnalyticsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'workflows' ? <WorkflowsPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'browser' ? <BrowserPanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'remote' ? <RemotePanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'marketplace' ? <MarketplacePanel onClose={() => setPanel('none')} /> : null}
-      {panel === 'help' ? <HelpPanel onClose={() => setPanel('none')} /> : null}
       <VoiceAssistant />
       {!project && snapshot.projects.length > 0 ? (
         <Modal title="No active project" onClose={() => setPanel('none')} narrow>
@@ -297,57 +289,6 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-type Page = { panel: Panel | 'projects'; label: string; icon: ReactNode }
-/** Launcher pages: category → sub-group → pages. */
-const CATEGORIES: { name: string; groups: { name: string; pages: Page[] }[] }[] = [
-  { name: 'Build', groups: [
-    { name: 'Projects', pages: [{ panel: 'projects', label: 'Projects', icon: <IconSidebar /> }, { panel: 'project', label: 'Project', icon: <IconFolder /> }] },
-    { name: 'Make', pages: [{ panel: 'build', label: 'Build', icon: <IconPuzzle /> }, { panel: 'runs', label: 'Runs', icon: <IconPulse /> }] },
-    { name: 'Automate', pages: [{ panel: 'workflows', label: 'Workflows', icon: <IconFlow /> }, { panel: 'automations', label: 'Automations', icon: <IconClock /> }] }
-  ] },
-  { name: 'AI', groups: [
-    { name: 'Team', pages: [{ panel: 'agents', label: 'Agents', icon: <IconUsers /> }, { panel: 'skills', label: 'Skills', icon: <IconSkill /> }] },
-    { name: 'Knowledge', pages: [{ panel: 'memory', label: 'Memory', icon: <IconMemory /> }, { panel: 'resources', label: 'Resources', icon: <IconBooks /> }] }
-  ] },
-  { name: 'Tools', groups: [
-    { name: 'Connect', pages: [{ panel: 'browser', label: 'Browser', icon: <IconGlobe /> }, { panel: 'remote', label: 'Remote', icon: <IconCloud /> }] },
-    { name: 'Extend', pages: [{ panel: 'marketplace', label: 'Marketplace', icon: <IconStore /> }, { panel: 'media', label: 'Media', icon: <IconMedia /> }] }
-  ] },
-  { name: 'Business', groups: [
-    { name: 'Clients', pages: [{ panel: 'clients', label: 'Clients', icon: <IconBriefcase /> }, { panel: 'analytics', label: 'Analytics', icon: <IconChartBar /> }] },
-    { name: 'Trust', pages: [{ panel: 'security', label: 'Security', icon: <IconShield /> }, { panel: 'compliance', label: 'Compliance', icon: <IconScale /> }] },
-    { name: 'Support', pages: [{ panel: 'help', label: 'Help', icon: <IconHelp /> }] }
-  ] }
-]
-
-/** Every page that is not in the dock, as category tabs with labelled sub-groups above it. */
-function Launcher({ onClose, onOpen, onProjects }: { onClose: () => void; onOpen: (panel: Panel) => void; onProjects: () => void }) {
-  const [cat, setCat] = useState(0)
-  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [onClose])
-  const open = (p: Page) => (p.panel === 'projects' ? onProjects() : onOpen(p.panel))
-  return <>
-    <div className="launcher-scrim" onClick={onClose} aria-hidden />
-    <div className="launcher" role="dialog" aria-label="All pages">
-      <div className="launcher-tabs" role="tablist">
-        {CATEGORIES.map((c, i) => <button key={c.name} role="tab" aria-selected={i === cat} className={i === cat ? 'on' : ''} onClick={() => setCat(i)} autoFocus={i === 0}>{c.name}</button>)}
-      </div>
-      {CATEGORIES[cat].groups.map((g) => <section key={g.name} className="launcher-group">
-        <div className="launcher-group-label">{g.name}</div>
-        <div className="launcher-grid">
-          {g.pages.map((p) => <button key={p.panel} className="launcher-item" onClick={() => open(p)}><span className="launcher-icon">{p.icon}</span>{p.label}</button>)}
-        </div>
-      </section>)}
-    </div>
-  </>
-}
-
-const switchProject = async (projectId: string) => {
-  const state = useStore.getState()
-  if (projectId === state.snapshot?.activeProjectId) return true
-  if (state.editorDirty && !window.confirm('Discard unsaved code edits and switch projects?')) return false
-  return (await guard(() => window.ventriee.selectProject(projectId))) !== null
-}
-
 /** Popover from the top bar title: switch projects and their sessions, or start new ones. */
 function ProjectSwitcher({ onClose, onNewProject }: { onClose: () => void; onNewProject: () => void }) {
   const snapshot = useStore((s) => s.snapshot)!
@@ -355,16 +296,8 @@ function ProjectSwitcher({ onClose, onNewProject }: { onClose: () => void; onNew
   useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [onClose])
 
   const toggle = (id: string) => setCollapsed((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next })
-  const openSession = async (projectId: string, conversationId: string) => {
-    if (!(await switchProject(projectId))) return
-    await guard(() => window.ventriee.chatSessionSelect(projectId, conversationId))
-    useStore.getState().setWorkspace('plan'); onClose()
-  }
-  const newSession = async (projectId: string) => {
-    if (!(await switchProject(projectId))) return
-    await guard(() => window.ventriee.chatSessionNew(projectId))
-    useStore.getState().setWorkspace('plan'); onClose()
-  }
+  const openSession = async (projectId: string, conversationId: string) => { if (await openProjectSession(projectId, conversationId)) onClose() }
+  const newSession = async (projectId: string) => { if (await newProjectSession(projectId)) onClose() }
   const openFolder = async () => {
     const picked = await guard(() => window.ventriee.pickFolder())
     if (!picked) return

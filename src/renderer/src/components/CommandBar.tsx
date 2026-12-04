@@ -97,7 +97,7 @@ export function CommandBar() {
         <div className="command-foot">
           <span><span className="kbd">Enter</span> send · <span className="kbd">Shift</span>+<span className="kbd">Enter</span> newline</span>
           <span>·</span>
-          <span><span className="kbd">Ctrl</span>+<span className="kbd">K</span> focus</span>
+          <span><span className="kbd">Ctrl</span>+<span className="kbd">K</span> search</span>
           <span className="ml-auto">
             {running
               ? 'Orchestrator is dispatching. Stop halts every live session.'

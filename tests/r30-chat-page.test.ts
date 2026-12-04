@@ -12,6 +12,7 @@ import { StageStrip } from '../src/renderer/src/components/Workspace'
 
 const workspace = readFileSync('src/renderer/src/components/Workspace.tsx', 'utf8')
 const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+const nav = readFileSync('src/renderer/src/components/AppNav.tsx', 'utf8')
 
 const strip = (autopilot: boolean) =>
   renderToStaticMarkup(
@@ -37,8 +38,8 @@ describe('R30 the chat page under autopilot', () => {
     expect(workspace).toMatch(/autopilot \? null : \(\s*<aside className="plan-side">/)
   })
 
-  it('keeps that column reachable as its own page from All pages', () => {
-    expect(app).toMatch(/\{ panel: 'build', label: 'Build'/)
+  it('keeps that column reachable as its own page from the sidebar', () => {
+    expect(nav).toMatch(/\{ panel: 'build', label: 'Build'/)
     expect(app).toContain("<BuildPage onClose={() => setPanel('none')} />")
   })
 })
