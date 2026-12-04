@@ -1,4 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { ImageIcon, LoaderCircle, Mic, Square } from 'lucide-react'
 import { guard } from '../store'
 
 type Item = { path: string; url: string; name: string }
@@ -26,9 +27,9 @@ export function useVoice(onText: (text: string) => void) {
     rec.start()
     setState('recording')
   }
-  return <button type="button" className={`btn tiny${state === 'recording' ? ' recording' : ''}`} disabled={state === 'transcribing'} onClick={() => void toggle()}
+  return <button type="button" className={`icon-btn${state === 'recording' ? ' recording' : ''}`} disabled={state === 'transcribing'} onClick={() => void toggle()}
     aria-pressed={state === 'recording'} aria-label={state === 'recording' ? 'Stop recording' : 'Speak instead of typing'} title="Voice input">
-    {state === 'recording' ? 'Stop' : state === 'transcribing' ? 'Writing…' : 'Mic'}</button>
+    {state === 'recording' ? <Square /> : state === 'transcribing' ? <LoaderCircle className="animate-spin" /> : <Mic />}</button>
 }
 
 /** Images pasted, dropped or picked into a composer. They are saved in the project so agents can open them. */
@@ -56,7 +57,7 @@ export function useAttachments(projectId: string | undefined) {
     },
     button: <>
       <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
-      <button type="button" className="btn tiny" disabled={!projectId || items.length >= 4} onClick={() => picker.current?.click()} aria-label="Attach an image" title="Attach an image (or paste / drop one)">Image</button>
+      <button type="button" className="icon-btn" disabled={!projectId || items.length >= 4} onClick={() => picker.current?.click()} aria-label="Attach an image" title="Attach an image (or paste / drop one)"><ImageIcon /></button>
     </>,
     strip: items.length ? <div className="attach-strip" aria-label="Attached images">{items.map((i) => <figure key={i.path}>
       <img src={i.url} alt={i.name} />

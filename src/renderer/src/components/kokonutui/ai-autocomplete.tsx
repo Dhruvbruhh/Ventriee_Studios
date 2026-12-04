@@ -222,7 +222,7 @@ export function AIAutocomplete({
           the box grows with the suggestion and never scrolls. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none min-h-32 whitespace-pre-wrap break-words px-4 py-3 text-[15px] leading-6 [@media(pointer:coarse)]:text-base"
+          className="pointer-events-none min-h-12 whitespace-pre-wrap break-words px-1 py-1.5 text-sm leading-6 [@media(pointer:coarse)]:text-base"
         >
           <span className="text-transparent">{value || "​"}</span>
           {value.endsWith("\n") && "​"}
@@ -255,7 +255,7 @@ export function AIAutocomplete({
         </div>
         <textarea
           aria-label={label}
-          className="absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-4 py-3 text-[15px] text-zinc-900 leading-6 caret-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:caret-zinc-100 dark:placeholder:text-zinc-500 [@media(pointer:coarse)]:text-base"
+          className="absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-1 py-1.5 text-sm text-zinc-900 leading-6 caret-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:caret-zinc-100 dark:placeholder:text-zinc-500 [@media(pointer:coarse)]:text-base"
           onChange={onChange}
           onFocus={onSelect}
           onKeyDown={onKeyDown}
@@ -306,7 +306,7 @@ function AcceptBar({
     <div
       className={cn(
         "flex items-center gap-1 px-3 pb-3 text-xs text-zinc-500 transition-opacity duration-150 dark:text-zinc-400",
-        !visible && "pointer-events-none opacity-0"
+        !visible && "hidden"
       )}
     >
       <button

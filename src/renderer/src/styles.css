@@ -2847,3 +2847,12 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .sidebar-pinned { flex: none; padding: 4px 10px 10px; margin: 0; border-bottom: 1px solid var(--line); }
 .sidebar-scroll { padding-top: 10px; }
 :root[data-ui="native"] .page-title { background: none; -webkit-text-fill-color: currentColor; color: var(--text); }
+/* plan composer: compact, icon actions */
+:root[data-ui="native"] .chat-box { padding: 10px 12px 8px; }
+:root[data-ui="native"] .chat-box-foot { margin-top: 6px; padding-top: 8px; gap: 8px; }
+.chat-actions { display: flex; align-items: center; gap: 2px; }
+.chat-actions .icon-btn svg { width: 16px; height: 16px; }
+.chat-actions .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.chat-actions .btn.primary { margin-left: 6px; }
+.icon-btn.recording { color: var(--err); background: var(--err-soft); }
+.chat-actions .icon-btn { color: var(--muted); } .chat-actions .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }

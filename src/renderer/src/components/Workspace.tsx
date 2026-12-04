@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconChevron, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
+import { IconCheck, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
 import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
 import { useAttachments, useVoice } from './Attachments'
 import { AIAutocomplete } from './kokonutui/ai-autocomplete'
+import { FileText, LoaderCircle } from 'lucide-react'
 import AITextLoading from './kokonutui/ai-text-loading'
 import { useAutopilot } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
@@ -315,8 +316,8 @@ function TemplatePicker({ templates, draft, onInsert }: {
 
   return (
     <div className="tpl" ref={box}>
-      <button className="btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Insert a saved template, or save the current draft as one">
-        Templates <IconChevron width={11} height={11} />
+      <button className={`icon-btn${open ? ' active' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Templates" title="Insert a saved template, or save the current draft as one">
+        <FileText />
       </button>
       {open ? (
         <div className="tpl-pop" role="menu" aria-label="Chat templates">
@@ -403,17 +404,17 @@ function ChatComposer({
         <div className="chat-box-foot">
           <ModelPicker value={planner} onPick={(o) => onPick(resolveModel(o, useStore.getState().snapshot!.providerConfigs))} onAddProvider={onAddProvider} compact />
           <span className="chat-hint"><span className="kbd">Enter</span> send · <span className="kbd">Shift</span>+<span className="kbd">Enter</span> newline</span>
-          <div className="ml-auto flex gap-8">
+          <div className="ml-auto chat-actions">
             <TemplatePicker
               templates={templates}
               draft={draft}
               onInsert={(content) => setDraft(draft ? `${draft}\n\n${content}` : content)}
             />
             {attach.button}{mic}
-            <button className="btn" onClick={createPrompt} disabled={!canCreate || creating} title="Turn the conversation into a structured development prompt">
-              <IconSpark width={12} height={12} /> {creating ? 'Writing…' : 'Create prompt'}
+            <button className="icon-btn" onClick={createPrompt} disabled={!canCreate || creating} aria-label={creating ? 'Writing the prompt' : 'Create prompt'} title="Create prompt: turn the conversation into a structured development prompt">
+              {creating ? <LoaderCircle className="animate-spin" /> : <IconSpark />}
             </button>
-            <button className="btn primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
+            <button className="btn tiny primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
               {sending ? (
                 <AITextLoading texts={['Thinking…']} label="Working" className="!text-xs !font-medium !text-white" />
               ) : (
