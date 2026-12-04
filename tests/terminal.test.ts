@@ -16,13 +16,16 @@ describe('terminal service', () => {
     const id = service.open(1, dir, 80, 24, (_id, data) => { output += data }, () => {})
     const marker = process.platform === 'win32' ? 'echo "T_$((6*7))"; (Get-Location).Path\r' : 'echo T_$((6*7)); pwd\r'
     // Wait for the prompt (keys typed while the shell starts can be lost), then for the answer; slow CI shells take seconds.
-    const until = async (ok: () => boolean) => { for (let i = 0; i < 150 && !ok(); i++) await new Promise((r) => setTimeout(r, 100)) }
-    await until(() => /[>$#]\s*$/.test(output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trimEnd()))
+    // Windows PowerShell on a cold CI runner can take well over 15s to show its first prompt.
+    const until = async (ok: () => boolean, ms: number) => { for (let i = 0; i < ms / 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 100)) }
+    await until(() => /[>$#]\s*$/.test(output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trimEnd()), 45_000)
     service.write(1, id, marker)
-    await until(() => output.includes('T_42'))
+    await until(() => output.includes('T_42'), 20_000)
+    // A line typed before the shell reads input can be dropped; send it once more.
+    if (!output.includes('T_42')) { service.write(1, id, marker); await until(() => output.includes('T_42'), 20_000) }
     expect(output).toContain('T_42')
     expect(output.toLowerCase()).toContain(dir.toLowerCase().split(/[\\/]/).pop()!)
-  }, 40_000)
+  }, 100_000)
 
   it('keeps terminals private to the window that opened them', () => {
     const id = service.open(1, dir, 80, 24, () => {}, () => {})

@@ -105,7 +105,8 @@ describe.skipIf(process.platform !== 'win32')('PATH saved after the app started'
   })
 })
 
-describe.skipIf(!findExecutable('go'))('go test results', { timeout: 120_000 }, () => {
+// A cold Go build cache on CI takes minutes before the first test runs.
+describe.skipIf(!findExecutable('go'))('go test results', { timeout: 300_000 }, () => {
   it('parses a real run', () => {
     const root = project({ ...go, 'main_test.go': 'package main\n\nimport "testing"\n\nfunc TestTotal(t *testing.T) { if total([]int{1}) != 1 { t.Fail() } }\n\nfunc TestBroken(t *testing.T) { t.Fatal("nope") }\n' })
     let out = ''
