@@ -1,8 +1,9 @@
+import './rail.css'
 import { useEffect, useRef, useState } from 'react'
 import { RichText } from './RichText'
 import { guard, useStore } from '../store'
-import { useAttachments, useVoice } from './Attachments'
-import { IconSend } from '../icons'
+import { useVoice } from './Attachments'
+import AI_Prompt, { type PromptModel } from './kokonutui/ai-prompt'
 
 interface AdvisorMsg {
   role: 'user' | 'assistant'
@@ -19,9 +20,7 @@ export function SideChat({ onClose }: { onClose: () => void }) {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const [msgs, setMsgs] = useState<AdvisorMsg[]>([])
-  const [draft, setDraft] = useState('')
-  const attach = useAttachments(project?.id)
-  const mic = useVoice((text) => setDraft((d) => (d ? `${d} ${text}` : text)))
+  const mic = useVoice((text) => setMsgs((m) => [...m, { role: 'user', text, time: Date.now() }]))
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
 
@@ -29,21 +28,35 @@ export function SideChat({ onClose }: { onClose: () => void }) {
     end.current?.scrollIntoView({ block: 'end' })
   }, [msgs.length, busy])
 
-  const send = async (text: string) => {
+  const send = async (text: string, images: string[] = []) => {
     const t = text.trim()
     if (!t || busy || !project) return
     const userMsg: AdvisorMsg = { role: 'user', text: t, time: Date.now() }
     setMsgs((m) => [...m, userMsg])
-    setDraft('')
     setBusy(true)
     const history = msgs.slice(-12).map((m) => ({ role: m.role, text: m.text }))
-    const images = attach.paths
-    attach.clear()
     const res = await guard(() => window.ventriee.chatAdvisor({ projectId: project.id, text: t, history, images }))
     setBusy(false)
     if (res) {
       setMsgs((m) => [...m, { role: 'assistant', text: res.reply, model: res.model, time: Date.now() }])
     }
+  }
+
+  const models: PromptModel[] = snapshot.models
+    .filter((m) => m.configured || m.note)
+    .map((m) => ({ name: m.model.split('/').pop() ?? m.model, description: m.providerLabel }))
+  const defaultModel = models.find((m) => m.name === snapshot.settings.plannerModel.split('/').pop())?.name ?? models[0]?.name
+
+  const handleSubmit = async (value: string, _model: string, opts: { files: File[] }) => {
+    if (!project) return
+    const images: string[] = []
+    for (const f of opts.files) {
+      const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png'
+      const buf = await f.arrayBuffer()
+      const p = await guard(() => window.ventriee.attachmentSave(project.id, f.name.includes('.') ? f.name : `image.${ext}`, new Uint8Array(buf)))
+      if (p) images.push(p)
+    }
+    void send(value, images)
   }
 
   const copyLast = () => {
@@ -95,30 +108,14 @@ export function SideChat({ onClose }: { onClose: () => void }) {
             Copy last reply
           </button>
         ) : null}
-        {attach.strip}
-        <div className="sidechat-box">
-          <textarea
-            className="sidechat-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void send(draft)
-              }
-            }}
-            placeholder="Ask anything: what next, ideas, how something works…"
-            aria-label="Advisor message"
-            rows={2}
-            {...attach.handlers}
-          />
-          <div className="sidechat-box-foot">
-            {attach.button}{mic}
-            <button className="btn primary" data-fx="send" onClick={() => void send(draft)} disabled={!draft.trim() || busy || !project}>
-              <IconSend /> Send
-            </button>
-          </div>
-        </div>
+        <AI_Prompt
+          models={models}
+          defaultModel={defaultModel}
+          headerText=""
+          placeholder="Ask anything: what next, ideas, how something works…"
+          onSubmit={handleSubmit}
+        />
+        {mic}
       </div>
     </aside>
   )

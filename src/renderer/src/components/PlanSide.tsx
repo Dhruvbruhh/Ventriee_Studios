@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { IconFolder } from '../icons'
+import AIToolCalls from './kokonutui/ai-tool-calls'
+import type { ToolCallItem } from './kokonutui/ai-tool-calls'
 
 /** Where this session's work happens: folder, Git branch and engines. */
 export function EnvironmentSection() {
@@ -29,13 +31,19 @@ export function EnvironmentSection() {
 export function BackgroundSection() {
   const snapshot = useStore((s) => s.snapshot)!
   const busy = snapshot.agents.filter((a) => a.status === 'working')
+  const calls: ToolCallItem[] = busy.map((agent) => {
+    const task = snapshot.tasks.find((t) => t.id === agent.currentTaskId)
+    return {
+      id: agent.id,
+      tool: agent.role,
+      running: `${agent.name} working`,
+      done: `${agent.name} finished`,
+      detail: task?.title,
+      state: 'input-available'
+    }
+  })
   return <section className="side-section" aria-label="Background tasks">
     <h3>Background tasks</h3>
-    {busy.length ? busy.map((agent) => {
-      const task = snapshot.tasks.find((t) => t.id === agent.currentTaskId)
-      return <button key={agent.id} className="env-row" onClick={() => { useStore.getState().setWorkspace('office'); useStore.getState().select(agent.id) }} title="Open in the Office">
-        <span className="side-live" aria-hidden /><span className="truncate"><b>{agent.name}</b> {task ? `· ${task.title}` : ''}</span>
-      </button>
-    }) : <p className="env-empty">Nothing running. Assign a prompt to start the team.</p>}
+    {calls.length ? <AIToolCalls calls={calls} /> : <p className="env-empty">Nothing running. Assign a prompt to start the team.</p>}
   </section>
 }

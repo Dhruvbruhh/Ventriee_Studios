@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../shell'
 import { guard, useStore } from '../store'
+import AIConnect from '../components/kokonutui/ai-connect'
 import type { PluginAgentTemplate, PluginInfo, RegistryServer } from '../../../shared/types'
 
 const FEATURED = ['GitHub', 'GitLab', 'Filesystem', 'PostgreSQL', 'Supabase', 'Figma', 'Slack', 'Notion', 'Linear', 'Playwright', 'Docker']
@@ -143,14 +144,28 @@ function Plugins() {
     </div>
     <p className="hint">A plugin is a folder with a <code>ventriee-plugin.json</code>. Plugins only declare things: Ventriee never runs code from them, so they cannot read your files or keys.</p>
 
-    {preview ? <div className="mk-dialog" role="dialog" aria-label={`Install ${preview.name}`}>
-      <h3>{preview.name} {preview.version}{preview.installed ? <span className="dim"> (installed: {preview.installed})</span> : null}</h3>
-      {preview.description ? <p>{preview.description}</p> : null}
-      <div className="section-label">It will</div>
-      <ul className="mk-list">{preview.permissions.map((p) => <li key={p}>{p}</li>)}</ul>
-      {preview.errors.length ? <><div className="section-label">Problems</div><ul className="mk-list bad">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul></> : null}
-      <div className="flex gap-8"><button className="btn primary" onClick={() => void install()}>{preview.installed ? 'Update' : 'Install'}</button><button className="btn" onClick={cancel}>Cancel</button></div>
-    </div> : null}
+    {preview ? <>
+      <AIConnect
+        className="space-below max-w-none"
+        agent="Ventriee"
+        app={preview.name}
+        reason={`to install this plugin at v${preview.version}. It is switched off until you review it.`}
+        scopes={preview.permissions.map((p) => ({ label: p }))}
+        running={`Installing ${preview.name}`}
+        done={`Installed ${preview.name}`}
+        status="needs-access"
+        onConnect={install}
+        onSkip={cancel}
+      />
+      <div className="mk-dialog" role="dialog" aria-label={`Install ${preview.name}`}>
+        <h3>{preview.name} {preview.version}{preview.installed ? <span className="dim"> (installed: {preview.installed})</span> : null}</h3>
+        {preview.description ? <p>{preview.description}</p> : null}
+        <div className="section-label">It will</div>
+        <ul className="mk-list">{preview.permissions.map((p) => <li key={p}>{p}</li>)}</ul>
+        {preview.errors.length ? <><div className="section-label">Problems</div><ul className="mk-list bad">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul></> : null}
+        <div className="flex gap-8"><button className="btn primary" onClick={() => void install()}>{preview.installed ? 'Update' : 'Install'}</button><button className="btn" onClick={cancel}>Cancel</button></div>
+      </div>
+    </> : null}
 
     {!list.length ? <p className="settings-empty">No plugins installed.</p> : list.map((p) => (
       <article key={p.id} className="mk-card wide">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../shell'
 import { guard } from '../store'
+import MetricCard from '../components/kokonutui/metric-card'
 import type { AnalyticsOverview } from '../../../shared/types'
 
 type Range = '7d' | '30d' | '90d' | 'all'
@@ -97,11 +98,16 @@ export function AnalyticsPanel({ onClose }: { onClose: () => void }) {
           {data.daily.length > 1 ? (
             <div className="analytics-section">
               <div className="section-label">Daily cost</div>
-              <SparkBar values={data.daily.map((d) => d.costUsd)} />
-              <div className="spark-labels">
-                <span className="dim">{data.daily[0]?.date}</span>
-                <span className="dim">{data.daily[data.daily.length - 1]?.date}</span>
-              </div>
+              <MetricCard
+                label="Daily cost"
+                segments={['Cost']}
+                data={data.daily.map((d) => ({ date: d.date, parts: [d.costUsd] }))}
+                periods={[7, 30]}
+                defaultPeriod={Math.min(30, Math.max(7, data.daily.length))}
+                format="currency"
+                currency="USD"
+                className="w-full max-w-none"
+              />
             </div>
           ) : null}
 

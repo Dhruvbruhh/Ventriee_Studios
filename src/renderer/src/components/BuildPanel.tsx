@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconCheck, IconCopy, IconRefresh, IconSpark } from '../icons'
+import SmoothTab from './kokonutui/smooth-tab'
 import { plannerModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { AssignDialog, RecentAssignments } from './AssignDialog'
@@ -161,25 +162,27 @@ function PromptPanel({
       </div>
 
       {prompts.length > 1 ? (
-        <div className="prompt-versions" role="tablist" aria-label="Prompt versions">
-          {prompts.map((p) => (
-            <button
-              key={p.id}
-              className={`ver${p.id === active.id ? ' on' : ''}`}
-              onClick={() => onSelect(p.id)}
-              role="tab"
-              aria-selected={p.id === active.id}
-              title={`${p.source} · ${new Date(p.createdAt).toLocaleTimeString()}`}
-            >
-              v{p.version}
-            </button>
-          ))}
-          {original && active.parentId ? (
-            <button className={`ver ver-compare${compare ? ' on' : ''}`} onClick={() => setCompare((v) => !v)}>
-              {compare ? 'Editing' : 'Compare'}
-            </button>
-          ) : null}
-        </div>
+        <SmoothTab
+          label="Prompt versions"
+          value={active.id}
+          onChange={(id) => onSelect(id)}
+          items={prompts.map((p) => ({
+            id: p.id,
+            title: `v${p.version}`,
+            content: (
+              <div>
+                <div className="flex gap-8 items-center">
+                  <span className={`badge${p.source === 'enhanced' ? ' ok' : p.source === 'generated' ? ' accent' : ''}`}>v{p.version} {p.source}</span>
+                  <span className="dim text-xs">{new Date(p.createdAt).toLocaleString()}</span>
+                  {original && p.id === active.id && active.parentId ? (
+                    <button className="btn tiny" onClick={() => setCompare((v) => !v)}>{compare ? 'Editing' : 'Compare'}</button>
+                  ) : null}
+                </div>
+                <p className="dim text-sm lh-relaxed">{p.body.slice(0, 200)}{p.body.length > 200 ? '…' : ''}</p>
+              </div>
+            )
+          }))}
+        />
       ) : null}
 
       {compare && original ? (

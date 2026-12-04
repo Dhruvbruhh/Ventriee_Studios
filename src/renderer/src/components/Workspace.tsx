@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconChevron, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
+import { IconCheck, IconEdit, IconFlow, IconPlus, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
 import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
-import { useAutoGrow } from '../shell'
+import { Preview } from './Preview'
+import './studio.css'
 import { useAttachments, useVoice } from './Attachments'
+import { AIAutocomplete } from './kokonutui/ai-autocomplete'
+import { FileText, LoaderCircle } from 'lucide-react'
+import AITextLoading from './kokonutui/ai-text-loading'
 import { useAutopilot } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
 import type { ChatMessage, ChatTemplate } from '../../../shared/types'
@@ -86,7 +90,7 @@ export function Workspace() {
   const startEdit = (m: ChatMessage) => {
     setEditingId(m.id)
     useStore.getState().setChatDraft(m.content)
-    document.getElementById('owner-input')?.focus()
+    document.getElementById('owner-input')?.querySelector('textarea')?.focus()
   }
   const cancelEdit = () => {
     setEditingId(null)
@@ -120,7 +124,7 @@ export function Workspace() {
 
   if (!project) {
     return (
-      <div className="plan">
+      <div className="studio">
         <div className="plan-empty">
           <h2>No project open</h2>
           <p className="dim">Create or pick a project, then describe what you want to build.</p>
@@ -130,51 +134,100 @@ export function Workspace() {
   }
 
   const linkedClient = project.clientId ? (snapshot.clients ?? []).find((c) => c.id === project.clientId) : null
+  const teamAgents = snapshot.agents.filter((a) => a.projectId === project.id)
+  const sessions = snapshot.sessionIndex.filter((s) => s.projectId === project.id)
+  const currentSessionId = snapshot.conversation?.id
+  const agentDot = (status: string) => (status === 'working' ? 'work' : status === 'waiting' ? 'wait' : 'idle')
 
   return (
-    <div className={`plan${autopilot ? ' solo' : ''}`}>
-      <div className="plan-main">
-        <StageStrip
-          stage={stage}
-          autopilot={settings.autopilot !== false}
-          onGoOffice={() => useStore.getState().setWorkspace('office')}
-          onGoReview={() => {
-            useStore.getState().setWorkspace('office')
-            useStore.getState().setRailTab('plan')
-          }}
-        />
-        {/* Sessions are switched from the top-bar project switcher; this row only explains how to reach another one. */}
-        <div className="session-tabs">
-          {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
-          {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}
-          <button className="session-export" onClick={() => void guard(async () => { const p = await window.ventriee.chatExport(project.id); if (p) useStore.getState().notify('Transcript exported') })} title="Save this session as a Markdown transcript">
-            Export transcript
-          </button>
+    <div className={`studio${autopilot ? ' solo' : ''}`}>
+      <aside className="studio-team">
+        <div className="studio-col">
+          <h3 className="studio-heading">Team</h3>
+          {teamAgents.length ? (
+            <div className="team-list">
+              {teamAgents.map((a) => (
+                <div key={a.id} className="team-row">
+                  <span className={`team-dot ${agentDot(a.status)}`} aria-hidden />
+                  <div className="team-meta">
+                    <span className="team-name">{a.name}</span>
+                    <span className="team-role">{a.role}</span>
+                    {a.status === 'working' ? (() => { const t = snapshot.tasks.find((x) => x.agentId === a.id && x.status === 'running'); return t ? <span className="team-task">{t.title}</span> : null })() : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <p className="col-empty">No agents on this project yet.</p>}
         </div>
-        <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
-        {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
-        <ChatComposer
-          editing={Boolean(editingId)}
-          onCancelEdit={cancelEdit}
-          sending={sending}
-          send={send}
-          planner={planner}
-          templates={snapshot.chatTemplates}
-          onPick={savePlanner}
-          onAddProvider={() => setAdding(true)}
-          canCreate={chat.some((m) => m.role === 'owner' && m.content.trim())}
-          creating={creating}
-          createPrompt={createPrompt}
-        />
+        <div className="studio-col">
+          <div className="studio-heading-row">
+            <h3 className="studio-heading">Sessions</h3>
+            <button className="icon-btn sm" onClick={() => void guard(() => window.ventriee.chatSessionNew(project.id))} title="New session" aria-label="New session"><IconPlus width={12} height={12} /></button>
+          </div>
+          {sessions.length ? (
+            <div className="sess-list">
+              {sessions.map((s, i) => (
+                <button
+                  key={s.id}
+                  className={`sess-row${s.id === currentSessionId ? ' on' : ''}`}
+                  onClick={() => void guard(() => window.ventriee.chatSessionSelect(project.id, s.id))}
+                >
+                  {s.title || `Session ${i + 1}`}
+                </button>
+              ))}
+            </div>
+          ) : <p className="col-empty">No sessions yet. Start one to begin.</p>}
+        </div>
+      </aside>
+
+      <div className="studio-center">
+        <div className="plan-main">
+          <StageStrip
+            stage={stage}
+            autopilot={settings.autopilot !== false}
+            onGoOffice={() => useStore.getState().setWorkspace('office')}
+            onGoReview={() => {
+              useStore.getState().setWorkspace('office')
+              useStore.getState().setRailTab('plan')
+            }}
+          />
+          {/* Sessions are switched from the top-bar project switcher; this row only explains how to reach another one. */}
+          <div className="session-tabs">
+            {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
+            {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}
+            <button className="session-export" onClick={() => void guard(async () => { const p = await window.ventriee.chatExport(project.id); if (p) useStore.getState().notify('Transcript exported') })} title="Save this session as a Markdown transcript">
+              Export transcript
+            </button>
+          </div>
+          <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
+          <ChatComposer
+            editing={Boolean(editingId)}
+            onCancelEdit={cancelEdit}
+            sending={sending}
+            send={send}
+            planner={planner}
+            templates={snapshot.chatTemplates}
+            onPick={savePlanner}
+            onAddProvider={() => setAdding(true)}
+            canCreate={chat.some((m) => m.role === 'owner' && m.content.trim())}
+            creating={creating}
+            createPrompt={createPrompt}
+          />
+        </div>
+
+        {/* Autopilot turns one message into a build, so the planning column would only be noise.
+            Its three sections live on their own page instead (Components/BuildPanel). */}
+        {autopilot ? null : (
+          <aside className="plan-side">
+            <BuildPanel />
+          </aside>
+        )}
       </div>
 
-      {/* Autopilot turns one message into a build, so the planning column would only be noise.
-          Its three sections live on their own page instead (Components/BuildPanel). */}
-      {autopilot ? null : (
-        <aside className="plan-side">
-          <BuildPanel />
-        </aside>
-      )}
+      <aside className="studio-preview">
+        <Preview />
+      </aside>
 
       {adding ? <AddProviderDialog onClose={() => setAdding(false)} /> : null}
     </div>
@@ -314,8 +367,8 @@ function TemplatePicker({ templates, draft, onInsert }: {
 
   return (
     <div className="tpl" ref={box}>
-      <button className="btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Insert a saved template, or save the current draft as one">
-        Templates <IconChevron width={11} height={11} />
+      <button className={`icon-btn${open ? ' active' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Templates" title="Insert a saved template, or save the current draft as one">
+        <FileText />
       </button>
       {open ? (
         <div className="tpl-pop" role="menu" aria-label="Chat templates">
@@ -361,12 +414,9 @@ function ChatComposer({
 }) {
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
-  const ref = useRef<HTMLTextAreaElement>(null)
   const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
   const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
-
-  useAutoGrow(ref, draft, 190)
 
   return (
     <div className="chat-composer">
@@ -377,43 +427,50 @@ function ChatComposer({
         </div>
       ) : null}
       <div className="chat-box">
-        <textarea
+        <div
           id="owner-input"
-          ref={ref}
-          value={draft}
-          rows={1}
-          placeholder="Describe the idea, or answer the question above…"
-          onChange={(e) => setDraft(e.target.value)}
+          {...attach.handlers}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              submit()
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.target instanceof HTMLTextAreaElement && e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
               e.preventDefault()
               submit()
             }
           }}
-          aria-label="Message the planner"
-          {...attach.handlers}
-        />
+        >
+          <AIAutocomplete
+            value={draft}
+            onValueChange={setDraft}
+            placeholder="Describe the idea, or answer the question above…"
+            label="Message the planner"
+            className="max-h-[190px] overflow-y-auto"
+            suggest={(text) => {
+              const q = text.trim().toLowerCase()
+              if (!q.startsWith('/')) return null
+              const t = templates.find((tm) => tm.name.toLowerCase().includes(q.slice(1)))
+              return t ? t.content : null
+            }}
+          />
+        </div>
         {attach.strip}
         <div className="chat-box-foot">
           <ModelPicker value={planner} onPick={(o) => onPick(resolveModel(o, useStore.getState().snapshot!.providerConfigs))} onAddProvider={onAddProvider} compact />
           <span className="chat-hint"><span className="kbd">Enter</span> send · <span className="kbd">Shift</span>+<span className="kbd">Enter</span> newline</span>
-          <div className="ml-auto flex gap-8">
+          <div className="ml-auto chat-actions">
             <TemplatePicker
               templates={templates}
               draft={draft}
               onInsert={(content) => setDraft(draft ? `${draft}\n\n${content}` : content)}
             />
             {attach.button}{mic}
-            <button className="btn" onClick={createPrompt} disabled={!canCreate || creating} title="Turn the conversation into a structured development prompt">
-              <IconSpark width={12} height={12} /> {creating ? 'Writing…' : 'Create prompt'}
+            <button className="icon-btn" onClick={createPrompt} disabled={!canCreate || creating} aria-label={creating ? 'Writing the prompt' : 'Create prompt'} title="Create prompt: turn the conversation into a structured development prompt">
+              {creating ? <LoaderCircle className="animate-spin" /> : <IconSpark />}
             </button>
-            <button className="btn primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
-              <IconSend width={12} height={12} /> {sending ? 'Thinking…' : editing ? 'Resend' : 'Send'}
+            <button className="btn tiny primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
+              {sending ? (
+                <AITextLoading texts={['Thinking…']} label="Working" className="!text-xs !font-medium !text-white" />
+              ) : (
+                <><IconSend width={12} height={12} /> {editing ? 'Resend' : 'Send'}</>
+              )}
             </button>
           </div>
         </div>

@@ -1,5 +1,6 @@
-import { IconCheck, IconSpark } from '../icons'
+import { IconSpark } from '../icons'
 import { QuestionsForm } from './Clarify'
+import { StatusIsland, type IslandTask } from './kokonutui/status-island'
 import type { AutopilotView, Clarification } from '../../../shared/types'
 
 /** One calm line for a run that needs no decision, and a questions panel only when it does. */
@@ -12,11 +13,12 @@ export function AutopilotStatus({ view, onAnswer, onDismiss }: {
 
   if (view.reason !== 'questions') {
     const failed = view.reason === 'error'
-    return (
-      <p className={`autopilot-line${failed ? ' autopilot-line-error' : ''}`} role={failed ? 'alert' : 'status'}>
-        <IconCheck width={13} height={13} aria-hidden /> {view.line}
-      </p>
-    )
+    const task: IslandTask = {
+      id: view.brief || 'autopilot',
+      label: view.line,
+      status: failed ? 'error' : 'done'
+    }
+    return <StatusIsland tasks={[task]} />
   }
 
   return (

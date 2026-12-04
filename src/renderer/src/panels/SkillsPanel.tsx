@@ -1,6 +1,7 @@
 ﻿import { useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
+import AISchedule from '../components/kokonutui/ai-schedule'
 import { IconClock, IconEdit, IconExternal, IconPlus, IconRefresh, IconSearch, IconTrash } from '../icons'
 import type { SkillScanReport } from '../../../shared/types'
 
@@ -346,6 +347,34 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
         </div>
       </form>
 
+      {snapshot.automations.length ? (
+        <AISchedule
+          className="space-below max-w-none"
+          prompt={`${snapshot.automations.length} automation${snapshot.automations.length === 1 ? '' : 's'} on a schedule`}
+          message="This is when each one runs next."
+          title="Automation run"
+          duration="recurring"
+          confirmation={(slot) => `${slot.note} · repeats on that schedule.`}
+          with={{ name: 'the scheduler', initials: 'S' }}
+          me={{ name: 'You', initials: 'Y' }}
+          slots={snapshot.automations.map((a) => {
+            const d = a.nextRunAt ? new Date(a.nextRunAt) : new Date(Date.now() + 60000)
+            const startH = d.getHours() + d.getMinutes() / 60
+            return {
+              id: a.id,
+              weekday: d.toLocaleDateString([], { weekday: 'short' }),
+              month: d.toLocaleDateString([], { month: 'short' }),
+              day: d.getDate(),
+              time: `every ${a.intervalMinutes} min`,
+              at: [startH, Math.min(18, startH + a.intervalMinutes / 60)],
+              you: [],
+              them: [],
+              note: a.enabled ? 'enabled' : 'paused'
+            }
+          })}
+          onBook={() => Promise.resolve()}
+        />
+      ) : null}
       <div className="section-label">Scheduled <span className="faint">{snapshot.automations.length}</span></div>
       {snapshot.automations.length ? (
         <div className="item-list">

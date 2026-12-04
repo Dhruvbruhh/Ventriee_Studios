@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../shell'
 import { guard, useStore, cleanError } from '../store'
+import AICodeRun from '../components/kokonutui/ai-code-run'
 import type { RunSummary, UsageRow } from '../../../shared/types'
 
 type Change = { path: string; status: 'added' | 'modified' | 'deleted' }
@@ -73,6 +74,21 @@ export function RunsPanel({ onClose }: { onClose: () => void }) {
             <span className="run-stats">{run.sessions} {run.sessions === 1 ? 'session' : 'sessions'}<i />{tokens(run.inputTokens + run.outputTokens)} tokens<i />{money(run)}{run.endedAt ? <><i />{time((run.endedAt - run.startedAt) / 1000)}</> : null}</span>
           </button>
           {open === run.jobId ? <div className="run-body">
+            <AICodeRun
+              className="space-below max-w-none"
+              prompt={`${run.sessions} ${run.sessions === 1 ? 'session' : 'sessions'} · ${run.byAgent.length} ${run.byAgent.length === 1 ? 'worker' : 'workers'}`}
+              message={`This run ${run.status}.`}
+              filename={`${run.jobId.slice(0, 8)}.log`}
+              code={[
+                `# ${runTitle(run.instruction)}`,
+                '',
+                ...run.byModel.map((m) => `${m.name}: ${m.sessions} sessions, ${tokens(m.inputTokens + m.outputTokens)} tokens`)
+              ].join('\n')}
+              stdout={`${money(run)} · ${tokens(run.inputTokens + run.outputTokens)} tokens`}
+              status={run.status === 'running' ? 'running' : run.status === 'failed' ? 'error' : 'done'}
+              bars={run.byAgent.map((a) => ({ label: a.name.slice(0, 6), value: a.sessions }))}
+              duration={run.endedAt ? Math.max(0.1, (run.endedAt - run.startedAt) / 1000) : undefined}
+            />
             {run.byModel.length ? <><Usage title="By model" rows={run.byModel} /><Usage title="By worker" rows={run.byAgent} /></> : <p className="hint">No worker sessions recorded for this run.</p>}
             <div className="run-undo">
               {!run.checkpoint ? <p className="hint">No checkpoint for this run (it started before checkpoints existed, or saving one failed; the Activity log says why), so it cannot be undone here.</p>

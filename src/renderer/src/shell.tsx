@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useStore } from './store'
 import { IconCheck, IconClose } from './icons'
 import { guard } from './store'
 import { notice } from './fx'
+import NotificationStack from './components/kokonutui/notification-stack'
 import { SEVERITY_ORDER } from '../../shared/security'
 import type { CostForecastView, Task } from '../../shared/types'
+
+/** True where a Modal is the app's current page: it then renders full-page with a header instead of as a dialog. */
+export const PageMode = createContext(false)
 
 export function Modal({
   title,
@@ -35,6 +39,31 @@ export function Modal({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const page = useContext(PageMode)
+  if (page) {
+    // Dialogs opened from inside a page stay dialogs.
+    return (
+      <PageMode.Provider value={false}>
+        <section className={`page${nav ? ' with-nav' : ''}`} aria-label={title}>
+          <header className="page-head">
+            <div className="grow">
+              <h1 className="page-title">{title}</h1>
+              {subtitle ? <p className="page-sub">{subtitle}</p> : null}
+            </div>
+            <div className="modal-actions">
+              {actions}
+              <button className="icon-btn" onClick={onClose} aria-label="Close page" title="Close (Esc)">
+                <IconClose />
+              </button>
+            </div>
+          </header>
+          {tabs}
+          {nav ? <div className="modal-split">{nav}<div className="modal-body page-body">{children}</div></div> : <div className="modal-body page-body">{children}</div>}
+        </section>
+      </PageMode.Provider>
+    )
+  }
 
   return (
     <div className="scrim" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -175,13 +204,21 @@ export function FindingCard({
 
 export function Toast() {
   const toast = useStore((s) => s.toast)
+  const toasts = useStore((s) => s.toasts)
   const dismiss = useStore((s) => s.dismissToast)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { if (toast) notice(box.current, toast.kind === 'error') }, [toast])
-  if (!toast) return null
+  // The live toast appears as the top (newest) entry in the stack; the rest are its recent history.
+  const recent = toasts.slice(0, 4).reverse().map((t, i) => ({
+    id: `${t.at}-${i}`,
+    app: t.kind === 'error' ? 'Ventriee error' : 'Ventriee',
+    title: t.text.split('\n')[0],
+    body: t.text,
+    time: new Date(t.at).toLocaleTimeString()
+  }))
   return (
-    <div ref={box} className={`toast${toast.kind === 'error' ? ' error' : ''}`} role="status" onClick={dismiss}>
-      <span>{toast.text}</span>
+    <div ref={box} className="toast" role="status">
+      {recent.length ? <NotificationStack notifications={recent} className="!max-w-xs" onDismiss={dismiss} /> : null}
     </div>
   )
 }
