@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { resetPassword, signIn } from '../lib/api'
 import { surface } from '../lib/surface'
-import BackgroundPaths from '../components/kokonut/background-paths'
+import { SkyGradient } from '../components/studio/SkyGradient'
+import { MatrixRain } from '../components/studio/MatrixRain'
 import { LiquidGlassCard } from '../components/kokonut/liquid-glass-card'
-import GradientButton from '../components/kokonut/gradient-button'
 
 /** Email + password sign-in against the same Supabase users as the desktop app. */
 export function SignIn() {
@@ -35,49 +35,43 @@ export function SignIn() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#09070f] text-white">
-      {/* Animated violet line field + glow behind everything. */}
-      <div className="absolute inset-0" aria-hidden="true">
-        <BackgroundPaths count={34} angle={-7} className="absolute inset-0 bg-transparent text-[#8b5cf6]">{null}</BackgroundPaths>
-        <div className="absolute inset-0 bg-[radial-gradient(760px_560px_at_50%_-5%,rgba(139,92,246,0.28),transparent_62%)]" />
-      </div>
+    <div className="studio-auth relative min-h-screen overflow-hidden">
+      {/* Same blossom sky + matrix rain as the desktop app's sign-in. */}
+      <SkyGradient />
+      <MatrixRain />
 
-      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-5xl items-center gap-12 px-6 py-16 lg:grid-cols-2">
-        {/* Left column: brand + message */}
-        <div className="max-w-md">
-          <div className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="Ventriee" className="h-8 w-8 rounded-lg" />
-            <span className="text-lg font-bold tracking-tight">Ventriee</span>
+      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-[1fr_440px]">
+        <div className="max-w-xl">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="Ventriee" className="auth-mark h-11 w-11 rounded-xl" />
+            <span className="text-lg font-semibold tracking-tight">Ventriee</span>
           </div>
-          <h1 className="mt-6 text-5xl font-bold leading-[1.02] tracking-tight lg:text-7xl">
+          <h1 className="mt-16 text-5xl font-semibold leading-[1.05] tracking-[-0.05em] lg:text-[66px]">
             Ideas become
             <br />
-            <span className="bg-gradient-to-r from-[#a78bfa] to-[#8b5cf6] bg-clip-text text-transparent">
-              real work.
-            </span>
+            <span className="auth-accent">real work.</span>
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-white/70">
+          <p className="auth-lede mt-6 max-w-md text-[15px] leading-[1.8]">
             Plan your next project, bring your agents together, and build in a
             workspace on your computer.
           </p>
-          <p className="mt-8 text-xs text-white/40">
+          <p className="auth-note mt-16 max-w-sm text-xs leading-relaxed">
             Your project files stay on this device. Supabase manages sign-in.
           </p>
         </div>
 
-        {/* Right column: glass card */}
-        <LiquidGlassCard glassEffect className="w-full max-w-md justify-self-center bg-white/[0.04] p-7 backdrop-blur-xl sm:p-8">
+        <LiquidGlassCard className="auth-card w-full rounded-[24px] p-8">
           <div className="mb-6">
-            <h2 className="text-xl font-semibold tracking-tight">Sign in to your studio</h2>
-            <p className="mt-1 text-sm text-white/50">{subtitle}</p>
+            <h2 className="text-[23px] font-semibold tracking-[-0.03em]">Sign in to your studio</h2>
+            <p className="auth-note mt-1 text-sm">{subtitle}</p>
           </div>
 
-          <form onSubmit={submit} className="flex flex-col gap-4">
+          <form onSubmit={submit} className="flex flex-col gap-3.5">
             {sent ? (
-              <p className="text-sm text-white/70">
+              <p className="auth-lede text-sm leading-relaxed">
                 If that email has an account, a reset link is on its way. Check your inbox,
                 then{' '}
-                <button type="button" className="font-medium text-[#a78bfa] underline underline-offset-2" onClick={() => { setMode('signin'); setSent(false) }}>
+                <button type="button" className="auth-link font-medium underline underline-offset-2" onClick={() => { setMode('signin'); setSent(false) }}>
                   sign in
                 </button>
                 .
@@ -85,61 +79,42 @@ export function SignIn() {
             ) : (
               <>
                 {error && (
-                  <div className="rounded-lg bg-rose-500/15 px-3.5 py-2.5 text-sm text-rose-300">
+                  <div role="alert" className="auth-alert rounded-xl px-3.5 py-2.5 text-sm">
                     {error}
                   </div>
                 )}
 
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-medium text-white/60">Email</span>
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    required
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@studio.com"
-                    className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition focus:border-[#8b5cf6] focus:ring-2 focus:ring-[#8b5cf6]/30"
-                  />
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
+                  Email
+                  <input type="email" autoComplete="email" value={email} required onChange={(e) => setEmail(e.target.value)} className="auth-field rounded-xl px-4 py-2.5 text-sm outline-none transition" />
                 </label>
 
                 {mode === 'signin' && (
-                  <label className="flex flex-col gap-1.5 text-sm">
-                    <span className="font-medium text-white/60">Password</span>
-                    <input
-                      type="password"
-                      autoComplete="current-password"
-                      value={password}
-                      required
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition focus:border-[#8b5cf6] focus:ring-2 focus:ring-[#8b5cf6]/30"
-                    />
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Password
+                    <input type="password" autoComplete="current-password" value={password} required onChange={(e) => setPassword(e.target.value)} className="auth-field rounded-xl px-4 py-2.5 text-sm outline-none transition" />
                   </label>
                 )}
 
-                <GradientButton type="submit" variant="purple" label={busy ? 'Signing in…' : 'Sign in'} disabled={busy} className="w-full rounded-full">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="auth-primary mt-1 w-full rounded-full px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60"
+                >
                   {busy ? (mode === 'forgot' ? 'Sending…' : 'Signing in…') : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
-                </GradientButton>
+                </button>
+
+                {mode === 'forgot' ? (
+                  <button type="button" className="auth-pill w-full rounded-full px-4 py-2 text-sm font-medium transition" onClick={() => { setMode('signin'); setError(null) }}>Back to sign in</button>
+                ) : (
+                  <button type="button" className="auth-pill w-full rounded-full px-4 py-2 text-sm font-medium transition" onClick={() => { setMode('forgot'); setError(null) }}>Forgot password?</button>
+                )}
               </>
             )}
           </form>
 
-          {!sent && (
-            <div className="mt-6 text-center text-xs text-white/40">
-              {mode === 'forgot' ? (
-                <button type="button" className="font-medium text-[#a78bfa] underline underline-offset-2" onClick={() => { setMode('signin'); setError(null) }}>
-                  Back to sign in
-                </button>
-              ) : (
-                <>
-                  <button type="button" className="font-medium text-[#a78bfa] underline underline-offset-2" onClick={() => { setMode('forgot'); setError(null) }}>
-                    Forgot password?
-                  </button>
-                  {' · '}Same account as the Ventriee desktop app.
-                </>
-              )}
-            </div>
+          {!sent && mode === 'signin' && (
+            <p className="auth-note mt-5 text-center text-xs">Same account as the Ventriee desktop app.</p>
           )}
         </LiquidGlassCard>
       </div>
