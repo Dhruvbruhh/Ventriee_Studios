@@ -515,3 +515,10 @@ section[id], header[id] { scroll-margin-top: 110px; }
 .glow:hover::before { opacity: 1; }
 .glow:hover { transform: translateY(-3px); border-color: var(--border-strong); }
 @media (prefers-reduced-motion: reduce) { .glow, .glow:hover { transform: none; } }
+
+/* Desktop app's sign-in sky (components/studio/SkyGradient + MatrixRain) */
+.sky-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.sky-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sky-grain { position: absolute; inset: 0; background-size: 256px 256px; image-rendering: pixelated; mix-blend-mode: overlay; }
+.matrix-rain { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; opacity: 0.7;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); }
