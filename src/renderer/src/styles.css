@@ -2691,3 +2691,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .btn { border-radius: 12px; }
 :root[data-theme="midnight"] .btn { border-radius: 999px; }
 
+
+/* Light and dark ends of the Tailwind palette (see tw.css). Per theme, so components never hard-code colour. */
+:root { --tone-light: var(--bg-raised); --tone-dark: var(--text); }
+:root[data-theme="dark"], :root[data-theme="midnight"] { --tone-light: var(--text); --tone-dark: var(--bg-deep); }
