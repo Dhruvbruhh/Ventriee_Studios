@@ -1,0 +1,184 @@
+/* Studio layout for the Chat workspace: Team | conversation+plan | live preview.
+   All selectors are scoped under .studio so they never leak into other workspaces. */
+
+.studio {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 360px;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Autopilot hides the planning column, but the Team/Sessions and preview columns stay. */
+.studio.solo .studio-center { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------------- left: Team + Sessions ---------------- */
+.studio-team {
+  border-right: 1px solid var(--line-soft);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+.studio-col { min-width: 0; }
+.studio-heading {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin: 0 0 10px;
+}
+.studio-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.studio-heading-row .studio-heading { margin-bottom: 0; }
+
+.team-list { display: flex; flex-direction: column; gap: 1px; }
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.team-row:hover { background: var(--panel-2); }
+.team-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex: none;
+  background: var(--line-strong);
+}
+.team-dot.work {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
+  animation: studio-pulse 1.6s ease-in-out infinite;
+}
+.team-dot.wait {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.team-meta { display: flex; flex-direction: column; min-width: 0; }
+.team-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-role {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.col-empty { font-size: 12px; color: var(--muted); margin: 0; padding: 2px 6px; }
+
+@keyframes studio-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .team-dot.work { animation: none; }
+}
+
+.sess-list { display: flex; flex-direction: column; gap: 2px; }
+.sess-row {
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.sess-row:hover { background: var(--panel-2); color: var(--text); }
+.sess-row.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent-line) 55%, transparent);
+}
+
+/* ---------------- center ---------------- */
+.studio-center {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.studio .plan-empty { grid-column: 1 / -1; align-self: center; }
+
+/* ---------------- right: live preview ---------------- */
+.studio-preview {
+  border-left: 1px solid var(--line-soft);
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.preview-slim {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+.preview-slim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  flex: none;
+  background: var(--line-strong);
+}
+.preview-slim-dot.ready { background: var(--ok); }
+.preview-slim-dot.starting { background: var(--accent); animation: studio-pulse 1.4s ease-in-out infinite; }
+.preview-slim-dot.error { background: var(--err); }
+.preview-slim-dot.external, .preview-slim-dot.manual { background: var(--warn); }
+.preview-slim-label { flex: 1; min-width: 0; }
+.studio-preview .preview { flex: 1; }
+
+/* ---------------- message restyle ---------------- */
+.studio .msg.owner .msg-body {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent-line) 45%, transparent);
+  border-radius: 14px;
+}
+.studio .msg:not(.owner) .msg-body:not(.typing) {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.studio .rt-pre {
+  background: var(--bg-deep);
+  border-color: var(--line);
+}
+.studio .chat-composer {
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ---------------- responsive: drop columns, not behaviour ---------------- */
+@media (max-width: 1279px) {
+  .studio { grid-template-columns: 220px minmax(0, 1fr); }
+  .studio-preview { display: none; }
+}
+@media (max-width: 999px) {
+  .studio { grid-template-columns: minmax(0, 1fr); }
+  .studio-team { display: none; }
+}
+.studio .team-role { display: inline-block; width: fit-content; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 10.5px; line-height: 17px; color: var(--muted); }
+.studio .team-task { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--faint); }

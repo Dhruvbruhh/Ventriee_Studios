@@ -1,0 +1,40 @@
+/* Dashboard restyle: mission-control sections in graphite cards. Scoped to .dash. */
+
+/* Progress card reads as a graphite card, not glass. */
+.dash .dash-progress { background: var(--surface-1); border-color: var(--line); box-shadow: none; backdrop-filter: none; }
+.dash .dash-progress::before { display: none; }
+
+/* Section wrapper: big tight title + muted one-liner. */
+.dash .dash-section { display: grid; gap: var(--s-3); }
+.dash .dash-section-head { display: grid; gap: 2px; }
+.dash .dash-section-head h2 { font: 650 var(--fs-lg)/1.1 var(--display); letter-spacing: -0.02em; }
+.dash .dash-section-head p { color: var(--muted); font-size: var(--fs-sm); }
+
+/* What it builds: three graphite bento cards. */
+.dash .dash-bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+.dash .dash-card { min-width: 0; border: 1px solid var(--line-soft); border-radius: var(--radius-lg); background: var(--surface-1); padding: var(--s-4); }
+.dash .dash-card h3 { font: 600 var(--fs-md) var(--display); margin-bottom: var(--s-2); }
+.dash .dash-card .dash-quote { font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.5; margin-top: 6px; overflow-wrap: anywhere; }
+.dash .dash-quote span { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.dash .dash-quote.owner span { color: var(--accent); }
+.dash .dash-muted { color: var(--muted); font-size: var(--fs-sm); margin-top: 6px; }
+.dash .dash-local-path { font: var(--fs-sm) var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+
+/* Agent role chips with live status dots. */
+.dash .dash-roles { display: flex; flex-wrap: wrap; gap: 8px; }
+.dash .dash-roles li { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); font-size: var(--fs-sm); font-weight: 550; }
+.dash .dash-roles .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--faint); flex: none; }
+.dash .dash-roles .dot.working, .dash .dash-roles .dot.waiting, .dash .dash-roles .dot.paused { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.dash .dash-roles .dot.error { background: var(--err); }
+.dash .dash-roles .dot.offline { background: var(--line-strong); }
+.dash .dash-roles small { color: var(--muted); font-weight: 500; }
+
+/* Empty state for the agent-team section. */
+.dash .dash-empty-card { padding: var(--s-5); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); color: var(--muted); font-size: var(--fs-sm); }
+
+/* Agent-team lanes card: full width of the dashboard column, a graphite card like the rest. */
+.dash .dash-lanes { max-width: none; background: var(--surface-1); border: 1px solid var(--line-soft); box-shadow: none; }
+
+@media (max-width: 900px) {
+  .dash .dash-bento { grid-template-columns: 1fr; }
+}

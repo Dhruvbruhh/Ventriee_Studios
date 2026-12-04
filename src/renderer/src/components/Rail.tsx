@@ -1,3 +1,4 @@
+import './rail.css'
 import { useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { TaskApproval } from '../shell'

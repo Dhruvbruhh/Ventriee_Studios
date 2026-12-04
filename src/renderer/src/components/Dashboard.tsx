@@ -1,8 +1,10 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { guard, useStore } from '../store'
 import { IconCoins, IconExternal, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
-import type { Agent, Snapshot, Task, TaskStatus } from '../../../shared/types'
+import type { Agent, RunEvent, Snapshot, Task, TaskStatus } from '../../../shared/types'
+import AIAgentLanes, { type AgentLane, type ToolKind } from './kokonutui/ai-agent-lanes'
 import ActivityTerrain from './kokonutui/activity-terrain'
+import './dashboard.css'
 import WidgetGrid, { type WidgetGridItem } from './kokonutui/bento-grid'
 import DynamicText from './kokonutui/dynamic-text'
 import SplitFlapText from './kokonutui/split-flap-text'
@@ -27,6 +29,51 @@ function ago(ts: number) {
 
 const who = (agent: Agent | undefined) => ({ ['--who' as string]: agent?.color ?? 'var(--faint)' }) as CSSProperties
 
+/** The latest burst of activity as [start, end] epoch ms: walk back from the newest event
+ *  until a quiet gap of RUN_GAP_MS. End is now while running, else the last event. */
+const RUN_GAP_MS = 20 * 60 * 1000
+function runWindow(events: RunEvent[], projectId: string, running: boolean): { start: number; end: number } {
+  const times = events.filter((e) => e.projectId === projectId && e.agentId).map((e) => e.createdAt).sort((x, y) => x - y)
+  if (!times.length) return { start: Date.now(), end: Date.now() }
+  let i = times.length - 1
+  while (i > 0 && times[i] - times[i - 1] < RUN_GAP_MS) i--
+  const start = times[i]
+  const end = running ? Math.max(times[times.length - 1], Date.now()) : times[times.length - 1]
+  return { start, end: Math.max(end, start + 1000) }
+}
+
+/** Conservative event-type -> tool mapping; unknown falls back to 'think'. */
+const TOOL_KIND: Record<string, ToolKind> = { plan: 'think', task: 'write', review: 'read' }
+const kindOf = (t: string): ToolKind => TOOL_KIND[t] ?? 'think'
+
+/** One lane per agent that has events in the active project's window, earliest first step = lead. */
+function buildLanes(snapshot: Snapshot, projectId: string, start: number, end: number): AgentLane[] {
+  const byAgent = new Map<string, RunEvent[]>()
+  for (const e of snapshot.events) {
+    if (!e.agentId || e.projectId !== projectId || e.createdAt < start) continue
+    const list = byAgent.get(e.agentId) ?? []
+    list.push(e)
+    byAgent.set(e.agentId, list)
+  }
+  const nameOf = (id: string) => snapshot.agents.find((a) => a.id === id)?.name ?? id.slice(0, 8)
+  const dur = (end - start) / 1000
+  return [...byAgent.entries()].map(([agentId, evs]) => {
+    evs.sort((a, b) => a.createdAt - b.createdAt)
+    const steps = evs.map((ev, i) => {
+      const s = (ev.createdAt - start) / 1000
+      const next = evs[i + 1]
+      const e = next ? Math.min((next.createdAt - start) / 1000, dur) : dur
+      return {
+        tool: kindOf(ev.type),
+        label: ev.message,
+        start: s,
+        end: Math.max(e, s + 0.1)
+      }
+    })
+    return { id: agentId, name: nameOf(agentId), steps }
+  }).sort((a, b) => (a.steps[0]?.start ?? Infinity) - (b.steps[0]?.start ?? Infinity))
+}
+
 function openWorker(agentId: string | null) {
   useStore.getState().setWorkspace('office')
   if (agentId) useStore.getState().select(agentId)
@@ -36,6 +83,18 @@ function openWorker(agentId: string | null) {
 export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+
+  // Live run timeline: rebuild lanes from events and tick a clock for `elapsed`.
+  const projectId = project?.id ?? ''
+  const run = useMemo(() => runWindow(snapshot.events, projectId, snapshot.running), [snapshot.events, projectId, snapshot.running])
+  const agentLanes = useMemo(() => buildLanes(snapshot, projectId, run.start, run.end), [snapshot, projectId, run])
+  const hasLanes = agentLanes.length > 0
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!snapshot.running || !hasLanes) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [snapshot.running, hasLanes])
 
   if (!project) {
     return <div className="dash"><div className="dash-empty">
@@ -56,6 +115,16 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
   const lanes = LANES.map((lane) => ({ ...lane, tasks: tasks.filter((t) => lane.statuses.includes(t.status)) }))
   const needs = lanes.find((l) => l.id === 'needs')!.tasks.length
   const headline = !tasks.length ? 'No tasks yet' : done === tasks.length ? 'Everything is done' : needs ? `${needs} ${needs === 1 ? 'task needs' : 'tasks need'} you` : working ? `${working} ${working === 1 ? 'worker is' : 'workers are'} on it` : 'Waiting for the next step'
+
+  const ownerMsg = [...snapshot.chat].reverse().find((m) => m.role === 'owner')
+  const plannerMsg = [...snapshot.chat].reverse().find((m) => m.role === 'assistant')
+  /** Markdown to one plain line for previews. */
+  const plain = (md: string) => md.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim()
+  const trim = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+  // A finished run sits at its last step's end so the timeline reads "Done in …", never "working".
+  const lastEnd = Math.max(0, ...agentLanes.flatMap((l) => l.steps.map((st) => st.end ?? 0)))
+  const elapsed = !hasLanes ? undefined : snapshot.running ? Math.min((now - run.start) / 1000, lastEnd) : lastEnd
+  const teamTask = ownerMsg ? plain(ownerMsg.content) : project.name
 
   const newSession = async () => {
     await guard(() => window.ventriee.chatSessionNew(project.id))
@@ -114,6 +183,45 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         <ul className="dash-legend">
           {lanes.map((l) => <li key={l.id}><span className={`dot tone-${l.tone}`} />{l.label}<b>{l.tasks.length}</b></li>)}
         </ul>
+      </section>
+
+      <section className="dash-section" aria-label="Your agent team">
+        <div className="dash-section-head">
+          <h2>Your agent team</h2>
+          <p>Who is on this project and what they did in the last run.</p>
+        </div>
+        {hasLanes ? (
+          <AIAgentLanes task={teamTask} lanes={agentLanes} elapsed={elapsed} className="dash-lanes" />
+        ) : (
+          <div className="dash-empty-card">No agent activity yet. Start a run from Chat.</div>
+        )}
+      </section>
+
+      <section className="dash-section" aria-label="What it builds">
+        <div className="dash-section-head">
+          <h2>What it builds</h2>
+          <p>The plan, the team, and where it runs.</p>
+        </div>
+        <div className="dash-bento">
+          <div className="dash-card">
+            <h3>Plan in chat</h3>
+            {ownerMsg ? <p className="dash-quote owner"><span>Owner</span>{trim(plain(ownerMsg.content), 180)}</p> : <p className="dash-muted">Describe what you want built in Chat.</p>}
+            {plannerMsg ? <p className="dash-quote planner"><span>Planner</span>{trim(plain(plannerMsg.content), 180)}</p> : null}
+          </div>
+          <div className="dash-card">
+            <h3>A team of agents</h3>
+            <ul className="dash-roles">
+              {snapshot.agents.map((a) => (
+                <li key={a.id}><span className={`dot ${a.status}`} />{a.role}<small>{a.model || a.engine}</small></li>
+              ))}
+            </ul>
+          </div>
+          <div className="dash-card">
+            <h3>Local-first</h3>
+            <p className="dash-local-path mono">{project.path}</p>
+            <p className="dash-muted">{engines} of {snapshot.providers.length} engines ready</p>
+          </div>
+        </div>
       </section>
 
       {hasHistory ? (

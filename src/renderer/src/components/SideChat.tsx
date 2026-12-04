@@ -1,3 +1,4 @@
+import './rail.css'
 import { useEffect, useRef, useState } from 'react'
 import { RichText } from './RichText'
 import { guard, useStore } from '../store'
