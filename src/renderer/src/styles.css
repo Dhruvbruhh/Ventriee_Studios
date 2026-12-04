@@ -393,10 +393,8 @@
   }
   .brand { display: flex; align-items: center; gap: 9px; padding-right: 8px; }
   .brand-mark {
-    width: 26px; height: 26px; border-radius: 7px;
-    background: url("./brand-mark.png") center / 80% no-repeat, linear-gradient(150deg, var(--accent-ink), var(--panel));
-    border: 1px solid var(--line-strong);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    width: 26px; height: 26px; flex: none;
+    background: url("./brand-mark.png") center / contain no-repeat;
   }
   .brand-name {
     font-size: 11.5px; font-weight: 650; 
@@ -2811,7 +2809,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 :root[data-ui="native"] .shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); background: var(--bg); }
 .sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--bg); }
 .sidebar-brand { display: flex; align-items: center; gap: 10px; height: 56px; flex: none; padding: 0 18px; font: 600 14px var(--display); letter-spacing: -0.01em; color: var(--text); -webkit-app-region: drag; }
-.sidebar-brand .brand-mark { width: 24px; height: 24px; border-radius: 7px; }
+.sidebar-brand .brand-mark { width: 24px; height: 24px; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 12px; }
 .sidebar-group { display: grid; gap: 1px; margin-bottom: 14px; }
 .sidebar-label { padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
