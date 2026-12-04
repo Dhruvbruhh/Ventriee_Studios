@@ -1,20 +1,23 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Ventriee web — studio design system.
-   Near-black monochrome base with off-white text, one warm accent used sparingly,
+   Near-black purple base with off-white text, a violet accent used sparingly,
    hairline borders and pill controls. Keeps the same class hooks as the previous
    theme so every page keeps working. */
 :root {
-  --bg: #0a0a0a;
+  --bg: #09070f;
   --surface: rgba(255, 255, 255, 0.045);
   --surface-2: rgba(255, 255, 255, 0.03);
-  --surface-solid: #161616;
-  --border: rgba(255, 255, 255, 0.09);
+  --surface-solid: #120d1f;
+  --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text: #f5f4f0;
   --text-muted: #b3b2ac;
   --text-faint: #86857f;
-  --accent: #e6b45c;
-  --accent-soft: rgba(230, 180, 92, 0.12);
-  --accent-strong: #d9a544;
+  --accent: #8b5cf6;
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --accent-strong: #a78bfa;
   --danger: #f08a7d;
   --danger-soft: rgba(240, 138, 125, 0.14);
   --warn: #e0c06a;
@@ -41,9 +44,16 @@ body {
   -webkit-font-smoothing: antialiased;
   background-color: var(--bg);
 }
-h1, h2, h3, h4 { margin: 0; font-weight: 640; letter-spacing: -0.02em; }
-a { color: var(--accent); text-decoration: none; }
-a:hover { color: #f0c987; }
+/* Base element styles sit in the base layer so Tailwind utilities can override them. */
+@layer base {
+  h1, h2, h3, h4 { margin: 0; font-weight: 640; letter-spacing: -0.02em; }
+  h1 { font-size: 30px; }
+  h2 { font-size: 24px; }
+  h3 { font-size: 18px; }
+  h4 { font-size: 15px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { color: var(--accent-strong); }
+}
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent-soft); }
@@ -204,7 +214,7 @@ tr:hover td { background: rgba(255, 255, 255, 0.025); }
 .muted { color: var(--text-muted); }
 .faint { color: var(--text-faint); }
 .link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.link:hover { color: #f0c987; }
+.link:hover { color: var(--accent-strong); }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .section-head h2 { font-size: 16px; }
@@ -415,7 +425,7 @@ section[id], header[id] { scroll-margin-top: 110px; }
 /* Hero stage: animated IDE (components/IdeStage.tsx) */
 .stage { position: relative; width: min(1000px, 94vw); margin: 0 auto 56px; perspective: 1800px; }
 .stage-glow { position: absolute; left: 50%; top: -25%; width: 130%; height: 150%; transform: translateX(-50%); pointer-events: none;
-  background: radial-gradient(ellipse 50% 45% at 50% 42%, rgba(230, 180, 92, 0.22), rgba(230, 180, 92, 0.05) 45%, transparent 70%); filter: blur(12px); }
+  background: radial-gradient(ellipse 50% 45% at 50% 42%, rgba(139, 92, 246, 0.22), rgba(139, 92, 246, 0.05) 45%, transparent 70%); filter: blur(12px); }
 .stage-floor { position: absolute; left: 50%; bottom: -26%; width: 170%; height: 60%; transform: translateX(-50%) rotateX(72deg); transform-origin: 50% 0;
   pointer-events: none; background-image: linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px);
   background-size: 46px 46px; -webkit-mask-image: radial-gradient(ellipse 50% 60% at 50% 0%, #000 30%, transparent 75%); mask-image: radial-gradient(ellipse 50% 60% at 50% 0%, #000 30%, transparent 75%); }
@@ -429,7 +439,7 @@ section[id], header[id] { scroll-margin-top: 110px; }
 .stage-bar .dot:nth-child(1) { background: #f08a7d; } .stage-bar .dot:nth-child(2) { background: #e0c06a; } .stage-bar .dot:nth-child(3) { background: #8fd6a6; }
 .stage-title { margin-left: 10px; font-size: 12.5px; color: var(--text-muted); }
 .stage-status { margin-left: auto; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; color: var(--text-faint); border: 1px solid var(--border); transition: all 0.3s; }
-.stage-status.run { color: var(--accent); border-color: rgba(230, 180, 92, 0.35); background: var(--accent-soft); }
+.stage-status.run { color: var(--accent); border-color: rgba(139, 92, 246, 0.35); background: var(--accent-soft); }
 .stage-status.ok { color: var(--ok); border-color: rgba(143, 214, 166, 0.35); background: var(--ok-soft); }
 .stage-body { display: grid; grid-template-columns: 150px 1fr 300px; grid-template-rows: minmax(0, 1fr); height: 340px; }
 .stage-body > * { min-height: 0; overflow: hidden; }
@@ -443,7 +453,7 @@ section[id], header[id] { scroll-margin-top: 110px; }
 .stage-agent.active .pip { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); animation: pip 1s ease-in-out infinite; }
 .stage-agent.done { color: var(--text-muted); }
 .stage-agent.done .pip { background: var(--ok); }
-@keyframes pip { 50% { box-shadow: 0 0 0 7px rgba(230, 180, 92, 0.04); } }
+@keyframes pip { 50% { box-shadow: 0 0 0 7px rgba(139, 92, 246, 0.04); } }
 .stage-main { display: flex; flex-direction: column; min-width: 0; }
 .stage-chat { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; min-height: 104px; }
 .stage-msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; animation: msg-in 0.4s ease both; }
@@ -501,7 +511,7 @@ section[id], header[id] { scroll-margin-top: 110px; }
 /* Pointer-follow glow on landing cards (set by AppLanding). */
 .glow { position: relative; isolation: isolate; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s; }
 .glow::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.35s;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(230, 180, 92, 0.13), transparent 60%); }
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(139, 92, 246, 0.13), transparent 60%); }
 .glow:hover::before { opacity: 1; }
 .glow:hover { transform: translateY(-3px); border-color: var(--border-strong); }
 @media (prefers-reduced-motion: reduce) { .glow, .glow:hover { transform: none; } }
