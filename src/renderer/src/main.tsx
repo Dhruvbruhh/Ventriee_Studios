@@ -1,9 +1,13 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './tw.css'
 import './styles.css'
 import { AuthRoot } from './auth'
 import { initFx } from './fx'
 import { SkyGradient } from './components/SkyGradient'
+
+// Sign-in shows the light blossom sky; App applies the saved theme once signed in.
+if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = 'light'
 
 void initFx()
 

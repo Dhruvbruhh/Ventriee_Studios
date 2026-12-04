@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { guard, useStore } from '../store'
 import { IconCoins, IconExternal, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
 import type { Agent, Snapshot, Task, TaskStatus } from '../../../shared/types'
+import ActivityTerrain from './kokonutui/activity-terrain'
 
 /** Pipeline lanes, in the order work moves through them. */
 const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[] }> = [
@@ -58,6 +59,20 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
     useStore.getState().setWorkspace('plan')
   }
 
+  // Activity terrain: daily run counts over the past 8 weeks, oldest first (from real session timestamps).
+  const terrainWeeks = 8
+  const terrainDays = terrainWeeks * 7
+  const today = new Date()
+  const dayMS = 86_400_000
+  const counted = new Array<number>(terrainDays).fill(0)
+  const startOfToday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  for (const s of snapshot.sessions) {
+    const i = Math.floor((startOfToday - s.startedAt) / dayMS)
+    if (i >= 0 && i < terrainDays) counted[terrainDays - 1 - i]++
+  }
+  const terrainEnd = new Date(startOfToday).toISOString().slice(0, 10)
+  const hasHistory = snapshot.sessions.some((s) => s.startedAt <= startOfToday)
+
   return <div className="dash">
     <div className="dash-inner">
       <header className="dash-head">
@@ -69,8 +84,8 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           {project.description ? <p className="dash-brief">{project.description}</p> : null}
         </div>
         <div className="dash-actions">
-          <button className="btn" onClick={() => useStore.getState().setPanel('project')}><IconSettings /> Project</button>
-          <button className="btn" onClick={() => useStore.getState().setWorkspace('office')}><IconUsers /> Office</button>
+          <button className="btn glass-l2" onClick={() => useStore.getState().setPanel('project')}><IconSettings /> Project</button>
+          <button className="btn glass-l2" onClick={() => useStore.getState().setWorkspace('office')}><IconUsers /> Office</button>
           <button className="btn primary" onClick={() => void newSession()}><IconPlus /> New session</button>
         </div>
       </header>
@@ -108,6 +123,12 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           </div>
         </div>)}
       </section>
+
+      {hasHistory ? (
+        <section className="glass-l1 dash-terrain dash" aria-label="Activity terrain">
+          <ActivityTerrain data={counted} endDate={terrainEnd} title="Run activity" defaultFlat />
+        </section>
+      ) : null}
 
       <div className="dash-cols">
         <section className="dash-panel" aria-label="Team">

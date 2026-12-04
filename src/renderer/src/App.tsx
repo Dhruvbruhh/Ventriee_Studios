@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { homepage } from '../../shared/auth-config'
 import { guard, useStore, type Panel } from './store'
 import { Modal, NewProjectDialog, Toast } from './shell'
+import Loader from './components/kokonut/loader'
 import { Floor } from './components/Floor'
 import { Rail } from './components/Rail'
 import { Preview } from './components/Preview'
@@ -152,7 +153,7 @@ export function App() {
   if (!ready || !snapshot) {
     return (
       <div className="app">
-        <div className="skeleton">Starting Ventriee…</div>
+        <Loader title="Starting Ventriee" subtitle="Restoring your workspace…" />
       </div>
     )
   }

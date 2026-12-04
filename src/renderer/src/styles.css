@@ -75,6 +75,8 @@
     --display: "Inter Display", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     --glass: blur(24px) saturate(160%);
     --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.75);
+    --terrain-0: #eedef7; --terrain-1: #dcc4ee; --terrain-2: #c3a4df; --terrain-3: #9a7bd0; --terrain-4: var(--accent-deep);
+    --terrain-accent: var(--accent); --terrain-text: rgb(80 40 110 / 0.55);
     color-scheme: light;
   }
 
@@ -110,6 +112,8 @@
     --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
     --accent-faint: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-glow: color-mix(in srgb, var(--accent) 45%, transparent);
+    --terrain-0: #2a2340; --terrain-1: #3b3058; --terrain-2: #54457a; --terrain-3: #7a63ad; --terrain-4: var(--accent);
+    --terrain-accent: var(--accent); --terrain-text: rgb(255 255 255 / 0.35);
     --ok-soft: color-mix(in srgb, var(--ok) 18%, transparent);
     --warn-soft: color-mix(in srgb, var(--warn) 18%, transparent);
     --err-soft: color-mix(in srgb, var(--err) 18%, transparent);
@@ -158,6 +162,8 @@
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
     --accent-faint: color-mix(in srgb, var(--accent) 8%, transparent);
     --accent-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+    --terrain-0: #101014; --terrain-1: #1b1c22; --terrain-2: #2b2d38; --terrain-3: #4a4e60; --terrain-4: var(--accent);
+    --terrain-accent: var(--accent); --terrain-text: rgb(213 218 226 / 0.35);
     --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
     --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
     --err-soft: color-mix(in srgb, var(--err) 14%, transparent);
@@ -2638,3 +2644,50 @@ body:has(.command) .vx-pill { bottom: 206px; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="midnight"] .btn { transition: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Glass design system (KokonutUI rebuild). Three surface levels over the sky:
+   L0 page (untouched), L1 chrome+panels, L2 cards inside panels. All token-driven.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --glass-l1: blur(24px) saturate(160%);
+  --glass-l2: blur(12px) saturate(150%);
+  --glass-hairline: rgb(255 255 255 / .1);
+  --glass-hairline-light: rgb(255 255 255 / .55);
+  --glass-radius: 16px;
+  --glass-radius-bar: 12px;
+  --glass-shadow: 0 18px 50px -22px rgb(80 40 110 / .35);
+}
+:root[data-theme="dark"] { --glass-hairline: rgb(255 255 255 / .1); }
+:root[data-theme="midnight"] { --glass-hairline: rgb(255 255 255 / .043); }
+
+/* L1: chrome and panels — translucent panel base, heavy blur, hairline, top highlight */
+.glass-l1 {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  backdrop-filter: var(--glass-l1);
+  border: 1px solid var(--glass-hairline);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shadow), var(--glass-edge);
+}
+/* L2: cards inside panels — lighter glass, tighter radius, hover lift */
+.glass-l2 {
+  background: color-mix(in srgb, var(--panel-2) 68%, transparent);
+  backdrop-filter: var(--glass-l2);
+  border: 1px solid var(--glass-hairline);
+  border-radius: 12px;
+  box-shadow: var(--glass-edge), 0 10px 30px -22px rgb(80 40 110 / .35);
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+.glass-l2:hover { transform: translateY(-1px); border-color: var(--line-strong); }
+@media (prefers-reduced-motion: reduce) { .glass-l2 { transition: none; } .glass-l2:hover { transform: none; } }
+
+/* Chrome bars use the tighter radius */
+.topbar, .dock, .launcher, .switcher { border-radius: var(--glass-radius-bar); }
+
+/* Panels get L1 */
+.drawer, .sidechat, .modal, .plan-side, .rail, .preview, .code-sidebar, .code-main, .code-panel, .modal-nav { border-radius: var(--glass-radius); }
+
+/* Buttons: glass L2; ghost stays transparent until hover */
+.btn { border-radius: 12px; }
+:root[data-theme="midnight"] .btn { border-radius: 999px; }
+
