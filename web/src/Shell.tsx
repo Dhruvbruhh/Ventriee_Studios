@@ -64,7 +64,10 @@ export function Shell() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="brand">Ventriee<span>.</span></div>
+        <div className="brand flex items-center gap-2">
+          <img src="/logo.png" alt="Ventriee" className="h-6 w-6 rounded-md" />
+          Ventriee
+        </div>
         {nav.map((n) => (
           <button key={n.view} className={`nav-item ${active === n.view ? 'active' : ''}`} onClick={() => setView(n.view)}>
             <span aria-hidden style={{ width: 16, textAlign: 'center' }}>{n.icon}</span>{n.label}
