@@ -522,3 +522,34 @@ section[id], header[id] { scroll-margin-top: 110px; }
 .sky-grain { position: absolute; inset: 0; background-size: 256px 256px; image-rendering: pixelated; mix-blend-mode: overlay; }
 .matrix-rain { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; opacity: 0.7;
   -webkit-mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.2) 100%); }
+
+/* Sign-in theme: the desktop app's light theme tokens (src/renderer/src/styles.css :root). The page below uses only
+   these variables, so colours live in one place. */
+.studio-auth {
+  --text: #22152f; --text-dim: #3b2a4f; --muted: #47365e;
+  --accent: #734bcb; --accent-deep: #5f3db3; --accent-ink: #ffffff; --err: #c0392b;
+  --panel: rgb(255 255 255 / 0.55); --line: rgb(255 255 255 / 0.6);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.75);
+  --shadow-pop: 0 30px 80px -30px color-mix(in srgb, var(--accent-deep) 45%, transparent);
+  color: var(--text);
+}
+.studio-auth .auth-mark { box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent-deep) 40%, transparent); }
+.studio-auth .auth-accent, .studio-auth .auth-link { color: var(--accent); }
+.studio-auth .auth-lede { color: var(--text-dim); }
+.studio-auth .auth-note { color: var(--muted); }
+.studio-auth .auth-card {
+  background: var(--panel); border: 1px solid var(--line);
+  backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--shadow-pop), var(--glass-edge);
+}
+.studio-auth .auth-field { color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+.studio-auth .auth-field::placeholder { color: var(--muted); }
+.studio-auth .auth-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.studio-auth .auth-primary {
+  color: var(--accent-ink); background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 10px 24px -10px var(--accent-deep), var(--glass-edge);
+}
+.studio-auth .auth-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.studio-auth .auth-pill { color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+.studio-auth .auth-pill:hover { background: color-mix(in srgb, var(--panel) 60%, white); }
+.studio-auth .auth-alert { color: var(--err); background: color-mix(in srgb, var(--err) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); }
