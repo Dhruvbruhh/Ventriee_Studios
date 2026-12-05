@@ -1205,6 +1205,7 @@
     display: flex; align-items: center; gap: 8px;
     animation: rise 160ms ease-out;
   }
+  .toast:empty { display: none; }
   .toast::before { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--ok); flex: none; }
   .toast.error { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); color: var(--text); background: color-mix(in srgb, var(--err) 10%, var(--surface-2)); }
   .toast.error::before { background: var(--err); }
@@ -1631,7 +1632,9 @@
   .ok-text { color: var(--ok); }
   .err-text { color: var(--err); }
   .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .flex { display: flex; align-items: center; }
+  /* Legacy row helper; a Tailwind flex-col keeps its own alignment. */
+  .flex { display: flex; }
+  :where(.flex:not(.flex-col)) { align-items: center; }
   .gap-4 { gap: 4px; }
   .gap-8 { gap: 8px; }
   .grow { flex: 1; }
@@ -2077,8 +2080,8 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 /* ---- Ventriee voice assistant ---- */
 .vx-pill {
   position: fixed; right: 22px; bottom: 22px; z-index: 900;
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 9px 16px 9px 13px; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  width: 40px; height: 40px; padding: 0; border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 82%, transparent);
   backdrop-filter: blur(18px) saturate(1.3);
   border: 1px solid var(--line);

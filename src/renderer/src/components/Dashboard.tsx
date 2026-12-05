@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { guard, useStore } from '../store'
-import { IconCoins, IconExternal, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
+import { IconChat, IconCoins, IconExternal, IconFolder, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
+import WidgetGrid, { type WidgetGridItem } from './kokonutui/bento-grid'
 import type { Agent, RunEvent, Snapshot, Task, TaskStatus } from '../../../shared/types'
 import AIAgentLanes, { type AgentLane, type ToolKind } from './kokonutui/ai-agent-lanes'
 import ActivityTerrain from './kokonutui/activity-terrain'
@@ -201,26 +202,37 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           <h2>What it builds</h2>
           <p>The plan, the team, and where it runs.</p>
         </div>
-        <div className="dash-bento">
-          <div className="dash-card">
-            <h3>Plan in chat</h3>
-            {ownerMsg ? <p className="dash-quote owner"><span>Owner</span>{trim(plain(ownerMsg.content), 180)}</p> : <p className="dash-muted">Describe what you want built in Chat.</p>}
-            {plannerMsg ? <p className="dash-quote planner"><span>Planner</span>{trim(plain(plannerMsg.content), 180)}</p> : null}
-          </div>
-          <div className="dash-card">
-            <h3>A team of agents</h3>
-            <ul className="dash-roles">
-              {snapshot.agents.map((a) => (
-                <li key={a.id}><span className={`dot ${a.status}`} />{a.role}<small>{a.model || a.engine}</small></li>
-              ))}
-            </ul>
-          </div>
-          <div className="dash-card">
-            <h3>Local-first</h3>
-            <p className="dash-local-path mono">{project.path}</p>
-            <p className="dash-muted">{engines} of {snapshot.providers.length} engines ready</p>
-          </div>
-        </div>
+        <WidgetGrid
+          className="dash-widgets max-w-none"
+          defaultLayout={[{ id: 'plan', span: 2 }, { id: 'agents', span: 2 }, { id: 'local', span: 2 }]}
+          items={[
+            { id: 'plan', title: 'Plan in chat', icon: <IconChat width={14} height={14} />, defaultSpan: 2, render: () => (
+              <div className="mini-chat" aria-label="Latest chat">
+                {ownerMsg ? <p className="bubble owner">{trim(plain(ownerMsg.content), 90)}</p> : <p className="bubble owner">Describe what you want built</p>}
+                {plannerMsg ? <p className="bubble planner">{trim(plain(plannerMsg.content), 90)}</p> : <p className="bubble planner">The planner replies here…</p>}
+              </div>
+            ) },
+            { id: 'agents', title: 'A team of agents', icon: <IconUsers width={14} height={14} />, defaultSpan: 2, render: () => {
+              const lead = snapshot.agents.find((a) => a.role === 'orchestrator')
+              const crew = snapshot.agents.filter((a) => a !== lead)
+              return <div className="mini-team" aria-label="Team">
+                <span className={`pill ${lead?.status ?? ''}`}>{lead?.name ?? 'Planner'}</span>
+                <span className="mini-team-dots" aria-hidden>· · ·</span>
+                <div className="mini-team-row">
+                  {crew.length ? crew.slice(0, 4).map((a) => <span key={a.id} className={`pill ${a.status}`} title={a.role}>{a.name}</span>) : <span className="pill">no workers yet</span>}
+                  {crew.length > 4 ? <span className="pill">+{crew.length - 4}</span> : null}
+                </div>
+              </div>
+            } },
+            { id: 'local', title: 'Local-first', icon: <IconFolder width={14} height={14} />, defaultSpan: 2, render: () => (
+              <div className="mini-local">
+                <button className="mini-pc" onClick={() => void guard(() => window.ventriee.openPath(project.path))} title={project.path} aria-label="Open the project folder"><span /></button>
+                <b>On this PC</b>
+                <p>Your files stay in {project.path.split(/[\\/]/).filter(Boolean).pop()}.</p>
+              </div>
+            ) }
+          ] satisfies WidgetGridItem[]}
+        />
       </section>
 
       <section className="metrics" aria-label="Project metrics">{metrics}</section>

@@ -38,3 +38,21 @@
 @media (max-width: 900px) {
   .dash .dash-bento { grid-template-columns: 1fr; }
 }
+
+/* "What it builds" widgets: small live illustrations, as on the site. */
+.dash .mini-chat { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.dash .mini-chat .bubble { max-width: 85%; padding: 8px 12px; border-radius: 16px; font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.dash .mini-chat .owner { align-self: flex-end; border-bottom-right-radius: 6px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.dash .mini-chat .planner { align-self: flex-start; border-bottom-left-radius: 6px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text-dim); }
+.dash .mini-team { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; }
+.dash .mini-team-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.dash .mini-team-dots { color: var(--muted); letter-spacing: 2px; }
+.dash .mini-team .pill { padding: 4px 12px; border-radius: 99px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-xs); color: var(--text-dim); }
+.dash .mini-team .pill.working { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
+.dash .mini-local { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+.dash .mini-local b { font-size: var(--fs-xs); color: var(--accent); }
+.dash .mini-local p { align-self: stretch; font-size: var(--fs-sm); color: var(--text-dim); }
+.dash .mini-pc { position: relative; width: 64px; height: 52px; padding: 0; border: 2px solid var(--line-strong); border-radius: 10px; background: var(--surface-1); cursor: pointer; }
+.dash .mini-pc span { position: absolute; inset: 6px; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--surface-2); }
+.dash .mini-pc::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -7px; height: 4px; border-radius: 99px; background: var(--line-strong); }
+.dash .mini-pc:hover { border-color: var(--accent); }

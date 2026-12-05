@@ -59,25 +59,6 @@ function StackedCards({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-function DemoActions() {
-  return (
-    <>
-      <button
-        className="h-9 rounded-full bg-blue-600 px-4 font-medium text-[13px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(29_78_216/0.35)] outline-hidden transition-[background-color,scale] duration-150 ease-out hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 active:scale-[0.97] dark:bg-blue-500 dark:focus-visible:ring-offset-zinc-950 dark:hover:bg-blue-600"
-        type="button"
-      >
-        New post
-      </button>
-      <button
-        className="h-9 rounded-full px-4 font-medium text-[13px] text-zinc-700 outline-hidden ring-1 ring-black/[0.08] transition-[background-color,scale] duration-150 ease-out hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-blue-500/50 active:scale-[0.97] dark:text-zinc-200 dark:ring-white/10 dark:hover:bg-white/[0.05]"
-        type="button"
-      >
-        Write a draft
-      </button>
-    </>
-  );
-}
-
 /** The stacked-card drawing, a title, one line of copy and the actions. */
 export default function StackedEmptyState({
   icon = PenLine,
@@ -100,10 +81,8 @@ export default function StackedEmptyState({
       <p className="mt-1 max-w-sm text-balance text-[13.5px] text-zinc-500 dark:text-zinc-400">
         {description}
       </p>
-      {actions === null ? null : (
-        <div className="mt-5 flex items-center gap-2">
-          {actions === undefined ? <DemoActions /> : actions}
-        </div>
+      {actions == null ? null : (
+        <div className="mt-5 flex items-center gap-2">{actions}</div>
       )}
     </div>
   );

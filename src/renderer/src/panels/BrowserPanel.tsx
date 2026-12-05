@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../shell'
 import { guard } from '../store'
-import EmptyState from '../components/kokonutui/empty-state'
+import { Globe } from 'lucide-react'
+import StackedEmptyState from '../components/kokonutui/stacked-empty-state'
 import type { BrowserLog, BrowserStepResult } from '../../../shared/types'
 
 const SCRIPT_KEY = 'ventriee.browser.script'
@@ -56,7 +57,7 @@ export function BrowserPanel({ onClose }: { onClose: () => void }) {
           {error ? <p className="vx-err" role="alert">{error}</p> : null}
           {tab === 'steps' ? (
             <div className="br-results" aria-live="polite">
-              {!results.length && !running ? <EmptyState className="my-4 min-h-[260px] max-w-sm" title="No results yet" description="Run the steps to see each result here. The browser window opens next to the studio." /> : null}
+              {!results.length && !running ? <StackedEmptyState icon={Globe} className="my-4 py-8" title="No results yet" description="Run the steps to see each result here. The browser window opens next to the studio." /> : null}
               {results.map((r, i) => (
                 <div key={i} className={`br-step${r.ok ? '' : ' bad'}`}>
                   <div className="br-step-head"><b>Line {r.line}</b> {r.action} <span className="dim">{r.ms} ms</span></div>

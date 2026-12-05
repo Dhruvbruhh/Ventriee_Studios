@@ -209,7 +209,8 @@ export function Toast() {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { if (toast) notice(box.current, toast.kind === 'error') }, [toast])
   // The live toast appears as the top (newest) entry in the stack; the rest are its recent history.
-  const recent = toasts.slice(0, 4).reverse().map((t, i) => ({
+  // The stack shows only while a toast is live, so old notices do not stay in the corner.
+  const recent = (toast ? toasts.slice(-4) : []).reverse().map((t, i) => ({
     id: `${t.at}-${i}`,
     app: t.kind === 'error' ? 'Ventriee error' : 'Ventriee',
     title: t.text.split('\n')[0],
@@ -218,7 +219,8 @@ export function Toast() {
   }))
   return (
     <div ref={box} className="toast" role="status">
-      {recent.length ? <NotificationStack notifications={recent} className="!max-w-xs" onDismiss={dismiss} /> : null}
+      {/* Keyed on the newest notice: the stack reads its list only when it mounts. */}
+      {recent.length ? <NotificationStack key={recent[0].id} notifications={recent} className="!max-w-xs" onDismiss={dismiss} /> : null}
     </div>
   )
 }
