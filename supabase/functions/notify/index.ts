@@ -39,11 +39,14 @@ Deno.serve(async (req) => {
     // Service key only. A user-JWT path would let any account holder push
     // arbitrary content to any other user's devices, so it is not offered.
     const auth = req.headers.get('Authorization') ?? ''
-    if (auth !== `Bearer ${serviceKey}`) {
+    const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : ''
+    // verify_jwt is on, so the gateway has already checked this JWT's signature;
+    // the env copy of the key can differ from the dashboard's legacy JWT.
+    if (bearer !== serviceKey && jwtRole(bearer) !== 'service_role') {
       return new Response(JSON.stringify({ error: 'Service key required' }), { status: 401, headers: cors })
     }
 
-    const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
+    const admin = createClient(url, bearer, { auth: { autoRefreshToken: false, persistSession: false } })
     const { data: tokens } = await admin.from('push_tokens').select('token').eq('user_id', userId)
     if (!tokens?.length) return new Response(JSON.stringify({ ok: true, sent: 0 }), { headers: cors })
 
@@ -63,3 +66,12 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: e instanceof Error ? e.message : 'Notify failed' }), { status: 500, headers: cors })
   }
 })
+
+function jwtRole(token: string): string | null {
+  try {
+    const part = token.split('.')[1] ?? ''
+    return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))).role ?? null
+  } catch {
+    return null
+  }
+}
