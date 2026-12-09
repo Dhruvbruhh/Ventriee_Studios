@@ -15,6 +15,9 @@ describe('chat intent (W46)', () => {
     expect(guessIntent('How does auth work?')).toBe('question')
     expect(guessIntent('The save button crashes when the file is empty')).toBe('fix')
     expect(guessIntent('Build me an MVP for a hotel management tool')).toBe('prototype')
+    expect(guessIntent('Reply with exactly the word pong')).toBe('question')
+    expect(guessIntent('thanks, looks good')).toBe('question')
+    expect(guessIntent('go')).toBe('feature')
     expect(guessIntent('Add a dark mode toggle to settings')).toBe('feature')
     // A question that merely mentions "build" is still a question (regression:
     // the prototype pattern used to match the bare word and swallow it).
