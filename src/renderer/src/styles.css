@@ -1901,7 +1901,7 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
   .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-5); flex-wrap: wrap; }
   .dash-title { min-width: 0; max-width: 72ch; }
   .dash-title h1 { font-size: var(--fs-2xl); line-height: 1.1; font-weight: 650; letter-spacing: -0.035em; }
-  .dash-path { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-2); font: var(--fs-sm) var(--mono); color: var(--muted); }
+  .dash-path { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-2); font: var(--fs-sm) var(--mono); color: var(--muted); text-align: left; overflow-wrap: anywhere; }
   .dash-path:hover { color: var(--accent); }
   .dash-brief { margin-top: var(--s-3); color: var(--text-dim); line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .dash-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
