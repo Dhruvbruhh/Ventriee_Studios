@@ -35,6 +35,15 @@ describe('Supabase main-process authentication', () => {
     expect((await service.restore(1))?.email).toBe(user.email)
     expect(request).toHaveBeenCalledTimes(1)
   })
+  it('forgets a saved session Supabase rejects, but keeps it when offline', async () => {
+    stored = JSON.stringify({ access_token: jwt(), refresh_token: 'refresh' })
+    request.mockImplementation(async () => { throw new TypeError('fetch failed') })
+    await expect(auth().restore(1)).rejects.toThrow()
+    expect(stored).toContain('refresh')
+    request.mockImplementation(async () => new Response('{}', { status: 401 }))
+    expect(await auth().restore(1)).toBeNull()
+    expect(stored).toBeNull()
+  })
   it('refreshes expiring sessions and stores the rotated refresh token', async () => {
     stored = JSON.stringify({ access_token: jwt(1), refresh_token: 'old-refresh' })
     const service = auth()

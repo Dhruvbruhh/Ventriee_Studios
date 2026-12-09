@@ -242,9 +242,11 @@ function splitArgs(template: string): string[] {
 }
 
 /** Claude's JSON envelope carries the real answer plus usage/cost. */
-function parseClaudeJson(raw: string) {
+export function parseClaudeJson(raw: string) {
   try {
-    const parsed = JSON.parse(raw.trim()) as {
+    // stderr is merged into the output, so warnings can precede the one-line JSON result.
+    const line = raw.trim().split(/\r?\n/).reverse().find((l) => l.trim().startsWith('{')) ?? raw
+    const parsed = JSON.parse(line.trim()) as {
       result?: string
       total_cost_usd?: number
       usage?: { input_tokens?: number; output_tokens?: number }
@@ -360,7 +362,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       costUsd: cost,
       externalId,
       command,
-      error: result.error ?? (result.ok ? undefined : `Exit code ${result.code}`)
+      error: result.error ?? (result.ok ? undefined : exitError(result.code, text || result.output))
     }
   }
 
@@ -699,4 +701,10 @@ export async function testEngine(
   } catch (error) {
     return { ok: false, detail: (error as Error).message }
   }
+}
+
+/** "Exit code 1" alone tells the owner nothing; append the CLI's last line of output. */
+export function exitError(code: number | null, output: string): string {
+  const last = output.trim().split(/\r?\n/).filter((l) => l.trim()).pop()?.trim().slice(0, 240)
+  return last ? `Exit code ${code}: ${last}` : `Exit code ${code}`
 }
