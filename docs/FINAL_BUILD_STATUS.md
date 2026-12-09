@@ -40,7 +40,7 @@ external requirement · [ ] not done / not implemented
 
 ## Desktop IDE
 - [x] Boots to sign-in with real config; every IPC except auth is gated on a session in main
-- [B] Signed-in UI (chat, agents, editor, terminal, git…): no test account on the live project
+- [~] Signed-in UI (2026-12-09, owner account, dev build over CDP): create project, chat (Codex CLI), stop a run, editor edit + save, git status, terminal in the project folder, every sidebar page with no console errors. Agent run not completed: the owner's planner keys (DeepSeek deploy, opencode) were expired
 - [x] Live model call: Ollama `granite3.2-vision:2b` answered through the routed pick
 - [x] Project intelligence on this repo: index 169 files 315 ms, correct retrieval, incremental resync of 1 changed file 198 ms, bounded context (~6.5k chars)
 - [~] Multi-agent run: orchestrator unit/evidence tests pass; no live run (behind sign-in)
@@ -49,11 +49,11 @@ external requirement · [ ] not done / not implemented
 - [x] Sign-in renders at desktop and 375 px, no console errors; `?surface=` works
 - [x] Every web query matches the schema (tables/columns cross-checked)
 - [B] Owner/employee flows: need the P0 schema + two accounts
-- [ ] Email invitations: not implemented (adds existing users by id only)
+- [x] Email invitations: `invite-member` Edge Function, deployed
 
 ## Mobile
 - [x] Fixed P1: task statuses now match the web board (`completed`, `in_review`…)
-- [ ] Push notifications: needs EAS projectId + a push_tokens table (not implemented)
+- [~] Push notifications: task triggers (0014) -> `notify` -> Expo verified live (`sent: 1`); phones need an EAS projectId (`eas init`)
 
 ## Security
 - [x] No secrets in tracked files (only test fixtures); `.env` files ignored
