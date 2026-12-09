@@ -432,9 +432,9 @@ Rules:
 - Schedule the smallest team that can actually deliver this brief. Skip roles that add nothing.
 - Every task must have testable acceptance criteria.
 - Frontend and backend may run in parallel only after the architecture/contract task completes.
-- Always end with review, then QA. Add deployment only when the brief implies shipping.
+- Size the plan to the brief. A small edit or fix is 1 to 3 tasks: the change, then one review. Larger work ends with review, then QA. Add deployment only when the brief implies shipping.
 ${website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
-- 4 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
+- 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
 - Do not include a task for the owner.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
