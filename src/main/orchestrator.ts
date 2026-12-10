@@ -26,7 +26,7 @@ import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpeciali
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
-import { routeModel, routeModels, escalateModels, escalationReason, type RouteChoice } from './routing'
+import { routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
 import type { Conductor } from './conductor'
 import { newId } from './store'
 import { redact } from './redact'
@@ -214,6 +214,9 @@ const pathsOverlap = (a: string[], b: string[]) =>
   a.some((x) => b.some((y) => x === STAR || y === STAR || topLevel(x) === topLevel(y)))
 
 
+/** How long a provider or model that failed for good is left out of routing. */
+const UNUSABLE_FOR_MS = 30 * 60_000
+
 export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
   private images = new Map<string, string[]>()
@@ -249,11 +252,18 @@ export class Orchestrator {
   /** Incremental code index + retrieval; stateless across projects, keyed by project path. */
   private intel = new IntelligenceEngine()
   private codeGraph = new CodeGraph()
-  /** Providers whose key was rejected (401/403) or that refused the connection: every model on them fails, so routing skips them for a while. */
-  private rejectedKeys = new Map<string, number>()
-  private keyRejected(provider: string): boolean {
-    const at = this.rejectedKeys.get(provider)
-    return at !== undefined && Date.now() - at < 30 * 60_000
+  /**
+   * Providers (key "provider") and models (key "provider::model") that just failed in a way
+   * a retry cannot fix (see failureScope): routing skips them for a while instead of paying
+   * for the same failure on every task.
+   */
+  private unusable = new Map<string, number>()
+  private isUnusable(m: { provider: string; model: string }): boolean {
+    const fresh = (key: string) => {
+      const at = this.unusable.get(key)
+      return at !== undefined && Date.now() - at < UNUSABLE_FOR_MS
+    }
+    return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
   }
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
@@ -1007,7 +1017,7 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
-      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.keyRejected(m.provider)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
@@ -1183,7 +1193,7 @@ export class Orchestrator {
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
       if (ci > 0) {
-        if (this.keyRejected(chain[ci]!.option.provider)) continue
+        if (this.isUnusable(chain[ci]!.option)) continue
         Object.assign(run, runFromChoice(chain[ci]!))
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
@@ -1256,7 +1266,8 @@ export class Orchestrator {
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
-      if (/\(HTTP 40[13]\)|rejected the API key|ECONNREFUSED|Connection refused/i.test(result.error ?? '') && chain[ci]) this.rejectedKeys.set(chain[ci]!.option.provider, Date.now())
+      const scope = chain[ci] ? failureScope(result.error ?? '') : null
+      if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.

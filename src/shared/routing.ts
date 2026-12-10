@@ -26,7 +26,7 @@ const THINKS = /(reasoner|thinking|-r1\b|\bo[134]\b|opus)/i
 const CODER = /(cod(e|er)|deepseek|qwen.*coder|devstral|codestral)/i
 const MULTIMODAL = /(vision|-vl\b|llava|pixtral|gpt-4o|gpt-5|gemini|claude|sonnet|opus|haiku)/i
 /** Model kinds that can never act as a chat worker, whatever else their name says. */
-const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio|orpheus)/i
+const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio)/i
 /** Vision-first families; only a big one of these can carry code work. */
 const VISION_ONLY = /(vision|moondream|smolvlm|-vl\b|vl-)/i
 /** Smallest parameter count trusted with hard or code work. */
@@ -109,6 +109,8 @@ export interface RouteInput {
 
 /** Below this many finished tasks in a model × role × difficulty bucket, measurements are ignored. */
 export const MIN_OUTCOME_SAMPLES = 5
+/** Below this measured pass rate (with enough samples) a model leaves the chain for that role and difficulty. */
+export const MIN_PASS_RATE = 0.2
 /** Most the measured term can move a score; capability fit alone spans ~10 points. */
 const MEASURED_WEIGHT = 10
 
@@ -176,12 +178,16 @@ export function routeModels(input: RouteInput): RouteChoice[] {
     })
     // Deterministic order: score, then model name as a stable tie-break.
     .sort((a, b) => b.score - a.score || a.option.model.localeCompare(b.option.model))
+  // A model with a proven record of failing this kind of task costs a call every time it
+  // is tried; drop it while anything else is left. Measured, not a list of model names.
+  const proven = scored.filter((c) => !(c.measured?.used && c.measured.stat.passed / c.measured.stat.samples < MIN_PASS_RATE))
+  const ranked = proven.length ? proven : scored
   // Only tiny models remain: burning retries on a 2B vision model helps nobody.
   if (hard && candidates.length && !strongEnough.length) throw new Error(NO_MODEL_ERROR)
 
   const shape = input.difficulty ? `${input.difficulty}-difficulty task` : wantsStrength ? 'reasoning-heavy' : wantsSpeed ? 'high-volume' : 'balanced'
   const cost = input.costPreference === 'cheap' ? 'cost-first' : input.costPreference === 'quality' ? 'quality-first' : 'balanced cost'
-  return scored.map((c, i) => {
+  return ranked.map((c, i) => {
     const m = c.measured
     const measured = !m ? '' : m.used
       ? `, measured ${m.stat.passed}/${m.stat.samples} passed (${m.value >= 0 ? '+' : ''}${m.value.toFixed(1)})`
@@ -193,6 +199,19 @@ export function routeModels(input: RouteInput): RouteChoice[] {
         : `fallback #${i} (${shape} role, ${cost}, ${c.option.providerLabel}${measured})`
     }
   })
+}
+
+/**
+ * How far a failure reaches, so routing stops paying for calls that cannot succeed.
+ * A rejected key or an endpoint that refuses connections fails every model on that
+ * provider; a model the account cannot use (terms not accepted, not found, not a chat
+ * model) fails only itself. Null for failures worth retrying: rate limits, timeouts,
+ * server errors, or a 400 about this one prompt.
+ */
+export function failureScope(error: string): 'provider' | 'model' | null {
+  if (/\(HTTP 40[13]\)|rejected the API key|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
+  if (/terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
+  return null
 }
 
 export function routeModel(input: RouteInput): RouteChoice | null {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Store } from '../src/main/store'
 import { retryAfterSeconds, runEngine } from '../src/main/engines'
-import { routeModels } from '../src/shared/routing'
+import { failureScope, routeModels } from '../src/shared/routing'
 import type { Credentials } from '../src/main/credentials'
 import type { ModelOption, Task } from '../src/shared/types'
 
@@ -21,10 +21,13 @@ describe('Groq run fixes', () => {
     expect(s.task('tsk_1')).toMatchObject({ status: 'review', review: 'kept' })
   })
 
-  it('never routes text-to-speech models', () => {
-    const opt = (model: string): ModelOption => ({ provider: 'api-groq', providerLabel: 'Groq', model, configured: true } as ModelOption)
-    const chain = routeModels({ role: 'frontend', difficulty: 'low', costPreference: 'balanced', models: [opt('canopylabs/orpheus-v1-english'), opt('openai/gpt-oss-20b')] })
-    expect(chain.map((c) => c.option.model)).toEqual(['openai/gpt-oss-20b'])
+  it('learns how far a failure reaches instead of listing model names', () => {
+    expect(failureScope('The provider rejected the API key (HTTP 401): Token is invalid or expired.')).toBe('provider')
+    expect(failureScope('Exit code 1: API Error: Connection refused (ECONNREFUSED)')).toBe('provider')
+    expect(failureScope('HTTP 400: The model `canopylabs/orpheus-v1-english` requires terms acceptance.')).toBe('model')
+    expect(failureScope('HTTP 404: model_not_found')).toBe('model')
+    expect(failureScope('Rate limit or quota reached (HTTP 429): try again in 6s')).toBe(null)
+    expect(failureScope('The provider had a server error (HTTP 503)')).toBe(null)
   })
 
   it('retries once at the max_tokens cap the provider names', async () => {
@@ -65,5 +68,14 @@ describe('Groq run fixes', () => {
       expect(calls).toBe(2)
       expect(r.text).toBe('plan')
     } finally { fetchMock.mockRestore() }
+  })
+
+  it('drops a model that keeps failing this kind of task, but never empties the chain', () => {
+    const opt = (model: string): ModelOption => ({ provider: 'api-groq', providerLabel: 'Groq', model, configured: true } as ModelOption)
+    const outcomes = [{ model: 'allam-2-7b', role: 'frontend', difficulty: 'low' as const, samples: 6, passed: 0, rework: 0, failed: 6 }]
+    const both = routeModels({ role: 'frontend', difficulty: 'low', costPreference: 'balanced', models: [opt('allam-2-7b'), opt('openai/gpt-oss-20b')], outcomes } as never)
+    expect(both.map((c) => c.option.model)).toEqual(['openai/gpt-oss-20b'])
+    const only = routeModels({ role: 'frontend', difficulty: 'low', costPreference: 'balanced', models: [opt('allam-2-7b')], outcomes } as never)
+    expect(only.map((c) => c.option.model)).toEqual(['allam-2-7b'])
   })
 })
