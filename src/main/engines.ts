@@ -6,6 +6,15 @@ import type { Credentials } from './credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../shared/types'
 
 /** A provider's HTTP failure in words the owner can act on, keeping the status and the provider's own message. */
+/** Seconds a 429 asks the caller to wait, from Retry-After or the message text; null when it does not say. */
+export function retryAfterSeconds(header: string | null, body: string): number | null {
+  if (header && /^\d+(\.\d+)?$/.test(header.trim())) return Number(header)
+  const m = /try again in (?:(\d+)m)?(\d+(?:\.\d+)?)(ms|s)\b/i.exec(body)
+  if (!m) return null
+  const secs = m[3] === 'ms' ? Number(m[2]) / 1000 : Number(m[2])
+  return Number(m[1] ?? 0) * 60 + secs
+}
+
 export function httpError(status: number, body: string): string {
   let said = body.trim()
   try { const j = JSON.parse(body); said = j?.error?.message ?? j?.message ?? (typeof j?.error === 'string' ? j.error : said) } catch { /* not JSON */ }
@@ -472,7 +481,7 @@ async function openaiCompatible(
           ? { thinking: { type: 'disabled' }, chat_template_kwargs: { enable_thinking: false } }
           : {}
       : {}
-    const res = await fetch(url, {
+    const send = (maxTokens: number) => fetch(url, {
       method: 'POST',
       headers,
       signal: input.signal,
@@ -480,7 +489,7 @@ async function openaiCompatible(
         model: input.model,
         stream: true,
         stream_options: { include_usage: true },
-        max_tokens: input.maxTokens,
+        max_tokens: maxTokens,
         ...thinkingDisable,
         // Only sent when the owner picked a level; 'auto' leaves the model's own default.
         ...(input.reasoning && input.reasoning !== 'auto' && input.reasoning !== 'none' ? { reasoning_effort: input.reasoning } : {}),
@@ -490,6 +499,25 @@ async function openaiCompatible(
         ]
       })
     })
+    let res = await send(input.maxTokens)
+    if (res.status === 400) {
+      // Small hosted models cap output below the studio's default (Groq: "`max_tokens` must be
+      // less than or equal to `4096`"). Retry once at the cap the provider named.
+      const body = await res.text()
+      const cap = Number(/max_tokens`? must be less than or equal to `?(\d+)/i.exec(body)?.[1])
+      if (!(cap > 0 && cap < input.maxTokens)) return fail(httpError(400, body), `${input.engine} ${input.model}`)
+      res = await send(cap)
+    }
+    if (res.status === 429) {
+      // Free tiers meter tokens per minute and say how long to wait (Groq: "Please try again in 6.2s").
+      // A short wait beats failing the planner over to a generic plan; a long one is a real quota.
+      const body = await res.text()
+      const wait = retryAfterSeconds(res.headers.get('retry-after'), body)
+      if (wait === null || wait > 30) return fail(httpError(429, body), `${input.engine} ${input.model}`)
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait * 1000) + 250))
+      if (input.signal?.aborted) return fail('Cancelled', `${input.engine} ${input.model}`)
+      res = await send(input.maxTokens)
+    }
     if (!res.ok || !res.body) {
       return fail(httpError(res.status, await res.text()), `${input.engine} ${input.model}`)
     }

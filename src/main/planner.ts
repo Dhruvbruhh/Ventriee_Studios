@@ -608,7 +608,7 @@ Rules:
 - Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is 1 to 3 tasks: the change, then one review, and no qa, fixer or deployment task. Larger work ends with review, then QA. Add deployment only when the brief implies shipping.
 ${input.website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
 - 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
-- Do not include a task for the owner.
+- Do not include a task for the owner. Do not plan tasks that only commit, push or run tests the brief did not ask for.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
 - If this brief genuinely needs a specialist that is not in the role list (say a payments specialist for a store), add it to "team" and schedule tasks on its role key. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.

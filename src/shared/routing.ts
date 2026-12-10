@@ -26,7 +26,7 @@ const THINKS = /(reasoner|thinking|-r1\b|\bo[134]\b|opus)/i
 const CODER = /(cod(e|er)|deepseek|qwen.*coder|devstral|codestral)/i
 const MULTIMODAL = /(vision|-vl\b|llava|pixtral|gpt-4o|gpt-5|gemini|claude|sonnet|opus|haiku)/i
 /** Model kinds that can never act as a chat worker, whatever else their name says. */
-const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio)/i
+const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio|orpheus)/i
 /** Vision-first families; only a big one of these can carry code work. */
 const VISION_ONLY = /(vision|moondream|smolvlm|-vl\b|vl-)/i
 /** Smallest parameter count trusted with hard or code work. */

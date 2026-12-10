@@ -372,7 +372,9 @@ export class Store {
   updateTask(id: string, patch: Partial<Task>) {
     const cur = this.task(id)
     if (!cur) return
-    const n = { ...cur, ...patch, updatedAt: Date.now() }
+    // An undefined field in the patch means "leave it", not "bind undefined" (node:sqlite rejects that).
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<Task>
+    const n = { ...cur, ...defined, updatedAt: Date.now() }
     this.db.run(
       `UPDATE tasks SET parentId=?,title=?,description=?,acceptance=?,role=?,agentId=?,status=?,dependsOn=?,
         output=?,review=?,attempts=?,phase=?,engine=?,model=?,endpoint=?,routedBy=?,changedFiles=?,reviewConfidence=?,updatedAt=? WHERE id=?`,

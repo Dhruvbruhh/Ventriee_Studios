@@ -249,6 +249,12 @@ export class Orchestrator {
   /** Incremental code index + retrieval; stateless across projects, keyed by project path. */
   private intel = new IntelligenceEngine()
   private codeGraph = new CodeGraph()
+  /** Providers whose key was rejected (401/403) or that refused the connection: every model on them fails, so routing skips them for a while. */
+  private rejectedKeys = new Map<string, number>()
+  private keyRejected(provider: string): boolean {
+    const at = this.rejectedKeys.get(provider)
+    return at !== undefined && Date.now() - at < 30 * 60_000
+  }
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
   /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
@@ -1001,7 +1007,7 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
-      const routeInput = { role: task.role, models: this.deps.models(), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.keyRejected(m.provider)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
@@ -1177,6 +1183,7 @@ export class Orchestrator {
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
       if (ci > 0) {
+        if (this.keyRejected(chain[ci]!.option.provider)) continue
         Object.assign(run, runFromChoice(chain[ci]!))
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
@@ -1249,6 +1256,7 @@ export class Orchestrator {
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      if (/\(HTTP 40[13]\)|rejected the API key|ECONNREFUSED|Connection refused/i.test(result.error ?? '') && chain[ci]) this.rejectedKeys.set(chain[ci]!.option.provider, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
@@ -1695,7 +1703,7 @@ ${rules}
         return
       }
       for (const entry of entries) {
-        if (entry === 'node_modules' || entry === '.git' || entry === '.ventriee' || entry === 'dist' || entry === 'build' || entry === '.next') continue
+        if (entry === 'node_modules' || entry === '.git' || entry === '.ventriee' || entry === 'dist' || entry === 'build' || entry === '.next' || entry === 'graphify-out') continue
         const full = join(dir, entry)
         try {
           const stat = statSync(full)
