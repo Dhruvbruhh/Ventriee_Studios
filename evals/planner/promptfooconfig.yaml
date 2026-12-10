@@ -1,0 +1,14 @@
+# Planner evals: does each model return a valid plan sized to the brief?
+# Run: npm run eval:planner   (keys come from env: OPENROUTER_API_KEY, GROQ_API_KEY, ...)
+# Edit the providers list to the models you route planning to.
+description: Ventriee planner
+prompts:
+  - '{{prompt}}'
+providers:
+  - id: openrouter:deepseek/deepseek-chat-v3.1
+  - id: openrouter:qwen/qwen3-coder:free
+tests: file://tests.json
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assert.cjs

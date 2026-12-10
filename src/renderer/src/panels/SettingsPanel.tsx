@@ -1102,6 +1102,20 @@ function RunPolicy() {
         </div>
         <Switch on={settings.researchUrls} onClick={() => void update({ researchUrls: !settings.researchUrls })} label="Reference URL research" />
       </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Code map (graphify)</div>
+          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Needs Python and <code>pip install graphifyy</code>; without it this does nothing.</div>
+        </div>
+        <Switch on={settings.codeGraph !== false} onClick={() => void update({ codeGraph: settings.codeGraph === false })} label="Code map" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Project docs</div>
+          <div className="kv-row-sub">When a full build starts, write the brief into docs/ as 12 files (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions). Small edits are skipped and existing files are never overwritten.</div>
+        </div>
+        <Switch on={settings.projectDocs !== false} onClick={() => void update({ projectDocs: settings.projectDocs === false })} label="Project docs" />
+      </div>
 
       <div className="section-label space-above">Built-in conductor</div>
       <ConductorSection settings={settings} update={update} />

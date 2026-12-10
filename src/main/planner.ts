@@ -577,3 +577,49 @@ export function pickSpecialists<T extends { id: string; description: string }>(b
     .slice(0, limit)
     .map((x) => x.s)
 }
+
+export interface PlanningPromptInput {
+  name: string
+  path: string
+  instruction: string
+  /** "role (Title), ..." for every plannable role except the orchestrator. */
+  roles: string
+  /** "- id: description" lines for matching specialist skills; '' for none. */
+  specialists: string
+  memoryBlock: string
+  researchBlock?: string
+  website: boolean
+}
+
+/** The planner prompt. Pure, so the promptfoo evals (evals/planner) test the exact text the studio sends. */
+export function planningPromptText(input: PlanningPromptInput): string {
+  return `You are planning work for a real software project. Respond with JSON only, no prose.
+
+Project: ${input.name}
+Workspace: ${input.path}
+Brief from the owner: ${input.instruction}
+
+Available roles (use these exact role keys): ${input.roles}
+
+Rules:
+- Schedule the smallest team that can actually deliver this brief. Skip roles that add nothing.
+- Every task must have testable acceptance criteria.
+- Frontend and backend may run in parallel only after the architecture/contract task completes.
+- Size the plan to the brief. A small edit or fix is 1 to 3 tasks: the change, then one review. Larger work ends with review, then QA. Add deployment only when the brief implies shipping.
+${input.website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
+- 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
+- Do not include a task for the owner.
+- difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
+- skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
+- If this brief genuinely needs a specialist that is not in the role list (say a payments specialist for a store), add it to "team" and schedule tasks on its role key. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
+
+Specialists matching this brief (id: what it does):
+${input.specialists || '(none installed)'}
+
+Relevant stored memory:
+${input.memoryBlock}
+${input.researchBlock ? `\n${input.researchBlock}\n` : ''}
+JSON shape:
+{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
+Leave "team" out when the existing roles cover the brief.`
+}

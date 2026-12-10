@@ -12,7 +12,7 @@ import type {
   ProviderConfig
 } from '../shared/types'
 import { redact } from './redact'
-import { ensureSections } from './brief'
+import { ensureSections, SECTIONS } from './brief'
 import { classifyIntent, protocolFor } from './intent'
 
 /**
@@ -36,20 +36,10 @@ Rules:
 const PROMPT_SYSTEM = `You are a senior technical planner writing a development brief for an engineering team.
 
 Produce a single structured Markdown document with exactly these sections, in this order:
-## Objective
-## Requirements
-## Features
-## UI/UX Direction
-## Technical Architecture
-## Technology Stack
-## Backend Requirements
-## Database Requirements
-## API Requirements
-## Security Requirements
-## Implementation Instructions
-## Testing and Acceptance Criteria
+${SECTIONS.map((s) => `## ${s}`).join('\n')}
 
 Rules:
+- For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
 - No preamble, no closing remarks. Output the document only.`
@@ -455,7 +445,7 @@ export class PlanningService {
           provider: providerId,
           providerLabel: label,
           model,
-          free: freeHint(model, config),
+          free: freeHint(model, config, engine),
           configured: true
         }))
     } catch {
@@ -562,10 +552,14 @@ function parseModelLines(raw: string, engine: EngineKind, label: string): ModelO
     }))
 }
 
-function freeHint(model: string, config?: ProviderConfig): boolean | null {
+/** Providers whose every model is on a free tier (rate-limited, no per-token bill). */
+export const FREE_TIER_ENGINES: ReadonlySet<EngineKind> = new Set(['api-groq', 'api-nvidia'])
+
+export function freeHint(model: string, config?: ProviderConfig, engine?: EngineKind): boolean | null {
   if (/free/i.test(model)) return true
+  if (FREE_TIER_ENGINES.has(config?.engine ?? engine!)) return true
   // OpenRouter publishes a :free suffix; anything else is unknown, not "paid".
-  if (config?.engine === 'api-openrouter') return model.endsWith(':free') ? true : false
+  if ((config?.engine ?? engine) === 'api-openrouter') return model.endsWith(':free')
   return null
 }
 

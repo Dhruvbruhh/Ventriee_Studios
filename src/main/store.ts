@@ -55,6 +55,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   companyPack: '',
   clarifyBrief: true,
   researchUrls: true,
+  codeGraph: true,
+  projectDocs: true,
   routingMode: 'automatic',
   costPreference: 'balanced',
   modelProfiles: {},

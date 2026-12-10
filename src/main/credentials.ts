@@ -15,6 +15,7 @@ const ENV_KEY: Partial<Record<EngineKind, string>> = {
   'api-mistral': 'MISTRAL_API_KEY',
  'api-xai': 'XAI_API_KEY',
  'api-groq': 'GROQ_API_KEY',
+  'api-nvidia': 'NVIDIA_API_KEY',
   'api-deploy': 'DEPLOY_API_KEY',
   'api-inception': 'INCEPTION_API_KEY'
 }

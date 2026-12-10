@@ -29,3 +29,4 @@ Thumbs.db
 graphify-out/
 
 supabase/.temp/
+evals/planner/tests.json

@@ -13,6 +13,7 @@ export type EngineKind =
   | 'api-mistral'
   | 'api-xai'
   | 'api-groq'
+  | 'api-nvidia'
   | 'api-deploy'
   | 'api-inception'
   | 'api-ollama'
@@ -35,6 +36,7 @@ export const ENGINE_LABELS: Record<EngineKind, string> = {
   'api-mistral': 'Mistral API',
   'api-xai': 'xAI (Grok)',
   'api-groq': 'Groq',
+  'api-nvidia': 'NVIDIA NIM',
   'api-deploy': 'Deploy (DeepSeek V4.1)',
   'api-inception': 'Inception (Mercury)',
   'api-ollama': 'Ollama HTTP',
@@ -53,6 +55,7 @@ export const ENGINE_ENDPOINTS: Partial<Record<EngineKind, string>> = {
   'api-mistral': 'https://api.mistral.ai/v1',
   'api-xai': 'https://api.x.ai/v1',
   'api-groq': 'https://api.groq.com/openai/v1',
+  'api-nvidia': 'https://integrate.api.nvidia.com/v1',
   'api-deploy': 'https://api-sf1-cdn.deploy.com/api/v1',
   'api-inception': 'https://api.inceptionlabs.ai/v1',
   'api-ollama': 'http://127.0.0.1:11434/v1',
@@ -695,6 +698,10 @@ export interface AppSettings {
   clarifyBrief: boolean
   /** Fetch reference URLs from the brief and give the planner the page text. */
   researchUrls: boolean
+  /** Give planners and workers a graphify code map of the project (needs `pip install graphifyy`). */
+  codeGraph: boolean
+  /** Write docs/01-Product-Vision.md ... 12-Client-Questions.md from the brief when a real build starts. */
+  projectDocs: boolean
   /** Who picks models: the owner, the orchestrator, or both. */
   routingMode: RoutingMode
   costPreference: CostPreference
