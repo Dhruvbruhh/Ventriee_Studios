@@ -127,8 +127,10 @@ const DISTORTION = 50
 const SWIRL = 40
 const GRAIN = 4
 const FLOW_SPEED_RATE = 1.2
-// A background only: render at most this wide (and at 1x) to keep the GPU cost down under the glass blur.
-const MAX_WIDTH = 1600
+// A soft, blurred background: render small (CSS stretches it) and at most FPS frames a second, so it never pins
+// the GPU under the glass blur. It also stops while the window is not focused.
+const MAX_WIDTH = 640
+const FPS = 24
 
 function compile(gl: WebGLRenderingContext, kind: number, source: string): WebGLShader {
   const shader = gl.createShader(kind)
@@ -143,7 +145,7 @@ function compile(gl: WebGLRenderingContext, kind: number, source: string): WebGL
   return shader
 }
 
-/** The moving sky behind every screen. Pauses when the window is hidden or reduced motion is on. */
+/** The moving sky behind every screen. Pauses when the window is hidden or unfocused, or reduced motion is on. */
 export function SkyGradient() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const grainRef = useRef<HTMLDivElement>(null)
@@ -222,10 +224,11 @@ export function SkyGradient() {
       gl.uniform1f(time, t)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    const active = () => !disposed && !lost && !!program && !document.hidden && !motion.matches
+    const active = () => !disposed && !lost && !!program && !document.hidden && document.hasFocus() && !motion.matches
     const tick = (now: number) => {
       frame = 0
       if (!active()) { last = 0; return }
+      if (last && now - last < 1000 / FPS) { frame = requestAnimationFrame(tick); return }
       if (last) t += Math.min(0.05, (now - last) / 1000) * (SPEED / 100) * FLOW_SPEED_RATE
       last = now
       paint()
@@ -252,6 +255,8 @@ export function SkyGradient() {
     canvas.addEventListener('webglcontextrestored', onRestored)
     window.addEventListener('resize', resize)
     document.addEventListener('visibilitychange', sync)
+    window.addEventListener('focus', sync)
+    window.addEventListener('blur', sync)
     motion.addEventListener('change', sync)
 
     if (grainRef.current) {
@@ -274,6 +279,8 @@ export function SkyGradient() {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', resize)
       document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('focus', sync)
+      window.removeEventListener('blur', sync)
       motion.removeEventListener('change', sync)
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
