@@ -5,8 +5,9 @@ description: Ventriee planner
 prompts:
   - '{{prompt}}'
 providers:
-  - id: openrouter:deepseek/deepseek-chat-v3.1
-  - id: openrouter:qwen/qwen3-coder:free
+  - id: groq:openai/gpt-oss-120b
+  - id: groq:openai/gpt-oss-20b
+  # With an OpenRouter key: openrouter:deepseek/deepseek-chat-v3.1
 tests: file://tests.json
 defaultTest:
   assert:

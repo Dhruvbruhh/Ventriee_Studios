@@ -5,7 +5,7 @@ valid JSON, every task complete, dependencies that exist, and a size that fits t
 brief (1-3 tasks for a small edit, review and QA for a big build).
 
 1. Set the key for each provider in `promptfooconfig.yaml`, for example
-   `$env:OPENROUTER_API_KEY = "sk-or-..."` in PowerShell.
+   `$env:GROQ_API_KEY = "gsk_..."` in PowerShell.
 2. `npm run eval:planner`
 3. `npx promptfoo@latest view` opens the results table.
 
