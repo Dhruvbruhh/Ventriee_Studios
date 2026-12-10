@@ -28,7 +28,8 @@ const tests = BRIEFS.map((b) => ({
     minTasks: b.minTasks,
     maxTasks: b.maxTasks,
     needsHigh: Boolean(b.needsHigh),
-    endsWith: b.endsWith ?? []
+    // A string, not an array: promptfoo expands array vars into separate tests.
+    endsWith: (b.endsWith ?? []).join(',')
   }
 }))
 writeFileSync(join(import.meta.dirname, 'tests.json'), JSON.stringify(tests, null, 2))

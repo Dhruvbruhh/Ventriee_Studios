@@ -4,8 +4,15 @@ const DIFFICULTY = new Set(['low', 'medium', 'high'])
 module.exports = (output, context) => {
   const vars = context.vars
   const text = String(output).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')
+  // Some providers prefix the reply with the model's reasoning, which can hold braces:
+  // take the first '{' from which the rest of the reply parses.
   let plan
-  try { plan = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) } catch (e) { return { pass: false, score: 0, reason: `Not JSON: ${e.message}` } }
+  let error = 'no JSON object'
+  const end = text.lastIndexOf('}') + 1
+  for (let at = text.indexOf('{'); at !== -1 && !plan; at = text.indexOf('{', at + 1)) {
+    try { plan = JSON.parse(text.slice(at, end)) } catch (e) { error = e.message }
+  }
+  if (!plan) return { pass: false, score: 0, reason: `Not JSON: ${error}` }
   const tasks = Array.isArray(plan.tasks) ? plan.tasks : []
   const problems = []
   if (tasks.length < vars.minTasks || tasks.length > vars.maxTasks) problems.push(`${tasks.length} tasks, wanted ${vars.minTasks}-${vars.maxTasks}`)
@@ -18,7 +25,7 @@ module.exports = (output, context) => {
   if (vars.needsHigh && !tasks.some((t) => t.difficulty === 'high')) problems.push('no high-difficulty task for complex work')
   if (vars.maxTasks <= 3 && tasks.some((t) => t.role === 'qa')) problems.push('small edit scheduled a QA task')
   const roles = tasks.map((t) => t.role)
-  for (const role of vars.endsWith ?? []) if (!roles.includes(role)) problems.push(`missing a ${role} task`)
+  for (const role of String(vars.endsWith ?? '').split(',').filter(Boolean)) if (!roles.includes(role)) problems.push(`missing a ${role} task`)
   return problems.length
     ? { pass: false, score: Math.max(0, 1 - problems.length / 5), reason: problems.slice(0, 5).join('; ') }
     : { pass: true, score: 1, reason: `${tasks.length} tasks, valid` }
