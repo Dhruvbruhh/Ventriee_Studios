@@ -192,7 +192,7 @@ const remoteCapabilities = new Map<string, Capability>([
   ['run.stop', { highRisk: true, handler: async (cmd) => { orchestrator.stopRun(remoteProject(cmd).id); return { stopped: true } } }],
   ['preview.open', { handler: async (cmd) => { const s = await preview.start(remoteProject(cmd)); return { url: s.url, status: s.status } } }]
 ])
-const remote = new RemoteControl(cloud, remoteCapabilities, { onError: (where, e) => errors?.record(`remote-${where}`, e instanceof Error ? e.message : String(e)) })
+const remote = new RemoteControl(cloud, remoteCapabilities, { appVersion: app.getVersion(), onError: (where, e) => errors?.record(`remote-${where}`, e instanceof Error ? e.message : String(e)) })
 let remoteUserId: string | null = null
 /** Find-or-create this desktop's device row for the signed-in user, then adopt it. Idempotent per user. */
 async function syncRemoteDevice(session: { userId: string; activeOrgId: string | null } | null): Promise<void> {
@@ -204,6 +204,7 @@ async function syncRemoteDevice(session: { userId: string; activeOrgId: string |
     const mine = (await cloud.listDevices()).find((d) => d.user_id === session.userId && d.name === name && d.platform === platform)
     remote.attach(mine ?? await cloud.registerDevice({ name, platform, orgId: session.activeOrgId }))
     remoteUserId = session.userId
+    await remote.reportVersion()
   } catch (e) { errors?.record('remote-register', e instanceof Error ? e.message : String(e)) }
 }
 /** Resolve the target project for a remote command; throws rather than guess. */

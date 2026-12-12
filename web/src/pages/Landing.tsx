@@ -16,6 +16,10 @@ import activity from '@/data/github-activity.json'
 interface Release {
   version: string
   exeUrl: string | null
+  macArm64Url: string | null
+  macX64Url: string | null
+  appImageUrl: string | null
+  debUrl: string | null
   published: string | null
 }
 
@@ -32,10 +36,18 @@ function useLatestRelease(): { release: Release | null; failed: boolean } {
       .then((data) => {
         if (!alive) return
         const assets: Array<{ name: string; browser_download_url: string }> = data.assets ?? []
-        const exe = assets.find((a) => /\.exe$/i.test(a.name)) ?? null
+        const exe = assets.find((a) => /setup\.exe$/i.test(a.name)) ?? assets.find((a) => /\.exe$/i.test(a.name)) ?? null
+        const macArm64 = assets.find((a) => /mac-arm64\.dmg$/i.test(a.name)) ?? null
+        const macX64 = assets.find((a) => /mac-x64\.dmg$/i.test(a.name)) ?? null
+        const appImage = assets.find((a) => /\.AppImage$/i.test(a.name)) ?? null
+        const deb = assets.find((a) => /\.deb$/i.test(a.name)) ?? null
         setRelease({
           version: String(data.tag_name ?? ''),
           exeUrl: exe?.browser_download_url ?? null,
+          macArm64Url: macArm64?.browser_download_url ?? null,
+          macX64Url: macX64?.browser_download_url ?? null,
+          appImageUrl: appImage?.browser_download_url ?? null,
+          debUrl: deb?.browser_download_url ?? null,
           published: data.published_at ?? null,
         })
       })
@@ -143,10 +155,15 @@ const BUILD_WIDGETS: WidgetGridItem[] = [
 export function AppLanding() {
   const { release, failed } = useLatestRelease()
   const exe = !failed && release?.exeUrl ? release.exeUrl : null
+  const macArm64 = !failed && release?.macArm64Url ? release.macArm64Url : null
+  const macX64 = !failed && release?.macX64Url ? release.macX64Url : null
+  const appImage = !failed && release?.appImageUrl ? release.appImageUrl : null
+  const deb = !failed && release?.debUrl ? release.debUrl : null
   const version = !failed && release?.version ? release.version : null
   const downloadLabel = exe ? `Download for Windows · ${version}` : 'Get the Windows installer'
   const onDownload = () => { window.location.href = exe ?? DESKTOP_DOWNLOAD_URL }
   const openWs = () => { window.location.href = WS_LINK }
+  const assetUrl = (u: string | null) => u ?? DESKTOP_DOWNLOAD_URL
 
   useEffect(() => {
     document.title = 'Ventriee — a local-first AI IDE that builds with you'
@@ -204,9 +221,20 @@ export function AppLanding() {
           </GradientButton>
           <Button variant="ghost" onClick={openWs}>Open workspace</Button>
         </div>
-        <p className="mt-4 text-xs text-white/40">
-          {failed ? 'Checking the latest release failed, see the releases page for current installers.' : 'Windows installer · auto-updates · free to start'}
-        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-white/40">
+          {failed ? (
+            <span>Checking the latest release failed, see the releases page for current installers.</span>
+          ) : (
+            <>
+              <a href={assetUrl(exe)} className="hover:text-white">Windows</a>
+              <a href={assetUrl(macArm64)} className="hover:text-white">macOS (Apple silicon)</a>
+              <a href={assetUrl(macX64)} className="hover:text-white">macOS (Intel)</a>
+              <a href={assetUrl(appImage)} className="hover:text-white">Linux AppImage</a>
+              <a href={assetUrl(deb)} className="hover:text-white">Linux deb</a>
+            </>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-white/40">The macOS app is unsigned. If macOS blocks it, allow it in System Settings, Privacy &amp; Security.</p>
       </header>
 
       {/* Agents */}
@@ -327,7 +355,7 @@ export function AppLanding() {
             <a href={WS_LINK} className="hover:text-white">Sign in</a>
           </nav>
           <div className="flex flex-col gap-1 text-xs text-white/35">
-            <span>Windows 10/11 (64-bit) · dual-core 2 GHz · 4 GB RAM min, 8 GB recommended · ~500 MB storage · macOS/Linux coming soon</span>
+            <span>Windows 10/11 (64-bit) · dual-core 2 GHz · 4 GB RAM min, 8 GB recommended · ~500 MB storage · macOS and Linux builds available</span>
             <span>© 2026 Ventriee Studios. Your code stays local; only project metadata syncs.</span>
           </div>
         </div>

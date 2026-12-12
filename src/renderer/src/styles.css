@@ -1336,6 +1336,11 @@
   .msg-body strong, .sidechat-msg-body strong { color: var(--text); font-weight: 600; }
   .rt-h { display: inline-block; margin-top: 6px; font-size: 1.05em; }
   .rt-code { font: 0.9em var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--panel-3); color: var(--text); }
+  .rt-link { color: var(--accent); text-decoration: underline; }
+  .rt-table { margin: 6px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .rt-table table { border-collapse: collapse; min-width: 100%; font-size: 12.5px; }
+  .rt-table th, .rt-table td { padding: 5px 10px; border: 1px solid var(--line); text-align: left; }
+  .rt-table thead th { background: var(--panel-2); font-weight: 600; }
   .rt-pre { margin: 6px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-deep); overflow-x: auto; white-space: pre; font: 12px/1.55 var(--mono); color: var(--text); }
   .msg.owner { align-items: flex-end; }
   .msg.owner .msg-head { display: none; }

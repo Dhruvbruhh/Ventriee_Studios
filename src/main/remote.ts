@@ -305,7 +305,7 @@ import type { CommandStatus, Device, RemoteCommand } from './cloud/types'
 /** The slice of CloudClient the controller needs; a fake satisfies it in tests. */
 export interface CommandBus {
   registerDevice(input: { name: string; platform: string; orgId?: string | null }): Promise<Device>
-  updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean }): Promise<Device>
+  updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string }): Promise<Device>
   listCommands(opts: { deviceId: string; status?: CommandStatus | CommandStatus[]; limit?: number }): Promise<RemoteCommand[]>
   claimCommand(commandId: string): Promise<RemoteCommand | null>
   updateCommand(commandId: string, patch: { status: CommandStatus; result?: Record<string, unknown>; error?: string; finished?: boolean }): Promise<RemoteCommand | null>
@@ -328,6 +328,8 @@ export interface RemoteOptions {
   commandTimeoutMs?: number
   /** A claimed/running row older than this (process crashed mid-run) is failed on the next poll. */
   staleMs?: number
+  /** Desktop app version (app.getVersion()); published after attach. */
+  appVersion?: string
   onError?: (where: string, error: unknown) => void
 }
 
@@ -339,6 +341,7 @@ export class RemoteControl {
   private readonly now: () => number
   private readonly commandTimeoutMs: number
   private readonly staleMs: number
+  private readonly appVersion: string | undefined
   private readonly onError: (where: string, error: unknown) => void
 
   constructor(
@@ -349,6 +352,7 @@ export class RemoteControl {
     this.now = opts.now ?? Date.now
     this.commandTimeoutMs = opts.commandTimeoutMs ?? 60_000
     this.staleMs = opts.staleMs ?? 5 * 60_000
+    this.appVersion = opts.appVersion
     this.onError = opts.onError ?? (() => {})
   }
 
@@ -367,6 +371,13 @@ export class RemoteControl {
   attach(device: Device): void { this.device = device; this.enabled = device.remote_enabled }
   /** Forget the current device (sign-out); polling stops until the next attach/register. */
   detach(): void { this.device = null; this.enabled = false }
+
+  /** Publish the app version; the caller does this once per attach. Best-effort: the DB may not have the column yet. */
+  async reportVersion(): Promise<void> {
+    if (!this.device || this.appVersion === undefined) return
+    // The reply is ignored: a sign-out while this is in flight must not re-attach the device.
+    try { await this.bus.updateDevice(this.device.id, { appVersion: this.appVersion }) } catch (e) { this.onError('version', e) }
+  }
 
   /** Refresh last_seen_at so remote clients can tell this device is online. */
   async heartbeat(): Promise<void> {

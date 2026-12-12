@@ -54,7 +54,7 @@ Last updated: 2026-11-26
 | Project context | ✅ | projectId scoped |
 | Model selector | ✅ | ModelPicker in chat bar |
 | File/image attachments | ✅ | Attachments.tsx |
-| Markdown + code rendering | ✅ | RichText.tsx |
+| Markdown + code rendering | ✅ | RichText.tsx, including http(s) links and tables |
 | Streaming | ✅ | onChatChunk IPC |
 | 6-stage workflow (Chat→Prompt→Enhance→Assign→Execute→Review) | ✅ | Workspace.tsx StageStrip |
 | Prompt creation from chat | ✅ | promptCreate IPC |
@@ -100,7 +100,7 @@ Last updated: 2026-11-26
 | Per-agent server access | ✅ | `mcpServers[]` on agent; `writeMcpConfig` filters to that list; picker in Settings → Workers |
 | MCP tool-call logs | ✅ | `mcp_tool_calls` table; `mcpToolCalls` IPC; Inspector → MCP tab shows calls for the latest session |
 | Reviews | ❌ | The registry has none |
-| Secret storage | 🟡 | Server env/header values live in Studio settings (local database), not the OS keychain |
+| Secret storage | ✅ | Server env/header values are encrypted at rest with the OS keychain via `safeStorage` (`mcpSecrets.ts`) |
 
 ## Phase 6 — Skills System
 | Feature | Status | Notes |

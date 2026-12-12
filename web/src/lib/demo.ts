@@ -137,9 +137,9 @@ const profiles: Row[] = [
 ]
 
 const devices: Row[] = [
-  { id: 'dev1', user_id: DEMO_USER_ID, org_id: DEMO_ORG_ID, name: 'Dhruv laptop A', platform: 'win32', remote_enabled: true, last_seen_at: minutesAgo(5), created_at: daysAgo(60) },
-  { id: 'dev2', user_id: USER_ADMIN, org_id: DEMO_ORG_ID, name: 'Priya MacBook', platform: 'darwin', remote_enabled: true, last_seen_at: minutesAgo(50), created_at: daysAgo(55) },
-  { id: 'dev3', user_id: USER_PM, org_id: DEMO_ORG_ID, name: 'Arjun workstation', platform: 'linux', remote_enabled: false, last_seen_at: daysAgo(3), created_at: daysAgo(80) },
+  { id: 'dev1', user_id: DEMO_USER_ID, org_id: DEMO_ORG_ID, name: 'Dhruv laptop A', platform: 'win32', app_version: '0.3.20', remote_enabled: true, last_seen_at: minutesAgo(5), created_at: daysAgo(60) },
+  { id: 'dev2', user_id: USER_ADMIN, org_id: DEMO_ORG_ID, name: 'Priya MacBook', platform: 'darwin', app_version: '0.3.20', remote_enabled: true, last_seen_at: minutesAgo(50), created_at: daysAgo(55) },
+  { id: 'dev3', user_id: USER_PM, org_id: DEMO_ORG_ID, name: 'Arjun workstation', platform: 'linux', app_version: '0.3.18', remote_enabled: false, last_seen_at: daysAgo(3), created_at: daysAgo(80) },
 ]
 
 const commands: Row[] = [

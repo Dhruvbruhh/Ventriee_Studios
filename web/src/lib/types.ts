@@ -100,6 +100,7 @@ export interface UptimeCheck {
 export interface Device {
   id: string; user_id: string; org_id: string | null
   name: string; platform: string; remote_enabled: boolean; last_seen_at: string; created_at: string
+  app_version?: string
 }
 export type CommandStatus = 'queued' | 'claimed' | 'running' | 'done' | 'failed' | 'expired'
 export interface RemoteCommand {
