@@ -103,6 +103,7 @@ describe('cloud migrations', () => {
       '0011_site_analytics.sql',
       '0012_seed_real_clients.sql',
       '0013_company_kinds.sql',
+      '0014_task_push.sql',
     ])
   })
 
@@ -317,5 +318,16 @@ describe('cloud migrations', () => {
     await as(U2, `delete from public.push_tokens where id = $1`, [tokenId]) // owner can remove their own
     const gone = await as(U2, `select id from public.push_tokens where id = $1`, [tokenId])
     expect(gone.rows).toEqual([])
+  })
+
+  it('task push triggers never block a task write, and clients cannot push', async () => {
+    // No pg_net / Vault here: the trigger must swallow that and let the write through.
+    await seed(`insert into public.push_tokens (user_id, token, platform) values ($1, 'ExponentPushToken[push14]', 'android')`, [U1])
+    await seed(`update public.tasks set status = 'in_review' where id = $1`, [u1Task])
+    await seed(`update public.tasks set status = 'completed' where id = $1`, [u1Task])
+    const t = await seed<{ status: string }>(`select status from public.tasks where id = $1`, [u1Task])
+    expect(t.rows).toEqual([{ status: 'completed' }])
+    await expect(as(U1, `select public.push_notify($1, 'spam', 'spam')`, [U2])).rejects.toThrow(/permission denied/)
+    await seed(`delete from public.push_tokens where token = 'ExponentPushToken[push14]'`)
   })
 })

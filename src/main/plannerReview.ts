@@ -1,3 +1,4 @@
+import { squeezeOutput } from './squeeze'
 /**
  * W48: after a worker attempt that did not deliver, the planner reviews the
  * evidence and writes a specific follow-up prompt for the next attempt, so the
@@ -22,7 +23,7 @@ export function buildReviewAsk(input: {
     `Acceptance criteria: ${input.acceptance}`,
     `Attempt evidence: ${input.evidence}`,
     input.changedFiles.length ? `Files touched: ${input.changedFiles.slice(0, 20).join(', ')}` : 'Files touched: none',
-    `Worker's reply tail:\n${input.outputTail.slice(-2000) || '(nothing usable)'}`,
+    `Worker's reply tail:\n${squeezeOutput(input.outputTail, 2000) || '(nothing usable)'}`,
     '',
     'Write the follow-up instruction for the next attempt.'
   ].join('\n\n')

@@ -1691,3 +1691,27 @@ Goal: the Office page has no terminals, and the Code page works like VS Code
 - V34: when a Settings or Keyboard Shortcuts tab is active the breadcrumb row shows the tab
   name instead of "Open a file to begin".
 - Gates: node + web tsc clean; vitest green (vscode-layout — 24 tests).
+
+## 2026-12-09 — Release finish pass (branch finish/release, from master a7764a6)
+- Cloud: 0001-0013 were already live. 0014_task_push adds triggers that push on
+  task assignment and on in_review/completed, via pg_net and two Vault secrets
+  (set live). `notify` rejected every call (env key differed from the legacy
+  service JWT); it now accepts a gateway-verified service_role JWT. Live check:
+  trigger path returned `{"ok":true,"sent":1}` from Expo.
+- Ported from ef6d9e8 (never merged; conflicts with the Kokonut redesign): live
+  voice partials and the launch splash. Its liquid-glass shell is superseded.
+- Signed-in desktop E2E (dev build, owner account, driven over CDP) found and fixed:
+  - a saved session Supabase rejects was kept forever ("check your connection"
+    on every launch); 400/401/403 now clear it;
+  - CLI engine errors said only "Exit code 1"; they now carry the CLI's last
+    line, and Claude Code's JSON result parses even after a stderr warning;
+  - with autopilot on, "reply with pong" or "thanks" started a build; chat
+    replies, greetings and thanks now count as questions ("go" still builds);
+  - no Stop for a run started from Chat outside Office: Runs page has Stop;
+  - Code status bar truncated every item; Dashboard said "Done in" for a
+    stopped run and centred the wrapped project path.
+- Not fixed, owner decisions: the planner prompt requires 4-12 tasks, so a
+  one-line edit becomes a multi-stage run; the fallback plan is a generic
+  6-stage template.
+- Gates: tsc clean, vitest 1153 passed / 2 skipped, desktop build + smoke (no
+  errors), web build + 24 tests.

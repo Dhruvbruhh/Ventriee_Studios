@@ -236,10 +236,10 @@
   .code-welcome p { font-size: 12px; }
   .code-welcome-symbol { color: var(--accent); font: 52px var(--mono); opacity: .6; }
   .editor-loading { position: absolute; top: 10px; right: 18px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 7px; padding: 8px; font-size: 11px; z-index: 3; }
-  .code-status { display: flex; align-items: center; gap: 16px; padding: 0 10px; background: var(--status-bg); font-size: 11px; color: var(--status-ink); overflow: hidden; white-space: nowrap; }
+  .code-status { display: flex; align-items: center; gap: 12px; padding: 0 10px; background: var(--status-bg); font-size: 11px; color: var(--status-ink); overflow: hidden; white-space: nowrap; }
   .code-status > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .code-status > .grow { flex: 1 1 0; min-width: 0; }
-  .code-status select { background: transparent; border: none; font-size: 11px; max-width: 130px; }
+  .code-status select { background: transparent; border: none; font-size: 11px; max-width: 130px; field-sizing: content; }
   .code-status option { background: var(--panel); }
   .code-preview { border-left: 1px solid var(--line); overflow: auto; min-height: 0; display: flex; flex-direction: column; }
   .code-preview > * { flex: 1; min-height: 0; }
@@ -1901,7 +1901,7 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
   .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-5); flex-wrap: wrap; }
   .dash-title { min-width: 0; max-width: 72ch; }
   .dash-title h1 { font-size: var(--fs-2xl); line-height: 1.1; font-weight: 650; letter-spacing: -0.035em; }
-  .dash-path { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-2); font: var(--fs-sm) var(--mono); color: var(--muted); }
+  .dash-path { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-2); font: var(--fs-sm) var(--mono); color: var(--muted); text-align: left; overflow-wrap: anywhere; }
   .dash-path:hover { color: var(--accent); }
   .dash-brief { margin-top: var(--s-3); color: var(--text-dim); line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .dash-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
@@ -2560,7 +2560,7 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .code-problems.mono { font-family: var(--mono); font-size: 12px; padding: 8px 12px; white-space: pre-wrap; line-height: 1.5; }
 
 /* Status bar left group */
-.code-status-left { display: flex; align-items: center; gap: 14px; }
+.code-status-left { display: flex; align-items: center; gap: 12px; }
 .code-status .code-status-left > *, .code-status .code-status-left .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,6 +4,7 @@ import type { VoiceSettings } from '../../../shared/types'
 import { Mic } from '../voice/mic'
 import { Speaker } from '../voice/speaker'
 import { DEFAULT_VAD, Vad, concat, downsample, encodeWav, rms } from '../voice/audio'
+import { emptyPartialState, isCurrentTurn, shouldFirePartial } from '../voice/partial'
 import { SentenceStream, afterWakeWord, parseAction, speechStyle, stripAction, type VoiceAction } from '../voice/text'
 
 type Status = 'idle' | 'listening' | 'hearing' | 'transcribing' | 'thinking' | 'speaking'
@@ -43,6 +44,7 @@ export function VoiceAssistant() {
   const [status, setStatusState] = useState<Status>('idle')
   const [turns, setTurns] = useState<Turn[]>(loadTurns)
   const [partial, setPartial] = useState('')
+  const [liveText, setLiveText] = useState('')
   const [level, setLevel] = useState(0)
   const [metrics, setMetrics] = useState<Metrics>({})
   const [typed, setTyped] = useState('')
@@ -54,7 +56,8 @@ export function VoiceAssistant() {
     status: 'idle' as Status, mode, open, voice, turns,
     frames: [] as Float32Array[], preroll: [] as Float32Array[], turnStart: 0, pushing: false,
     requestId: '', stream: null as SentenceStream | null, t0: 0, firstToken: false, firstAudio: false,
-    metrics: {} as Metrics, followUntil: 0, lastUserText: '', lastLevelAt: 0
+    metrics: {} as Metrics, followUntil: 0, lastUserText: '', lastLevelAt: 0,
+    partial: emptyPartialState()
   }).current
   st.mode = mode; st.open = open; st.voice = voice; st.turns = turns
 
@@ -195,6 +198,8 @@ export function VoiceAssistant() {
   const finishTurn = useCallback(async () => {
     const frames = st.frames
     st.frames = []
+    st.partial = emptyPartialState()
+    setLiveText('')
     const pcm = downsample(concat(frames), mic.sampleRate, 16000)
     if (pcm.length < 16000 * 0.3) { setStatus(restStatus()); return }
     st.t0 = performance.now()
@@ -228,6 +233,7 @@ export function VoiceAssistant() {
       if (assistantBusy) interrupt()
       st.frames = [...st.preroll]
       st.turnStart = now
+      st.partial = { ...emptyPartialState(), turnStart: now }
       setStatus('hearing')
     } else if (st.status === 'hearing') {
       st.frames.push(frame)
@@ -249,9 +255,30 @@ export function VoiceAssistant() {
     return () => { cancelled = true; mic.stop(); st.frames = []; st.pushing = false }
   }, [open, mode, voice?.endSilenceMs]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Live partials: while hearing a turn, ask the local Whisper server every ~1.5 s
+  // for what has been heard. Skip a tick if a partial is still pending; drop a result
+  // once the turn has ended. Only runs when a local stt server is configured.
+  useEffect(() => {
+    if (!open || mode === 'text') return
+    const tick = setInterval(() => {
+      const voice = st.voice as VoiceSettings | undefined
+      const enabled = Boolean(voice?.sttEndpoint?.trim())
+      if (!shouldFirePartial(st.partial, performance.now(), enabled, st.status === 'hearing')) return
+      // Pin this turn's state: a turn change swaps st.partial, and the old request must not touch the new one.
+      const p = st.partial
+      const wav = encodeWav(downsample(concat(st.frames), mic.sampleRate, 16000), 16000)
+      p.pending = true
+      window.ventriee.voiceTranscribe(wav)
+        .then((text) => { if (st.partial === p && isCurrentTurn(p, p.turnStart) && text) setLiveText(text) })
+        .catch(() => {}) // a partial is best-effort; the final transcription still reports errors
+        .finally(() => { p.pending = false; p.lastAt = performance.now() })
+    }, 600)
+    return () => clearInterval(tick)
+  }, [open, mode, st, mic])
+
   useEffect(() => { localStorage.setItem(MODE_KEY, mode) }, [mode])
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(turns.slice(-40))) }, [turns])
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }) }, [turns, partial, open])
+  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }) }, [turns, partial, liveText, open])
   useEffect(() => () => { interrupt(); mic.stop() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => window.ventriee.onVoiceChunk(({ requestId, chunk }) => {
@@ -296,6 +323,7 @@ export function VoiceAssistant() {
     interrupt()
     st.pushing = true
     st.frames = [...st.preroll]
+    st.partial = { ...emptyPartialState(), turnStart: performance.now() }
     setStatus('hearing')
   }
   const pushEnd = () => {
@@ -352,6 +380,7 @@ export function VoiceAssistant() {
         ) : null}
         {turns.map((t) => <div key={t.id} className={`vx-msg vx-${t.role}${t.error ? ' vx-error' : ''}`}>{t.text}</div>)}
         {partial ? <div className="vx-msg vx-assistant vx-streaming">{partial}</div> : null}
+        {liveText ? <div className="vx-msg vx-user vx-listening" style={{ opacity: 0.55, fontStyle: 'italic' }}>{liveText}</div> : null}
       </div>
 
       <div className="vx-viz" aria-hidden>

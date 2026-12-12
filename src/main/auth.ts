@@ -36,7 +36,7 @@ export class StudioAuth {
     })
     if (!response.ok) {
       if (response.status === 429) throw new Error('Too many requests. Wait a moment and try again.')
-      throw new Error('Authentication failed. Check your details, email confirmation, and connection.')
+      throw Object.assign(new Error('Authentication failed. Check your details, email confirmation, and connection.'), { status: response.status })
     }
     return response.status === 204 ? {} : await response.json() as AuthReply
   }
@@ -118,7 +118,15 @@ export class StudioAuth {
       void pending.finally(() => { if (this.loading === pending) this.loading = null }).catch(() => {})
     }
     let session: StudioSession | null
-    try { session = await this.loading } catch (error) { this.sessions.delete(id); throw error }
+    try { session = await this.loading } catch (error) {
+      this.sessions.delete(id)
+      // Supabase refused the saved session (revoked, rotated, expired refresh): forget it and show plain sign-in.
+      // Anything else (offline, 5xx, 429) keeps the tokens for a retry.
+      if ([400, 401, 403].includes((error as { status?: number }).status ?? 0) && epoch === this.epoch) {
+        this.tokens = null; this.storage.clear(); return null
+      }
+      throw error
+    }
     if (epoch !== this.epoch) return null
     if (session) this.sessions.set(id, session)
     return session

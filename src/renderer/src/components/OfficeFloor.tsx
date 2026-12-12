@@ -85,7 +85,8 @@ export function OfficeFloor({ onSelect }: { onSelect: (id: string) => void }) {
         background: theme.palette.background,
         antialias: false,
         roundPixels: true,
-        resolution: Math.max(window.devicePixelRatio || 1, 2),
+        // Screen density, not forced 2x: supersampling doubled the GPU cost for no visible gain.
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
         width: host.clientWidth || 900,
         height: host.clientHeight || 620
@@ -387,6 +388,14 @@ export function OfficeFloor({ onSelect }: { onSelect: (id: string) => void }) {
         }
       }
       app.ticker.add(onTick)
+      // Pixel art at 30 fps looks the same and halves (or quarters, on 120 Hz screens) the GPU work.
+      // The office also stops drawing while the window is hidden or another app has focus.
+      app.ticker.maxFPS = 30
+      const pace = () => { if (document.hidden || !document.hasFocus()) app.ticker.stop(); else app.ticker.start() }
+      document.addEventListener('visibilitychange', pace)
+      window.addEventListener('focus', pace)
+      window.addEventListener('blur', pace)
+      pace()
 
       const resize = new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -402,6 +411,9 @@ export function OfficeFloor({ onSelect }: { onSelect: (id: string) => void }) {
         resize.disconnect()
         unsubscribe()
         app.ticker.remove(onTick)
+        document.removeEventListener('visibilitychange', pace)
+        window.removeEventListener('focus', pace)
+        window.removeEventListener('blur', pace)
         for (const runtime of runtimes.values()) {
           runtime.screen?.destroy()
           runtime.character.destroy()

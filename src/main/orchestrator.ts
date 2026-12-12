@@ -22,15 +22,17 @@ import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
 import { runBackgroundChecks } from './backgroundChecks'
-import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, type Plan } from './planner'
+import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
-import { routeModel, routeModels, escalateModels, escalationReason, type RouteChoice } from './routing'
+import { routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
 import type { Conductor } from './conductor'
 import { newId } from './store'
 import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
+import { CodeGraph } from './codegraph'
+import { writeProjectDocs } from './projectDocs'
 import { scanProject } from './securityScan'
 import { scanComplianceProject } from './complianceScan'
 import { securityDigest, type SecurityReport } from '../shared/security'
@@ -212,6 +214,9 @@ const pathsOverlap = (a: string[], b: string[]) =>
   a.some((x) => b.some((y) => x === STAR || y === STAR || topLevel(x) === topLevel(y)))
 
 
+/** How long a provider or model that failed for good is left out of routing. */
+const UNUSABLE_FOR_MS = 30 * 60_000
+
 export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
   private images = new Map<string, string[]>()
@@ -246,6 +251,20 @@ export class Orchestrator {
 
   /** Incremental code index + retrieval; stateless across projects, keyed by project path. */
   private intel = new IntelligenceEngine()
+  private codeGraph = new CodeGraph()
+  /**
+   * Providers (key "provider") and models (key "provider::model") that just failed in a way
+   * a retry cannot fix (see failureScope): routing skips them for a while instead of paying
+   * for the same failure on every task.
+   */
+  private unusable = new Map<string, number>()
+  private isUnusable(m: { provider: string; model: string }): boolean {
+    const fresh = (key: string) => {
+      const at = this.unusable.get(key)
+      return at !== undefined && Date.now() - at < UNUSABLE_FOR_MS
+    }
+    return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
+  }
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
   /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
@@ -420,35 +439,7 @@ export class Orchestrator {
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
     const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
-    return `You are planning work for a real software project. Respond with JSON only, no prose.
-
-Project: ${project.name}
-Workspace: ${project.path}
-Brief from the owner: ${instruction}
-
-Available roles (use these exact role keys): ${roles}
-
-Rules:
-- Schedule the smallest team that can actually deliver this brief. Skip roles that add nothing.
-- Every task must have testable acceptance criteria.
-- Frontend and backend may run in parallel only after the architecture/contract task completes.
-- Always end with review, then QA. Add deployment only when the brief implies shipping.
-${website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
-- 4 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
-- Do not include a task for the owner.
-- difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
-- skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
-- If this brief genuinely needs a specialist that is not in the role list (say a payments specialist for a store), add it to "team" and schedule tasks on its role key. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
-
-Specialists matching this brief (id: what it does):
-${specialists || '(none installed)'}
-
-Relevant stored memory:
-${memoryBlock}
-${researchBlock ? `\n${researchBlock}\n` : ''}
-JSON shape:
-{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
-Leave "team" out when the existing roles cover the brief.`
+    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock, website })
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
@@ -476,13 +467,14 @@ Leave "team" out when the existing roles cover the brief.`
       ? await researchBriefUrls(instruction)
       : { block: '', note: '' }
     if (research.note) this.log(project.id, orchestrator.id, null, 'plan', research.note)
+    const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
     const result = await runEngine(
       {
         engine: orchestrator.engine,
         model: orchestrator.model,
         endpoint: orchestrator.endpoint,
         system: withRules(orchestrator.instructions, project.path),
-        prompt: this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), research.block),
+        prompt: this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n')),
         images: this.images.get(project.id),
         cwd: project.path,
         maxTokens: 3000,
@@ -1002,6 +994,11 @@ Leave "team" out when the existing roles cover the brief.`
       const compressed = await this.deps.conductor.compress(context.text, settings.contextBudget).catch(() => '')
       if (compressed && compressed.length < contextText.length) contextText = compressed
     }
+    // The graphify code map rides after the compiled context: it is small and names files the worker should open.
+    if (settings.codeGraph !== false) {
+      const map = await this.codeGraph.context(project.path, `${task.title} ${task.description}`, 2500).catch(() => '')
+      if (map) contextText = `${contextText}\n\n${map}`
+    }
     this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
@@ -1020,7 +1017,7 @@ Leave "team" out when the existing roles cover the brief.`
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
-      const routeInput = { role: task.role, models: this.deps.models(), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
@@ -1196,6 +1193,7 @@ Leave "team" out when the existing roles cover the brief.`
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
       if (ci > 0) {
+        if (this.isUnusable(chain[ci]!.option)) continue
         Object.assign(run, runFromChoice(chain[ci]!))
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
@@ -1268,6 +1266,8 @@ Leave "team" out when the existing roles cover the brief.`
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      const scope = chain[ci] ? failureScope(result.error ?? '') : null
+      if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
@@ -1714,7 +1714,7 @@ ${rules}
         return
       }
       for (const entry of entries) {
-        if (entry === 'node_modules' || entry === '.git' || entry === '.ventriee' || entry === 'dist' || entry === 'build' || entry === '.next') continue
+        if (entry === 'node_modules' || entry === '.git' || entry === '.ventriee' || entry === 'dist' || entry === 'build' || entry === '.next' || entry === 'graphify-out') continue
         const full = join(dir, entry)
         try {
           const stat = statSync(full)
@@ -2178,6 +2178,15 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       error: null
     }
     this.deps.store.insertJob(job)
+    // A real build (most brief sections answered) gets the project docs set in docs/; small edits do not.
+    if (settings.projectDocs !== false) {
+      try {
+        const written = writeProjectDocs(project.path, stored.body, input.clarifications)
+        if (written.length) this.log(project.id, null, null, 'plan', `Wrote ${written.length} project docs: ${written.join(', ')}`)
+      } catch (error) {
+        this.log(project.id, null, null, 'note', `Project docs skipped: ${(error as Error).message}`)
+      }
+    }
 
     const assignment: Assignment = {
       id: newId('asg'),

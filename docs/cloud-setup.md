@@ -155,6 +155,22 @@ curl -X POST "https://your-project.supabase.co/functions/v1/notify" \
 # expect {"ok":true,"sent":1} — 0 when that user has no registered device
 ```
 
+### Task pushes (migration 0014)
+
+The database sends pushes itself: assigning a task pushes the assignee, and
+moving a task to `in_review` or `completed` pushes its creator. Triggers call
+`notify` through `pg_net`, reading two Vault secrets set once in the SQL editor:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co', 'project_url');
+select vault.create_secret('<service role key>', 'service_role_key');
+```
+
+Without them pushes are skipped silently; a task write never fails because of
+a notification. Phones only register once the mobile app has an EAS projectId
+(`eas init` in `mobile/`).
+```
+
 
 ## Notes
 

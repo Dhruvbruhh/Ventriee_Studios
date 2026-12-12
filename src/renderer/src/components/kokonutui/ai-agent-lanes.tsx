@@ -56,6 +56,8 @@ export interface AIAgentLanesProps {
    * run as it happens; leave it out and the lanes play back on their own.
    */
   elapsed?: number;
+  /** Words before the duration once the run is over; a stopped or failed run should not say "Done". */
+  endedLabel?: string;
   className?: string;
 }
 
@@ -159,6 +161,7 @@ export default function AIAgentLanes({
   lanes: lanesProp,
   answer,
   elapsed,
+  endedLabel = "Done in",
   className,
 }: AIAgentLanesProps) {
   const reduceMotion = useReducedMotion();
@@ -267,7 +270,7 @@ export default function AIAgentLanes({
       <header className="flex items-start justify-between gap-4 border-black/[0.06] border-b px-4 py-3 dark:border-white/[0.08]">
         <div className="min-w-0">
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            {statusLine(done, running, now, total)}
+            {statusLine(done, running, now, total, endedLabel)}
           </p>
           <h2 className="mt-0.5 font-medium text-sm text-zinc-900 leading-snug dark:text-zinc-100">
             {task}
@@ -381,10 +384,11 @@ const statusLine = (
   done: boolean,
   running: number,
   now: number,
-  total: number
+  total: number,
+  endedLabel: string
 ) => {
   if (done) {
-    return `Done in ${formatTime(total)}`;
+    return `${endedLabel} ${formatTime(total)}`;
   }
   if (running > 0) {
     return `${running} ${running === 1 ? "agent" : "agents"} working · ${formatTime(now)}`;

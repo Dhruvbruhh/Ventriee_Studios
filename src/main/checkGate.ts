@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { squeezeOutput } from './squeeze'
 import { join } from 'node:path'
 import { findExecutable, spawnTool } from './lsp'
 import { collectFiles } from './securityScan'
@@ -120,7 +121,7 @@ export async function runChecks(root: string, exec: CheckExec = execCaptureTool,
     } catch (error) {
       result = { ok: false, out: (error as Error).message }
     }
-    runs.push({ label: check.label, ok: result.ok, detail: result.out.trim().slice(0, 1500) })
+    runs.push({ label: check.label, ok: result.ok, detail: squeezeOutput(result.out, 1500) })
     if (!result.ok) break
   }
   const failed = runs.find((r) => !r.ok)

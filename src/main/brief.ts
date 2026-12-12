@@ -7,12 +7,16 @@ export const SECTIONS = [
   'Objective',
   'Requirements',
   'Features',
+  'Sitemap',
+  'User Roles and Permissions',
+  'User Flows',
   'UI/UX Direction',
   'Technical Architecture',
   'Technology Stack',
   'Backend Requirements',
   'Database Requirements',
   'API Requirements',
+  'Integrations',
   'Security Requirements',
   'Implementation Instructions',
   'Testing and Acceptance Criteria'
@@ -28,27 +32,29 @@ const BY_KEY = new Map(SECTIONS.map((s) => [norm(s), s]))
  * A role missing here gets the whole brief.
  */
 const SECTIONS_BY_ROLE: Record<string, string[]> = {
-  designer: ['Objective', 'Requirements', 'Features', 'UI/UX Direction', 'Technology Stack'],
-  frontend: ['Objective', 'Requirements', 'Features', 'UI/UX Direction', 'Technology Stack', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
+  designer: ['Objective', 'Requirements', 'Features', 'Sitemap', 'User Flows', 'UI/UX Direction', 'Technology Stack'],
+  frontend: ['Objective', 'Requirements', 'Features', 'Sitemap', 'User Roles and Permissions', 'User Flows', 'UI/UX Direction', 'Technology Stack', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
   backend: [
     'Objective',
     'Requirements',
+    'User Roles and Permissions',
     'Technical Architecture',
     'Technology Stack',
     'Backend Requirements',
     'Database Requirements',
     'API Requirements',
+    'Integrations',
     'Security Requirements',
     'Implementation Instructions',
     'Testing and Acceptance Criteria'
   ],
-  integration: ['Objective', 'Technical Architecture', 'Backend Requirements', 'API Requirements', 'Security Requirements', 'Testing and Acceptance Criteria'],
-  architect: ['Objective', 'Requirements', 'Features', 'Technical Architecture', 'Technology Stack', 'Backend Requirements', 'Database Requirements', 'API Requirements', 'Security Requirements'],
-  qa: ['Objective', 'Requirements', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
+  integration: ['Objective', 'Technical Architecture', 'Backend Requirements', 'API Requirements', 'Integrations', 'Security Requirements', 'Testing and Acceptance Criteria'],
+  architect: ['Objective', 'Requirements', 'Features', 'Sitemap', 'User Roles and Permissions', 'Technical Architecture', 'Technology Stack', 'Backend Requirements', 'Database Requirements', 'API Requirements', 'Security Requirements'],
+  qa: ['Objective', 'Requirements', 'User Flows', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
   monitoring: ['Objective', 'Technical Architecture', 'Technology Stack', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
   deployment: ['Objective', 'Requirements', 'Technology Stack', 'Security Requirements', 'Implementation Instructions', 'Testing and Acceptance Criteria'],
-  seo: ['Objective', 'Requirements', 'Features', 'UI/UX Direction'],
-  aeo: ['Objective', 'Requirements', 'Features', 'UI/UX Direction']
+  seo: ['Objective', 'Requirements', 'Features', 'Sitemap', 'UI/UX Direction'],
+  aeo: ['Objective', 'Requirements', 'Features', 'Sitemap', 'UI/UX Direction']
 }
 
 /**
@@ -136,4 +142,24 @@ export function ensureSections(body: string): string {
   const missing = SECTIONS.filter((s) => !present.has(s))
   if (!missing.length) return text
   return `${text}\n\n${missing.map((s) => `## ${s}\n\nNot specified in the conversation yet.`).join('\n\n')}`
+}
+
+/** The brief split into its known sections (after normalising), keyed by section name; text trimmed. */
+export function briefSections(body: string): Map<string, string> {
+  const out = new Map<string, string>()
+  let current: string | null = null
+  let lines: string[] = []
+  const flush = () => { if (current) out.set(current, lines.join('\n').trim()) }
+  for (const line of ensureSections(body).split('\n')) {
+    const name = /^##\s+\S/.test(line) ? headingOf(line) : null
+    if (name) { flush(); current = name; lines = [] } else if (current) lines.push(line)
+  }
+  flush()
+  return out
+}
+
+/** A section the brief writer left empty, or marked as not specified / not applicable. */
+export function isUnanswered(text: string | undefined): boolean {
+  const t = (text ?? '').trim()
+  return !t || /^(not specified in the conversation yet\.?|not applicable\.?|n\/a\.?)$/i.test(t)
 }

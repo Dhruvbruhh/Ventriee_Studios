@@ -56,6 +56,8 @@ export function guessIntent(text: string): ChatIntent {
   if (/\b(broken|fail\w*|error\w*|crash\w*|bug|wrong|doesn'?t work|not working|fix)\b/i.test(text)) return 'fix'
   if (/\b(new app|prototype|mvp|from scratch)\b/i.test(text) || /\b(build|create|make)\s+(me\s+|us\s+)?(a|an|the|my|our|new)\b/i.test(text)) return 'prototype'
   if (/^\s*(how|what|why|when|which|can you explain|is it possible|does )/i.test(text.trim()) || text.trim().endsWith('?')) return 'question'
+  // Talk about the reply itself, greetings and thanks are chat, not a build order.
+  if (/^\s*(reply|respond|say|tell me|answer|thanks|thank you|hi|hello|hey)\b/i.test(text)) return 'question'
   return 'feature'
 }
 
@@ -63,7 +65,7 @@ const INTENT_SYSTEM = `Classify the owner's last message. Reply with exactly one
 - "prototype" — they describe something new to build from scratch
 - "feature" — they want to add or change part of an existing product
 - "fix" — they report something broken or wrong
-- "question" — they are asking, not commissioning`
+- "question" — they are asking or chatting, not commissioning (greetings, thanks, "reply with X", "say Y")`
 
 /** One cheap model call; falls back to the local heuristic on any failure. */
 export async function classifyIntent(

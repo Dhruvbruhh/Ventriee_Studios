@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
+    "eval:planner": "npx --yes tsx evals/planner/render.ts && npx --yes promptfoo@latest eval -c evals/planner/promptfooconfig.yaml",
     "dist": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux"

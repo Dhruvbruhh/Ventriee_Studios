@@ -191,7 +191,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           <p>Who is on this project and what they did in the last run.</p>
         </div>
         {hasLanes ? (
-          <AIAgentLanes task={teamTask} lanes={agentLanes} elapsed={elapsed} className="dash-lanes" />
+          <AIAgentLanes task={teamTask} lanes={agentLanes} elapsed={elapsed} endedLabel={done === tasks.length ? 'Done in' : 'Ended after'} className="dash-lanes" />
         ) : (
           <div className="dash-empty-card">No agent activity yet. Start a run from Chat.</div>
         )}
