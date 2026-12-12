@@ -9,11 +9,12 @@ import type { EngineKind } from '../shared/types'
 
 /** API providers with an OpenAI-style /audio/transcriptions endpoint, tried in order when the owner has their key. */
 export const TRANSCRIBERS: Array<{ engine: EngineKind; name: string; model: string }> = [
+  { engine: 'api-groq', name: 'Groq', model: 'whisper-large-v3-turbo' }, // has a free tier, so it goes first
   { engine: 'api-openai', name: 'OpenAI', model: 'whisper-1' },
   { engine: 'api-mistral', name: 'Mistral', model: 'voxtral-mini-latest' }
 ]
 
-export const NO_TRANSCRIBER = 'Voice input needs a transcriber: install Whisper locally (pip install openai-whisper, plus ffmpeg), or add an OpenAI or Mistral API key in Settings.'
+export const NO_TRANSCRIBER = 'Voice input needs a transcriber: install Whisper locally (pip install openai-whisper, plus ffmpeg), or add a Groq (free tier), OpenAI or Mistral API key in Settings.'
 
 /** Speech (webm/opus from the mic) to text. A local Whisper keeps audio on this computer, so it goes first. */
 export async function transcribe(audio: unknown, creds: Pick<Credentials, 'get'>, fetcher: typeof fetch = fetch, format: 'webm' | 'wav' = 'webm'): Promise<string> {

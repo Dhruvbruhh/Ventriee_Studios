@@ -1244,11 +1244,12 @@ const CONNECTOR_FIELDS: ConnectorField[] = [
   { key: 'sentryDsn', label: 'Sentry DSN', placeholder: 'https://…@sentry.io/…', hint: 'Error monitoring injected into client builds.' },
   { key: 'stripeKey', label: 'Stripe secret key', placeholder: 'sk_live_… or sk_test_…', hint: 'Payments. Used when billing features are added.', password: true },
   { key: 'e2bKey', label: 'E2B API key', placeholder: 'e2b_…', hint: 'Cloud sandboxes for remote runs. Get a key at e2b.dev.', password: true },
+  { key: 'jevKey', label: 'Jev API key (TypeSafe AI)', placeholder: 'sk-…', hint: 'Optional and paid per use. Picks which saved memories reach the agents. Sends the task text and up to 12 memory notes to TypeSafe AI.', password: true },
 ]
 
 function ConnectorsTab() {
   const settings = useStore((s) => s.snapshot?.settings)
-  const connectors = settings?.connectors ?? { resendKey: '', posthogKey: '', posthogHost: 'https://app.posthog.com', sentryDsn: '', firecrawlKey: '', stripeKey: '', e2bKey: '' }
+  const connectors = settings?.connectors ?? { resendKey: '', posthogKey: '', posthogHost: 'https://app.posthog.com', sentryDsn: '', firecrawlKey: '', stripeKey: '', e2bKey: '', jevKey: '' }
   const [draft, setDraft] = useState<AppSettings['connectors']>(connectors)
   const [saved, setSaved] = useState(false)
 
@@ -1262,8 +1263,8 @@ function ConnectorsTab() {
     <>
       <div className="section-label">Outbound service credentials</div>
       <p className="hint" style={{ marginBottom: 16 }}>
-        Keys are stored in Studio settings and handed to CLI agent workers as environment variables
-        (RESEND_API_KEY, FIRECRAWL_API_KEY, POSTHOG_API_KEY, POSTHOG_HOST, SENTRY_DSN, STRIPE_SECRET_KEY). They are not written into project files.
+        Most keys are stored in Studio settings and handed to CLI agent workers as environment variables
+        (RESEND_API_KEY, FIRECRAWL_API_KEY, POSTHOG_API_KEY, POSTHOG_HOST, SENTRY_DSN, STRIPE_SECRET_KEY). The Jev API key is used only for memory ranking inside the studio. Keys are never written into project files.
       </p>
       {CONNECTOR_FIELDS.map((f) => (
         <div className="field" key={f.key}>
@@ -1351,7 +1352,7 @@ function VoiceTab() {
       <input className="input mono" value={draft.sttEndpoint} placeholder="http://127.0.0.1:8000/v1" onChange={(e) => set('sttEndpoint', e.target.value)} />
       <div className="hint">
         Fastest private option: run faster-whisper-server, or whisper.cpp's server with <code>--inference-path /v1/audio/transcriptions</code>, and paste its address.
-        Empty uses the built-in transcriber: a local <code>whisper</code> install (accurate but loads its model every turn, so several seconds), else your OpenAI or Mistral key.
+        Empty uses the built-in transcriber: a local <code>whisper</code> install (accurate but loads its model every turn, so several seconds), else your Groq (free tier), OpenAI or Mistral key.
       </div>
     </div>
     <div className="flex gap-8">

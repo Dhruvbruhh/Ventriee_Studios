@@ -113,7 +113,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     sentryDsn: '',
     firecrawlKey: '',
     stripeKey: '',
-    e2bKey: ''
+    e2bKey: '',
+    jevKey: ''
   },
   simpleMode: false,
   autopilot: true,

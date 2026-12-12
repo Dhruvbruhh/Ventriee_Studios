@@ -105,6 +105,7 @@ describe('cloud migrations', () => {
       '0013_company_kinds.sql',
       '0014_task_push.sql',
       '0015_device_version.sql',
+      '0016_site_monitoring.sql',
     ])
   })
 
@@ -306,6 +307,14 @@ describe('cloud migrations', () => {
     const audit = await as(U2, `insert into public.audit_log (action) values ('sync.test') returning actor_id`)
     expect(audit.rows).toEqual([{ actor_id: U2 }])
     await expect(as(U2, `insert into public.projects (name, owner_id) values ('Forged', $1)`, [U1])).rejects.toThrow(/row-level security/)
+  })
+
+  it('keeps the monitoring jobs out of reach of clients, and prunes only old rows', async () => {
+    await expect(as(U1, `select public.run_uptime_checks()`)).rejects.toThrow(/permission denied/)
+    await expect(as(U1, `select public.prune_site_monitoring()`)).rejects.toThrow(/permission denied/)
+    await seed(`insert into public.uptime_checks (org_id, ok, checked_at) values ($1, true, now() - interval '91 days'), ($1, false, now())`, [orgId])
+    await seed(`select public.prune_site_monitoring()`)
+    expect((await seed(`select ok from public.uptime_checks where org_id = $1`, [orgId])).rows).toEqual([{ ok: false }])
   })
 
   it('keeps push tokens private to their owner', async () => {

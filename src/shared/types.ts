@@ -777,6 +777,7 @@ export interface AppSettings {
     firecrawlKey: string
     stripeKey: string
     e2bKey: string
+    jevKey: string
   }
   /** Chat-first surface for non-technical owners; false (default) keeps the full developer IDE. */
   simpleMode?: boolean

@@ -58,12 +58,13 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
   (shown in a separate "Private projects" group on Clients — no CRM/invoices, same
   visitors/uptime views) and ventriee.in as internal (uptime only). Dashboard
   Overview and Billing's client selector count/show clients only.
-- **Tracking snippet + workers (stubs, not deployed):**
-  - `web/public/track.js` — privacy-friendly snippet clients embed (no IPs stored;
-    country/device derived client-side).
-  - `supabase/functions/track-visit/index.ts` — Edge Function that writes events.
-  - `supabase/functions/check-uptime/index.ts` — periodic checker that pings client
-    sites and writes `uptime_checks`.
+- **Client-site monitoring** (deploy steps in `docs/cloud-setup.md`):
+  - `web/public/track.js`: one-line snippet, copied from the client's page. No cookies, IPs
+    or query strings.
+  - `supabase/functions/track-visit`: records a visit only when the page's Origin is that
+    company's own website; at most 120 a minute per company.
+  - `supabase/functions/check-uptime`: service role only, called hourly by the database
+    (migration `0016_site_monitoring.sql`). Rows older than 90 days are deleted nightly.
 - **Pure logic + tests** (all green): `src/lib/site.ts` with `deriveVisitors`,
   `uptimePercent`, `deriveUptime`, and `site.test.ts`. Existing surface routing,
   pipeline totals, invoice totals, and device online/offline tests still pass.
@@ -103,11 +104,8 @@ reported by the desktop or are not deployable from this repo:
 - **Signed-in data views** — the workspace/dashboard data screens need a configured
   Supabase project and a signed-in account; verified here only to the sign-in gate
   (routing + no crash). Desktop data views verified against the real command contract.
-- **Tracking + uptime deployment** — the snippet and both Edge Functions are stubs;
-  they need env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and deployment
-  (`supabase functions deploy track-visit check-uptime`), a cron for the checker,
-  and the snippet installed on client sites. Do not deploy secrets via VITE_.
-- **App version** on a device: done in code; needs migration `0015_device_version.sql` applied.
+- **Tracking snippet** still has to be pasted into each client site.
+- **App version** on a device: done (migration `0015_device_version.sql` is live).
 - **Current project** per device — not stored; desktop should report it.
 - **Cost / spend today** — no cloud-spend table; desktop tracks spend locally.
 - **Which device ran a task** — tasks `run_*` carry status/model/agent but no device

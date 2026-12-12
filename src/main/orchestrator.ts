@@ -446,7 +446,8 @@ export class Orchestrator {
     const orchestrator = roster.find((a) => a.role === 'orchestrator' && a.enabled)
     const website = this.profiles.get(project.id) === 'website'
     const validRoles = this.plannableRoles(roster, website)
-    const fallback = this.deps.store.settings().plannerFallback
+    const settings = this.deps.store.settings()
+    const fallback = settings.plannerFallback
     const noPlan = (reason: string): Plan => {
       // the fallback names the classic squad's roles; map each onto a role this studio actually has
       if (fallback) { const plan = heuristicPlan(instruction, website); return { ...plan, tasks: plan.tasks.map((t) => ({ ...t, role: normalizeRole(t.role, validRoles) })) } }
@@ -462,7 +463,11 @@ export class Orchestrator {
       this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${orchestrator.engine} unavailable`)
       return noPlan(`Orchestrator engine ${orchestrator.engine} is unavailable`)
     }
-    const memoryDocs = this.deps.memory.retrieve(project.id, instruction, 5)
+    const memoryDocs = await this.deps.memory.retrieveRanked(project.id, instruction, 5, {
+      key: settings.connectors.jevKey,
+      redact: (s) => this.safe(s),
+      onError: (message) => this.log(project.id, orchestrator.id, null, 'error', `Jev reranking skipped: ${message}`)
+    })
     const research = this.deps.store.settings().researchUrls
       ? await researchBriefUrls(instruction)
       : { block: '', note: '' }
@@ -950,7 +955,12 @@ export class Orchestrator {
     this.deps.notify()
 
     const settings = this.deps.store.settings()
-    const memoryDocs = this.deps.memory.retrieve(project.id, `${task.title} ${task.description}`, 6)
+    const memoryDocs = await this.deps.memory.retrieveRanked(project.id, `${task.title} ${task.description}`, 6, {
+      key: settings.connectors.jevKey,
+      redact: (s) => this.safe(s),
+      onError: (message) => this.log(project.id, agent.id, task.id, 'error', `Jev reranking skipped: ${message}`)
+    })
+    if (this.stopping.has(project.id)) return // stopRun parked the task; the run's end frees the agent
     // Project Intelligence: index the workspace and gather the minimum relevant code.
     // The context compiler below turns memory, skills and this code into one package.
     let code: ContextCode[] = []

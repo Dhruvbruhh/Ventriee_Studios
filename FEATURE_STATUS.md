@@ -85,6 +85,7 @@ Last updated: 2026-11-26
 | Planner reviews failed attempts | ✅ | When a task is reworked or a QA/evidence check fails, the planner model (Settings → Planning) reviews the evidence and writes specific fixer notes ("Planner follow-up: …") that lead the next attempt; null on any planner error, so the loop never blocks on the reviewer (`src/main/plannerReview.ts`) |
 | Checkpoint / undo | ✅ | checkpoints service |
 | Agent cancellation | ✅ | stop IPC |
+| Jev memory reranking | ✅ | Optional Jev connector key reranks saved memories before they reach agents (src/main/jev.ts); without a key retrieval is unchanged |
 
 ## Phase 5 — MCP System
 | Feature | Status | Notes |
@@ -255,4 +256,4 @@ Last updated: 2026-11-26
 
 ## Still open
 - Plugin code (UI extensions, editor enhancements) — kept out on purpose for safety
-- Voice: not yet measured with a real microphone
+- Voice: checked 2026-12-12 with recorded speech played through Electron's microphone input (mic, turn detection and WAV encoding, then Whisper base on CPU: two of two sentences word for word, about 1 s each). Not yet tried with a person at a physical microphone in a noisy room
