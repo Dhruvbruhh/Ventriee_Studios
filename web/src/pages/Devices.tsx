@@ -37,12 +37,13 @@ export function Devices() {
       ) : (
         <div className="card" style={{ overflow: 'hidden' }}>
           <table>
-            <thead><tr><th>Device</th><th>Platform</th><th>Status</th><th>Remote</th><th>Last seen</th><th /></tr></thead>
+            <thead><tr><th>Device</th><th>Platform</th><th>Version</th><th>Status</th><th>Remote</th><th>Last seen</th><th /></tr></thead>
             <tbody>
               {devices.map((d) => (
                 <tr key={d.id}>
                   <td style={{ fontWeight: 600 }}>{d.name}</td>
                   <td className="muted">{PLATFORM[d.platform] ?? (d.platform || '—')}</td>
+                  <td className="muted">{d.app_version || '—'}</td>
                   <td><Badge tone={isOnline(d.last_seen_at) ? 'ok' : 'default'}><span className={`dot ${isOnline(d.last_seen_at) ? 'on' : ''}`} />{isOnline(d.last_seen_at) ? 'Online' : 'Offline'}</Badge></td>
                   <td><Badge tone={d.remote_enabled ? 'accent' : 'default'}>{d.remote_enabled ? 'Enabled' : 'Off'}</Badge></td>
                   <td className="muted">{formatDateTime(d.last_seen_at)}</td>

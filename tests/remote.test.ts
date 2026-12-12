@@ -99,10 +99,12 @@ class FakeBus implements CommandBus {
   commands: RemoteCommand[] = []
   private seq = 0
   touched = 0
+  versions = 0
 
   async registerDevice() { return this.device }
-  async updateDevice(_id: string, patch: { remoteEnabled?: boolean; touch?: boolean }) {
+  async updateDevice(_id: string, patch: { remoteEnabled?: boolean; touch?: boolean; appVersion?: string }) {
     if (patch.touch) this.touched++
+    if (patch.appVersion !== undefined) { this.versions++; this.device = { ...this.device, app_version: patch.appVersion } }
     if (patch.remoteEnabled !== undefined) this.device = { ...this.device, remote_enabled: patch.remoteEnabled }
     return this.device
   }
@@ -251,6 +253,35 @@ describe('RemoteControl', () => {
   it('heartbeat touches the device registration', async () => {
     const bus = new FakeBus()
     const rc = await registered(bus)
+    await rc.heartbeat()
+    expect(bus.touched).toBe(1)
+  })
+
+  it('reports the app version for each attached device, and not after sign-out', async () => {
+    const bus = new FakeBus()
+    const rc = new RemoteControl(bus, caps(), { now, appVersion: '0.3.20' })
+    rc.attach(device())
+    await rc.reportVersion()
+    expect(bus.device.app_version).toBe('0.3.20')
+    const inFlight = rc.reportVersion()
+    rc.detach()
+    await inFlight
+    expect(rc.deviceId).toBeNull()
+    await rc.reportVersion()
+    expect(bus.versions).toBe(2)
+  })
+
+  it('a rejected version update leaves the device attached and the heartbeat working', async () => {
+    const bus = new FakeBus()
+    const orig = bus.updateDevice.bind(bus)
+    bus.updateDevice = async (id, patch) => {
+      if (patch.appVersion !== undefined) throw new Error('column missing')
+      return orig(id, patch)
+    }
+    const rc = new RemoteControl(bus, caps(), { now, appVersion: '0.3.20' })
+    rc.attach(device())
+    await rc.reportVersion() // must not throw or break attach
+    expect(rc.deviceId).toBe('dev-1')
     await rc.heartbeat()
     expect(bus.touched).toBe(1)
   })

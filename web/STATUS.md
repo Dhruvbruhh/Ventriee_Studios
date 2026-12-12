@@ -16,7 +16,8 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
   - What Ventriee is (local-first AI IDE), features, "how it works", system
     requirements, FAQ, and a pure-HTML/CSS editor mockup (no fake screenshots).
   - Install section fetches the GitHub releases API at runtime (latest version +
-    setup.exe link) and falls back to the releases page; macOS/Linux "coming soon".
+    installer links) and falls back to the releases page; installers come from
+    each release.
   - SEO: `document.title`, meta description, OG tags.
   - "My work" stays reachable in the workspace (employee nav).
 - **Workspace surface — IDE monitor.** Kept overview / projects / task board / team /
@@ -106,12 +107,10 @@ reported by the desktop or are not deployable from this repo:
   they need env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and deployment
   (`supabase functions deploy track-visit check-uptime`), a cron for the checker,
   and the snippet installed on client sites. Do not deploy secrets via VITE_.
-- **App version** on a device — `devices` has `name`/`platform` only; desktop should
-  send a version (nullable `devices.app_version` column to be added).
+- **App version** on a device: done in code; needs migration `0015_device_version.sql` applied.
 - **Current project** per device — not stored; desktop should report it.
 - **Cost / spend today** — no cloud-spend table; desktop tracks spend locally.
 - **Which device ran a task** — tasks `run_*` carry status/model/agent but no device
   id; add `run_device_id` for per-device attribution.
 - **Progress** within a run — not stored; only terminal model/agent fields.
-- **macOS / Linux installers** — coming soon by design (landing states this).
 

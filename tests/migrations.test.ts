@@ -104,6 +104,7 @@ describe('cloud migrations', () => {
       '0012_seed_real_clients.sql',
       '0013_company_kinds.sql',
       '0014_task_push.sql',
+      '0015_device_version.sql',
     ])
   })
 
@@ -197,6 +198,15 @@ describe('cloud migrations', () => {
     await as(U1, `delete from public.audit_log where org_id = $1`, [orgId])
     const rows = await seed<{ action: string }>(`select action from public.audit_log where org_id = $1`, [orgId])
     expect(rows.rows).toEqual([{ action: 'project.created' }])
+  })
+
+  it('lets the device owner set app_version, but not another user', async () => {
+    await as(U1, `update public.devices set app_version = '0.3.20' where id = $1`, [deviceId])
+    const row = await seed(`select app_version from public.devices where id = $1`, [deviceId])
+    expect(row.rows).toEqual([{ app_version: '0.3.20' }])
+    await as(U2, `update public.devices set app_version = '0.0.1' where id = $1`, [deviceId])
+    const after = await seed(`select app_version from public.devices where id = $1`, [deviceId])
+    expect(after.rows).toEqual([{ app_version: '0.3.20' }])
   })
 
   it('leaves remote control off, and refuses commands until the owner grants it', async () => {
