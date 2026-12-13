@@ -25,7 +25,7 @@ export function CloudSyncSection() {
     <div className="section-label space-above">Cloud sync</div>
     <div className="kv-row">
       <div className="kv-row-main">
-        <div className="kv-row-title">Show this desktop's projects and tasks on the web and mobile apps</div>
+        <div className="kv-row-title">Show this desktop's projects and tasks on the website, on any computer or phone</div>
         <div className="kv-row-sub">
           Sends project names, task titles, task status and which model is working, to your active workspace. Never code, files, prompts, memory or keys.
           New tasks created in the cloud arrive as messages; nothing runs by itself.

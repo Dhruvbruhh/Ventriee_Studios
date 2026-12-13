@@ -29,7 +29,7 @@ One owner and one employee, on the same project. Use throwaway emails.
 - [ ] Mobile as owner: device shows online; send "Ask project status" → result appears; send "Start agent run" with an instruction → confirm → the run starts on the laptop
 - [ ] Mobile: approve an `in_review` task → web shows Completed
 - [ ] Restart the desktop → it re-registers the same device (no duplicate) and drains anything queued
-- [ ] Turn remote control off → mobile command is refused
+- [ ] Turn remote control off → a command sent from the website is refused
 
 ## 4. Build and ship
 
@@ -43,7 +43,7 @@ cd web; npm ci; npm run build
 
 - Desktop: GitHub release workflow (`.github/workflows/release.yml`) needs the `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or `_ANON_KEY`) repo secrets.
 - Web: Cloudflare Pages, root `web`, build `npm run build`, output `dist`, custom domains workspace/dashboard/app.ventriee.in (full steps in `web/README.md`).
-- Mobile: `cd mobile; npx expo start` for a dev build. Store builds need EAS (`eas build`), which is not set up yet.
+- Phones: use the website. There is no separate phone app.
 
 ## 5. Backup and recovery
 

@@ -142,10 +142,8 @@ must be signed in, or hold the service key (for server-side jobs).
 supabase functions deploy notify
 ```
 
-Requires the push-tokens schema (migration `0008_push_tokens.sql`, applied by
-`supabase db push`) and a mobile build registered with EAS so devices can get
-push tokens (see `mobile/src/notifications.ts` — set `extra.eas.projectId` in
-`mobile/app.json` and configure APNs/FCM in EAS). Test it:
+Requires the push-tokens schema (migration `0008_push_tokens.sql`). The phone app that
+registered devices was removed, so today this sends to nobody (`"sent":0`). Test it:
 
 ```bash
 curl -X POST "https://your-project.supabase.co/functions/v1/notify" \
@@ -167,8 +165,7 @@ select vault.create_secret('<service role key>', 'service_role_key');
 ```
 
 Without them pushes are skipped silently; a task write never fails because of
-a notification. Phones only register once the mobile app has an EAS projectId
-(`eas init` in `mobile/`).
+a notification. No phone registers today, because the phone app was removed.
 ```
 
 
@@ -176,7 +173,7 @@ a notification. Phones only register once the mobile app has an EAS projectId
 
 - **No destructive migrations here.** This migration only creates objects; it does
   not touch the local SQLite database the desktop app uses for projects today.
-- **Realtime** (for the web/mobile clients) can be enabled per table in
+- **Realtime** (for the website) can be enabled per table in
   **Database → Replication** when those clients are built; it is not required for
   this foundation.
 - Keep service-role/secret keys out of the app and out of `.env`. The build

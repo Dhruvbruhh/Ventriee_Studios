@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from '../state/session'
 import { useAsync } from '../lib/useAsync'
 import { enqueueCommand, listCommands, listDevices, listProjects } from '../lib/api'
-import { supabase } from '../lib/supabase'
+import { useRealtime } from '../lib/useRealtime'
 import { Badge, Button, EmptyState, ErrorState, Field, Modal, Spinner } from '../components/ui'
-import { commandStatusLabel, isOnline } from '../lib/devices'
+import { commandStatusLabel, currentProjectLabel, isOnline } from '../lib/devices'
 import { formatDateTime } from '../lib/format'
 import type { Device } from '../lib/types'
 
@@ -28,25 +28,28 @@ export function Devices() {
   return (
     <div>
       <h1 className="page-title">IDE Devices</h1>
-      <p className="page-sub">{workspace.name} — connect to your team's desktop IDEs</p>
+      <p className="page-sub">{workspace.name} · connect to your team's desktop IDEs</p>
 
       {devices.length === 0 ? (
         <div className="card">
           <EmptyState title="No devices in this workspace" hint="Devices appear once a team member signs into the desktop app with this organization selected." />
         </div>
       ) : (
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <table>
-            <thead><tr><th>Device</th><th>Platform</th><th>Version</th><th>Status</th><th>Remote</th><th>Last seen</th><th /></tr></thead>
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <table className="stack-table">
+            <thead><tr><th>Device</th><th>Platform</th><th>Version</th><th>Current project</th><th>Status</th><th>Remote</th><th>Last seen</th><th /></tr></thead>
             <tbody>
               {devices.map((d) => (
                 <tr key={d.id}>
                   <td style={{ fontWeight: 600 }}>{d.name}</td>
-                  <td className="muted">{PLATFORM[d.platform] ?? (d.platform || '—')}</td>
-                  <td className="muted">{d.app_version || '—'}</td>
-                  <td><Badge tone={isOnline(d.last_seen_at) ? 'ok' : 'default'}><span className={`dot ${isOnline(d.last_seen_at) ? 'on' : ''}`} />{isOnline(d.last_seen_at) ? 'Online' : 'Offline'}</Badge></td>
-                  <td><Badge tone={d.remote_enabled ? 'accent' : 'default'}>{d.remote_enabled ? 'Enabled' : 'Off'}</Badge></td>
-                  <td className="muted">{formatDateTime(d.last_seen_at)}</td>
+                  <td data-label="Platform" className="muted">{PLATFORM[d.platform] ?? (d.platform || '—')}</td>
+                  <td data-label="Version" className="muted">{d.app_version || '—'}</td>
+                  <td data-label="Current project" className="muted" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {currentProjectLabel(d)}
+                  </td>
+                  <td data-label="Status"><Badge tone={isOnline(d.last_seen_at) ? 'ok' : 'default'}><span className={`dot ${isOnline(d.last_seen_at) ? 'on' : ''}`} />{isOnline(d.last_seen_at) ? 'Online' : 'Offline'}</Badge></td>
+                  <td data-label="Remote"><Badge tone={d.remote_enabled ? 'accent' : 'default'}>{d.remote_enabled ? 'Enabled' : 'Off'}</Badge></td>
+                  <td data-label="Last seen" className="muted">{formatDateTime(d.last_seen_at)}</td>
                   <td><Button size="sm" onClick={() => setConnected(d)}>Connect</Button></td>
                 </tr>
               ))}
@@ -112,10 +115,10 @@ function ConnectModal({ device, onClose }: { device: Device; onClose: () => void
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <Field label="Command">
           <select style={{ width: 'auto' }} value={type} onChange={(e) => { setType(e.target.value); setError(null) }}>
-            <option value="project.status">project.status — is it working?</option>
-            <option value="preview.open">preview.open — open live preview</option>
-            <option value="run.start">run.start — start an agent run</option>
-            <option value="run.stop">run.stop — stop the current run</option>
+            <option value="project.status">Check status</option>
+            <option value="preview.open">Open the live preview</option>
+            <option value="run.start">Give it a task to run</option>
+            <option value="run.stop">Stop the current run</option>
           </select>
         </Field>
         {projects.length > 0 && (
@@ -129,7 +132,7 @@ function ConnectModal({ device, onClose }: { device: Device; onClose: () => void
       </div>
 
       {type === 'run.start' && (
-        <Field label="Instruction (high-risk, requires confirmation)">
+        <Field label="What should the agents do?">
           <textarea value={payload} autoFocus onChange={(e) => setPayload(e.target.value)} placeholder="e.g. Fix the failing build on the login page" />
         </Field>
       )}
@@ -164,20 +167,4 @@ function ConnectModal({ device, onClose }: { device: Device; onClose: () => void
       </div>
     </Modal>
   )
-}
-
-/** Subscribe to Postgres changes on `tables` and call reload. Stable across renders. */
-function useRealtime(tables: readonly string[], reload: () => void) {
-  const reloadRef = useRef(reload)
-  reloadRef.current = reload
-  const key = tables.join(',')
-  useEffect(() => {
-    const ch = supabase.channel(`rt-${key}`)
-    for (const t of tables) {
-      ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => reloadRef.current())
-    }
-    ch.subscribe()
-    return () => { void supabase.removeChannel(ch) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
 }

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from './state/session'
 import { canManageMembers, dashboardMode, ROLE_LABELS } from './lib/roles'
-import { Button } from './components/ui'
+import { Button, useDialogFocus } from './components/ui'
+import { CreateOrganizationCard, CreateOrganizationModal } from './components/CreateOrganization'
+import { canStartOrganization, hasNoOrganization } from './lib/org'
 import { Overview } from './pages/Overview'
 import { Projects } from './pages/Projects'
 import { TaskBoard } from './pages/TaskBoard'
@@ -55,21 +57,29 @@ export function Shell() {
         ? dashboardNav
         : workspaceNav
 
+  const [creatingOrg, setCreatingOrg] = useState(false)
   const [view, setView] = useState<View>(nav[0].view)
   // Keep the active view valid when the workspace (and so the nav) changes.
   const active = nav.some((n) => n.view === view) ? view : nav[0].view
+
+  // On a phone the menu is a sideways strip: keep the current page in sight.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [active])
 
   const { open, setOpen, q, setQ, highlight, setHighlight, results } = useCommandPalette(active, (v) => setView(v), nav)
 
   return (
     <div className="app">
-      <aside className="sidebar">
+      <aside className="sidebar" ref={navRef}>
         <div className="brand flex items-center gap-2">
           <img src="/logo.png" alt="Ventriee" className="h-6 w-6 rounded-md" />
-          Ventriee
+          <span className="brand-name">Ventriee</span>
         </div>
         {nav.map((n) => (
-          <button key={n.view} className={`nav-item ${active === n.view ? 'active' : ''}`} onClick={() => setView(n.view)}>
+          <button key={n.view} className={`nav-item ${active === n.view ? 'active' : ''}`}
+            aria-current={active === n.view ? 'page' : undefined} onClick={() => setView(n.view)}>
             <span aria-hidden style={{ width: 16, textAlign: 'center' }}>{n.icon}</span>{n.label}
           </button>
         ))}
@@ -90,6 +100,9 @@ export function Shell() {
                 <option key={w.orgId ?? 'personal'} value={w.orgId ?? ''}>{w.name}</option>
               ))}
             </select>
+            {surface !== 'app' && canStartOrganization(workspaces) && (
+              <Button size="sm" onClick={() => setCreatingOrg(true)}>New organization</Button>
+            )}
           </div>
           <div className="row">
             <span className="muted" style={{ fontSize: 13 }}>{user.email}</span>
@@ -98,10 +111,12 @@ export function Shell() {
         </header>
 
         <main className="content">
+          {surface !== 'app' && hasNoOrganization(workspaces) && <CreateOrganizationCard />}
           <Page view={active} />
         </main>
       </div>
 
+      {creatingOrg && <CreateOrganizationModal onClose={() => setCreatingOrg(false)} />}
       {open && (
         <CommandPalette q={q} setQ={setQ} highlight={highlight} setHighlight={setHighlight}
           results={results} active={active} onClose={() => setOpen(false)}
@@ -185,9 +200,11 @@ function CommandPalette({ q, setQ, highlight, setHighlight, results, active, onC
   highlight: number; setHighlight: (n: number) => void
   results: NavDef[]; active: View; onClose: () => void; onPick: (v: View) => void
 }) {
+  const ref = useDialogFocus(onClose)
   return (
     <div className="overlay" style={{ paddingTop: 120 }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="palette" role="dialog" aria-modal="true" aria-label="Go to page"
+        tabIndex={-1} onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-input">
           <span className="faint">⌘K</span>
           <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setHighlight(0) }}

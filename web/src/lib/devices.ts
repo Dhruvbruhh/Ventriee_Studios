@@ -22,3 +22,14 @@ export function isRunActive(runStatus: string | undefined): boolean {
 export function isRunFailed(runStatus: string | undefined): boolean {
   return (runStatus ?? '').toLowerCase() === 'failed'
 }
+
+/** The project a device reports as open, or a dash when the server does not send it. */
+export function currentProjectLabel(device: { current_project?: string }): string {
+  return device.current_project?.trim() || '—'
+}
+
+/** Name of the device that ran a task, or a dash when the run has no device. */
+export function runnerName(devices: Array<{ id: string; name: string }>, deviceId: string | null | undefined): string {
+  if (!deviceId) return '—'
+  return devices.find((d) => d.id === deviceId)?.name ?? '—'
+}

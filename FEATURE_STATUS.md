@@ -203,7 +203,7 @@ Last updated: 2026-11-26
 | Shell selection | ✅ | terminalShell setting |
 | Process management | ✅ | |
 | Environment variables | ✅ | Per-project env vars in Project settings (`projects.envVars`); applied to new terminal sessions for that project (`TerminalService.open` extraEnv). Values that look like secrets are masked in the UI with a show/hide toggle |
-| Push notifications (mobile) | ✅ | `push_tokens` table (migration 0008, own-tokens-only RLS); mobile registers its Expo push token on sign-in when an EAS projectId is configured (mobile/src/notifications.ts + cloud.ts); `notify` Edge Function sends via Expo's push API — deploy steps in docs/cloud-setup.md |
+| Phone access | ✅ | The website (workspace/dashboard.ventriee.in) is laid out for phones: monitor devices and runs, create and assign tasks, send a task to a desktop. The separate Expo phone app was removed in December 2026, so there are no push notifications |
 
 ## Phase 15 — Usage Analytics
 | Feature | Status | Notes |

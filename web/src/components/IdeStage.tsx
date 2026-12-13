@@ -83,7 +83,7 @@ export function IdeStage() {
         <div className="stage-win">
           <div className="stage-bar">
             <span className="dot" /><span className="dot" /><span className="dot" />
-            <span className="stage-title">yoga-studio — Ventriee</span>
+            <span className="stage-title">yoga-studio · Ventriee</span>
             <span className={`stage-status ${done ? 'ok' : t >= T_REPLY ? 'run' : ''}`}>
               {done ? 'Shipped' : t >= T_REPLY ? 'Agents working' : 'Idle'}
             </span>

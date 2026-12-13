@@ -32,7 +32,7 @@ export function CRM() {
   return (
     <div>
       <h1 className="page-title">CRM</h1>
-      <p className="page-sub">{workspace.name} — pipeline {formatMoney(pipelineValue)} · {openDeals.length} open</p>
+      <p className="page-sub">{workspace.name} · pipeline {formatMoney(pipelineValue)} · {openDeals.length} open</p>
 
       <div className="tabs">
         <button className={`tab ${tab === 'pipeline' ? 'active' : ''}`} onClick={() => setTab('pipeline')}>Pipeline</button>
