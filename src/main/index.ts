@@ -1936,7 +1936,7 @@ function bootstrapData() {
     if (moved > 0) store.saveSettings({ mcpServers: splitMcpServers(before).public })
   } catch { mcpPlaintextFallback = !safeStorage.isEncryptionAvailable() }
   // Desktop -> cloud mirror; store writes only queue work, so nothing waits on the network.
-  cloudSync = new CloudSync(store, cloud, { secrets: () => creds.secretValues().filter((v): v is string => Boolean(v)), onStatus: debouncedNotify })
+  cloudSync = new CloudSync(store, cloud, { secrets: () => creds.secretValues().filter((v): v is string => Boolean(v)), onStatus: debouncedNotify, deviceId: () => remote.deviceId, deviceOrgId: () => remote.deviceOrgId })
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)

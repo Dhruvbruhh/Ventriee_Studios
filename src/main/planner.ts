@@ -89,12 +89,53 @@ export function classifyBrief(instruction: string): BriefProfile {
 const CODE_CATEGORIES = new Set<ProjectCategory>(['web', 'saas', 'desktop', 'mobile', 'game', 'backend', 'ai', 'automation', 'data', 'infra', 'qa'])
 const DESIGN_CATEGORIES = new Set<ProjectCategory>(['web', 'saas', 'desktop', 'mobile', 'game', 'design', 'data'])
 
+/** Small-edit keywords (a typo, a colour, a rename, one bug) that make a 2-task plan. */
+const SMALL_BRIEF_RE = /\b(typo|spelling|colour|color|rename|rephrase|capitali[sz]e|one bug|one fix|small bug|small fix|tiny (bug|fix)|minor (bug|fix))\b/i
+
+/** Asking for something new is never a small edit, however short ("build a color picker"). */
+const NEW_WORK_RE = /\b(build|create|develop|design|generate|implement|launch|(make|need|want) (me )?(a|an))\b/i
+
+/** A short brief that names a single small edit gets the change then one review, no qa/fixer/deploy. */
+function smallBriefTasks(p: BriefProfile, instruction: string): PlannedTask[] | null {
+  if (instruction.trim().length >= 100 || !SMALL_BRIEF_RE.test(instruction) || NEW_WORK_RE.test(instruction)) return null
+  const role = p.category === 'web' || p.category === 'saas' ? 'frontend' : 'assistant'
+  return [
+    {
+      key: 'change',
+      title: 'Apply the requested change',
+      description: `Make the requested change: ${instruction}`,
+      acceptance: 'The change is applied and verified against the request.',
+      role,
+      phase: 'build',
+      dependsOnKeys: []
+    },
+    {
+      key: 'review',
+      title: 'Review the change',
+      description: 'Check the change matches the request and introduced no regressions.',
+      acceptance: 'Verdict recorded; the change is correct and complete.',
+      role: 'reviewer',
+      phase: 'review',
+      dependsOnKeys: ['change']
+    }
+  ]
+}
+
 /**
  * Deterministic fallback planner. Used when no model is reachable, so the
  * studio still produces a real, runnable plan instead of stalling.
  */
 export function heuristicPlan(instruction: string, website = false): Plan {
   const p = classifyBrief(instruction)
+  const small = website ? null : smallBriefTasks(p, instruction)
+  if (small) {
+    return {
+      summary: `${p.label}: ${instruction}`,
+      tasks: small,
+      source: 'heuristic',
+      skipped: ['deployment (a small edit, nothing to ship)']
+    }
+  }
   const tasks: PlannedTask[] = []
   const add = (t: Omit<PlannedTask, 'dependsOnKeys'> & { dependsOnKeys?: string[] }) => {
     tasks.push({ ...t, dependsOnKeys: t.dependsOnKeys ?? [] })
@@ -444,6 +485,28 @@ export function normalizeRole(raw: string, valid: string[]): string {
   if (bySubstring) return bySubstring
   // never hand a work task to the planner itself when any worker role exists, nor to a specialist when the general agent can take it
   return valid.includes('assistant') ? 'assistant' : valid.includes('frontend') ? 'frontend' : valid.find((role) => role !== 'orchestrator') ?? valid[0]
+}
+
+/**
+ * Prepare a heuristic plan for a roster: keep security and SEO work only when
+ * that role is enabled, and drop it when the owner switched it off. Other roles
+ * are normalized onto the roster. AI-search work falls to the SEO agent. Whatever
+ * waited for a dropped task waits for what that task was waiting for.
+ */
+export function applyHeuristicRoles(plan: Plan, validRoles: string[]): Plan {
+  const roleOf = (role: string) => role === 'aeo' && !validRoles.includes('aeo') ? 'seo' : role
+  const dropped = new Map(plan.tasks
+    .filter((t) => ['security', 'seo', 'aeo'].includes(t.role) && !validRoles.includes(roleOf(t.role)))
+    .map((t) => [t.key, t.dependsOnKeys]))
+  const live = (keys: string[], seen = new Set<string>()): string[] => [...new Set(keys.flatMap((k) => {
+    if (!dropped.has(k)) return [k]
+    if (seen.has(k)) return []
+    return live(dropped.get(k)!, new Set(seen).add(k))
+  }))]
+  const tasks = plan.tasks
+    .filter((t) => !dropped.has(t.key))
+    .map((t) => ({ ...t, role: normalizeRole(roleOf(t.role), validRoles), dependsOnKeys: live(t.dependsOnKeys) }))
+  return { ...plan, tasks }
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */

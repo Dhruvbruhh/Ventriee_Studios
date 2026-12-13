@@ -32,13 +32,18 @@ export const CLOUD_STATUS: Record<TaskStatus, string> = {
 /** The only columns sync may ever write; anything else is a bug that could leak data. */
 const ALLOWED: Record<'projects' | 'tasks', string[]> = {
   projects: ['name'],
-  tasks: ['title', 'status', 'run_status', 'run_model', 'run_agent']
+  tasks: ['title', 'status', 'run_status', 'run_model', 'run_agent', 'run_device_id']
 }
 export function assertMetadataOnly(table: 'projects' | 'tasks', body: Record<string, unknown>): void {
   for (const key of Object.keys(body)) if (!ALLOWED[table].includes(key)) throw new Error(`cloud sync refused to send ${table}.${key}`)
 }
 
 const clip = (text: string, max: number) => text.length > max ? text.slice(0, max - 1) + '…' : text
+
+/** The server has no 0017 columns yet, or this device's row is gone. Either way the push must go on without them. */
+function columnRefused(err: string): boolean {
+  return /current_project|run_device_id/.test(err) && /column|foreign key/i.test(err)
+}
 const DEBOUNCE_MS = 2_000
 const PULL_EVERY_MS = 60_000
 const MAX_BACKOFF_MS = 5 * 60_000
@@ -51,11 +56,15 @@ export class CloudSync {
   private ticker: ReturnType<typeof setInterval> | null = null
   private lastSyncAt: number | null = null
   private lastError = ''
+  /** Set once the server rejects a 0017 column, so we stop sending it this session. */
+  private noDeviceActivity = false
+  /** The project name last sent for this device; null until one was sent. */
+  private reportedProject: string | null = null
 
   constructor(
     private store: Store,
     private cloud: CloudClient,
-    private opts: { secrets?: () => string[]; now?: () => number; onStatus?: () => void; timers?: boolean } = {}
+    private opts: { secrets?: () => string[]; now?: () => number; onStatus?: () => void; timers?: boolean; deviceId?: () => string | null; deviceOrgId?: () => string | null } = {}
   ) {}
 
   private now() { return this.opts.now?.() ?? Date.now() }
@@ -67,6 +76,7 @@ export class CloudSync {
     // Every window re-reports its session; only a real change restarts the loop.
     if (next?.userId === this.session?.userId && next?.orgId === this.session?.orgId && (this.ticker || !next)) return
     this.session = next
+    this.reportedProject = null
     if (this.ticker) { clearInterval(this.ticker); this.ticker = null }
     if (this.session && this.opts.timers !== false) {
       this.ticker = setInterval(() => void this.flush(), PULL_EVERY_MS)
@@ -94,6 +104,7 @@ export class CloudSync {
     this.running = true
     this.opts.onStatus?.()
     try {
+      await this.reportCurrentProject()
       const { db } = this.store
       // Items that existed before sync was on (or before this table existed) join the outbox once.
       db.run(`INSERT OR IGNORE INTO cloud_sync(kind, localId) SELECT 'project', id FROM projects`)
@@ -149,17 +160,30 @@ export class CloudSync {
     this.done(row, updated.id, updated.updated_at)
   }
 
-  taskPayload(task: Task): Required<CloudTaskPatch> {
+  taskPayload(task: Task): CloudTaskPatch {
     const agent = task.agentId ? this.store.agent(task.agentId) : undefined
-    const body = {
+    const body: CloudTaskPatch = {
       title: this.safe(task.title, 500) || 'Untitled task',
       status: CLOUD_STATUS[task.status] ?? 'todo',
       run_status: task.status,
       run_model: this.safe(task.model || agent?.model || '', 200),
       run_agent: this.safe(agent?.name ?? '', 200)
     }
+    const deviceId = this.opts.deviceId?.()
+    // Only work this computer actually ran; a queued task has no device yet.
+    if (deviceId && !this.noDeviceActivity && !['todo', 'ready', 'blocked'].includes(task.status)) body.run_device_id = deviceId
     assertMetadataOnly('tasks', body)
     return body
+  }
+
+  private async putTask(row: Row, projectId: string, body: CloudTaskPatch) {
+    if (!row.cloudId) {
+      const created = await this.cloud.createTask({ projectId, title: body.title ?? '', ...body })
+      return this.done(row, created.id, created.updated_at)
+    }
+    const updated = await this.cloud.updateTask(row.cloudId, body, row.cloudUpdatedAt)
+    if (!updated) return this.conflict(row, row.cloudUpdatedAt ? 'Changed in the cloud since the last sync' : 'Missing in the cloud, or you no longer have access')
+    this.done(row, updated.id, updated.updated_at)
   }
 
   private async pushTask(row: Row) {
@@ -168,13 +192,18 @@ export class CloudSync {
     const project = this.store.db.get<{ cloudId: string | null }>(`SELECT cloudId FROM cloud_sync WHERE kind = 'project' AND localId = ?`, task.projectId)
     if (!project?.cloudId) return // its project is not in the cloud yet; stays queued
     const body = this.taskPayload(task)
-    if (!row.cloudId) {
-      const created = await this.cloud.createTask({ projectId: project.cloudId, ...body })
-      return this.done(row, created.id, created.updated_at)
+    try {
+      await this.putTask(row, project.cloudId, body)
+    } catch (e) {
+      if (!this.noDeviceActivity && columnRefused(e instanceof Error ? e.message : String(e))) {
+        // The server refused the column: retry once without the new column, then stop sending it.
+        this.noDeviceActivity = true
+        delete body.run_device_id
+        await this.putTask(row, project.cloudId, body)
+      } else {
+        throw e
+      }
     }
-    const updated = await this.cloud.updateTask(row.cloudId, body, row.cloudUpdatedAt)
-    if (!updated) return this.conflict(row, row.cloudUpdatedAt ? 'Changed in the cloud since the last sync' : 'Missing in the cloud, or you no longer have access')
-    this.done(row, updated.id, updated.updated_at)
   }
 
   /** New cloud tasks on a linked project become an unread owner message; nothing runs by itself. */
@@ -194,6 +223,23 @@ export class CloudSync {
         db.run(`INSERT INTO cloud_sync(kind, localId, cloudId, userId, cloudUpdatedAt, dirty) VALUES('inbox', ?, ?, ?, ?, 0)`,
           message.id, task.id, this.session!.userId, task.updated_at)
       }
+    }
+  }
+
+  /** The active project's name (never its path) on this device's row. Organization admins can read it, so only that organization's projects are named. */
+  private async reportCurrentProject() {
+    const deviceId = this.opts.deviceId?.()
+    if (!deviceId || this.noDeviceActivity) return
+    const activeId = this.store.activeProjectId()
+    const project = activeId ? this.store.project(activeId) : null
+    const orgId = this.opts.deviceOrgId?.()
+    const name = project && orgId && project.orgId === orgId ? this.safe(project.name, 120) : ''
+    if (name === this.reportedProject) return
+    try {
+      await this.cloud.updateDevice(deviceId, { currentProject: name })
+      this.reportedProject = name
+    } catch (e) {
+      if (columnRefused(e instanceof Error ? e.message : String(e))) this.noDeviceActivity = true
     }
   }
 

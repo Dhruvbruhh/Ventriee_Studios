@@ -78,13 +78,14 @@ export class SupabaseCloudClient implements CloudClient {
     const filter = opts && 'orgId' in opts ? `&org_id=${opts.orgId === null ? 'is.null' : `eq.${enc(opts.orgId!)}`}` : ''
     return this.rest<Device[]>(`devices?select=*${filter}&order=last_seen_at.desc`)
   }
-  async updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string }) {
+  async updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string; currentProject?: string }) {
     const body: Record<string, unknown> = {}
     if (patch.name !== undefined) body.name = patch.name
     if (patch.platform !== undefined) body.platform = patch.platform
     if (patch.remoteEnabled !== undefined) body.remote_enabled = patch.remoteEnabled
     if (patch.touch) body.last_seen_at = new Date().toISOString()
     if (patch.appVersion !== undefined) body.app_version = patch.appVersion
+    if (patch.currentProject !== undefined) body.current_project = patch.currentProject
     return this.one<Device>(await this.rest<Device[]>(`devices?id=eq.${enc(deviceId)}`, { method: 'PATCH', body, prefer: 'return=representation' }))
   }
 

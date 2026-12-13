@@ -357,6 +357,8 @@ export class RemoteControl {
   }
 
   get deviceId() { return this.device?.id ?? null }
+  /** The organization whose admins can see this device. */
+  get deviceOrgId() { return this.device?.org_id ?? null }
   get isEnabled() { return this.enabled }
   snapshot(): { device: Device | null; enabled: boolean } { return { device: this.device, enabled: this.enabled } }
 

@@ -130,6 +130,20 @@ describe('deployPreview', () => {
       rmSync(src, { recursive: true, force: true })
     }
   })
+
+  it('reports a plain message and removes the stage when the CLI is missing (no output)', async () => {
+    const src = makeSource()
+    let cwd = ''
+    try {
+      await expect(deployPreview({ name: 'x', path: src }, async (_args, c) => {
+        cwd = c
+        return { ok: false, out: '' }
+      })).rejects.toThrow('Vercel could not deploy: the Vercel CLI (npx) is not available')
+      expect(existsSync(cwd)).toBe(false)
+    } finally {
+      rmSync(src, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('hostStatus', () => {

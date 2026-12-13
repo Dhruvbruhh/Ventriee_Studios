@@ -55,6 +55,12 @@ export function App() {
   const [switcher, setSwitcher] = useState(false)
   // Closed before a Groq key was saved: out of the way now, back on the next launch.
   const [guideLater, setGuideLater] = useState(false)
+  // The "Open setup guide" button in Settings wants the guide even after "later" hid it this session.
+  useEffect(() => {
+    const show = () => setGuideLater(false)
+    window.addEventListener('ventriee:show-setup-guide', show)
+    return () => window.removeEventListener('ventriee:show-setup-guide', show)
+  }, [])
   // A task that turns done while you watch gets the impact effect, on the task counter or the open view's tab.
   const statuses = useRef(new Map<string, string>())
   useEffect(() => {

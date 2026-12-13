@@ -106,6 +106,7 @@ describe('cloud migrations', () => {
       '0014_task_push.sql',
       '0015_device_version.sql',
       '0016_site_monitoring.sql',
+      '0017_device_activity.sql',
     ])
   })
 

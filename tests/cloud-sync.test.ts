@@ -11,7 +11,10 @@ import type { Task, TaskStatus } from '../src/shared/types'
 class FakeCloud {
   projects: CloudProject[] = []
   tasks: CloudTask[] = []
+  devices: Array<Record<string, unknown>> = []
   offline = false
+  /** Simulates a server that predates migration 0017: rejects the new column. */
+  rejectRunDevice = false
   writes: Array<Record<string, unknown>> = []
   private clock = 0
   private stamp() { return `2026-11-26T00:00:${String(++this.clock).padStart(2, '0')}Z` }
@@ -30,15 +33,25 @@ class FakeCloud {
   async createTask(input: { projectId: string; title: string } & CloudTaskPatch) {
     this.net()
     const { projectId, ...rest } = input
+    if (this.rejectRunDevice && (rest as { run_device_id?: unknown }).run_device_id !== undefined) throw new Error('Could not find the "run_device_id" column of "tasks" in the schema cache')
     this.writes.push(rest)
     const t: CloudTask = { id: `ct${this.tasks.length}`, project_id: projectId, title: input.title, status: input.status ?? 'todo', created_by: 'u1', created_at: '', updated_at: this.stamp(), ...rest }
     this.tasks.push(t); return t
   }
   async updateTask(id: string, patch: CloudTaskPatch, expected?: string | null) {
-    this.net(); this.writes.push(patch)
+    this.net()
+    if (this.rejectRunDevice && (patch as { run_device_id?: unknown }).run_device_id !== undefined) throw new Error('Could not find the "run_device_id" column of "tasks" in the schema cache')
+    this.writes.push(patch)
     const t = this.tasks.find((x) => x.id === id && (!expected || x.updated_at === expected))
     if (!t) return null
     Object.assign(t, patch, { updated_at: this.stamp() }); return t
+  }
+  async updateDevice(id: string, patch: { currentProject?: string }) {
+    this.net(); this.writes.push(patch)
+    let d = this.devices.find((x) => x.id === id)
+    if (!d) { d = { id }; this.devices.push(d) }
+    if (patch.currentProject !== undefined) d.current_project = patch.currentProject
+    return d
   }
   async listTasks(projectId: string) { this.net(); return this.tasks.filter((t) => t.project_id === projectId) }
   /** Someone edits the row on the web. */
@@ -163,5 +176,51 @@ describe('cloud sync', () => {
     await sync.flush()
     expect(cloud.projects).toHaveLength(0)
     expect(sync.status().state).toBe('off')
+  })
+
+  it('never names a personal project on the device, and sends no device for work that has not run', async () => {
+    const { store, cloud, project, addTask } = setup()
+    const sync2 = new CloudSync(store, cloud as unknown as CloudClient, { now: () => 1_000_000, timers: false, deviceId: () => 'dev1', deviceOrgId: () => 'org1' })
+    sync2.setSession({ userId: 'u1', activeOrgId: 'org1' })
+    store.setActiveProject(project.id)
+    addTask('t1', { status: 'ready' })
+    await sync2.flush()
+    expect(cloud.devices[0]).toMatchObject({ current_project: '' })
+    expect(cloud.tasks[0].run_device_id).toBeUndefined()
+  })
+
+  it('sends the device id and the active project name when the server supports 0017', async () => {
+    const { store, cloud, project, addTask } = setup()
+    const sync2 = new CloudSync(store, cloud as unknown as CloudClient, { now: () => 1_000_000, timers: false, deviceId: () => 'dev1', deviceOrgId: () => 'org1' })
+    store.onChange = (kind, id) => sync2.markDirty(kind, id)
+    sync2.setSession({ userId: 'u1', activeOrgId: 'org1' })
+    store.setActiveProject(project.id)
+    store.db.run('UPDATE projects SET org_id = ? WHERE id = ?', 'org1', project.id)
+    addTask('t1', { status: 'running' })
+    await sync2.flush()
+    expect(cloud.tasks[0]).toMatchObject({ run_device_id: 'dev1' })
+    expect(cloud.devices[0]).toMatchObject({ current_project: 'Client site' })
+    await sync2.flush()
+    expect(cloud.writes.filter((w) => 'currentProject' in w)).toHaveLength(1)
+  })
+
+  it('retries once without run_device_id when the server predates 0017, then stops sending it', async () => {
+    const { store, cloud, addTask } = setup()
+    const sync2 = new CloudSync(store, cloud as unknown as CloudClient, { now: () => 1_000_000, timers: false, deviceId: () => 'dev1', deviceOrgId: () => 'org1' })
+    store.onChange = (kind, id) => sync2.markDirty(kind, id)
+    cloud.rejectRunDevice = true
+    sync2.setSession({ userId: 'u1', activeOrgId: null })
+    addTask('t1', { status: 'running' })
+    await sync2.flush()
+    // The first create was rejected and retried without the new column.
+    expect(cloud.tasks[0]).toMatchObject({ status: 'in_progress' })
+    expect(cloud.tasks[0].run_device_id).toBeUndefined()
+
+    // The server is fixed, but this session must not send run_device_id again.
+    cloud.rejectRunDevice = false
+    store.updateTask('t1', { status: 'done' })
+    await sync2.flush()
+    expect(cloud.tasks[0]).toMatchObject({ status: 'completed' })
+    expect(Object.keys(cloud.writes[cloud.writes.length - 1])).not.toContain('run_device_id')
   })
 })
