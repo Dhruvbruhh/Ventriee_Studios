@@ -26,7 +26,8 @@ import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
 import { isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
-import { detectProviders, testEngine, defaultEndpoint, runEngine } from './engines/engines'
+import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
+import { routeModel } from './orchestration/routing'
 import { IPC } from '../shared/ipc'
 import { TerminalService, shells } from './editor/terminal'
 import { DebugSession } from './editor/debugger'
@@ -289,6 +290,13 @@ async function refreshModels(projectId: string | null) {
   const project = projectId ? store.project(projectId) : null
   const cwd = project?.path ?? store.projects()[0]?.path ?? app.getPath('userData')
   lastModels = await planning.discoverModels(cwd)
+  setOpenCodeDefault(() => {
+    const s = store.settings()
+    if (s.allowPaidModels) return ''
+    try {
+      return routeModel({ role: 'architect', models: lastModels.filter((m) => m.provider === 'cli-opencode' && m.model), costPreference: s.costPreference, freeOnly: true, privateOnly: !s.allowTrainingModels, profiles: s.modelProfiles })?.option.model ?? ''
+    } catch { return '' }
+  })
   debouncedNotify()
   return lastModels
 }

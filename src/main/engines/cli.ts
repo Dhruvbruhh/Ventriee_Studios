@@ -48,7 +48,9 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
     try {
       child = spawn(file, [...prefix, ...opts.args], {
         cwd: opts.cwd,
-        env: { ...process.env, ...opts.env, NO_COLOR: '1', CI: '1', FORCE_COLOR: '0' },
+        // OpenCode believes PWD over its real folder. Started from a Git Bash window the app inherits
+        // one, and every worker would then edit the app's own folder instead of its task's.
+        env: { ...process.env, ...opts.env, PWD: opts.cwd, NO_COLOR: '1', CI: '1', FORCE_COLOR: '0' },
         windowsHide: true,
         shell: false
       })

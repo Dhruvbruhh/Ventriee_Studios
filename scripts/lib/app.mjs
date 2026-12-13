@@ -21,11 +21,11 @@ export function freePort() {
   })
 }
 
-export function launchApp({ port, userData, cwd = process.cwd() }) {
+export function launchApp({ port, userData, cwd = process.cwd(), env = {} }) {
   const child = spawn(join(cwd, 'node_modules', 'electron', 'dist', 'electron.exe'), ['.', `--remote-debugging-port=${port}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd,
-    env: { ...process.env, VENTRIEE_USERDATA: userData }
+    env: { ...process.env, ...env, VENTRIEE_USERDATA: userData }
   })
   // Keep the full main-process output: a silent renderer disconnect is usually a main-process crash.
   const logPath = join(cwd, 'artifacts', `app-${port}.log`)

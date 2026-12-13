@@ -1007,7 +1007,7 @@ function RunPolicy() {
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Allow paid models</div>
-          <div className="kv-row-sub">Off: automatic routing and fallbacks use only free models and your own Claude, Codex or Gemini plan. A model you pick yourself always runs.</div>
+          <div className="kv-row-sub">Off: work goes to free models first, then to your own Claude, Codex or Gemini plan if none of them can do it, and never to a model billed by use. A model you pick yourself always runs.</div>
         </div>
         <Switch on={settings.allowPaidModels} onClick={() => void update({ allowPaidModels: !settings.allowPaidModels })} label="Allow paid models" />
       </div>

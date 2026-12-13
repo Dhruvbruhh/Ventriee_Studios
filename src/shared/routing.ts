@@ -26,7 +26,7 @@ const THINKS = /(reasoner|thinking|-r1\b|\bo[134]\b|opus)/i
 const CODER = /(cod(e|er)|deepseek|qwen.*coder|devstral|codestral)/i
 const MULTIMODAL = /(vision|-vl\b|llava|pixtral|gpt-4o|gpt-5|gemini|claude|sonnet|opus|haiku)/i
 /** Model kinds that can never act as a chat worker, whatever else their name says. */
-const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio)/i
+const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio|orpheus)/i
 /** Vision-first families; only a big one of these can carry code work. */
 const VISION_ONLY = /(vision|moondream|smolvlm|-vl\b|vl-)/i
 /** Smallest parameter count trusted with hard or code work. */
@@ -129,7 +129,9 @@ export interface RouteInput {
   difficulty?: Difficulty | null
   /** Owner overrides for capability profiles, keyed by `${provider}::${model}`. */
   profiles?: Record<string, Partial<ModelProfile>>
-  /** Leave out models billed by use. */
+  /** This worker has to deliver files. Says so for roles the router does not know, such as the general agent or a hired specialist. */
+  writesCode?: boolean
+  /** Leave out models billed by use, and try the owner's own plans only after the free ones. */
   freeOnly?: boolean
   /** Leave out free models that may learn from the code they are sent. */
   privateOnly?: boolean
@@ -160,12 +162,18 @@ export function measuredTerm(model: string, role: string, difficulty: Difficulty
 const COST_RANK: Record<ModelProfile['costTier'], number> = { free: 0, low: 1, medium: 2, high: 3 }
 const LATENCY_RANK: Record<ModelProfile['latencyTier'], number> = { fast: 0, medium: 1, slow: 2 }
 
+const isCode = (input: RouteInput) => input.writesCode || CODE_ROLES.has(input.role)
+
 function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wantsStrength: boolean, wantsSpeed: boolean): number {
   let value = 0
+  const code = isCode(input)
   // Capability fit: strong tasks reward depth, fast tasks reward low latency.
-  if (wantsStrength) value += (p.reasoningScore + (CODE_ROLES.has(input.role) ? p.codingScore : p.reasoningScore)) / 20
-  if (CODE_ROLES.has(input.role)) value += p.codingScore / 25
-  if (wantsSpeed) value += (2 - LATENCY_RANK[p.latencyTier]) * 3 - COST_RANK[p.costTier]
+  if (wantsStrength) value += (p.reasoningScore + (code ? p.codingScore : p.reasoningScore)) / 20
+  if (code) value += p.codingScore / 25
+  // Speed is no help when the file is not written: for code it only breaks near ties.
+  if (wantsSpeed) value += (2 - LATENCY_RANK[p.latencyTier]) * (code ? 0.5 : 3) - COST_RANK[p.costTier]
+  // A coding tool reads the project, edits and checks; a bare model answers once, blind.
+  if (input.writesCode && option.provider.startsWith('cli-')) value += 2
   // Cost preference weighs the cost tier; quality rewards the strong scores instead.
   if (input.costPreference === 'cheap') value += (3 - COST_RANK[p.costTier]) * 2
   if (input.costPreference === 'quality') value += (p.reasoningScore + p.codingScore) / 40
@@ -184,7 +192,7 @@ function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wan
  * caller should fail fast instead of burning attempts.
  */
 export function routeModels(input: RouteInput): RouteChoice[] {
-  const hard = input.difficulty === 'high' || CODE_ROLES.has(input.role)
+  const hard = input.difficulty === 'high' || isCode(input)
   const usable = input.models
     .filter((m) => m.configured && (m.model.trim() || m.provider.startsWith('cli-')))
     .filter((m) => !NON_CHAT.test(m.model))
@@ -216,7 +224,10 @@ export function routeModels(input: RouteInput): RouteChoice[] {
   // A model with a proven record of failing this kind of task costs a call every time it
   // is tried; drop it while anything else is left. Measured, not a list of model names.
   const proven = scored.filter((c) => !(c.measured?.used && c.measured.stat.passed / c.measured.stat.samples < MIN_PASS_RATE))
-  const ranked = proven.length ? proven : scored
+  const best = proven.length ? proven : scored
+  // With paid models off, the owner's own plan still has a quota worth saving: free models go first.
+  const last = (c: (typeof best)[number]) => Number(Boolean(input.freeOnly) && billing(c.option, input.profiles) !== 'free')
+  const ranked = [...best].sort((a, b) => last(a) - last(b))
   // Only tiny models remain: burning retries on a 2B vision model helps nobody.
   if (hard && candidates.length && !strongEnough.length) throw new Error(NO_MODEL_ERROR)
 
@@ -244,7 +255,7 @@ export function routeModels(input: RouteInput): RouteChoice[] {
  * server errors, or a 400 about this one prompt.
  */
 export function failureScope(error: string): 'provider' | 'model' | null {
-  if (/\(HTTP 40[13]\)|rejected the API key|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
+  if (/\(HTTP 40[13]\)|rejected the API key|not logged in|please run \/login|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
   if (/terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
   return null
 }

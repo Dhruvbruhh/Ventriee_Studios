@@ -185,6 +185,13 @@ export function providerModel(engine: EngineKind, endpoint: string, key: string 
   return found
 }
 
+let openCodeDefault = () => ''
+/**
+ * The model for OpenCode runs that name none. OpenCode's own default may be billed by use, and
+ * a run nobody picked a model for must not cost money. '' leaves the choice to OpenCode.
+ */
+export function setOpenCodeDefault(pick: () => string) { openCodeDefault = pick }
+
 /**
  * CLI adapters differ per tool: each has its own non-interactive entrypoint and flags.
  * The prompt always goes over stdin. Passing a multi-line brief as an argument means
@@ -196,7 +203,10 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
   switch (input.engine) {
     case 'cli-opencode': {
       const args = ['run', '--format', 'default']
-      if (model) args.push('--model', model)
+      const use = model || openCodeDefault()
+      if (use) args.push('--model', use)
+      // Planning and review only read. OpenCode's own `plan` agent refuses to change files.
+      if (!input.writes) args.push('--agent', 'plan')
       return { bin: 'opencode', args, stdin: input.prompt }
     }
     case 'cli-claude': {

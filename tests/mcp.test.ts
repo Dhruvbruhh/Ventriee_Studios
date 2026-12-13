@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { validMcpServers, writeMcpConfig } from '../src/main/extensions/mcp'
+import { runCli } from '../src/main/engines/cli'
 import { buildCliInvocation } from '../src/main/engines/engines'
 
 describe('MCP servers', () => {
@@ -27,10 +28,24 @@ describe('MCP servers', () => {
   })
   it('lets a CLI agent change files only when the run delivers work', () => {
     const base = { model: '', endpoint: '', system: '', prompt: 'hi', cwd: '.', maxTokens: 10, timeoutMs: 10 }
-    const args = (engine: 'cli-codex' | 'cli-claude', writes?: boolean) => buildCliInvocation({ ...base, engine, writes }).args.join(' ')
+    const args = (engine: 'cli-codex' | 'cli-claude' | 'cli-opencode', writes?: boolean) => buildCliInvocation({ ...base, engine, writes }).args.join(' ')
     expect(args('cli-codex', true)).toContain('--sandbox workspace-write')
     expect(args('cli-codex')).toContain('--sandbox read-only')
     expect(args('cli-claude', true)).toContain('--permission-mode acceptEdits')
     expect(args('cli-claude')).not.toContain('--permission-mode')
+    expect(args('cli-opencode')).toContain('--agent plan')
+    expect(args('cli-opencode', true)).not.toContain('--agent')
+  })
+  it('tells a CLI agent its own folder, not the one the app was started from', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ventriee-pwd-'))
+    const old = process.env.PWD
+    process.env.PWD = process.cwd()
+    try {
+      const result = await runCli({ executable: process.execPath, args: ['-e', 'console.log(process.env.PWD)'], cwd: dir, timeoutMs: 20_000 })
+      expect(result.output.trim()).toBe(dir)
+    } finally {
+      if (old === undefined) delete process.env.PWD
+      else process.env.PWD = old
+    }
   })
 })

@@ -549,7 +549,6 @@ export class Orchestrator {
       out.push({ engine: 'api-groq', model: GROQ_CONDUCTOR_MODEL, endpoint: '' })
     }
     const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
-    if (!provider?.configured) return out
     const own = { engine: orchestrator.engine, model: orchestrator.model, endpoint: orchestrator.endpoint }
     const settings = this.deps.store.settings()
     const models = this.deps.models()
@@ -557,15 +556,15 @@ export class Orchestrator {
     // A model the owner named is theirs to pay for. Standing in for Groq, or running on
     // whatever OpenCode has as its default, is not a choice they made: stay free there.
     const chosen = !out.length && Boolean(own.model.trim())
-    if (settings.allowPaidModels || chosen || billing(known ?? { provider: own.engine, providerLabel: '', model: own.model, free: freeHint(own.model, undefined, own.engine), configured: true }, settings.modelProfiles) !== 'metered') {
-      return [...out, own]
-    }
+    if (provider?.configured && (settings.allowPaidModels || chosen || billing(known ?? { provider: own.engine, providerLabel: '', model: own.model, free: freeHint(own.model, undefined, own.engine), configured: true }, settings.modelProfiles) !== 'metered')) out.push(own)
+    if (local) return out // briefs planned on this computer stay on it
+    // Last resort: a free model plans better than the fixed plan, for example when a sign-in has expired.
     try {
       const free = routeModel({ role: 'architect', models: models.filter((m) => m.provider !== 'api-groq' && !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles })
       const config = free && this.deps.providerConfigs().find((p) => p.id === free.option.provider)
-      if (free) out.push({ engine: (config?.engine ?? free.option.provider) as EngineKind, model: free.option.model, endpoint: config?.baseUrl ?? '' })
+      if (free && !out.some((p) => p.model === free.option.model)) out.push({ engine: (config?.engine ?? free.option.provider) as EngineKind, model: free.option.model, endpoint: config?.baseUrl ?? '' })
       // Nothing is known yet (models are still being listed): OpenCode's default beats not planning.
-      else if (!out.length) out.push(own)
+      else if (!out.length && provider?.configured) out.push(own)
     } catch (error) {
       this.log(orchestrator.projectId, orchestrator.id, null, 'plan', `Planning without a paid model: ${(error as Error).message}`)
     }
@@ -927,7 +926,7 @@ export class Orchestrator {
       for (const task of pending) {
         if (inflight.size >= maxSessions) break
         if (inflight.has(task.id)) continue
-        const agent = task.agentId ? this.deps.store.agent(task.agentId) : null
+        let agent = task.agentId ? this.deps.store.agent(task.agentId) : null
         if (!agent || !agent.enabled) {
           this.deps.store.updateTask(task.id, {
             status: 'failed',
@@ -937,7 +936,14 @@ export class Orchestrator {
           continue
         }
         if (this.paused.has(agent.id)) continue
-        if (agent.status === 'working' || this.runners.has(agent.id)) continue
+        if (this.busy(agent)) {
+          // Independent work does not wait for one pair of hands. Writers without a worktree would
+          // collide in the project folder, so they still take turns.
+          const free = !isolate && this.writesCode(agent.role, project.id) ? null : this.freeColleague(project, agent, maxSessions)
+          if (!free) continue
+          agent = free
+          this.deps.store.updateTask(task.id, { agentId: agent.id })
+        }
         const cap = spendBlock((p) => this.deps.store.spendSince(startOfToday(), p), this.deps.store.settings(), project.id)
         if (cap) {
           this.deps.store.updateTask(task.id, { status: 'failed', review: cap })
@@ -947,7 +953,9 @@ export class Orchestrator {
         // Budget is a hard stop on reported spend. Engines that do not report
         // cost leave it at 0, so this gates Claude/OpenAI-style runs only.
         if (agent.budgetUsd > 0) {
-          const spent = this.deps.store.agentSpend(agent.id)
+          // A role's colleagues share its budget, or a second worker would double it.
+          const role = agent.role
+          const spent = this.deps.store.agents(project.id).filter((a) => a.role === role).reduce((sum, a) => sum + this.deps.store.agentSpend(a.id), 0)
           if (spent >= agent.budgetUsd) {
             this.deps.store.updateTask(task.id, {
               status: 'failed',
@@ -1012,6 +1020,25 @@ export class Orchestrator {
     await Promise.allSettled([...inflight.values()])
     if (outcome === 'done' && !this.stopping.has(project.id)) this.reportStranded(project)
     return outcome
+  }
+
+  private busy(agent: Agent): boolean {
+    return agent.status === 'working' || this.runners.has(agent.id)
+  }
+
+  /** An idle worker of the same role, or a new one with the same setup while the role has fewer than `most`. */
+  private freeColleague(project: Project, agent: Agent, most: number): Agent | null {
+    const all = this.deps.store.agents(project.id)
+    const same = all.filter((a) => a.role === agent.role && a.enabled && !this.paused.has(a.id))
+    const idle = same.find((a) => !this.busy(a))
+    if (idle || same.length >= most) return idle ?? null
+    const copy: Agent = {
+      ...agent, id: newId('agt'), name: `${agent.name.replace(/ \d+$/, '')} ${same.length + 1}`, desk: Math.max(...all.map((a) => a.desk)) + 1,
+      status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now()
+    }
+    this.deps.store.insertAgent(copy)
+    this.log(project.id, copy.id, null, 'plan', `${copy.name} joined so independent ${agent.title} work can run at the same time`)
+    return copy
   }
 
   private noteRepeat(taskId: string) {
@@ -1130,7 +1157,7 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
-      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      const routeInput = { role: task.role, writesCode: this.writesCode(task.role, project.id), models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
@@ -2527,6 +2554,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     try {
       const choice = routeModel({
         role: agent.role,
+        writesCode: this.writesCode(agent.role, agent.projectId),
         models: this.deps.models(),
         costPreference: this.deps.store.settings().costPreference,
         ...routeLimits(this.deps.store.settings()),
