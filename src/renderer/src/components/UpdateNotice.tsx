@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { IconUpdate } from '../icons'
 import { guard, useStore } from '../store'
 import type { UpdateState } from '../../../shared/types'
 
@@ -20,6 +21,26 @@ export const AUTO_SECONDS = 10
 /** A downloaded update installs on its own unless files are unsaved or the owner chose Later. */
 export const canAutoInstall = (state: UpdateState | null, dirty: boolean, later: boolean) => state?.status === 'ready' && !dirty && !later
 
+/** What the top bar's update pill says, and its short text on hover; null while there is nothing to install. */
+export function updatePill({ status, version, percent, url }: UpdateState): { text: string; label: string } | null {
+  if (status === 'ready') return { text: 'Update', label: `Restart to update to ${version}` }
+  if (status === 'manual' && url) return { text: 'Update', label: `Download version ${version}` }
+  if (status === 'downloading') return { text: `${percent ?? 0}%`, label: `Downloading update ${version} (${percent ?? 0}%)` }
+  return null
+}
+
+/** A round arrow beside the window buttons while an update is waiting; it opens into a pill on hover or focus. */
+export function UpdateButton() {
+  const state = useUpdateState()
+  const pill = state && updatePill(state)
+  if (!pill) return null
+  const look = { className: `update-btn is-${state.status}`, title: pill.label, 'aria-label': pill.label, style: { '--done': `${state.percent ?? 0}%` } as CSSProperties }
+  const inside = <><span>{pill.text}</span><IconUpdate weight="bold" /></>
+  return <div className="update-slot">{state.status === 'manual'
+    ? <a {...look} href={state.url} target="_blank" rel="noreferrer">{inside}</a>
+    : <button {...look} aria-disabled={state.status === 'downloading'} onClick={() => { if (state.status === 'ready') void installUpdate() }}>{inside}</button>}</div>
+}
+
 /** A small toast: download progress, then a countdown to restart into the new version. */
 export function UpdateNotice() {
   const state = useUpdateState()
@@ -38,8 +59,7 @@ export function UpdateNotice() {
     })
   }, [auto, left])
 
-  if (state?.status === 'manual' && state.url) return <a className="btn tiny update-pill" href={state.url} target="_blank" rel="noreferrer">Version {state.version} available</a>
-  if (state?.status === 'ready' && later) return <button className="btn tiny primary update-pill" onClick={() => void installUpdate()} title="Your projects and settings stay as they are">Restart to update to {state.version}</button>
+  if (later) return null // the top bar icon still offers the restart
   if (state?.status !== 'downloading' && state?.status !== 'ready') return null
   const text = state.status === 'downloading' ? `Downloading update ${state.version} · ${state.percent ?? 0}%`
     : blocked ? `Update ${state.version} ready · ${blocked}`

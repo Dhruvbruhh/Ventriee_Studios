@@ -33,7 +33,7 @@ import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { IconChevron, IconFolder, IconPlus, IconSpark, IconWindow } from './icons'
-import { UpdateNotice } from './components/UpdateNotice'
+import { UpdateButton, UpdateNotice } from './components/UpdateNotice'
 import { SetupGuide } from './components/SetupGuide'
 import { impact } from './fx'
 import { normaliseBackground } from '../../shared/background'
@@ -214,6 +214,7 @@ export function App() {
         <button className={`icon-btn${showAdvisor ? ' active' : ''}`} onClick={() => setShowAdvisor((v) => !v)} title="Side chat" aria-label="Side chat">
           <IconSpark />
         </button>
+        <UpdateButton />
         {switcher ? <ProjectSwitcher onClose={() => setSwitcher(false)} onNewProject={() => { setSwitcher(false); setNewProject(true) }} /> : null}
       </header>
 

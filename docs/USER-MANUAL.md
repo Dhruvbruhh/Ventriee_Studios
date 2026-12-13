@@ -123,7 +123,7 @@ The spark button in the top bar opens a side chat for anything: what to do next,
 
 ## 14. Updates
 
-The installed app checks for a new version a few seconds after it starts and every six hours, and downloads it in the background. When it is ready you get a Windows notification and a **Restart to update** button in the top bar. Click it, or just keep working: the update installs the next time you close the app. After installing, the app reopens on its own within about 20 seconds.
+The installed app checks for a new version a few seconds after it starts and every half hour, and downloads it in the background. When it is ready you get a Windows notification and a round arrow in the top bar, beside the window buttons, that opens into **Update** when you point at it. Click it, or just keep working: the update installs the next time you close the app. After installing, the app reopens on its own within about 20 seconds.
 
 - Your projects, chats, settings and sign-in are kept: they live in your data folder, which updates never touch.
 - If a new version changes how studio data is stored, it first saves a copy next to it (`ventriee.db.v<N>.bak`, the last three are kept).

@@ -1243,7 +1243,7 @@ function DataTab() {
   const [checking, setChecking] = useState(false)
   const statusText: Record<string, string> = {
     unsupported: update?.message ?? 'Updates are checked in the installed app.',
-    idle: 'Checks automatically a few seconds after start and every six hours.',
+    idle: 'Checks automatically a few seconds after start and every half hour.',
     checking: 'Checking…',
     current: 'You have the latest version.',
     downloading: `Downloading ${update?.version ?? ''} (${update?.percent ?? 0}%).`,
