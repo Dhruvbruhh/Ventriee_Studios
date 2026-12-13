@@ -1,6 +1,6 @@
 import { lstatSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { join, relative } from 'node:path'
 import type { HostAccount, HostId } from '../shared/hosting'
 import { findExecutable, spawnTool } from './lsp'
 
@@ -49,7 +49,7 @@ const ENV_EXCEPTIONS = ['env.example', 'env.sample', 'env.template']
 export function isPrivateFile(rel: string): boolean {
   const parts = rel.split(/[\\/]/)
   if (parts.some((p) => PRIVATE_DIRS.includes(p))) return true
-  const base = basename(rel)
+  const base = parts.at(-1) ?? ''
   const lower = base.toLowerCase()
   if (lower.startsWith('.env') && !ENV_EXCEPTIONS.some((e) => lower === `.${e}`)) return true
   if (PRIVATE_EXT.test(lower) || PRIVATE_NAME.test(lower)) return true
