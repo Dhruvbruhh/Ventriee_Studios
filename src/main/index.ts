@@ -20,7 +20,6 @@ import { MemoryService } from './memory'
 import { SkillService } from './skills'
 import { PreviewService } from './preview'
 import { Orchestrator } from './orchestrator'
-import { Conductor } from './conductor'
 import { foldClarifications } from './clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './autopilot'
 import { guessIntent } from './intent'
@@ -146,7 +145,6 @@ let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
 let orchestrator: Orchestrator
-let conductor: Conductor
 let planning: PlanningService
 let checkpoints: CheckpointService
 const updater = new Updater(
@@ -857,7 +855,6 @@ function registerIpc() {
     const commands = device ? await cloud.listCommands({ deviceId: device.id, limit: 20 }).catch(() => []) : []
     return { device, enabled, commands }
   })
-  handle(IPC.conductorStatus, () => conductor.status())
   /** One deploy per project at a time, so two clicks cannot race the same stage. */
   const deploying = new Set<string>()
   /** Each check starts three vendor CLIs, so the answer is kept until Settings asks for a fresh one. */
@@ -1974,17 +1971,12 @@ function bootstrapData() {
   if (activeProject) preview.rescan(activeProject)
 
   const worktrees = new WorktreeService(userData)
-  conductor = new Conductor({
-    modelPath: () => join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'models', 'conductor.gguf'),
-    gpu: () => store.settings().conductorGpu
-  })
   orchestrator = new Orchestrator({
     store,
     memory,
     creds,
     emit: bus,
     notify: debouncedNotify,
-    conductor,
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,

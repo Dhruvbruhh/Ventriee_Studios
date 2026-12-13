@@ -356,7 +356,7 @@ export function AppLanding() {
       <section id="faq" className="mx-auto max-w-3xl scroll-mt-28 px-6 py-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">FAQ</h2>
         <div className="mt-8 flex flex-col gap-3">
-          <Faq q="Does it work if I have a low-end PC?" a="Yes. The built-in conductor model is small enough to run locally on modest hardware; heavier agents can use any model you connect, including remote APIs." />
+          <Faq q="Does it work if I have a low-end PC?" a="Yes. Planning runs on Groq and the agents can use hosted models, so the heavy work does not run on your PC." />
           <Faq q="Can I use my own model or API?" a="Yes. You bring your own keys and accounts, including a free Groq key for planning, and you can connect other local or hosted models too." />
           <Faq q="Is there code stored in the cloud?" a="Your project files stay on your machine, apart from what your agents send to the AI services you connect. While you are signed in, project names, task titles, task status and which model is working sync to your workspace, never your code, files, prompts or keys. This is on by default, and you can turn it off in the app. Sign-in uses Supabase. When you put a project online, it deploys to the hosting account you connected." />
           <Faq q="Do I need an account to try it?" a="Downloading and installing is free. You'll sign in with a workspace account so the desktop and the web workspace stay in sync." />

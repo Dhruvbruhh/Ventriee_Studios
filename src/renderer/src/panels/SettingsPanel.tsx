@@ -10,7 +10,7 @@ import { HOSTS, type HostAccount, type HostId } from '../../../shared/hosting'
 // CLI adapters spawn a process per request; mirrors isCliEngine in main.
 const isCliEngine = (engine: EngineKind) => engine.startsWith('cli-')
 import { IconClose, IconCheck, IconCpu, IconDatabase, IconExternal, IconGithub, IconKey, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
-import type { ConductorStatus, McpInspectResult } from '../../../shared/types'
+import type { McpInspectResult } from '../../../shared/types'
 import { AgentAvatar } from '../components/AgentAvatar'
 import { reloadFaces } from '../office/faces'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
@@ -1170,41 +1170,6 @@ function RunPolicy() {
         </div>
         <Switch on={settings.projectDocs !== false} onClick={() => void update({ projectDocs: settings.projectDocs === false })} label="Project docs" />
       </div>
-
-      <div className="section-label space-above">Built-in conductor</div>
-      <ConductorSection settings={settings} update={update} />
-    </div>
-  )
-}
-
-/** The tiny local instruction model: one switch, GPU choice, and a live status line. */
-function ConductorSection({ settings, update }: { settings: AppSettings; update: (patch: Partial<AppSettings>) => Promise<void> }) {
-  const [status, setStatus] = useState<ConductorStatus | null>(null)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => void window.ventriee.conductorStatus().then((s) => { if (alive) setStatus(s) })
-    refresh()
-    const t = setInterval(refresh, 4000)
-    return () => { alive = false; clearInterval(t) }
-  }, [])
-
-  const line = status
-    ? !status.available
-      ? `Unavailable: ${status.reason ?? 'no model file'}`
-      : status.loaded
-        ? `Model loaded · ${status.rssMbAfter ?? '?'} MB · ${status.tokensPerSec != null ? `${status.tokensPerSec.toFixed(1)} tok/s` : 'idle'}`
-        : 'Model file present; loads on first use'
-    : '…'
-
-  return (
-    <>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">Built-in conductor</div>
-          <div className="kv-row-sub">A tiny model on this machine that plans tasks, routes them and keeps a run alive when every engine fails. It never writes code.</div>
-        </div>
-        <Switch on={settings.conductorEnabled !== false} onClick={() => void update({ conductorEnabled: settings.conductorEnabled === false })} label="Built-in conductor" />
-      </div>
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Plan with Groq</div>
@@ -1212,27 +1177,7 @@ function ConductorSection({ settings, update }: { settings: AppSettings; update:
         </div>
         <Switch on={settings.groqConductor !== false} onClick={() => void update({ groqConductor: settings.groqConductor === false })} label="Plan with Groq" />
       </div>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">GPU acceleration</div>
-          <div className="kv-row-sub">Off keeps the conductor CPU-only and light on memory; Auto uses the GPU when this Mac or PC has one.</div>
-        </div>
-        <select
-          className="select w-sm"
-          value={settings.conductorGpu}
-          onChange={(e) => void update({ conductorGpu: e.target.value as AppSettings['conductorGpu'] })}
-        >
-          <option value="off">Off (CPU)</option>
-          <option value="auto">Auto</option>
-        </select>
-      </div>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">Status</div>
-          <div className="kv-row-sub">{line}</div>
-        </div>
-      </div>
-    </>
+    </div>
   )
 }
 

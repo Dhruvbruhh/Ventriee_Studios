@@ -102,9 +102,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     jevKey: ''
   },
   simpleMode: false,
-  autopilot: true,
-  conductorEnabled: true,
-  conductorGpu: 'off'
+  autopilot: true
 }
 
 export class Store {

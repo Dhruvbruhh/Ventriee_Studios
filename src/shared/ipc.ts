@@ -25,7 +25,6 @@ import type {
   StartRunInput,
   RunSummary,
   UpdateState,
-  ConductorStatus,
   Client,
   AnalyticsOverview,
   McpInspectResult,
@@ -206,7 +205,6 @@ export const IPC = {
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
   cloudSyncKeepDesktop: 'cloud:sync-keep-desktop',
-  conductorStatus: 'conductor:status',
   hostingStatus: 'hosting:status',
   hostingDeploy: 'hosting:deploy',
   hostingUrl: 'hosting:url'
@@ -545,8 +543,6 @@ export interface VentrieeApi {
   cloudSyncStatus(): Promise<SyncStatus>
   /** Resolve a sync conflict by overwriting the cloud row with this desktop's version. */
   cloudSyncKeepDesktop(kind: 'project' | 'task', localId: string): Promise<SyncStatus>
-  /** Runtime state of the built-in conductor (model present, loaded, RAM, speed). */
-  conductorStatus(): Promise<ConductorStatus>
   /** Each vendor's CLI login status (Vercel, Supabase, Convex). */
   hostStatus(fresh?: boolean): Promise<HostAccount[]>
   /** Stage the project and deploy it to the owner's Vercel; returns the live URL. */
