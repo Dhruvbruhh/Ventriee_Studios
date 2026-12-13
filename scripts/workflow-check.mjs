@@ -240,19 +240,18 @@ check('sessions record the model actually used', used.some((m) => m.includes(KAI
 await screenshot('flow-5-after-run.png')
 
 // Office stage shows their activity. Click the Office chip too: the floor keeps its
-// own Office|List toggle, and a canvas only exists in the Office view.
+// own Office|List toggle, and workers only stand in the Office view.
 await evaluate(`[...document.querySelectorAll('.ws-tab')].find((b) => /office/i.test(b.textContent))?.click()`)
 await sleep(1200)
 await evaluate(`[...document.querySelectorAll('.chip-toggle')].find((b) => /office/i.test(b.textContent))?.click()`)
-// Pixi boots asynchronously (app.init, then tilesets), so poll the DOM through the
-// page instead of a fixed sleep. poll() evaluates `window.ventriee.snapshot()`, so it
+// Poll the DOM through the page instead of a fixed sleep. poll() evaluates `window.ventriee.snapshot()`, so it
 // cannot be used for a DOM probe.
 let officeReady = false
 for (let t = 0; t < 20 && !officeReady; t++) {
   await sleep(1000)
-  officeReady = await evaluate(`Boolean(document.querySelector('.office-canvas canvas'))`)
+  officeReady = await evaluate(`Boolean(document.querySelector('.office-canvas .worker'))`)
 }
-check('office canvas renders after a real run', officeReady)
+check('office shows its workers after a real run', officeReady)
 await screenshot('flow-6-office.png')
 
 // The job row closes a beat after the last task finishes, and starting a second run

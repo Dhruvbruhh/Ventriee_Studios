@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { guard, useStore } from '../store'
 import { Modal } from '../shell'
+import { AgentAvatar } from '../components/AgentAvatar'
 import { IconExternal, IconTrash } from '../icons'
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -136,7 +137,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
             const name = agent?.name ?? s.agentId.slice(0, 6)
             return (
               <li key={s.id} className="session-item">
-                <span className="avatar" style={{ ['--who' as string]: agent?.color ?? 'var(--faint)' } as CSSProperties}>{name.slice(0, 2).toUpperCase()}</span>
+                <AgentAvatar agent={agent} name={name} mood={s.status === 'failed' ? 'cry' : 'smile'} />
                 <span className="session-main">
                   <b>{name}</b>
                   <small className="mono">{s.engine} / {s.model || 'default'}</small>

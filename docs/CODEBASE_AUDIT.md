@@ -22,7 +22,7 @@ Date: 2026-11-29. Tree: branch `factory`. Version 0.3.8.
 Electron desktop IDE, local-first. Three processes:
 
 - **Renderer** (`src/renderer/src`): React 19, Zustand store, Monaco editor, xterm
-  terminal, a Pixi.js "office" scene, 17 modal panels, an auto-hiding bottom dock.
+  terminal, an SVG and CSS "office" scene, 17 modal panels, an auto-hiding bottom dock.
 - **Preload** (`src/preload/index.ts`): one `contextBridge` object, `window.ventriee`.
   No `nodeIntegration`; the renderer reaches disk only through typed IPC.
 - **Main** (`src/main`): SQLite through `node:sqlite`, an orchestrator that plans,
@@ -59,7 +59,7 @@ only in tests.
 | Persistence | `store.ts` (1241) over `db.ts` (25 tables, ordered migrations, `user_version`, backup before migration, refuses to open newer data) | Real |
 | Checkpoints | `checkpoint.ts`: snapshot and restore of changed files | Real |
 | Cloud sync | `cloud/` (Supabase PostgREST client, no SDK) + `remote.ts` | Real client, needs the owner's Supabase project |
-| Office scene | `renderer/src/office` (Pixi.js characters, portraits) | Decoration over real state, not a feature claim |
+| Office scene | `renderer/src/components/OfficeFloor.tsx`, `renderer/src/office` (layout, face sheets) | Decoration over real state, not a feature claim |
 
 ## What is partial or conditional
 

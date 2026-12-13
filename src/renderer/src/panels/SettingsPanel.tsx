@@ -11,6 +11,8 @@ import { HOSTS, type HostAccount, type HostId } from '../../../shared/hosting'
 const isCliEngine = (engine: EngineKind) => engine.startsWith('cli-')
 import { IconClose, IconCheck, IconCpu, IconDatabase, IconExternal, IconGithub, IconKey, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
 import type { ConductorStatus, McpInspectResult } from '../../../shared/types'
+import { AgentAvatar } from '../components/AgentAvatar'
+import { reloadFaces } from '../office/faces'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
@@ -363,7 +365,7 @@ function TeamPack() {
   const [busy, setBusy] = useState(false)
   return <form className="team-pack" onSubmit={(e) => {
     e.preventDefault(); setBusy(true)
-    void guard(() => window.ventriee.saveSettings({ companyPack: url.trim() }), url.trim() ? 'Team pack installed' : 'Team pack address cleared').finally(() => setBusy(false))
+    void guard(() => window.ventriee.saveSettings({ companyPack: url.trim() }), url.trim() ? 'Team pack installed' : 'Team pack address cleared').finally(() => { setBusy(false); reloadFaces() })
   }}>
     <label className="field-label" htmlFor="team-pack">Team pack (private Git address)</label>
     <div className="flex gap-8">
@@ -387,7 +389,7 @@ function Workers() {
       <div className="agents-list">
         {snapshot.agents.map((a) => (
           <button key={a.id} className={`agent-pick${a.id === selected ? ' on' : ''}`} onClick={() => setSelected(a.id)}>
-            <span className="avatar" style={{ ['--who' as string]: a.color }}>{a.name.slice(0, 2).toUpperCase()}</span>
+            <AgentAvatar agent={a} />
             <span className="agent-pick-name">{a.name}</span>
             <span className="badge agent-pick-role">{a.role.slice(0, 4)}</span>
           </button>

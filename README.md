@@ -170,10 +170,8 @@ Installed copies update from this repository's GitHub Releases.
 
 ## Credits
 
-- The pixel office engine under `src/renderer/src/office/` — MIT, from
-  [munder-difflin](https://github.com/HarnessMD/munder-difflin)
-- Office tile art and anime characters — drawn in code, MIT
-- Everything else — MIT
+- The office scene and its drawn faces are original, made in SVG and CSS: MIT
+- Everything else: MIT
 
 ## License
 
