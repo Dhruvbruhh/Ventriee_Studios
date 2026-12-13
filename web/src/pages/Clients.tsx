@@ -47,7 +47,7 @@ export function Clients() {
     return (
       <div>
         <h1 className="page-title">Clients</h1>
-        <p className="page-sub">{workspace.name} — track client sites and relationships</p>
+        <p className="page-sub">{workspace.name} · track client sites and relationships</p>
         <div className="card"><EmptyState title="No clients yet" hint="Add a company under Contacts & Companies to start tracking their site." /></div>
       </div>
     )
@@ -58,9 +58,9 @@ export function Clients() {
   return (
     <div>
       <h1 className="page-title">Clients</h1>
-      <p className="page-sub">{workspace.name} — {all.length} tracked site{all.length === 1 ? '' : 's'}</p>
+      <p className="page-sub">{workspace.name} · {all.length} tracked site{all.length === 1 ? '' : 's'}</p>
 
-      <div className="grid" style={{ gridTemplateColumns: '280px 1fr' }}>
+      <div className="grid clients-grid">
         <div>
           {groups.map((g) => (
             <div key={g.label}>
@@ -74,6 +74,8 @@ export function Clients() {
                       const active = selected.company.id === d.company.id
                       return (
                         <tr key={d.company.id} onClick={() => setSelectedId(d.company.id)}
+                          tabIndex={0} role="button" aria-pressed={active}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(d.company.id) } }}
                           style={{ cursor: 'pointer', background: active ? 'var(--accent-soft)' : undefined }}>
                           <td>
                             <div style={{ fontWeight: 600 }}>{d.company.name}</div>

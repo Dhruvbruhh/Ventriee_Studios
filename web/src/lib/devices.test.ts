@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { commandStatusLabel, isOnline, isRunActive, isRunFailed } from './devices'
+import { commandStatusLabel, currentProjectLabel, isOnline, isRunActive, isRunFailed, runnerName } from './devices'
 
 test('online/offline from last_seen_at', () => {
   const now = new Date('2026-12-15T00:00:00Z')
@@ -21,4 +21,15 @@ test('run activity detection', () => {
   expect(isRunActive('done')).toBe(false)
   expect(isRunFailed('failed')).toBe(true)
   expect(isRunFailed('running')).toBe(false)
+})
+
+test('optional current project and run device fall back to a dash', () => {
+  expect(currentProjectLabel({ current_project: 'Donayan site' })).toBe('Donayan site')
+  expect(currentProjectLabel({ current_project: '  ' })).toBe('—')
+  expect(currentProjectLabel({})).toBe('—')
+
+  const devices = [{ id: 'd1', name: 'Laptop A' }]
+  expect(runnerName(devices, 'd1')).toBe('Laptop A')
+  expect(runnerName(devices, null)).toBe('—')
+  expect(runnerName(devices, 'gone')).toBe('—')
 })

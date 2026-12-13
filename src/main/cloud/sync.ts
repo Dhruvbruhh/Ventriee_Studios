@@ -1,5 +1,5 @@
 // Desktop <-> cloud sync (W14). Mirrors local projects and tasks into the
-// Supabase projects/tasks tables so the web dashboard and mobile app see real
+// Supabase projects/tasks tables so the web dashboard sees real
 // desktop work, and pulls tasks created in the cloud into a desktop inbox.
 //
 // - Local-first: the store is the source of truth; sync never blocks a write or

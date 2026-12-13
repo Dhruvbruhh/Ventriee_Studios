@@ -6,7 +6,7 @@ import {
   createInvoice, createProposal, listCompanies, listInvoiceItems, listInvoices,
   listProposalItems, listProposals, updateInvoiceStatus, updateProposalStatus,
 } from '../lib/api'
-import { Button, EmptyState, ErrorState, Field, Modal, Spinner } from '../components/ui'
+import { Button, EmptyState, ErrorState, Field, Modal, Spinner, useDialogFocus } from '../components/ui'
 import { docTotal, formatMoney } from '../lib/billing'
 import { formatDate } from '../lib/format'
 import type { Company, LineItem } from '../lib/types'
@@ -180,9 +180,9 @@ function CreateDocModal({ kind, orgId, companies, defaultNumber, onClose, onCrea
       <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Line items</div>
       {lines.map((l, i) => (
         <div key={i} className="row" style={{ marginBottom: 8 }}>
-          <input placeholder="Description" value={l.description} onChange={(e) => updateLine(i, { description: e.target.value })} />
-          <input type="number" min="0" step="0.01" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(i, { quantity: e.target.value })} style={{ width: 76 }} />
-          <input type="number" min="0" step="0.01" placeholder="Price" value={l.unit_price} onChange={(e) => updateLine(i, { unit_price: e.target.value })} style={{ width: 110 }} />
+          <input aria-label={`Line ${i + 1} description`} placeholder="Description" value={l.description} onChange={(e) => updateLine(i, { description: e.target.value })} />
+          <input aria-label={`Line ${i + 1} quantity`} type="number" min="0" step="0.01" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(i, { quantity: e.target.value })} style={{ width: 76 }} />
+          <input aria-label={`Line ${i + 1} unit price`} type="number" min="0" step="0.01" placeholder="Price" value={l.unit_price} onChange={(e) => updateLine(i, { unit_price: e.target.value })} style={{ width: 110 }} />
           <Button variant="ghost" size="sm" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))} aria-label="Remove line">✕</Button>
         </div>
       ))}
@@ -199,9 +199,10 @@ function PrintModal({ kind, doc, lines, companyName, onClose }: {
 }) {
   const total = docTotal(lines)
   const label = kind === 'proposals' ? 'Proposal' : 'Invoice'
+  const ref = useDialogFocus(onClose)
   return createPortal(
     <div className="overlay">
-      <div className="modal wide">
+      <div ref={ref} className="modal wide" role="dialog" aria-modal="true" aria-label={`${label} ${doc.number || ''}`} tabIndex={-1}>
         <div className="modal-head no-print"><h3>{label} · {doc.number || '—'}</h3><Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Button></div>
         <div className="modal-body">
           <div className="print-area" style={{ padding: 12 }}>

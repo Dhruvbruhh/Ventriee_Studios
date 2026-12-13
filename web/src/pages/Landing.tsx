@@ -93,7 +93,7 @@ const AGENT_LANES: AgentLane[] = [
 ]
 
 const AGENT_ANSWER =
-  'The Coder wrote export.py from the planner’s spec, and the Reviewer checked it — one edge case to cover, then it ships.'
+  'The Coder wrote export.py from the planner’s spec, and the Reviewer checked it · one edge case to cover, then it ships.'
 
 const BUILD_CODE = `import json
 
@@ -166,11 +166,16 @@ export function AppLanding() {
   const assetUrl = (u: string | null) => u ?? DESKTOP_DOWNLOAD_URL
 
   useEffect(() => {
-    document.title = 'Ventriee — a local-first AI IDE that builds with you'
-    setMeta('description', 'Ventriee is a local-first AI IDE: plan in chat, a team of AI agents builds it, and a tiny built-in conductor model runs on low-end PCs. Works with any model or API. Download for Windows.')
-    setMeta('og:title', 'Ventriee — local-first AI IDE')
-    setMeta('og:description', 'Plan in chat; a team of AI agents builds it. Runs on low-end PCs with any model. Download the Windows installer.')
+    document.title = 'Ventriee · describe a project, agents build it'
+    setMeta('description', 'Ventriee is an open-source AI IDE. Describe a client project in chat, Groq plans it and creates the agents, free engines build it, and it goes online in your own Vercel, Supabase or Convex account.')
+    setMeta('og:title', 'Ventriee · describe a project, agents build it')
+    setMeta('og:description', 'Groq plans your project and creates the agents. Free engines build it. It goes online in your own hosting account. Open source under MIT.')
     setMeta('og:type', 'website')
+    setMeta('og:url', 'https://app.ventriee.in/')
+    setMeta('twitter:card', 'summary')
+    setMeta('twitter:title', 'Ventriee · describe a project, agents build it')
+    setMeta('twitter:description', 'Plan in chat, agents build, and the result goes online in your own hosting account.')
+    setLink('canonical', 'https://app.ventriee.in/')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -207,9 +212,9 @@ export function AppLanding() {
           className="mt-5 justify-center font-sans text-white/60"
           textClassName="justify-items-center text-xl leading-snug @lg:text-2xl @2xl:text-2xl"
           sequences={[
-            { text: 'Plan in chat.', deleteAfter: true },
-            { text: 'Agents write, review and run code.', deleteAfter: true },
-            { text: 'Runs on a low-end PC, with any model.', deleteAfter: false },
+            { text: 'Describe the project in chat.', deleteAfter: true },
+            { text: 'Groq plans it and creates the agents.', deleteAfter: true },
+            { text: 'Free engines build it, then it goes online.', deleteAfter: false },
           ]}
         />
         <div className="mx-auto mt-8 max-w-4xl">
@@ -221,7 +226,7 @@ export function AppLanding() {
           </GradientButton>
           <Button variant="ghost" onClick={openWs}>Open workspace</Button>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-white/40">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-white/60">
           {failed ? (
             <span>Checking the latest release failed, see the releases page for current installers.</span>
           ) : (
@@ -234,18 +239,24 @@ export function AppLanding() {
             </>
           )}
         </div>
-        <p className="mt-2 text-xs text-white/40">The macOS app is unsigned. If macOS blocks it, allow it in System Settings, Privacy &amp; Security.</p>
+        <p className="mt-2 text-xs text-white/60">The macOS app is unsigned. If macOS blocks it, allow it in System Settings, Privacy &amp; Security.</p>
       </header>
 
       {/* Agents */}
       <section id="agents" className="mx-auto max-w-6xl scroll-mt-28 px-6 py-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Your agent team</h2>
         <p className="mt-2 max-w-xl text-white/60">
-          A planner scopes the work, a coder writes it, and a reviewer checks every change —
-          all reporting in as they go.
+          Describe a client project in chat. Groq plans the work and creates the agents it needs.
+          The built-in Frontend, Security and SEO agents are there from the start, and you can add
+          your own.
         </p>
         <div className="mt-8">
-          <AIAgentLanes task="Plan, build and review the export view." lanes={AGENT_LANES} answer={AGENT_ANSWER} />
+          <AIAgentLanes task="Plan, build and review the client site." lanes={AGENT_LANES} answer={AGENT_ANSWER} />
+        </div>
+        <div className="mt-8 grid gap-5 sm:grid-cols-3">
+          <ValueCard title="Frontend" body="Builds the pages and components, then checks the result in the live preview." />
+          <ValueCard title="Security" body="Reviews the work for unsafe code and risky changes before it ships." />
+          <ValueCard title="SEO" body="Checks titles, descriptions and page structure, and fixes what is missing." />
         </div>
       </section>
 
@@ -288,9 +299,9 @@ export function AppLanding() {
       <section className="mx-auto max-w-6xl px-6 py-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Why Ventriee</h2>
         <div className="mt-8 grid gap-5 sm:grid-cols-3">
-          <ValueCard title="Runs on low-end PCs" body="A tiny built-in conductor model coordinates agents locally, so the whole team moves even on modest hardware." />
-          <ValueCard title="Any model or API" body="Bring your own key: Ollama, OpenAI-compatible endpoints and more. You're never locked to one provider." />
-          <ValueCard title="Keeps itself current" body="Auto-updates land in the background, so you always run the latest agents and fixes." />
+          <ValueCard title="Free engines do the building" body="The agents work through the free coding tools you already have, such as OpenCode, run on your own machine." />
+          <ValueCard title="Your keys, your accounts" body="You bring a free Groq key and your own hosting. Nothing is billed or owned by Ventriee." />
+          <ValueCard title="Open source under MIT" body="The app is open source under the MIT licence, so you can read it, change it and run it yourself." />
         </div>
       </section>
 
@@ -314,9 +325,22 @@ export function AppLanding() {
       <section className="mx-auto max-w-6xl px-6 pb-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">How it works</h2>
         <div className="mt-8 grid gap-6 sm:grid-cols-3">
-          <TrackStep n="01" title="Plan" body="Describe the goal and constraints in chat. The conductor scopes the work." />
-          <TrackStep n="02" title="Build" body="A team of agents writes code, runs it and reports results in real time." />
-          <TrackStep n="03" title="Ship" body="You review, tweak or redirect. The IDE auto-updates, so the next build is sharper." />
+          <TrackStep n="01" title="Plan" body="Describe the client project in chat. Groq plans it and creates the agents it needs." />
+          <TrackStep n="02" title="Build" body="Free engines such as OpenCode build the project on your machine, with the agents reporting as they go." />
+          <TrackStep n="03" title="Put it online" body="The finished prototype goes online in your own Vercel, Supabase or Convex account." />
+        </div>
+      </section>
+
+      {/* Setup */}
+      <section className="mx-auto max-w-6xl px-6 pb-16">
+        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Set up once</h2>
+        <p className="mt-2 max-w-xl text-white/60">
+          Three things, all yours. Ventriee does not supply keys or host anything for you.
+        </p>
+        <div className="mt-8 grid gap-6 sm:grid-cols-3">
+          <TrackStep n="01" title="Your Groq key" body="Save a free Groq key in Settings so the conductor can plan and set up agents." />
+          <TrackStep n="02" title="A coding tool" body="Install a free coding tool such as OpenCode and connect it in Settings. Other CLI tools work too." />
+          <TrackStep n="03" title="Your hosting" body="Connect your own Vercel, Supabase or Convex account so finished projects can go online." />
         </div>
       </section>
 
@@ -325,9 +349,11 @@ export function AppLanding() {
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">FAQ</h2>
         <div className="mt-8 flex flex-col gap-3">
           <Faq q="Does it work if I have a low-end PC?" a="Yes. The built-in conductor model is small enough to run locally on modest hardware; heavier agents can use any model you connect, including remote APIs." />
-          <Faq q="Can I use my own model or API?" a="Absolutely. Bring your own key and connect any local or hosted model — Ollama, OpenAI-compatible endpoints, and more. You're never locked to one provider." />
-          <Faq q="Is there code stored in the cloud?" a="Your code is local-first. Only the metadata the workspace needs (projects, tasks, device status) is synced — never file contents or prompts." />
+          <Faq q="Can I use my own model or API?" a="Yes. You bring your own keys and accounts, including a free Groq key for planning, and you can connect other local or hosted models too." />
+          <Faq q="Is there code stored in the cloud?" a="Your project files stay on your machine, apart from what your agents send to the AI services you connect. Project names, tasks and run status sync to your workspace if you turn that on. Sign-in uses Supabase. When you put a project online, it deploys to the hosting account you connected." />
           <Faq q="Do I need an account to try it?" a="Downloading and installing is free. You'll sign in with a workspace account so the desktop and the web workspace stay in sync." />
+          <Faq q="What do I need to set up?" a="Your own free Groq key, a coding tool such as OpenCode, and your own Vercel, Supabase or Convex account if you want to put projects online." />
+          <Faq q="Is it open source?" a="Yes, Ventriee is open source under the MIT licence. You can read the code, change it and build it yourself." />
           <Faq q="How do updates work?" a="The desktop auto-updates in the background, so you always run the latest agents and fixes." />
         </div>
       </section>
@@ -349,14 +375,14 @@ export function AppLanding() {
             <img src="/logo.png" alt="Ventriee" className="h-7 w-7 rounded-lg" />
             <span className="text-lg font-bold tracking-tight">Ventriee</span>
           </div>
-          <nav className="flex flex-wrap gap-6 text-sm text-white/50" aria-label="Footer">
+          <nav className="flex flex-wrap gap-6 text-sm text-white/65" aria-label="Footer">
             <a href={WS_LINK} className="hover:text-white">Workspace</a>
             <a href={DESKTOP_DOWNLOAD_URL} className="hover:text-white">Releases</a>
             <a href={WS_LINK} className="hover:text-white">Sign in</a>
           </nav>
-          <div className="flex flex-col gap-1 text-xs text-white/35">
+          <div className="flex flex-col gap-1 text-xs text-white/55">
             <span>Windows 10/11 (64-bit) · dual-core 2 GHz · 4 GB RAM min, 8 GB recommended · ~500 MB storage · macOS and Linux builds available</span>
-            <span>© 2026 Ventriee Studios. Your code stays local; only project metadata syncs.</span>
+            <span>© 2026 Ventriee Studios. Open source under MIT. Your code stays local; only project metadata syncs.</span>
           </div>
         </div>
       </footer>
@@ -389,7 +415,7 @@ function Faq({ q, a }: { q: string; a: string }) {
     <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-semibold" aria-expanded={open}>
         {q}
-        <span className="text-white/40">{open ? '–' : '+'}</span>
+        <span className="text-white/60">{open ? '–' : '+'}</span>
       </summary>
       <p className="mt-2 text-sm leading-relaxed text-white/60">{a}</p>
     </details>
@@ -454,13 +480,20 @@ function MiniLocal() {
   )
 }
 
+function setLink(rel: string, href: string) {
+  let el = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null
+  if (!el) { el = document.createElement('link'); el.setAttribute('rel', rel); document.head.appendChild(el) }
+  el.setAttribute('href', href)
+}
+
 function setMeta(property: string, content: string) {
-  let el = document.head.querySelector(`meta[property="${property}"]`) as HTMLMetaElement | null
-  if (!el) { el = document.createElement('meta'); el.setAttribute('property', property); document.head.appendChild(el) }
-  el.setAttribute('content', content)
-  if (property === 'description') {
-    let named = document.head.querySelector('meta[name="description"]') as HTMLMetaElement | null
-    if (!named) { named = document.createElement('meta'); named.setAttribute('name', 'description'); document.head.appendChild(named) }
-    named.setAttribute('content', content)
+  const named = property === 'description' || property.startsWith('twitter:')
+  const selector = named ? `meta[name="${property}"]` : `meta[property="${property}"]`
+  let el = document.head.querySelector(selector) as HTMLMetaElement | null
+  if (!el) {
+    el = document.createElement('meta')
+    el.setAttribute(property === 'description' || property.startsWith('twitter:') ? 'name' : 'property', property)
+    document.head.appendChild(el)
   }
+  el.setAttribute('content', content)
 }

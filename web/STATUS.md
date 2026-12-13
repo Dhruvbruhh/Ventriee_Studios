@@ -11,104 +11,88 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 ## Done
 
 - **App surface (public, `src/pages/Landing.tsx`).**
-  - Replaces the old employee portal on `app.ventriee.in`; anonymous visitors get the
-    landing page instead of the sign-in screen (`App.tsx` branches on `surface`).
-  - What Ventriee is (local-first AI IDE), features, "how it works", system
-    requirements, FAQ, and a pure-HTML/CSS editor mockup (no fake screenshots).
+  - Describes the product as it is now: describe a client project in chat, Groq
+    plans it and creates the agents, free engines build it, and it goes online in
+    the user's own Vercel, Supabase or Convex account.
+  - Names the built-in Frontend, Security and SEO agents, and the three setup
+    steps (own Groq key, a coding tool such as OpenCode, own hosting).
+  - Says users bring their own keys and accounts, and that the app is open
+    source under MIT.
   - Install section fetches the GitHub releases API at runtime (latest version +
-    installer links) and falls back to the releases page; installers come from
-    each release.
-  - SEO: `document.title`, meta description, OG tags.
-  - "My work" stays reachable in the workspace (employee nav).
-- **Workspace surface — IDE monitor.** Kept overview / projects / task board / team /
-  workload / my work. Moved here from the old dashboard mapping:
-  - **Devices** (`pages/Devices.tsx`): each signed-in desktop IDE, online/offline
-    from `last_seen_at`, platform, remote-enabled, last seen, Connect modal.
-  - **Live runs** (`pages/Runs.tsx`): tasks carrying `run_status` split into Active /
-    Failures.
-  - **Connect**: enqueues only what the desktop already speaks (`project.status`,
-    `preview.open`, `run.start`, `run.stop`) through the existing `commands` bus
-    (migration 0002). High-risk commands require confirmation. Realtime on
-    `devices`/`commands`/`tasks`.
-  - IDE devices are shown to owner/admin only (matches devices RLS in 0001).
-- **Dashboard surface — agency clients + CRM.** Now hosts the client business tools
-  (moved from the old workspace mapping):
-  - **Overview** (`pages/Overview.tsx`): active clients, sites up/down now, visitors
-    this week, pipeline value, won this month, invoices due, follow-ups due.
-  - **Clients** (`pages/Clients.tsx`): client list + detail (contacts, projects,
-    website). Per-client **Visitors** (traffic over time, top pages, referrers,
-    countries, devices) and **Uptime** (percent, defaults response, incidents with
-    ongoing detection). Real empty states; demo data only behind `?demo=1`.
-  - **CRM** (`pages/crm.tsx`): pipeline with drag-and-drop, leads, activity timeline.
-  - **Contacts & Companies** (`pages/Contacts.tsx`), **Billing** (`pages/Billing.tsx`):
-    proposals/invoices with line items, status, printable view.
-- **Schema**: `supabase/migrations/0011_site_analytics.sql` (unapplied) adds
-  `site_events` and `uptime_checks` with RLS by role mirroring 0001/0010, plus
-  realtime publication.
-- **Real client seed**: `supabase/migrations/0012_seed_real_clients.sql`
-  (unapplied) seeds the 8 agency sites — donayan.com, twoplus.fit, 7greens.in,
-  quintelist.in, gym56.cc.cd, techsc0ut.vercel.app, exyo.cc.cd, and ventriee.in
-  (internal, uptime only). Seeded into the org named "Ventriee" (using its owner
-  for the `owner_id` FK); a fallback UPDATE in the file attaches them to a
-  differently-named org. Same for "Not checked yet" and per-site copyable
-  tracking snippet in the empty states.
-- **Site grouping** (`supabase/migrations/0013_company_kinds.sql`, unapplied):
-  adds `companies.kind` (`client` | `private_project` | `internal`), seeds the
-  missing policyadda.co.in client, and marks techsc0ut/exyo as **private projects**
-  (shown in a separate "Private projects" group on Clients — no CRM/invoices, same
-  visitors/uptime views) and ventriee.in as internal (uptime only). Dashboard
-  Overview and Billing's client selector count/show clients only.
+    installer links) and falls back to the releases page.
+- **Search and sharing.**
+  - `index.html` carries the title, description, canonical `https://app.ventriee.in/`,
+    Open Graph and Twitter tags, and `SoftwareApplication` JSON-LD.
+  - `public/robots.txt` allows the public site and points at the sitemap;
+    `public/sitemap.xml` lists the landing page.
+  - The dashboard and workspace get `robots: noindex, nofollow` from an inline
+    head script before the app renders, on the subdomain or with `?surface=`.
+- **Workspace / dashboard pages.**
+  - Overview, Clients, Projects, Task board, Runs, Devices, Team, Workload,
+    Billing, Contacts, CRM and My work each have loading, empty and error states
+    with retry (Team gained its missing empty state; workspace loading errors
+    gained a retry).
+  - Task board cards, My work rows and client rows are keyboard operable.
+- **Optional device fields (server migration not applied from here).**
+  - `Device.current_project` and `Task.run_device_id` are optional wire fields.
+    Devices shows the current project (a dash when absent); Runs shows the device
+    that ran a task (a dash when absent).
+  - Neither field is named in a `select`; every query still uses `select('*')`,
+    so the pages work before the database has the columns.
+- **Accessibility.**
+  - Dialogs (task, connect, create forms, print, command palette) trap Tab,
+    close on Escape and return focus to the opener.
+  - Form fields are named by wrapping labels; icon-only buttons have labels.
+  - Accent text on soft backgrounds uses the lighter accent for 4.5:1 contrast;
+    faint text and landing notes were darkened/lightened to pass.
+  - Reduced motion is still respected in the base styles and the stage.
+- **Organizations.** Someone with no organization gets a "Create your organization"
+  card; owners also get "New organization" next to the workspace switcher. Invited
+  employees see neither. The last used workspace opens again after a reload.
+- **Phones.** This site is the phone version of Ventriee; there is no separate app.
+  New tasks can be assigned while creating them, the board stacks into one column,
+  and Devices and Live runs show one block per row.
+- **Live updates.** Task board and Live runs refresh when tasks change and when the
+  page comes back to the front. A refresh never closes an open dialog.
+- **Small screens.** At 375 px the sidebar becomes a horizontal top nav that
+  scrolls on its own, toolbars wrap, grids stack and wide tables scroll inside
+  their card, so the page itself does not scroll sideways.
+- **Size.** The workspace/dashboard (`Shell`) and sign-in are lazy chunks, so the
+  public landing page does not download them. Last build: initial landing chunks
+  `index` 295.50 kB (gzip 100.68) + `surface` 247.05 kB (gzip 64.95); `Shell`
+  78.03 kB (gzip 19.46) and `SignIn` 17.78 kB (gzip 7.00) load on demand.
+- **Schema** (0001 to 0016 are live; 0017 is not applied yet):
+  - `0011_site_analytics.sql` adds `site_events` and `uptime_checks` with RLS by
+    role.
+  - `0012_seed_real_clients.sql` seeds the 8 agency sites.
+  - `0013_company_kinds.sql` adds `companies.kind` and the client/private/internal
+    split.
+  - The desktop adds `0017_device_activity.sql` for `current_project` and
+    `run_device_id`; the web does not depend on it.
 - **Client-site monitoring** (deploy steps in `docs/cloud-setup.md`):
-  - `web/public/track.js`: one-line snippet, copied from the client's page. No cookies, IPs
-    or query strings.
-  - `supabase/functions/track-visit`: records a visit only when the page's Origin is that
-    company's own website; at most 120 a minute per company.
-  - `supabase/functions/check-uptime`: service role only, called hourly by the database
-    (migration `0016_site_monitoring.sql`). Rows older than 90 days are deleted nightly.
-- **Pure logic + tests** (all green): `src/lib/site.ts` with `deriveVisitors`,
-  `uptimePercent`, `deriveUptime`, and `site.test.ts`. Existing surface routing,
-  pipeline totals, invoice totals, and device online/offline tests still pass.
-- **Keyboard-first navigation**: Cmd/Ctrl+K command palette in `Shell.tsx`
-  (navigate any workspace/dashboard view by name; arrow keys + Enter + Esc;
-  click-outside to close). Added `useCommandPalette` hook + palette styles in
-  `index.css`. No new dependencies.
+  - `web/public/track.js`: one-line snippet, copied from the client's page. No
+    cookies, IPs or query strings.
+  - `supabase/functions/track-visit` and `check-uptime`; rows older than 90 days
+    are deleted nightly by migration `0016_site_monitoring.sql`.
+- **Pure logic + tests**: `src/lib/site.ts`, `billing.ts`, `crm.ts`, `surface.ts`,
+  `devices.ts` (now including the optional-field fallbacks), `invite.ts` and demo
+  gating.
 
 ## Checked
 
-- **Round Dec 2026 (re-verify):** `npm run typecheck` + `npm run build` pass;
-  `npx vitest run` passes (22 tests, 6 files). Live dev-server check via Playwright
-  (headless Chromium): `?surface=app` renders the full landing — hero, 6 features,
-  4 steps, HTML/CSS IDE mockup, system-requirements table, 5 FAQs, and the Install
-  section live-fetches the GitHub releases API (v0.3.8 + setup.exe link), with no
-  console/page errors. `?surface=workspace` and `?surface=dashboard` route to the
-  sign-in gate (email + password + button). Screenshots captured to
-  `C:\Users\Vidhan\AppData\Local\Temp\opencode\shots\`; pixel-level review deferred
-  because this session's model cannot read images — structure verified via DOM
-  instead.
-- `npm run typecheck` — passes.
-- `npx vitest run` — passes (22 tests, 6 files).
 - `npm run build` — passes.
-- **Surface check (headless Chromium via Playwright)** — `?surface=app` renders the
-  full landing (features, FAQ, mockup, and the Install section live-fetches the
-  GitHub releases API: v0.3.8 + setup.exe link); `?surface=workspace` and
-  `?surface=dashboard` route to sign-in. No console errors on any surface.
-- **Command palette** — typechecks and builds; runtime keyboard behavior verified
-  by code review (local env has placeholder Supabase creds, so the authenticated
-  Shell screens can't be reached without a real signed-in session).
+- `npx vitest run` — passes (30 tests, 8 files).
+- Every page opened in demo mode at 375 px: no sideways page scroll.
+- Create an organization, create and assign a task, and the dialog focus order were
+  run in a browser against a fake local server, not the live one.
 
 ## Left / requires the desktop, a deploy, or a signed-in project
 
-The dashboard/workspace show only what the backend stores. These are not yet
-reported by the desktop or are not deployable from this repo:
-
-- **Signed-in data views** — the workspace/dashboard data screens need a configured
-  Supabase project and a signed-in account; verified here only to the sign-in gate
-  (routing + no crash). Desktop data views verified against the real command contract.
+- **Signed-in data views** need a configured Supabase project and an account, or
+  the dev-only demo data; only the types and rendering paths were exercised by
+  the tests here.
 - **Tracking snippet** still has to be pasted into each client site.
-- **App version** on a device: done (migration `0015_device_version.sql` is live).
-- **Current project** per device — not stored; desktop should report it.
+- **Current project and run device** need migration 0017 applied and the desktop
+  reporting both fields; the web shows a dash until then.
 - **Cost / spend today** — no cloud-spend table; desktop tracks spend locally.
-- **Which device ran a task** — tasks `run_*` carry status/model/agent but no device
-  id; add `run_device_id` for per-device attribution.
 - **Progress** within a run — not stored; only terminal model/agent fields.
-

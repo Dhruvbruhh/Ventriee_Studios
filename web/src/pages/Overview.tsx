@@ -104,7 +104,7 @@ function DashboardOverview({ orgId, name }: { orgId: string | null; name: string
   return (
     <div>
       <h1 className="page-title">Overview</h1>
-      <p className="page-sub">{name} — clients, sites and pipeline</p>
+      <p className="page-sub">{name} · clients, sites and pipeline</p>
 
       <div className="grid grid-4" style={{ marginBottom: 24 }}>
         <Stat label="Active clients" value={clients.length} />

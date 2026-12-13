@@ -55,18 +55,18 @@ const leads: Row[] = [
 ]
 
 const deals: Row[] = [
-  { id: 'dl1', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_donayan', lead_id: 'ld1', title: 'Q4 retainer — Donayan', stage: 'proposal', value: 12000, notes: '', closed_at: null, created_at: daysAgo(15) },
-  { id: 'dl2', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_twoplus', title: 'Website redesign — TwoPlus', stage: 'won', value: 8000, notes: '', closed_at: daysAgo(1), created_at: daysAgo(40) },
-  { id: 'dl3', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_sevengreens', title: 'Content pipeline — 7Greens', stage: 'contacted', value: 5000, notes: '', closed_at: null, created_at: daysAgo(25) },
-  { id: 'dl4', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_quintelist', title: 'CRO sprint — Quintelist', stage: 'won', value: 6000, notes: '', closed_at: daysAgo(2), created_at: daysAgo(50) },
-  { id: 'dl5', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_gym56', lead_id: 'ld3', title: 'Brand refresh — Gym56', stage: 'new', value: 3500, notes: '', closed_at: null, created_at: daysAgo(8) },
-  { id: 'dl6', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_policyadda', title: 'Compliance pages — PolicyAdda', stage: 'lost', value: 2000, notes: 'Went with another agency.', closed_at: daysAgo(10), created_at: daysAgo(35) },
-  { id: 'dl7', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_techsc0ut', title: 'Platform dev — TechSc0ut', stage: 'proposal', value: 15000, notes: '', closed_at: null, created_at: daysAgo(6) },
+  { id: 'dl1', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_donayan', lead_id: 'ld1', title: 'Q4 retainer · Donayan', stage: 'proposal', value: 12000, notes: '', closed_at: null, created_at: daysAgo(15) },
+  { id: 'dl2', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_twoplus', title: 'Website redesign · TwoPlus', stage: 'won', value: 8000, notes: '', closed_at: daysAgo(1), created_at: daysAgo(40) },
+  { id: 'dl3', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_sevengreens', title: 'Content pipeline · 7Greens', stage: 'contacted', value: 5000, notes: '', closed_at: null, created_at: daysAgo(25) },
+  { id: 'dl4', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_quintelist', title: 'CRO sprint · Quintelist', stage: 'won', value: 6000, notes: '', closed_at: daysAgo(2), created_at: daysAgo(50) },
+  { id: 'dl5', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_gym56', lead_id: 'ld3', title: 'Brand refresh · Gym56', stage: 'new', value: 3500, notes: '', closed_at: null, created_at: daysAgo(8) },
+  { id: 'dl6', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_policyadda', title: 'Compliance pages · PolicyAdda', stage: 'lost', value: 2000, notes: 'Went with another agency.', closed_at: daysAgo(10), created_at: daysAgo(35) },
+  { id: 'dl7', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, company_id: 'co_techsc0ut', title: 'Platform dev · TechSc0ut', stage: 'proposal', value: 15000, notes: '', closed_at: null, created_at: daysAgo(6) },
 ]
 
 const activities: Row[] = [
   { id: 'ac1', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, kind: 'note', deal_id: 'dl1', contact_id: 'ct1', body: 'Call with Aisha: budget approved, waiting on scope doc.', created_at: hoursAgo(4) },
-  { id: 'ac2', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, kind: 'deal', deal_id: 'dl2', contact_id: 'ct3', body: 'Contract signed — kickoff next week.', created_at: daysAgo(1) },
+  { id: 'ac2', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, kind: 'deal', deal_id: 'dl2', contact_id: 'ct3', body: 'Contract signed · kickoff next week.', created_at: daysAgo(1) },
   { id: 'ac3', org_id: DEMO_ORG_ID, owner_id: DEMO_USER_ID, kind: 'note', deal_id: 'dl3', contact_id: 'ct4', body: 'Sent wireframe links; awaiting feedback.', created_at: hoursAgo(20) },
 ]
 
@@ -102,8 +102,8 @@ const projects: Row[] = [
 ]
 
 const tasks: Row[] = [
-  { id: 't1', project_id: 'pr1', title: 'Homepage hero sections', description: 'Design and build the hero layout for desktop and mobile.', status: 'in_progress', priority: 'high', deadline: daysFromNow(2), created_by: DEMO_USER_ID, created_at: daysAgo(6), updated_at: hoursAgo(2), run_status: 'running', run_model: 'mercury-3', run_agent: 'ui-designer' },
-  { id: 't2', project_id: 'pr1', title: 'Fix login form validation', description: 'Client reported 500 on submit with empty email.', status: 'in_review', priority: 'urgent', deadline: daysAgo(1), created_by: DEMO_USER_ID, created_at: daysAgo(2), updated_at: hoursAgo(1), run_status: 'failed', run_model: 'mercury-3', run_agent: 'senior-developer' },
+  { id: 't1', project_id: 'pr1', title: 'Homepage hero sections', description: 'Design and build the hero layout for desktop and mobile.', status: 'in_progress', priority: 'high', deadline: daysFromNow(2), created_by: DEMO_USER_ID, created_at: daysAgo(6), updated_at: hoursAgo(2), run_status: 'running', run_model: 'mercury-3', run_agent: 'ui-designer', run_device_id: 'dev1' },
+  { id: 't2', project_id: 'pr1', title: 'Fix login form validation', description: 'Client reported 500 on submit with empty email.', status: 'in_review', priority: 'urgent', deadline: daysAgo(1), created_by: DEMO_USER_ID, created_at: daysAgo(2), updated_at: hoursAgo(1), run_status: 'failed', run_model: 'mercury-3', run_agent: 'senior-developer', run_device_id: 'dev1' },
   { id: 't3', project_id: 'pr2', title: 'Logo concepts', description: 'Three directions to present on Thursday.', status: 'todo', priority: 'medium', deadline: daysFromNow(5), created_by: DEMO_USER_ID, created_at: daysAgo(4), updated_at: daysAgo(4) },
   { id: 't4', project_id: 'pr4', title: 'Keyword cluster research', description: 'Group the primary keywords into clusters for the audit.', status: 'in_progress', priority: 'high', deadline: daysAgo(1), created_by: USER_PM, created_at: daysAgo(3), updated_at: hoursAgo(3), run_status: 'queued' },
   { id: 't5', project_id: 'pr5', title: 'Accessibility pass', description: 'WCAG AA audit on the new template pages.', status: 'blocked', priority: 'high', deadline: daysFromNow(1), created_by: USER_PM, created_at: daysAgo(2), updated_at: daysAgo(1) },
@@ -137,9 +137,9 @@ const profiles: Row[] = [
 ]
 
 const devices: Row[] = [
-  { id: 'dev1', user_id: DEMO_USER_ID, org_id: DEMO_ORG_ID, name: 'Dhruv laptop A', platform: 'win32', app_version: '0.3.20', remote_enabled: true, last_seen_at: minutesAgo(5), created_at: daysAgo(60) },
-  { id: 'dev2', user_id: USER_ADMIN, org_id: DEMO_ORG_ID, name: 'Priya MacBook', platform: 'darwin', app_version: '0.3.20', remote_enabled: true, last_seen_at: minutesAgo(50), created_at: daysAgo(55) },
-  { id: 'dev3', user_id: USER_PM, org_id: DEMO_ORG_ID, name: 'Arjun workstation', platform: 'linux', app_version: '0.3.18', remote_enabled: false, last_seen_at: daysAgo(3), created_at: daysAgo(80) },
+  { id: 'dev1', user_id: DEMO_USER_ID, org_id: DEMO_ORG_ID, name: 'Dhruv laptop A', platform: 'win32', app_version: '0.3.20', current_project: 'Donayan website refresh', remote_enabled: true, last_seen_at: minutesAgo(5), created_at: daysAgo(60) },
+  { id: 'dev2', user_id: USER_ADMIN, org_id: DEMO_ORG_ID, name: 'Priya MacBook', platform: 'darwin', app_version: '0.3.20', current_project: 'TwoPlus brand system', remote_enabled: true, last_seen_at: minutesAgo(50), created_at: daysAgo(55) },
+  { id: 'dev3', user_id: USER_PM, org_id: DEMO_ORG_ID, name: 'Arjun workstation', platform: 'linux', app_version: '0.3.18', current_project: '', remote_enabled: false, last_seen_at: daysAgo(3), created_at: daysAgo(80) },
 ]
 
 const commands: Row[] = [

@@ -24,6 +24,8 @@ export interface Task {
   run_status?: string
   run_model?: string
   run_agent?: string
+  /** Device that ran the task (migration 0017); absent until the desktop reports it. */
+  run_device_id?: string | null
 }
 export interface TaskAssignment { id: string; task_id: string; user_id: string; assigned_at: string }
 export interface TaskComment { id: string; task_id: string; author_id: string; body: string; created_at: string }
@@ -101,6 +103,8 @@ export interface Device {
   id: string; user_id: string; org_id: string | null
   name: string; platform: string; remote_enabled: boolean; last_seen_at: string; created_at: string
   app_version?: string
+  /** Project open on the desktop (migration 0017); absent or empty when unknown. */
+  current_project?: string
 }
 export type CommandStatus = 'queued' | 'claimed' | 'running' | 'done' | 'failed' | 'expired'
 export interface RemoteCommand {
