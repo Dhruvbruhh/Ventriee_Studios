@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { IconUpdate } from '../icons'
 import { guard, useStore } from '../store'
 import type { UpdateState } from '../../../shared/types'
 
@@ -20,6 +21,33 @@ export const AUTO_SECONDS = 10
 /** A downloaded update installs on its own unless files are unsaved or the owner chose Later. */
 export const canAutoInstall = (state: UpdateState | null, dirty: boolean, later: boolean) => state?.status === 'ready' && !dirty && !later
 
+/** What the top bar icon says for each state. */
+export function updateLabel({ status, current, version, percent }: UpdateState): string {
+  if (status === 'ready') return `Restart to update to ${version}`
+  if (status === 'manual') return `Download version ${version}`
+  if (status === 'downloading') return `Downloading update ${version} (${percent ?? 0}%)`
+  if (status === 'checking') return 'Checking for updates'
+  if (status === 'error') return 'Could not check for updates. Try again'
+  return `Check for updates (version ${current})`
+}
+
+/** The top bar's update icon: checks on click, fills while downloading, and restarts into a downloaded update. */
+export function UpdateButton() {
+  const state = useUpdateState()
+  if (!state || state.status === 'unsupported') return null
+  const { status } = state
+  const label = updateLabel(state)
+  const look = { className: `icon-btn update-btn is-${status}`, title: label, 'aria-label': label, style: { '--done': `${state.percent ?? 0}%` } as CSSProperties }
+  if (status === 'manual' && state.url) return <a {...look} href={state.url} target="_blank" rel="noreferrer"><IconUpdate /></a>
+  const click = async () => {
+    if (status === 'ready') { await installUpdate(); return }
+    const now = await guard(() => window.ventriee.updateCheck())
+    if (now?.status === 'current') useStore.getState().notify(`You have the latest version (${now.current}).`)
+    if (now?.status === 'error') useStore.getState().notify(`Could not check for updates: ${now.message ?? 'unknown error'}`, 'error')
+  }
+  return <button {...look} disabled={status === 'checking' || status === 'downloading'} onClick={() => void click()}><IconUpdate /></button>
+}
+
 /** A small toast: download progress, then a countdown to restart into the new version. */
 export function UpdateNotice() {
   const state = useUpdateState()
@@ -38,8 +66,7 @@ export function UpdateNotice() {
     })
   }, [auto, left])
 
-  if (state?.status === 'manual' && state.url) return <a className="btn tiny update-pill" href={state.url} target="_blank" rel="noreferrer">Version {state.version} available</a>
-  if (state?.status === 'ready' && later) return <button className="btn tiny primary update-pill" onClick={() => void installUpdate()} title="Your projects and settings stay as they are">Restart to update to {state.version}</button>
+  if (later) return null // the top bar icon still offers the restart
   if (state?.status !== 'downloading' && state?.status !== 'ready') return null
   const text = state.status === 'downloading' ? `Downloading update ${state.version} · ${state.percent ?? 0}%`
     : blocked ? `Update ${state.version} ready · ${blocked}`
