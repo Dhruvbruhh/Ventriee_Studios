@@ -7,7 +7,7 @@ import type { Mood } from './faces'
 export interface Spot { x: number; y: number; aisle: number; mood?: Mood; prop?: 'mug' | 'can'; sit?: boolean }
 export interface Office { width: number; height: number; corridor: number; lounge: number; desks: Spot[]; boss: Spot; spots: Spot[]; help: Spot[]; lastRow: number }
 
-const LEFT = 30, PITCH = 190, ROW = 225
+const LEFT = 30, PITCH = 190, ROW = 262
 /** How far behind the front edge of a desk its worker sits. */
 export const SEAT_BACK = 34
 
@@ -17,20 +17,20 @@ export function officeFor(count: number): Office {
   const rows = Math.max(2, Math.ceil(count / cols))
   const lounge = LEFT + cols * PITCH + 70
   const lastRow = 340 + (rows - 1) * ROW
-  const height = lastRow + 205
+  const height = lastRow + 252
   const seat = (x: number, front: number): Spot => ({ x, y: front - SEAT_BACK, aisle: front - 68 })
   const desks = Array.from({ length: cols * rows }, (_, i) => seat(LEFT + PITCH * (i % cols + 0.5), 340 + Math.floor(i / cols) * ROW))
-  const relax = (x: number, y: number, mood: Mood, prop?: Spot['prop']): Spot => ({ x, y, aisle: 568, mood, prop })
-  const helpY = lastRow + 152
+  const relax = (x: number, y: number, mood: Mood, prop?: Spot['prop']): Spot => ({ x, y, aisle: 590, mood, prop })
+  const helpY = lastRow + 200
   return {
     width: lounge + 360, height, corridor: lounge - 36, lounge, lastRow, desks,
     boss: seat(lounge + 185, 322),
     spots: [
-      { ...relax(lounge + 64, 520, 'tired'), sit: true }, relax(lounge + 278, 552, 'smile', 'mug'),
+      { ...relax(lounge + 50, 520, 'tired'), sit: true }, relax(lounge + 278, 552, 'smile', 'mug'),
       relax(lounge + 92, height - 84, 'laugh'), relax(lounge + 262, height - 84, 'laugh', 'mug'),
-      { ...relax(lounge + 152, 520, 'blush'), sit: true }, { x: lounge - 112, y: helpY, aisle: helpY, mood: 'wink', prop: 'can' }
+      { ...relax(lounge + 166, 520, 'blush'), sit: true }, { x: lounge - 112, y: helpY, aisle: helpY, mood: 'wink', prop: 'can' }
     ],
-    help: Array.from({ length: cols * 2 - 1 }, (_, i) => ({ x: LEFT + 62 + i * 88, y: helpY, aisle: helpY }))
+    help: Array.from({ length: Math.floor(cols * 1.25) }, (_, i) => ({ x: LEFT + 70 + i * 138, y: helpY, aisle: helpY }))
   }
 }
 

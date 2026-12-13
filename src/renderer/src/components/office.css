@@ -113,6 +113,19 @@
 .worker-says { left: 0; bottom: 168px; transform: translateX(-50%); width: max-content; max-width: 176px; padding: 5px 11px; border-radius: 13px; background: #fff; color: #35283d; font-weight: 600; text-align: center; box-shadow: 0 4px 12px #0003; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .worker:hover .worker-says { white-space: normal; max-width: 260px; }
 .worker-says.thinking { color: #6b5b74; }
+.worker-prop { position: absolute; right: 2px; bottom: 26px; width: 34px; }
+
+/* a pack picture already shows the character's own clothes and arms, so only the legs stay drawn */
+.worker.is-pictured .worker-figure { left: -84px; width: 168px; height: 192px; }
+.worker.is-pictured .worker-body { left: 19px; width: 130px; }
+.worker.is-pictured .leg, .worker-body .hem { fill: #6d5f99; }
+.worker.is-pictured .shoe { fill: #d8cdea; }
+.worker.is-pictured .worker-body .top, .worker.is-pictured .worker-body .collar, .worker.is-pictured .worker-body .arm { display: none; }
+.worker.is-pictured .worker-head { left: 0; bottom: 24px; width: 168px; height: 168px; }
+.worker.is-pictured .worker-prop { right: 30px; bottom: 50px; }
+.worker.is-pictured.is-away .worker-head { bottom: 40px; }
+.worker.is-pictured .worker-says { bottom: 196px; }
+.worker.is-pictured .worker-mark { left: 44px; bottom: 152px; }
 
 .plane { left: 0; top: 0; width: 32px; z-index: 9999; pointer-events: none; animation: office-fly 1.5s ease-in-out forwards; filter: drop-shadow(0 4px 4px #0004); }
 .plane path { fill: #fff; }
