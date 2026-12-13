@@ -62,9 +62,10 @@ describe('Groq conductor', () => {
 
   it("falls back to the planner's own engine when Groq refuses", async () => {
     const calls = serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid request"}}', { status: 400 }) : ok()))
-    const { make } = setup()
+    const { make, store, project } = setup()
     expect((await make()).tasks).toHaveLength(3)
     expect(calls.at(-1)!.model).toBe('own-model')
+    expect(store.messages(project.id).map((m) => m.content).join()).toContain('Groq was not used')
   })
 
   it('stays on the chosen engine when the Groq conductor is switched off', async () => {
@@ -88,6 +89,29 @@ describe('Groq conductor', () => {
     s.store.db.kvSet('hostingConnected', '["vercel","convex"]')
     await s.make()
     expect(calls[1].body).toContain('connected on this computer: vercel, convex')
+  })
+
+  it('tells the owner why Groq was not used on a 401 when the fallback plans', async () => {
+    serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid api key"}}', { status: 401 }) : new Response('{"error":{"message":"boom"}}', { status: 500 })))
+    const { store, project, make } = setup({ plannerFallback: true })
+    const plan = await make()
+    expect(plan.source).toBe('heuristic')
+    expect(store.messages(project.id).some((m) => m.content.includes('Groq was not used') && m.content.includes('401'))).toBe(true)
+  })
+
+  it('tells the owner why Groq was not used on a 429', async () => {
+    serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"rate limited"}}', { status: 429 }) : new Response('{"error":{"message":"boom"}}', { status: 500 })))
+    const { store, project, make } = setup({ plannerFallback: true })
+    await make()
+    expect(store.messages(project.id).some((m) => m.content.includes('Groq was not used') && m.content.includes('429'))).toBe(true)
+  })
+
+  it('never shows the key or the raw response in the Groq warning', async () => {
+    serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"secret-body gsk_abc"}}', { status: 401 }) : new Response('{"error":{"message":"boom"}}', { status: 500 })))
+    const { store, project, make } = setup({ plannerFallback: true })
+    await make()
+    const contents = store.messages(project.id).map((m) => m.content).join(' ')
+    expect(contents).not.toContain('gsk_abc')
   })
 })
 

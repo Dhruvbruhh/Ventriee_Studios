@@ -84,7 +84,9 @@ export function previewUrl(out: string): string | null {
 function deployError(out: string): string {
   if (/logged out|not authenticated|vercel login/i.test(out)) return 'Sign in to Vercel first: Settings, Hosting.'
   const lines = out.trim().split('\n').filter(Boolean)
-  return 'Vercel could not deploy: ' + (lines[lines.length - 1] ?? '').slice(0, 300)
+  const tail = (lines[lines.length - 1] ?? '').slice(0, 300)
+  if (tail) return 'Vercel could not deploy: ' + tail
+  return 'Vercel could not deploy: the Vercel CLI (npx) is not available or returned no output. Install Node.js, restart the app and try again.'
 }
 
 /** Stage the project and deploy it to the owner's Vercel, returning the live URL. */

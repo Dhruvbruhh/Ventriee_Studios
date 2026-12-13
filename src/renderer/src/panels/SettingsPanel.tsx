@@ -47,9 +47,6 @@ const TABS: Array<[Tab, string, ReactNode]> = [
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('subscriptions')
-  const snapshot = useStore((s) => s.snapshot)!
-  const settings = snapshot.settings
-  const update = async (patch: Parameters<typeof window.ventriee.saveSettings>[0]) => { await guard(() => window.ventriee.saveSettings(patch)) }
   return (
     <Modal
       title="Studio settings"
@@ -76,8 +73,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'hosting' ? <HostingTab /> : null}
       {tab === 'github' ? <GithubTab /> : null}
       {tab === 'appearance' ? <AppearanceTab /> : null}
-      <div className="section-label space-above">Built-in conductor</div>
-      <ConductorSection settings={settings} update={update} />
     </Modal>
   )
 }
@@ -276,6 +271,16 @@ function Engines() {
         CLI adapters run real local processes. API adapters call the provider directly. Nothing here is
         faked: unavailable engines stay marked unavailable until they actually respond.
       </PaneHead>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">First-run setup guide</div>
+          <div className="kv-row-sub">Reopen the step-by-step guide for the Groq key, the coding tool and hosting.</div>
+        </div>
+        <button className="btn tiny" onClick={() => {
+          void guard(() => window.ventriee.saveSettings({ onboardingSeen: false }))
+          window.dispatchEvent(new Event('ventriee:show-setup-guide'))
+        }}>Open setup guide</button>
+      </div>
       <div className="settings-list">
       {ENGINE_ORDER.map((engine) => {
         const provider = snapshot.providers.find((p) => p.engine === engine)

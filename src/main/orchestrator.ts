@@ -22,7 +22,7 @@ import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
 import { runBackgroundChecks } from './backgroundChecks'
-import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
+import { applyHeuristicRoles, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
@@ -220,6 +220,15 @@ const UNUSABLE_FOR_MS = 30 * 60_000
 
 /** Groq's strongest open model with JSON support; it plans and asks the questions, other models do the work. */
 export const GROQ_CONDUCTOR_MODEL = 'openai/gpt-oss-120b'
+
+/** One plain, actionable line for why Groq could not plan; never the key or the raw response. */
+function groqFailureLine(err: string): string {
+  const status = /HTTP (\d{3})/.exec(err)?.[1]
+  if (status === '429') return 'Groq was not used: it reached its rate limit (HTTP 429). Wait a moment before the next run.'
+  if (status === '401' || status === '403') return `Groq was not used: it refused your API key (HTTP ${status}). Add a new key in Settings, Engines.`
+  if (status) return `Groq was not used: it answered with an error (HTTP ${status}). Try again later.`
+  return 'Groq was not used: it could not be reached. Check your internet connection.'
+}
 
 export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
@@ -454,7 +463,7 @@ export class Orchestrator {
     const fallback = settings.plannerFallback
     const noPlan = (reason: string): Plan => {
       // the fallback names the classic squad's roles; map each onto a role this studio actually has
-      if (fallback) { const plan = heuristicPlan(instruction, website); return { ...plan, tasks: plan.tasks.map((t) => ({ ...t, role: normalizeRole(t.role, validRoles) })) } }
+      if (fallback) return applyHeuristicRoles(heuristicPlan(instruction, website), validRoles)
       throw new Error(
         `${reason}. The fallback planner is switched off, so nothing was queued. Turn "Fallback planner" on in Settings to let the deterministic planner take over.`
       )
@@ -477,6 +486,7 @@ export class Orchestrator {
     const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
     const prompt = this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n'))
     let failure = ''
+    let groqFailure = ''
     for (const planner of planners) {
       const result = await runEngine(
         {
@@ -495,17 +505,27 @@ export class Orchestrator {
         const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
+          if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
           return { ...parsed, summary: parsed.summary }
         }
         this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)
+        if (planner.engine === 'api-groq') groqFailure = 'Groq was not used: its answer was not a usable plan.'
         failure = 'The planner answered, but its reply was not a usable plan'
       } else {
+        if (planner.engine === 'api-groq') groqFailure = groqFailureLine(result.error ?? '')
         this.log(project.id, orchestrator.id, null, 'plan', `Planner ${planner.engine} failed (${this.safe(result.error ?? 'unknown')})`)
         failure = `The planner failed (${result.error ?? 'unknown error'})`
       }
       if (this.stopping.has(project.id)) break
     }
+    if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
     return noPlan(failure)
+  }
+
+  /** A plain chat line that the run was planned without Groq, and why. */
+  private noteGroqFailure(projectId: string, content: string) {
+    this.deps.store.addMessage({ projectId, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', content, status: 'read' })
+    this.log(projectId, null, null, 'plan', content)
   }
 
   /**

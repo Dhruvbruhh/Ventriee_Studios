@@ -13,11 +13,13 @@ export interface CloudTask {
   id: string; project_id: string; title: string; status: string; created_by: string; created_at: string; updated_at: string
   /** Desktop agent activity (migration 0005); '' when the task never ran on a desktop. */
   run_status?: string; run_model?: string; run_agent?: string
+  /** The device whose run produced this task (migration 0017); null when it never ran on a desktop. */
+  run_device_id?: string | null
 }
 /** Columns the desktop may write on a task: metadata only (see cloud/sync.ts). */
-export type CloudTaskPatch = { title?: string; status?: string; run_status?: string; run_model?: string; run_agent?: string }
+export type CloudTaskPatch = { title?: string; status?: string; run_status?: string; run_model?: string; run_agent?: string; run_device_id?: string | null }
 export interface TaskAssignment { id: string; task_id: string; user_id: string; assigned_at: string }
-export interface Device { id: string; user_id: string; org_id: string | null; name: string; platform: string; remote_enabled: boolean; last_seen_at: string; created_at: string; app_version?: string }
+export interface Device { id: string; user_id: string; org_id: string | null; name: string; platform: string; remote_enabled: boolean; last_seen_at: string; created_at: string; app_version?: string; current_project?: string }
 export interface AuditEntry { id: string; org_id: string | null; actor_id: string; action: string; target_type: string; target_id: string; metadata: Record<string, unknown>; created_at: string }
 
 // Inbound remote control (migration 0002). A command addressed to one device.
@@ -55,7 +57,7 @@ export interface CloudClient {
   assignTask(taskId: string, userId: string): Promise<TaskAssignment>
   registerDevice(input: { name: string; platform: string; orgId?: string | null }): Promise<Device>
   listDevices(opts?: { orgId?: string | null }): Promise<Device[]>
-  updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string }): Promise<Device>
+  updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string; currentProject?: string }): Promise<Device>
   // Command bus (inbound remote control).
   enqueueCommand(input: { deviceId: string; orgId?: string | null; type: string; payload?: Record<string, unknown>; requiresConfirmation?: boolean; expiresAt: string }): Promise<RemoteCommand>
   listCommands(opts: { deviceId: string; status?: CommandStatus | CommandStatus[]; limit?: number }): Promise<RemoteCommand[]>
