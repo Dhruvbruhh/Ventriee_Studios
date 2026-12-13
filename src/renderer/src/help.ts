@@ -366,35 +366,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
-    id: 'voice',
-    title: 'Voice assistant',
-    summary: 'Talk to Ventriee hands-free. Opens with Ctrl+Alt+V, Esc cuts it off, and it speaks answers back.',
-    sections: [
-      { heading: 'What is it', points: [
-        'A spoken interface to the studio: ask questions and get replies by voice.',
-        'The assistant speaks when the agent team starts or stops.',
-      ] },
-      { heading: 'When to use', points: [
-        'While working in other apps, or when your hands are busy with code.',
-      ] },
-      { heading: 'How to configure', points: [
-        'Open with Ctrl+Alt+V or the audio pill; the mic is live while the panel is open.',
-        'Pick the voice and TTS settings in Settings → Voice.',
-        'Choose who answers: the planner engine (cloud) or a local Ollama model.',
-      ] },
-      { heading: 'Which agents use it', points: [
-        'The planner engine (or the local model you pick) composes the answer.',
-      ] },
-      { heading: 'What can go wrong', points: [
-        'If the mic is denied the assistant cannot hear you.',
-        'While it speaks, only a clearly louder voice interrupts.',
-      ] },
-    ],
-  },
-  {
     id: 'settings',
     title: 'Settings',
-    summary: 'The Studio settings modal holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub, Voice and Appearance.',
+    summary: 'The Studio settings modal holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub and Appearance.',
     sections: [
       { heading: 'What is it', points: [
         'One place to connect engines, manage keys, set run policy, and tune the app.',
@@ -403,7 +377,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ] },
       { heading: 'When to use', points: [
         'Before first work: connect at least one engine.',
-        'Whenever you change providers, models, voice, appearance, or check for updates (Settings → Data).',
+        'Whenever you change providers, models, appearance, or check for updates (Settings → Data).',
       ] },
       { heading: 'How to configure', points: [
         'Open Settings from the bottom of the sidebar and navigate the sections.',
@@ -430,7 +404,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ] },
       { heading: 'When to use', points: [
         'Choosing what to run everywhere, or tuning cost against quality.',
-        'Setting up a free local model for prompt enhancement or voice answers.',
+        'Setting up a free local model for prompt enhancement.',
       ] },
       { heading: 'How to configure', points: [
         'Settings → Subscriptions or Engines to add providers; press Check to verify one answers.',
@@ -438,7 +412,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'For local models, install Ollama, pull a model (e.g. ollama pull qwen3:4b), and pick it in settings.',
       ] },
       { heading: 'Which agents use it', points: [
-        'Every agent: the planner, workers, enhance, and the voice assistant all resolve to a model.',
+        'Every agent: the planner, workers, enhance all resolve to a model.',
       ] },
       { heading: 'What can go wrong', points: [
         'A CLI that is not signed in fails at runtime; API use is billed by the provider.',

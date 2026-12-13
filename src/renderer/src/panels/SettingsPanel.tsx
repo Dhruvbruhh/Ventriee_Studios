@@ -6,11 +6,11 @@ import { ACCENT_PRESETS } from '../../../shared/accent'
 import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
+import { HOSTS, type HostAccount, type HostId } from '../../../shared/hosting'
 // CLI adapters spawn a process per request; mirrors isCliEngine in main.
 const isCliEngine = (engine: EngineKind) => engine.startsWith('cli-')
-import { IconClose, IconCheck, IconCpu, IconDatabase, IconGithub, IconKey, IconMic, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
-import { pickVoice } from '../voice/speaker'
-import type { ConductorStatus, McpInspectResult, VoiceSettings } from '../../../shared/types'
+import { IconClose, IconCheck, IconCpu, IconDatabase, IconExternal, IconGithub, IconKey, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
+import type { ConductorStatus, McpInspectResult } from '../../../shared/types'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
@@ -19,7 +19,7 @@ import { installUpdate, useUpdateState } from '../components/UpdateNotice'
 import { AccountButton } from '../auth'
 import type { CredentialInfo } from '../../../shared/ipc'
 
-type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github' | 'account'
+type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'hosting' | 'appearance' | 'github' | 'account'
 
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
@@ -40,8 +40,8 @@ const TABS: Array<[Tab, string, ReactNode]> = [
   ['tools', 'MCP tools', <IconPlug key="i" />],
   ['data', 'Data', <IconDatabase key="i" />],
   ['connectors', 'Connectors', <IconPlug key="i" />],
+  ['hosting', 'Hosting', <IconExternal key="i" />],
   ['github', 'GitHub', <IconGithub key="i" />],
-  ['voice', 'Voice', <IconMic key="i" />],
   ['appearance', 'Appearance', <IconPalette key="i" />]
 ]
 
@@ -73,7 +73,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'tools' ? <McpTools /> : null}
       {tab === 'data' ? <DataTab /> : null}
       {tab === 'connectors' ? <ConnectorsTab /> : null}
-      {tab === 'voice' ? <VoiceTab /> : null}
+      {tab === 'hosting' ? <HostingTab /> : null}
       {tab === 'github' ? <GithubTab /> : null}
       {tab === 'appearance' ? <AppearanceTab /> : null}
       <div className="section-label space-above">Built-in conductor</div>
@@ -203,6 +203,53 @@ function Subscriptions() {
       <p className="hint"><b>{running.action === 'install' ? `Installing ${sub.name} (needs Node.js)` : `Signing in to ${sub.name}`}.</b> {running.action === 'install' ? 'When it finishes, close this and press Sign in.' : sub.hint}
         {' '}<button className="ghost-link" onClick={() => setRunning(null)}>Close terminal</button></p>
       <TerminalView key={`${running.engine}-${running.action}`} projectId={project.id} slot={`connect-${running.engine}-${running.action}`} label={running.action === 'install' ? `Install ${sub.name}` : `${sub.name} sign-in`} command={running.action === 'install' ? sub.install : sub.login} closeOnUnmount />
+    </div> : null}
+  </>
+}
+
+function HostingTab() {
+  const snapshot = useStore((s) => s.snapshot)!
+  const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const [hosts, setHosts] = useState<HostAccount[] | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [login, setLogin] = useState<HostId | null>(null)
+
+  const check = async () => {
+    setChecking(true)
+    const h = await guard(() => window.ventriee.hostStatus(true))
+    if (h) setHosts(h)
+    setChecking(false)
+  }
+  useEffect(() => { void check() }, [])
+
+  const sub = login ? HOSTS.find((h) => h.id === login)! : null
+  return <>
+    <PaneHead title="Hosting">
+      Your prototypes live in your own accounts. Each one signs in through the vendor's own tool in a terminal below; Ventriee never sees your password or token.
+    </PaneHead>
+    <div className="sub-grid">
+    {HOSTS.map((h) => {
+      const st = hosts?.find((x) => x.id === h.id)
+      const state = !st ? { label: 'Checking…', cls: '' } : st.connected ? { label: 'Connected', cls: 'ok' } : { label: 'Not connected', cls: 'warn' }
+      return <article key={h.id} className="sub-card">
+        <div className="sub-card-head">
+          <span className="sub-mark" aria-hidden>{h.name.slice(0, 1)}</span>
+          <span className="sub-name"><b>{h.name}</b><small>{h.use}</small></span>
+          <span className={`badge ${state.cls}`}>{state.label}</span>
+        </div>
+        <div className="sub-actions">
+          <button className="btn tiny" disabled={!project || login !== null} onClick={() => setLogin(h.id)}>Sign in</button>
+        </div>
+      </article>
+    })}
+    </div>
+    <div className="sub-actions">
+      <button className="btn tiny" onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>
+    </div>
+    {!project ? <p className="hint">Open a project first: the sign-in terminal starts in its folder.</p> : null}
+    {login && sub && project ? <div className="subscription-terminal">
+      <p className="hint"><b>Signing in to {sub.name}.</b> {sub.hint}{' '}<button className="ghost-link" onClick={() => setLogin(null)}>Close terminal</button></p>
+      <TerminalView key={`hosting-${login}`} projectId={project.id} slot={`hosting-${login}`} label={`${sub.name} sign-in`} command={sub.login} closeOnUnmount onExit={() => void check()} />
     </div> : null}
   </>
 }
@@ -1153,6 +1200,13 @@ function ConductorSection({ settings, update }: { settings: AppSettings; update:
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
+          <div className="kv-row-title">Plan with Groq</div>
+          <div className="kv-row-sub">When your Groq key is saved under Engines, Groq reads the brief, picks the team and hands out the tasks. Your planner engine takes over if Groq is busy. Not used when you plan on a local model.</div>
+        </div>
+        <Switch on={settings.groqConductor !== false} onClick={() => void update({ groqConductor: settings.groqConductor === false })} label="Plan with Groq" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
           <div className="kv-row-title">GPU acceleration</div>
           <div className="kv-row-sub">Off keeps the conductor CPU-only and light on memory; Auto uses the GPU when this Mac or PC has one.</div>
         </div>
@@ -1285,126 +1339,6 @@ function ConnectorsTab() {
       </div>
     </>
   )
-}
-
-const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
-const SAMPLE = 'Namaste! Main Ventriee hoon. Aaj kya banana hai?'
-
-function VoiceTab() {
-  const settings = useStore((s) => s.snapshot!.settings)
-  const [draft, setDraft] = useState<VoiceSettings>(settings.voice)
-  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>(() => speechSynthesis.getVoices())
-  useEffect(() => {
-    const update = () => setSystemVoices(speechSynthesis.getVoices())
-    speechSynthesis.addEventListener('voiceschanged', update)
-    return () => speechSynthesis.removeEventListener('voiceschanged', update)
-  }, [])
-  const set = <K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]) => setDraft((d) => ({ ...d, [key]: value }))
-  const save = () => guard(() => window.ventriee.saveSettings({ voice: draft }), 'Voice settings saved')
-  const test = async () => {
-    await save()
-    if (draft.tts === 'system') {
-      speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(SAMPLE)
-      u.lang = 'en-IN'
-      const v = pickVoice(draft.voiceName, u.lang)
-      if (v) u.voice = v
-      u.rate = draft.rate
-      u.volume = draft.volume
-      speechSynthesis.speak(u)
-      return
-    }
-    const bytes = await guard(() => window.ventriee.voiceSpeak(SAMPLE))
-    if (!bytes) return
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'audio/mpeg' }))
-    const audio = new Audio(url)
-    audio.playbackRate = draft.rate
-    audio.volume = draft.volume
-    audio.onended = () => URL.revokeObjectURL(url)
-    void audio.play()
-  }
-  const indian = systemVoices.filter((v) => /-IN$/i.test(v.lang))
-  const others = systemVoices.filter((v) => !/-IN$/i.test(v.lang))
-
-  return <>
-    <PaneHead title="Voice assistant">
-      Ventriee listens for Hindi, English and Hinglish and talks back. Open it with the pill in the corner or <kbd>Ctrl+Alt+V</kbd>.
-      The assistant shows how long each step took on this computer, so you can compare settings.
-    </PaneHead>
-
-    <div className="section-label">Who answers</div>
-    <div className="field">
-      <select className="input" value={draft.source} onChange={(e) => set('source', e.target.value as VoiceSettings['source'])} aria-label="Voice model source">
-        <option value="cloud">Planner engine ({ENGINE_LABELS[settings.plannerEngine]}{settings.plannerModel ? `, ${settings.plannerModel}` : ''})</option>
-        <option value="local">Local Ollama model</option>
-      </select>
-      <div className="hint">API engines stream words as they are written, so speech starts sooner. CLI engines start a program per answer and are slower to first word.</div>
-    </div>
-    {draft.source === 'local' ? <>
-      <div className="field"><label className="field-label">Ollama model</label>
-        <input className="input mono" value={draft.localModel} placeholder="empty = the first model Ollama lists, e.g. llama3.2:3b" onChange={(e) => set('localModel', e.target.value)} /></div>
-      <div className="field"><label className="field-label">Ollama address</label>
-        <input className="input mono" value={draft.localEndpoint} placeholder="empty = Ollama's default address" onChange={(e) => set('localEndpoint', e.target.value)} /></div>
-    </> : null}
-
-    <div className="section-label">Speech recognition</div>
-    <div className="field"><label className="field-label">Local Whisper server (OpenAI-compatible)</label>
-      <input className="input mono" value={draft.sttEndpoint} placeholder="http://127.0.0.1:8000/v1" onChange={(e) => set('sttEndpoint', e.target.value)} />
-      <div className="hint">
-        Fastest private option: run faster-whisper-server, or whisper.cpp's server with <code>--inference-path /v1/audio/transcriptions</code>, and paste its address.
-        Empty uses the built-in transcriber: a local <code>whisper</code> install (accurate but loads its model every turn, so several seconds), else your Groq (free tier), OpenAI or Mistral key.
-      </div>
-    </div>
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Model on that server</label>
-        <input className="input mono" value={draft.sttModel} placeholder="whisper-1" onChange={(e) => set('sttModel', e.target.value)} /></div>
-      <div className="field grow"><label className="field-label">Language</label>
-        <select className="input" value={draft.language} onChange={(e) => set('language', e.target.value as VoiceSettings['language'])}>
-          <option value="auto">Auto (Hindi, English, Hinglish)</option>
-          <option value="en">English</option>
-          <option value="hi">Hindi</option>
-        </select></div>
-    </div>
-
-    <div className="section-label">Speaking voice</div>
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Engine</label>
-        <select className="input" value={draft.tts} onChange={(e) => { set('tts', e.target.value as VoiceSettings['tts']); set('voiceName', '') }}>
-          <option value="system">System voices (on this computer)</option>
-          <option value="openai">OpenAI voices (natural, needs an OpenAI key)</option>
-        </select></div>
-      <div className="field grow"><label className="field-label">Voice</label>
-        <select className="input" value={draft.voiceName} onChange={(e) => set('voiceName', e.target.value)}>
-          <option value="">{draft.tts === 'system' ? 'Automatic (matches the language)' : 'alloy'}</option>
-          {draft.tts === 'system'
-            ? <>{indian.length ? <optgroup label="Indian">{indian.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</optgroup> : null}
-              <optgroup label="Other">{others.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</optgroup></>
-            : OPENAI_VOICES.map((v) => <option key={v} value={v}>{v}</option>)}
-        </select></div>
-    </div>
-    {draft.tts === 'system' && !indian.length ? <p className="hint">No Indian voice is installed. On Windows add one under Settings → Time &amp; language → Speech (for example Hindi or English (India)).</p> : null}
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Speed {draft.rate.toFixed(2)}×</label>
-        <input type="range" min={0.6} max={1.8} step={0.05} value={draft.rate} onChange={(e) => set('rate', Number(e.target.value))} /></div>
-      <div className="field grow"><label className="field-label">Volume {Math.round(draft.volume * 100)}%</label>
-        <input type="range" min={0} max={1} step={0.05} value={draft.volume} onChange={(e) => set('volume', Number(e.target.value))} /></div>
-    </div>
-
-    <div className="section-label">Conversation</div>
-    <div className="provider-line">
-      <span className="prov-name">Interrupt by talking</span>
-      <span className="prov-detail">Talk over Ventriee to cut it off. With speakers instead of headphones its own voice can trigger this; turn it off and use Esc.</span>
-      <Switch on={draft.bargeIn} onClick={() => set('bargeIn', !draft.bargeIn)} label="Interrupt by talking" />
-    </div>
-    <div className="field"><label className="field-label">Pause that ends your turn: {draft.endSilenceMs} ms</label>
-      <input type="range" min={400} max={1600} step={50} value={draft.endSilenceMs} onChange={(e) => set('endSilenceMs', Number(e.target.value))} />
-      <div className="hint">Shorter answers faster; longer lets you think mid-sentence.</div></div>
-
-    <div className="flex gap-8 space-above">
-      <button className="btn primary" onClick={() => void save()}>Save voice settings</button>
-      <button className="btn" onClick={() => void test()}>Save and test voice</button>
-    </div>
-  </>
 }
 
 const GH_COMMANDS = {

@@ -1,11 +1,7 @@
 // Expo push notifications for task completion / approvals.
 //
-// STUB — wired but not delivered end-to-end. Registering for a real Expo push token
-// needs an EAS project id (and APNs/FCM credentials on the EAS side) that aren't
-// available in this environment, so registerForPushNotifications() returns the token
-// if everything is configured and otherwise returns null with a reason. The real
-// backend piece (store the token server-side; have the desktop/W5 send a push on task
-// completion or a new approval) is the INTEGRATION POINT marked below.
+// The EAS project id is in app.json. Android delivery also needs an FCM key uploaded to
+// that EAS project (`eas credentials`), and iOS an APNs key.
 import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
@@ -30,8 +26,6 @@ export async function registerForPushNotifications(): Promise<PushRegistration> 
 
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId
   if (!projectId) {
-    // INTEGRATION POINT: set an EAS projectId (app.json > extra.eas.projectId) and
-    // the APNs/FCM credentials in EAS, then this returns a real token.
     return { token: null, reason: 'No EAS projectId configured yet (see notifications.ts).' }
   }
 

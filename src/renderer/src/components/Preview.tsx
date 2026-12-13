@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconExternal, IconPlay, IconRefresh, IconStop, IconTerminal } from '../icons'
+import { PutOnline } from './PutOnline'
 import type { ArtifactKind, PreviewState } from '../../../shared/types'
 
 type Viewport = 'fit' | 'desktop' | 'tablet' | 'mobile'
@@ -100,6 +101,7 @@ export function Preview() {
           <span className="preview-kind">{KIND_LABEL[state.kind]}</span>
         )}
         <div className="preview-tools">
+          {project ? <PutOnline projectId={project.id} compact /> : null}
           {isServer && live ? (
             <>
               <select

@@ -144,28 +144,6 @@ export interface RegistryServer {
   installs: RegistryInstall[]
 }
 
-export interface VoiceSettings {
-  /** cloud: the planner engine; local: the Ollama model below. */
-  source: 'cloud' | 'local'
-  localModel: string
-  localEndpoint: string
-  /** An OpenAI-compatible /audio/transcriptions server on this computer (whisper.cpp, faster-whisper); '' uses the built-in transcriber. */
-  sttEndpoint: string
-  sttModel: string
-  tts: 'system' | 'openai'
-  ttsModel: string
-  /** System voice name, or an OpenAI voice id such as "alloy". */
-  voiceName: string
-  rate: number
-  volume: number
-  /** Language hint for speech recognition; auto lets Whisper detect Hindi, English or a mix. */
-  language: 'auto' | 'en' | 'hi'
-  /** Let the owner talk over the assistant to cut it off. */
-  bargeIn: boolean
-  /** Silence that ends a turn. */
-  endSilenceMs: number
-}
-
 export type WorkflowNodeKind = 'trigger' | 'ai' | 'agent' | 'shell' | 'http' | 'condition' | 'notify' | 'wait' | 'workflow' | 'browser' | 'approval' | 'switch' | 'loop' | 'parallel'
 export interface WorkflowNode { id: string; kind: WorkflowNodeKind; x: number; y: number; label: string; config: Record<string, string> }
 export interface WorkflowEdge { id: string; from: string; to: string; branch?: 'true' | 'false'; /** For switch nodes: take this edge only when output contains this value. */ case?: string }
@@ -767,7 +745,6 @@ export interface AppSettings {
   accent: string
   /** Background scene: a preset id ('gradient', 'solid', 'ocean', 'sunset') or `image:<src>`. */
   background: string
-  voice: VoiceSettings
   /** API keys for outbound services injected into agent environment. */
   connectors: {
     resendKey: string
@@ -787,6 +764,8 @@ export interface AppSettings {
   cloudSync?: boolean
   /** Built-in conductor (tiny local instruction model); undefined means on. */
   conductorEnabled?: boolean
+  /** Plan with Groq whenever its key is saved; undefined means on. */
+  groqConductor?: boolean
   /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
   conductorGpu: 'auto' | 'off'
 }

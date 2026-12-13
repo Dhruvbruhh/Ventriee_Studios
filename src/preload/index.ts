@@ -173,7 +173,6 @@ const api: VentrieeApi = {
   chatAdvisor: (input) => ipcRenderer.invoke(IPC.chatAdvisor, input),
   attachmentSave: (id, name, data) => ipcRenderer.invoke(IPC.attachmentSave, id, name, data),
   screenshots: (id) => ipcRenderer.invoke(IPC.screenshots, id),
-  transcribe: (audio) => ipcRenderer.invoke(IPC.transcribe, audio),
   modelsDiscover: (projectId) => ipcRenderer.invoke(IPC.modelsDiscover, projectId),
   saveModelPrefs: (patch) => ipcRenderer.invoke(IPC.modelPrefs, patch),
   addProvider: (input) => ipcRenderer.invoke(IPC.addProvider, input),
@@ -188,11 +187,6 @@ const api: VentrieeApi = {
   clientUpdate: (id, patch) => ipcRenderer.invoke(IPC.clientUpdate, id, patch),
   clientDelete: (id) => ipcRenderer.invoke(IPC.clientDelete, id),
   analyticsOverview: (sinceMs) => ipcRenderer.invoke(IPC.analyticsOverview, sinceMs),
-  voiceAsk: (input) => ipcRenderer.invoke(IPC.voiceAsk, input),
-  onVoiceChunk: subscribe(IPC.voiceChunk),
-  voiceCancel: (requestId) => ipcRenderer.invoke(IPC.voiceCancel, requestId),
-  voiceTranscribe: (audio) => ipcRenderer.invoke(IPC.voiceTranscribe, audio),
-  voiceSpeak: (text) => ipcRenderer.invoke(IPC.voiceSpeak, text),
   mcpInspect: (name) => ipcRenderer.invoke(IPC.mcpInspect, name),
   workflowList: () => ipcRenderer.invoke(IPC.workflowList),
   workflowSave: (input) => ipcRenderer.invoke(IPC.workflowSave, input),
@@ -251,7 +245,10 @@ const api: VentrieeApi = {
   remoteSetEnabled: (on) => ipcRenderer.invoke(IPC.remoteSetEnabled, on),
   cloudSyncStatus: () => ipcRenderer.invoke(IPC.cloudSyncStatus),
   cloudSyncKeepDesktop: (kind, localId) => ipcRenderer.invoke(IPC.cloudSyncKeepDesktop, kind, localId),
-  conductorStatus: () => ipcRenderer.invoke(IPC.conductorStatus)
+  conductorStatus: () => ipcRenderer.invoke(IPC.conductorStatus),
+  hostStatus: (fresh) => ipcRenderer.invoke(IPC.hostingStatus, fresh),
+  hostDeploy: (projectId) => ipcRenderer.invoke(IPC.hostingDeploy, projectId),
+  hostUrl: (projectId) => ipcRenderer.invoke(IPC.hostingUrl, projectId)
 }
 
 contextBridge.exposeInMainWorld('ventriee', api)

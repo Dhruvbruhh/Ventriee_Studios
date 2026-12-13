@@ -24,7 +24,11 @@
     ],
     "extra": {
       "supabaseUrl": "",
-      "supabaseKey": ""
-    }
+      "supabaseKey": "",
+      "eas": {
+        "projectId": "b1a523a3-5ed1-4551-a05b-8945ca5a1e37"
+      }
+    },
+    "owner": "hgjf35tgdz"
   }
 }

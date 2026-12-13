@@ -34,7 +34,6 @@ import { BrowserPanel } from './panels/BrowserPanel'
 import { RemotePanel } from './panels/RemotePanel'
 import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
-import { VoiceAssistant } from './components/VoiceAssistant'
 import { IconChevron, IconFolder, IconPlus, IconSpark, IconWindow } from './icons'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Toolchains } from './components/Toolchains'
@@ -163,7 +162,6 @@ export function App() {
   if (snapshot.settings.simpleMode) return <SimpleMode />
 
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const configured = snapshot.providers.filter((p) => p.available).length
   const sessionNumber = snapshot.conversations.findIndex((c) => c.id === snapshot.conversation?.id) + 1
   const sessionTitle = snapshot.conversation?.title || (sessionNumber ? `Session ${sessionNumber}` : 'Chat')
 
@@ -238,7 +236,6 @@ export function App() {
       </Suspense> : workspace === 'code' && !project && !onPage ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
 
       {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
-      <VoiceAssistant />
       {!project && snapshot.projects.length > 0 ? (
         <Modal title="No active project" onClose={() => setPanel('none')} narrow>
           <p className="dim text-sm">
@@ -246,7 +243,7 @@ export function App() {
           </p>
         </Modal>
       ) : null}
-      {project && configured === 0 && !snapshot.settings.onboardingSeen ? (
+      {project && !snapshot.settings.onboardingSeen ? (
         <OnboardingModal onClose={() => void guard(() => window.ventriee.saveSettings({ onboardingSeen: true }))} />
       ) : null}
       {showAdvisor ? <SideChat onClose={() => setShowAdvisor(false)} /> : null}
@@ -259,9 +256,9 @@ export function App() {
 /** First-run: no engine is usable yet, tell the owner what to install or configure. */
 function OnboardingModal({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Set up an engine to start" onClose={onClose} narrow>
+    <Modal title="Get set up" onClose={onClose} narrow>
       <p className="dim text-sm lh-relaxed">
-        Ventriee runs agents through CLI tools or API providers. None are ready on this machine yet. Pick one path:
+        Ventriee runs agents through CLI tools or API providers. Pick one to start, then connect the rest when you need it:
       </p>
       <div className="kv-row space-above">
         <div className="kv-row-main">
@@ -275,6 +272,19 @@ function OnboardingModal({ onClose }: { onClose: () => void }) {
         <div className="kv-row-main">
           <div className="kv-row-title">API provider</div>
           <div className="kv-row-sub">Add a provider and API key in Settings → Providers (OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Mistral, local Ollama/LM Studio).</div>
+        </div>
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Groq key for planning (free tier)</div>
+          <div className="kv-row-sub">Save your own Groq key in Settings → Engines. Groq then reads your brief, picks the team and hands out the tasks.</div>
+        </div>
+        <button className="btn tiny" onClick={() => void guard(() => window.ventriee.openExternal('https://console.groq.com/keys'))}>Get a key</button>
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Your own hosting</div>
+          <div className="kv-row-sub">Connect Vercel, and Supabase or Convex for a database, in Settings → Hosting, so your prototypes live in your accounts.</div>
         </div>
       </div>
       <div className="section-label space-above">Your coding tools</div>

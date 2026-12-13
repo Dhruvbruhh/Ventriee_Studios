@@ -442,8 +442,8 @@ export function normalizeRole(raw: string, valid: string[]): string {
   const guess = ['database', 'security', 'frontend', 'backend', 'designer', 'qa', 'reviewer', 'researcher', 'fixer', 'integration', 'seo', 'aeo', 'deployment', 'monitoring', 'architect']
   const bySubstring = guess.find((role) => valid.includes(role) && key.includes(role))
   if (bySubstring) return bySubstring
-  // never hand a work task to the planner itself when any worker role exists
-  return valid.includes('frontend') ? 'frontend' : valid.find((role) => role !== 'orchestrator') ?? valid[0]
+  // never hand a work task to the planner itself when any worker role exists, nor to a specialist when the general agent can take it
+  return valid.includes('assistant') ? 'assistant' : valid.includes('frontend') ? 'frontend' : valid.find((role) => role !== 'orchestrator') ?? valid[0]
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
@@ -588,6 +588,8 @@ export interface PlanningPromptInput {
   specialists: string
   memoryBlock: string
   researchBlock?: string
+  /** Which of the owner's hosting accounts are connected; '' when none. */
+  hosting?: string
   website: boolean
 }
 
@@ -611,8 +613,9 @@ ${input.website ? '- Client website profile: use this order: researcher, then ar
 - Do not include a task for the owner. Do not plan tasks that only commit, push or run tests the brief did not ask for.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
-- If this brief genuinely needs a specialist that is not in the role list (say a payments specialist for a store), add it to "team" and schedule tasks on its role key. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
-
+- When the role exists and the brief builds something new: give interface work to "frontend"; add one "security" task after the build when there is sign-in, user data, forms, payments or a public API; add one "seo" task near the end when there are public pages. Skip them for small edits.
+- Build the team for this brief. When a substantial part of it has no matching specialist in the role list (say backend and data for an app, or payments for a store), add one to "team", with instructions written for this project, and schedule that work on its role key. "assistant" is the general helper for small or mixed work, not a match for a specialist job. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
+${input.hosting ? `\n${input.hosting}\n` : ''}
 Specialists matching this brief (id: what it does):
 ${input.specialists || '(none installed)'}
 

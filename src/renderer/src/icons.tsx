@@ -2,7 +2,7 @@ import {
   AppWindow, ArrowClockwise, ArrowSquareOut, CaretDown, ChartBar, Check, Clock, Coins, Copy, Cpu, Database, Folder,
   GearSix, Key, Lightning, ListBullets, ListChecks, MagnifyingGlass, Notebook, PaperPlaneRight, Pause, PencilSimple, Play,
   ChatCircleDots, Code, Plug, Plus, Pulse, PushPin, SidebarSimple, ShieldCheck, SignOut, SlidersHorizontal, Sparkle, SquaresFour, Star, Stop, TerminalWindow,
-  Trash, Tray, UsersThree, X, Briefcase, Scales, Books, Bell, FlowArrow, Microphone, Palette, GithubLogo, Globe, PuzzlePiece, CloudArrowUp, Storefront, Question, Image, type Icon, type IconProps
+  Trash, Tray, UsersThree, X, Briefcase, Scales, Books, Bell, FlowArrow, Palette, GithubLogo, Globe, PuzzlePiece, CloudArrowUp, Storefront, Question, Image, type Icon, type IconProps
 } from '@phosphor-icons/react'
 
 // Phosphor's duotone style: a line plus a soft fill in the current colour, so accents read purple.
@@ -58,7 +58,6 @@ export const IconBooks = make(Books)
 export const IconBell = make(Bell)
 export const IconChartBar = make(ChartBar)
 export const IconFlow = make(FlowArrow)
-export const IconMic = make(Microphone)
 export const IconPalette = make(Palette)
 export const IconGithub = make(GithubLogo)
 export const IconGlobe = make(Globe)
