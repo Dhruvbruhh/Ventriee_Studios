@@ -446,6 +446,7 @@
   .terminal-host { flex: 1; min-height: 0; min-width: 0; padding: 4px 0 0 8px; overflow: hidden; }
   /* The office owns the workspace; preview and the run rail share one column. */
   .side {
+    grid-template-columns: minmax(0, 1fr); /* wide content scrolls inside instead of pushing the column off the window */
     display: grid;
     grid-template-rows: minmax(220px, 1.25fr) minmax(240px, 1fr);
     min-height: 0; min-width: 0;

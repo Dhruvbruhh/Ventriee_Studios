@@ -45,6 +45,8 @@ it('gives work that must deliver files to a model that can code, even when the t
   const models = [model('api-groq', 'allam-2-7b', true), model('api-groq', 'openai/gpt-oss-20b', true), oc('opencode/muse-ember-1.1-free')]
   const base = { role: 'assistant', models, costPreference: 'balanced' as const, difficulty: 'low' as const }
   expect(routeModels({ ...base, writesCode: true }).map((c) => c.option.model)).toEqual(['opencode/muse-ember-1.1-free', 'openai/gpt-oss-20b', 'allam-2-7b'])
+  const strong = model('api-groq', 'openai/gpt-oss-120b', true)
+  expect(routeModels({ ...base, models: [strong, ...models, model('cli-codex', 'gpt-5')], writesCode: true, freeOnly: true }).map((c) => c.option.provider)).toEqual(['cli-opencode', 'api-groq', 'api-groq', 'api-groq', 'cli-codex'])
   expect(routeModels({ ...base, role: 'researcher' })[0].option.model).toBe('allam-2-7b')
 })
 

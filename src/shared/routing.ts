@@ -162,6 +162,8 @@ export function measuredTerm(model: string, role: string, difficulty: Difficulty
 const COST_RANK: Record<ModelProfile['costTier'], number> = { free: 0, low: 1, medium: 2, high: 3 }
 const LATENCY_RANK: Record<ModelProfile['latencyTier'], number> = { fast: 0, medium: 1, slow: 2 }
 
+const CODING_TOOLS = new Set(['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini'])
+
 const isCode = (input: RouteInput) => input.writesCode || CODE_ROLES.has(input.role)
 
 function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wantsStrength: boolean, wantsSpeed: boolean): number {
@@ -173,7 +175,7 @@ function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wan
   // Speed is no help when the file is not written: for code it only breaks near ties.
   if (wantsSpeed) value += (2 - LATENCY_RANK[p.latencyTier]) * (code ? 0.5 : 3) - COST_RANK[p.costTier]
   // A coding tool reads the project, edits and checks; a bare model answers once, blind.
-  if (input.writesCode && option.provider.startsWith('cli-')) value += 2
+  if (input.writesCode && CODING_TOOLS.has(option.provider)) value += 2
   // Cost preference weighs the cost tier; quality rewards the strong scores instead.
   if (input.costPreference === 'cheap') value += (3 - COST_RANK[p.costTier]) * 2
   if (input.costPreference === 'quality') value += (p.reasoningScore + p.codingScore) / 40
@@ -226,7 +228,11 @@ export function routeModels(input: RouteInput): RouteChoice[] {
   const proven = scored.filter((c) => !(c.measured?.used && c.measured.stat.passed / c.measured.stat.samples < MIN_PASS_RATE))
   const best = proven.length ? proven : scored
   // With paid models off, the owner's own plan still has a quota worth saving: free models go first.
-  const last = (c: (typeof best)[number]) => Number(Boolean(input.freeOnly) && billing(c.option, input.profiles) !== 'free')
+  // Among the free ones, coding tools do the building: a bare API model works blind, and its small
+  // free allowance (Groq's) is what the conductor plans with.
+  const last = (c: (typeof best)[number]) => !input.freeOnly ? 0
+    : billing(c.option, input.profiles) !== 'free' ? 2
+      : Number(Boolean(input.writesCode) && !CODING_TOOLS.has(c.option.provider))
   const ranked = [...best].sort((a, b) => last(a) - last(b))
   // Only tiny models remain: burning retries on a 2B vision model helps nobody.
   if (hard && candidates.length && !strongEnough.length) throw new Error(NO_MODEL_ERROR)

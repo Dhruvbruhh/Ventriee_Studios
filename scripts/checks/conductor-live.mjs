@@ -37,7 +37,7 @@ auth.buildFor()
 let app = await open()
 const call = (expr) => app.evaluate(`window.ventriee.${expr}`)
 await call(`authSignIn(${JSON.stringify(account)})`)
-await call(`saveSettings({ clarifyBrief: false, projectDocs: false, promptImprove: false, requireDeployApproval: false, maxConcurrentSessions: 3, orchestratorEngine: 'cli-opencode', orchestratorModel: 'opencode/muse-ember-1.1-free', plannerEngine: 'cli-opencode', plannerModel: 'opencode/muse-ember-1.1-free', modelProfiles: { 'cli-claude::': { availability: 'unavailable' }, 'cli-codex::': { availability: 'unavailable' }, 'cli-gemini::': { availability: 'unavailable' } } })`)
+await call(`saveSettings({ onboardingSeen: true, clarifyBrief: false, projectDocs: false, promptImprove: false, requireDeployApproval: false, maxConcurrentSessions: 3, orchestratorEngine: 'cli-opencode', orchestratorModel: 'opencode/muse-ember-1.1-free', plannerEngine: 'cli-opencode', plannerModel: 'opencode/muse-ember-1.1-free', modelProfiles: { 'cli-claude::': { availability: 'unavailable' }, 'cli-codex::': { availability: 'unavailable' }, 'cli-gemini::': { availability: 'unavailable' } } })`)
 const settings = (await call('snapshot()')).settings
 check('paid models are off by default', settings.allowPaidModels === false && settings.allowTrainingModels === false)
 const project = await call(`createProject({ name: 'Textkit', path: ${JSON.stringify(workspace)}, description: 'Small CommonJS text library.' })`)
@@ -110,8 +110,8 @@ try { execFileSync(process.execPath, ['--test'], { cwd: workspace, stdio: 'pipe'
 check('its own tests pass', tested)
 // The finished graph, then the tools around it, on the same real project.
 await sleep(1000); await app.screenshot('conductor-graph-done.png')
-const graph = await app.evaluate(`({ nodes: document.querySelectorAll('.tg-node').length, done: document.querySelectorAll('.tg-st-done').length, edges: document.querySelectorAll('.tg-edge').length })`)
-check('the graph shows the real tasks and what waits for what', graph.nodes === snap.tasks.length && graph.done === snap.tasks.length && graph.edges > 0, JSON.stringify(graph))
+const graph = await app.evaluate(`({ nodes: document.querySelectorAll('.tg-node').length, done: document.querySelectorAll('.tg-st-done').length, edges: document.querySelectorAll('.tg-edge').length, fits: document.querySelector('.rail').getBoundingClientRect().right <= innerWidth + 1 })`)
+check('the graph shows the real tasks and what waits for what', graph.nodes === snap.tasks.length && graph.done === snap.tasks.length && graph.edges > 0 && graph.fits, JSON.stringify(graph))
 const id = JSON.stringify(project.id)
 const term = await app.evaluate(`(async () => {
   let text = ''; const off = window.ventriee.onTermData((d) => { text += d.data })
@@ -124,11 +124,11 @@ const term = await app.evaluate(`(async () => {
 check('the terminal runs a command', term === true, term === true ? '' : String(term))
 const edit = await app.evaluate(`(async () => {
   const f = await window.ventriee.filesRead(${id}, 'slug.js')
-  await window.ventriee.filesSave(${id}, { ...f, path: 'slug.js', content: f.content + '// edited by the owner\\n' })
+  await window.ventriee.filesSave(${id}, { ...f, text: f.text + '// edited by the owner\\n' })
   const again = await window.ventriee.filesRead(${id}, 'slug.js')
-  const stale = await window.ventriee.filesSave(${id}, { ...f, path: 'slug.js', content: 'overwritten' }).then(() => 'saved', () => 'refused')
+  const stale = await window.ventriee.filesSave(${id}, { ...f, text: 'overwritten' }).then(() => 'saved', () => 'refused')
   const git = await window.ventriee.gitStatus(${id})
-  return { edited: again.content.includes('edited by the owner'), stale, git: JSON.stringify(git).includes('slug.js') }
+  return { edited: again.text.includes('edited by the owner'), stale, git: JSON.stringify(git).includes('slug.js') }
 })()`).catch((e) => ({ error: String(e.message).slice(0, 300) }))
 check('a file can be read and changed', edit.edited === true, edit.error)
 check('a save over a newer version is refused', edit.stale === 'refused')

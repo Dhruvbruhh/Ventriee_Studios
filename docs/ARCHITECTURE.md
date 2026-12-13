@@ -31,7 +31,8 @@ only read the snapshot, so what they show is the stored state, not a separate co
 
 ```
 brief -> clarify (only if something important is missing) -> research linked URLs
-      -> makePlan: Groq if its key is saved, else the planner's own engine, else a fixed planner
+      -> makePlan: Groq if its key is saved, then the planner's own engine,
+         then any free model, and only then a fixed plan
       -> breakCycles + orderTasks -> tasks table (dependsOn = the graph's edges)
       -> runQueue: promote tasks whose dependencies are done, run them up to the session limit
             each task: route a model -> build a context package -> run in its own Git worktree
@@ -45,6 +46,7 @@ brief -> clarify (only if something important is missing) -> research linked URL
 |---|---|---|
 | Graph | `orchestrator.persistPlan`, `queue.ts` | Circular waits are cut and logged. Tasks that can never start fail openly |
 | Parallel work | `runQueue`, `worktrees.ts` | Writers get a worktree each. Without one, overlapping writers wait for each other |
+| Same role, independent tasks | `freeColleague` | A second worker joins, up to the session limit. Colleagues share the role's budget |
 | Retry limits | `runQueue`, `queue.failureSignature` | 3 tries. Two identical failures from one model stop the task early. Time, silence and budget limits per session |
 | Resume | `orchestrator.resumeRun` | Finished tasks stay finished; the rest runs without planning again |
 | Evidence | `checkEvidence`, `checkGate.ts` | A worker's "done" counts only if files changed and the project's checks pass |
@@ -54,9 +56,13 @@ brief -> clarify (only if something important is missing) -> research linked URL
 1. Leave out models that are not connected, cannot chat, or break the owner's rules:
    - `allowPaidModels` off (default): nothing billed by use. An unknown price counts as billed.
    - `allowTrainingModels` off (default): no free model that may learn from the code it is sent.
-2. Score the rest on capability, cost and speed for the task's role and difficulty, adjusted by how often each
+2. Score the rest on capability, cost and speed for the task's role and difficulty (for work that must deliver files,
+   coding skill counts far more than speed, and coding tools beat bare models), adjusted by how often each
    model passed this kind of task on this computer.
-3. Use the best; move down the list when one fails; after two failed checks go up one cost tier.
+3. Put free models first. The owner's Claude, Codex or Gemini plan comes after them, because it has a quota too.
+   For building, free coding tools go before bare API models, so Groq's free allowance is left for planning.
+   An OpenCode run with no chosen model gets a free one, not OpenCode's own default.
+4. Use the best; move down the list when one fails; after two failed checks go up one cost tier.
 
 A model the owner picks by hand is always used. Search, Git, tests, builds, scans and formatting never use a model.
 
@@ -70,6 +76,9 @@ whole conversation, so a task can move to another model without losing its place
 
 - API keys are encrypted with the operating system's keychain (`core/credentials.ts`) and never reach the window.
 - `core/redact.ts` removes known secrets from logs, stored output and messages.
+- Planning and review calls can only read: Codex `read-only`, OpenCode's `plan` agent, Claude Code without edit rights.
+- Every CLI tool gets `PWD` set to its own task folder. OpenCode trusts it over its real folder, so an inherited one
+  sent workers into the folder the app was started from.
 - Codex runs sandboxed to the project folder. Claude Code may edit files but not approve other actions. Other CLI
   tools follow their own permission settings.
 - A checkpoint is saved before each run, so a run can be undone. Deployments wait for approval.
@@ -84,7 +93,7 @@ each upgrade.
 
 | Tool | How it is used |
 |---|---|
-| OpenCode | `opencode run --model ...`, the task on stdin. Models come from `opencode models` |
+| OpenCode | `opencode run --model ...`, the task on stdin (a long task as an argument hangs it). `--agent plan` when it may only read. Models come from `opencode models` |
 | Claude Code | `claude -p --output-format json --permission-mode acceptEdits` for work |
 | Codex | `codex exec --json --sandbox workspace-write` for work, `read-only` otherwise |
 | Ollama, LM Studio | Found when running. Nothing local is bundled |
@@ -93,4 +102,5 @@ each upgrade.
 ## Checking it
 
 `npm run typecheck`, `npm test`, `npm run build`. `node scripts/checks/conductor-live.mjs` runs the real app with
-real free models: plan, parallel work, kill, restart, resume, then runs the delivered code.
+real free models: plan, parallel work, kill, restart, resume, then runs the delivered code and tries the terminal,
+file editing, Git and the test browser.

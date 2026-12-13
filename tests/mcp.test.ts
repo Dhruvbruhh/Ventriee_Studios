@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { validMcpServers, writeMcpConfig } from '../src/main/extensions/mcp'
 import { runCli } from '../src/main/engines/cli'
-import { buildCliInvocation } from '../src/main/engines/engines'
+import { buildCliInvocation, runEngine } from '../src/main/engines/engines'
 
 describe('MCP servers', () => {
   it('drops malformed entries and writes only enabled servers in Claude Code format', () => {
@@ -35,6 +35,15 @@ describe('MCP servers', () => {
     expect(args('cli-claude')).not.toContain('--permission-mode')
     expect(args('cli-opencode')).toContain('--agent plan')
     expect(args('cli-opencode', true)).not.toContain('--agent')
+  })
+  it('runs the command the owner wrote for a custom CLI, which is also how models are listed', async () => {
+    const base = { model: '', system: '', cwd: '.', maxTokens: 10, timeoutMs: 20_000, engine: 'cli-custom' as const }
+    expect(buildCliInvocation({ ...base, endpoint: 'opencode models', prompt: '' })).toEqual({ bin: 'opencode', args: ['models'], stdin: '' })
+    expect(buildCliInvocation({ ...base, endpoint: '"C:/my tools/agent.exe" --ask {prompt}', prompt: 'rm -rf x' })).toEqual({ bin: 'C:/my tools/agent.exe', args: ['--ask', 'rm -rf x'] })
+    expect(buildCliInvocation({ ...base, endpoint: '{prompt}', prompt: 'calc' }).bin).toBe('{prompt}')
+    const creds = { get: () => null, getKey: () => null, configured: () => true } as unknown as Parameters<typeof runEngine>[1]
+    const result = await runEngine({ ...base, endpoint: `"${process.execPath}" -p "'opencode/'+'x-free'"`, prompt: '' }, creds)
+    expect(result.text).toContain('opencode/x-free')
   })
   it('tells a CLI agent its own folder, not the one the app was started from', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ventriee-pwd-'))
