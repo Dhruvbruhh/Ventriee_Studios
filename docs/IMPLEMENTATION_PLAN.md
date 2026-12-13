@@ -26,6 +26,7 @@ Order of work for the conductor, with state. Evidence for finished items is in
 - [x] Work outside the picked team left out
 - [x] Warning while typing when an agent changed the same file
 - [x] Freebuff from the command palette
+- [x] OpenCode: models listed, Stop works, right folder, planning only reads
 - [x] Live end-to-end check with free models (`scripts/checks/conductor-live.mjs`)
 
 ## Next, most useful first

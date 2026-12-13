@@ -38,6 +38,8 @@ The product is much further along than a code editor with a chat box. These part
 - `docs/ARCHITECTURE.md` named files and folders that no longer exist. Rewritten.
 - Code search matches words, not meaning. Fine for the projects tried; no embeddings were added.
 
+Running the real app later showed worse faults than reading it did: see the first table in the final report.
+
 ## OpenCode, Freebuff and local models
 
 | | State |

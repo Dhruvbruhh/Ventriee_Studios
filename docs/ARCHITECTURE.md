@@ -93,7 +93,7 @@ each upgrade.
 
 | Tool | How it is used |
 |---|---|
-| OpenCode | `opencode run --model ...`, the task on stdin (a long task as an argument hangs it). `--agent plan` when it may only read. Models come from `opencode models` |
+| OpenCode | `opencode run --model ...`, the task on stdin (a long task as an argument hangs it). `--agent plan` when it may only read. `--standalone`, where supported, so that Stop stops it. Models come from `opencode models` |
 | Claude Code | `claude -p --output-format json --permission-mode acceptEdits` for work |
 | Codex | `codex exec --json --sandbox workspace-write` for work, `read-only` otherwise |
 | Ollama, LM Studio | Found when running. Nothing local is bundled |
