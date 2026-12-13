@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CodeGraph, codeMapBlock } from '../src/main/codegraph'
+import { CodeGraph, codeMapBlock } from '../src/main/knowledge/codegraph'
 
 const SAMPLE = `Graph: graphify-out/graph.json (654 nodes) | Traversal: BFS depth=2
 [i] Complete answer over budget: tip text

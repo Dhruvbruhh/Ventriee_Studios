@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runA11yAudit, type A11yBrowser } from '../src/main/a11yAudit'
+import { runA11yAudit, type A11yBrowser } from '../src/main/checks/a11yAudit'
 
 /** Fake of BrowserAutomation: navigation through run(), page JSON through evaluate(). */
 function fakeBrowser(snapshot: unknown, nav = { ok: true, results: [{ line: 2, action: 'wait', ok: true, output: 'Waited', ms: 1 }] }): A11yBrowser & { scripts: string[] } {

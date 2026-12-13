@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { github } from '../src/main/github'
+import { github } from '../src/main/editor/github'
 
 describe('GitHub actions', () => {
   it('refuses bad numbers and empty bodies before running gh', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectorEnv } from '../src/main/engines'
+import { connectorEnv } from '../src/main/engines/engines'
 
 describe('connectorEnv', () => {
   it('maps saved keys to the variables their SDKs read and skips empty ones', () => {

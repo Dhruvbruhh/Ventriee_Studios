@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { eslintFile, prettierFormat, projectBin } from '../src/main/projecttools'
+import { eslintFile, prettierFormat, projectBin } from '../src/main/editor/projecttools'
 
 const project = () => mkdtempSync(join(tmpdir(), 'ventriee-tools-'))
 const fakePackage = (root: string, name: string, script: string) => {

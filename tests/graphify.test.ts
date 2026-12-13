@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { GraphifyService } from '../src/main/graphify'
+import { GraphifyService } from '../src/main/knowledge/graphify'
 
 describe('graphify', () => {
   it('reports an existing graph and its node count', async () => {

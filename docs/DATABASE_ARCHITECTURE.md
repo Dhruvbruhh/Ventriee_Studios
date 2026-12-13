@@ -1,14 +1,14 @@
 # Cloud database architecture
 
 The desktop IDE is local-first: every project, agent run and memory doc lives in
-the per-profile SQLite database (`src/main/store.ts`). This document describes a
+the per-profile SQLite database (`src/main/core/store.ts`). This document describes a
 **separate, additive** cloud layer that lets one identity work across the desktop
 IDE, a web dashboard, a mobile app and remote control — the foundation for
 workstreams W4–W6.
 
 It does not replace the local database. It is the shared, multi-tenant data model
 that those clients read and write through Supabase, using the same Supabase
-identity the desktop app already signs in with (`src/main/auth.ts`).
+identity the desktop app already signs in with (`src/main/cloud/auth.ts`).
 
 Source of truth: the ordered files in [`supabase/migrations/`](../supabase/migrations/):
 `0001_multitenant_foundation.sql` (tenancy, RLS), `0002_remote_control.sql`

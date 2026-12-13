@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { SkillService } from '../src/main/skills'
-import { PluginService } from '../src/main/plugins'
-import { compareVersions, readManifest } from '../src/main/pluginManifest'
+import { Store } from '../src/main/core/store'
+import { SkillService } from '../src/main/extensions/skills'
+import { PluginService } from '../src/main/extensions/plugins'
+import { compareVersions, readManifest } from '../src/main/extensions/pluginManifest'
 
 function makePlugin(manifest: object, files: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'vs-plugin-'))

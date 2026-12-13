@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
+import { Store } from '../src/main/core/store'
 import type { Task } from '../src/shared/types'
 
 const task = (id: string, projectId: string): Task => ({

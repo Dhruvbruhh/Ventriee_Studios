@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createThenPoll, VIDEO_TIMING, type PollTiming, type PollState } from '../src/main/mediaPoll'
+import { createThenPoll, VIDEO_TIMING, type PollTiming, type PollState } from '../src/main/engines/mediaPoll'
 
 const timing: PollTiming = { initialWaitMs: 1000, intervalMs: 500, maxIntervalMs: 4000, timeoutMs: 10_000 }
 

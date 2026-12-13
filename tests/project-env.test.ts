@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
+import { Store } from '../src/main/core/store'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

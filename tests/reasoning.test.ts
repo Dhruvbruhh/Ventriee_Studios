@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { runEngine } from '../src/main/engines'
-import type { Credentials } from '../src/main/credentials'
+import { runEngine } from '../src/main/engines/engines'
+import type { Credentials } from '../src/main/core/credentials'
 
 /**
  * Captures the JSON body the studio actually sends. reasoning_effort is easy to

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/planner'
+import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -201,7 +201,7 @@ describe('applyHeuristicRoles', () => {
 
 describe('role fallback with a small team', () => {
   it('never hands an unknown role to the planner itself', async () => {
-    const { normalizeRole } = await import('../src/main/planner')
+    const { normalizeRole } = await import('../src/main/orchestration/planner')
     expect(normalizeRole('frontend', ['orchestrator', 'assistant'])).toBe('assistant')
     expect(normalizeRole('qa engineer', ['orchestrator', 'assistant'])).toBe('assistant')
   })

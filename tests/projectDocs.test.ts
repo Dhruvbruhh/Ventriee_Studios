@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SECTIONS } from '../src/main/brief'
-import { PROJECT_DOCS, projectDocFiles, writeProjectDocs } from '../src/main/projectDocs'
+import { SECTIONS } from '../src/main/orchestration/brief'
+import { PROJECT_DOCS, projectDocFiles, writeProjectDocs } from '../src/main/orchestration/projectDocs'
 
 const full = SECTIONS.map((s) => `## ${s}\n\n${s} details for the hotel site.`).join('\n\n')
 

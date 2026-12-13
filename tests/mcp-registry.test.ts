@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { installServer, parseRegistry, serverName } from '../src/main/mcpRegistry'
-import { inspectMcp } from '../src/main/mcpInspect'
-import { validMcpServers, writeMcpConfig } from '../src/main/mcp'
+import { installServer, parseRegistry, serverName } from '../src/main/extensions/mcpRegistry'
+import { inspectMcp } from '../src/main/extensions/mcpInspect'
+import { validMcpServers, writeMcpConfig } from '../src/main/extensions/mcp'
 
 const SAMPLE = {
   servers: [

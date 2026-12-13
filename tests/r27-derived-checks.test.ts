@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { detectChecks, runChecks } from '../src/main/checkGate'
+import { detectChecks, runChecks } from '../src/main/checks/checkGate'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ventriee-derived-'))
 /** Only these executables exist, as far as the derivation is concerned. */

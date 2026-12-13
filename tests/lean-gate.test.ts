@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { git } from './fixtures/git'
-import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/leanGate'
+import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/checks/leanGate'
 
 const file = (path: string, lines: string[], from = 1): LeanFile => ({
   path,

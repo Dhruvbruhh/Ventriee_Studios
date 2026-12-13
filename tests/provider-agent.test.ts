@@ -9,9 +9,9 @@ vi.mock('electron', () => ({ safeStorage: storage }))
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Store } from '../src/main/store'
-import { Credentials } from '../src/main/credentials'
-import { resolveKey } from '../src/main/engines'
+import { Store } from '../src/main/core/store'
+import { Credentials } from '../src/main/core/credentials'
+import { resolveKey } from '../src/main/engines/engines'
 import type { Agent } from '../src/shared/types'
 
 beforeEach(() => storage.isEncryptionAvailable.mockReturnValue(true))

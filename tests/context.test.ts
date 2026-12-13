@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONTEXT_BUDGET, compileContext, contextLine } from '../src/main/context'
-import { estimateTokens } from '../src/main/promptImprove'
+import { DEFAULT_CONTEXT_BUDGET, compileContext, contextLine } from '../src/main/orchestration/context'
+import { estimateTokens } from '../src/main/orchestration/promptImprove'
 import type { MemoryDoc } from '../src/shared/types'
 
 function doc(path: string, body: string, extra: Partial<MemoryDoc> = {}): MemoryDoc {

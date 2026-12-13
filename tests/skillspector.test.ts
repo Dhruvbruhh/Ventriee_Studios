@@ -2,8 +2,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { findExecutable } from '../src/main/lsp'
-import { fromSkillSpector, mergeReports, runSkillSpector, scanSkill, skillSignature } from '../src/main/skillsec'
+import { findExecutable } from '../src/main/editor/lsp'
+import { fromSkillSpector, mergeReports, runSkillSpector, scanSkill, skillSignature } from '../src/main/extensions/skillsec'
 
 // Trimmed from a real `skillspector scan --no-llm --format json` run (v2.12.0).
 const REAL = JSON.stringify({

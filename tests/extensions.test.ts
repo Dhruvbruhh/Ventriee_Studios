@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { ExtensionService, supportOf, unpackVsix } from '../src/main/extensions'
+import { ExtensionService, supportOf, unpackVsix } from '../src/main/extensions/extensions'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ventriee-ext-'))
 

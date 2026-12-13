@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanOutput, squeezeOutput } from '../src/main/squeeze'
+import { cleanOutput, squeezeOutput } from '../src/main/orchestration/squeeze'
 
 describe('squeezeOutput', () => {
   it('strips colour codes and progress redraws, collapses repeats', () => {

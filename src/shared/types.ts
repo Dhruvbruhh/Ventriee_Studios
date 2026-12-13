@@ -897,4 +897,4 @@ export interface IndexSyncResult {
   total: number
 }
 
-/** A worker's bounded context package lives in src/main/context.ts (ContextPackage). */
+/** A worker's bounded context package lives in src/main/orchestration/context.ts (ContextPackage). */

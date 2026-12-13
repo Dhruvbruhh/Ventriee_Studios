@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
  * form is a real grid so the numeric fields stop squeezing on a narrow modal.
  *
  * These assert the source contract, not a screenshot. The live screenshot check is in
- * scripts/r30-check.mjs and needs a signed-in Supabase session (owner-gated).
+ * scripts/checks/r30-check.mjs and needs a signed-in Supabase session (owner-gated).
  */
 
 const read = (path: string) => readFileSync(path, 'utf8')

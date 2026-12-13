@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRateLimiter } from '../src/main/webhookRateLimit'
+import { createRateLimiter } from '../src/main/cloud/webhookRateLimit'
 
 describe('webhook rate limiter', () => {
   it('allows up to the limit within the window', () => {

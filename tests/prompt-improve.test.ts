@@ -6,7 +6,7 @@ import {
   improveRequirement,
   lostObligations,
   trimToBudget
-} from '../src/main/promptImprove'
+} from '../src/main/orchestration/promptImprove'
 
 const DESCRIPTION = `Build the booking page.
 

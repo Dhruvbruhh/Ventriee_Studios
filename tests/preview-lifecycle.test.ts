@@ -13,7 +13,7 @@ vi.mock('node:child_process', () => ({ spawn: vi.fn(() => {
   children.push(child)
   return child
 }) }))
-import { PreviewService } from '../src/main/preview'
+import { PreviewService } from '../src/main/preview/preview'
 
 let root: string
 let service: PreviewService

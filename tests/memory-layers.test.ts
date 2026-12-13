@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { MIN_OUTCOME_SAMPLES, routeModel } from '../src/main/routing'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { MIN_OUTCOME_SAMPLES, routeModel } from '../src/main/orchestration/routing'
 import type { ModelOption, ModelOutcomeStat, Task } from '../src/shared/types'
 
 function setup() {

@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { scanSkill, severityOf } from '../src/main/skillsec'
+import { scanSkill, severityOf } from '../src/main/extensions/skillsec'
 
 function makeSkill(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'ventriee-skillsec-'))

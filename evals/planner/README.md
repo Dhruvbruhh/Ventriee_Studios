@@ -9,5 +9,5 @@ brief (1-3 tasks for a small edit, review and QA for a big build).
 2. `npm run eval:planner`
 3. `npx promptfoo@latest view` opens the results table.
 
-`render.ts` builds `tests.json` from `planningPromptText` in `src/main/planner.ts`,
+`render.ts` builds `tests.json` from `planningPromptText` in `src/main/orchestration/planner.ts`,
 so the eval always tests the prompt the studio sends. Add briefs to `BRIEFS` there.

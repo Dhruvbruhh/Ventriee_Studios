@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SECTIONS, ensureSections, scopeToRole, DELIVERABLE_BY_ROLE } from '../src/main/brief'
+import { SECTIONS, ensureSections, scopeToRole, DELIVERABLE_BY_ROLE } from '../src/main/orchestration/brief'
 import { SQUAD } from './fixtures/squad'
 
 const headings = (body: string) => [...body.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1].trim())

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { mentionedSessions } from '../src/main/planning'
+import { Store } from '../src/main/core/store'
+import { mentionedSessions } from '../src/main/orchestration/planning'
 
 describe('planning sessions', () => {
   it('keeps each session\'s messages apart and tracks the active one', () => {

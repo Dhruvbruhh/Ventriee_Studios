@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { deliverFiles } from '../src/main/deliver'
+import { deliverFiles } from '../src/main/orchestration/deliver'
 
 const roots: string[] = []
 function workspace() {

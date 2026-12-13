@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join, resolve, sep } from 'node:path'
-import { isInside } from '../src/main/paths'
+import { isInside } from '../src/main/core/paths'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 

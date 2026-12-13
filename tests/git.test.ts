@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { GitService, MAX_LISTED_CHANGES } from '../src/main/git'
+import { GitService, MAX_LISTED_CHANGES } from '../src/main/editor/git'
 let root: string
 const git = new GitService()
 const command = (...args: string[]) => execFileSync('git', args, { cwd: root, windowsHide: true, stdio: 'pipe' }).toString()

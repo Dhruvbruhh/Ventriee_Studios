@@ -7,7 +7,7 @@ import { git } from './fixtures/git'
 
 /** A fake CLI worker: writes its file into its cwd, after waiting for a second worker to start. */
 const live = { now: 0, max: 0, files: {} as Record<string, string> }
-vi.mock('../src/main/engines', () => ({
+vi.mock('../src/main/engines/engines', () => ({
   isCliEngine: () => true,
   modelFor: () => 'test-model',
   connectorEnv: () => ({}),
@@ -23,11 +23,11 @@ vi.mock('../src/main/engines', () => ({
     return { ok: true, text: `Wrote ${live.files[title]} for ${title}, verified it by reading it back.`, inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
   }
 }))
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
-import { WorktreeService } from '../src/main/worktrees'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
+import { WorktreeService } from '../src/main/orchestration/worktrees'
 import type { Agent, Job, Task } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
 

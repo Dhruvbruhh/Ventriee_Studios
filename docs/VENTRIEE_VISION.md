@@ -1,7 +1,7 @@
 # Ventriee Vision
 
 The product this repository is actually building, distilled from
-`docs/VENTRIEE_MASTER_PROMPT.md` and kept honest about the distance between the two.
+`docs/archive/VENTRIEE_MASTER_PROMPT.md` and kept honest about the distance between the two.
 
 ## One sentence
 
@@ -78,7 +78,7 @@ place the owner will look.
 ## The direction from here
 
 Ranked by what the promises above still lack (detail in
-`docs/IMPLEMENTATION_ROADMAP.md`):
+`docs/archive/IMPLEMENTATION_ROADMAP.md`):
 
 1. Creative media production with provider adapters, so a site can carry real imagery
    and video when the owner connects a provider.

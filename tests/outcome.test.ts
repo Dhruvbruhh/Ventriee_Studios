@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeReport } from '../src/main/outcome'
+import { outcomeReport } from '../src/main/orchestration/outcome'
 
 const t = (title: string, status = 'done') => ({ title, status })
 

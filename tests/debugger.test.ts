@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DebugSession } from '../src/main/debugger'
+import { DebugSession } from '../src/main/editor/debugger'
 import type { DebugEvent } from '../src/shared/workspace'
 
 describe('Node.js debugger', { timeout: 30_000 }, () => {

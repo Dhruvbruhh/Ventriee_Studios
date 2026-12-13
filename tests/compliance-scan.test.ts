@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { scanComplianceProject } from '../src/main/complianceScan'
+import { scanComplianceProject } from '../src/main/checks/complianceScan'
 
 const root = mkdtempSync(join(tmpdir(), 'ventriee-compliance-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

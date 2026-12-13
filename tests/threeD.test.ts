@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { canvasReport, humanBytes, isModelPath, threeDGuidance, wants3D } from '../src/shared/threeD'
-import { checkCanvas, findModels } from '../src/main/threeD'
+import { checkCanvas, findModels } from '../src/main/checks/threeD'
 
 const root = mkdtempSync(join(tmpdir(), 'ventriee-3d-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

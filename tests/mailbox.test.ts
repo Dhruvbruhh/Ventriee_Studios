@@ -2,7 +2,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Mailbox, parseMessageBlocks } from '../src/main/mailbox'
+import { Mailbox, parseMessageBlocks } from '../src/main/orchestration/mailbox'
 
 describe('worker mailbox', () => {
   it('mirrors lines a running teammate appends, once, and not the studio\'s own deliveries', () => {

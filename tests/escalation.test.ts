@@ -7,7 +7,7 @@ import {
   routeModels,
   type RouteInput
 } from '../src/shared/routing'
-import { parseVerdict } from '../src/main/review'
+import { parseVerdict } from '../src/main/orchestration/review'
 import type { ModelOption } from '../src/shared/types'
 
 /** Four models, one per cost tier, so the ladder has a rung to climb to. */

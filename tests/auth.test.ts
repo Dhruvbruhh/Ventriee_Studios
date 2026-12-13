@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { StudioAuth } from '../src/main/auth'
+import { StudioAuth } from '../src/main/cloud/auth'
 import { cleanSupabaseUrl, isPublicSupabaseKey, originOf, RENDERER_ORIGIN, studioCsp } from '../src/shared/auth-config'
 const url = 'https://test-project.supabase.co'
 const user = { id: 'user-uuid', email: 'test@example.com' }
@@ -137,7 +137,7 @@ describe('public desktop configuration', () => {
 })
 describe('password reset', () => {
   it('reads a code or the token from a pasted reset link', async () => {
-    const { recoveryBody } = await import('../src/main/auth')
+    const { recoveryBody } = await import('../src/main/cloud/auth')
     expect(recoveryBody('123456', 'a@b.co')).toEqual({ type: 'recovery', email: 'a@b.co', token: '123456' })
     expect(recoveryBody(`${url}/auth/v1/verify?token=abc123&type=recovery&redirect_to=http://localhost:3000`, '')).toEqual({ type: 'recovery', token_hash: 'abc123' })
     expect(() => recoveryBody(`${url}/auth/v1/verify?type=recovery`, '')).toThrow('no reset token')

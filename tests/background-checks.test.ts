@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runBackgroundChecks } from '../src/main/backgroundChecks'
+import { runBackgroundChecks } from '../src/main/checks/backgroundChecks'
 import type { SecurityReport } from '../src/shared/security'
 import type { ComplianceReport } from '../src/shared/compliance'
 import type { A11yReport } from '../src/shared/a11y'

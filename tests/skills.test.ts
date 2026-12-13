@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseSkill } from '../src/main/skills'
+import { parseSkill } from '../src/main/extensions/skills'
 
 const roots: string[] = []
 afterEach(() => {

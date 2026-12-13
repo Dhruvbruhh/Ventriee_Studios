@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { httpError } from '../src/main/engines'
+import { httpError } from '../src/main/engines/engines'
 
 describe('httpError', () => {
   it('turns a rejected key into an actionable message with the provider text', () => {

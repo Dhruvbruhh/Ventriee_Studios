@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchSkills, skillBlocked, skillScore, MAX_TASK_SKILLS } from '../src/main/skillMatch'
+import { matchSkills, skillBlocked, skillScore, MAX_TASK_SKILLS } from '../src/main/extensions/skillMatch'
 import type { SkillRecord } from '../src/shared/types'
 
 const skill = (id: string, description: string, extra: Partial<SkillRecord> = {}): SkillRecord => ({

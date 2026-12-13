@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { mediaWriter, runMediaJob, type MediaDeps } from '../src/main/media'
+import { mediaWriter, runMediaJob, type MediaDeps } from '../src/main/engines/media'
 import { mediaProviders } from '../src/shared/media'
 import type { MediaJobRequest } from '../src/shared/media'
 
