@@ -868,11 +868,11 @@ function ModelProfiles() {
   const chain = useMemo<[RouteChoice[], string | null]>(() => {
     // With only tiny models available the router refuses to pick; show why.
     try {
-      return [routeModels({ role, models, costPreference: settings.costPreference, difficulty, profiles: settings.modelProfiles, outcomes: snapshot.modelOutcomes }), null]
+      return [routeModels({ role, models, costPreference: settings.costPreference, freeOnly: !settings.allowPaidModels, privateOnly: !settings.allowTrainingModels, difficulty, profiles: settings.modelProfiles, outcomes: snapshot.modelOutcomes }), null]
     } catch (err) {
       return [[], err instanceof Error ? err.message : 'Routing unavailable']
     }
-  }, [models, settings.costPreference, settings.modelProfiles, difficulty, role, snapshot.modelOutcomes])
+  }, [models, settings.costPreference, settings.allowPaidModels, settings.allowTrainingModels, settings.modelProfiles, difficulty, role, snapshot.modelOutcomes])
 
   if (!models.length) return <div className="kv-row-sub">No models discovered yet. Add an engine, then reopen Settings.</div>
   if (!selected || !profile) return null
@@ -1003,6 +1003,20 @@ function RunPolicy() {
           <option value="balanced">Balanced</option>
           <option value="quality">Best quality</option>
         </select>
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Allow paid models</div>
+          <div className="kv-row-sub">Off: automatic routing and fallbacks use only free models and your own Claude, Codex or Gemini plan. A model you pick yourself always runs.</div>
+        </div>
+        <Switch on={settings.allowPaidModels} onClick={() => void update({ allowPaidModels: !settings.allowPaidModels })} label="Allow paid models" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Allow free models that may learn from your code</div>
+          <div className="kv-row-sub">Some free OpenCode models are free because the provider keeps what you send. Keep this off for client work.</div>
+        </div>
+        <Switch on={settings.allowTrainingModels} onClick={() => void update({ allowTrainingModels: !settings.allowTrainingModels })} label="Allow models that may train on your code" />
       </div>
       <ModelProfiles />
 

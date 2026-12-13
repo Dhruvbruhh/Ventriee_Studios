@@ -142,6 +142,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const [run, setRun] = useState<{ label: string; command: string; key: number } | null>(null)
   /** A Jupyter notebook opens in the notebook view instead of as JSON. */
   const notebookTab = active?.toLowerCase().endsWith('.ipynb') ? tabs.current.get(active) ?? null : null
+  // Freebuff only runs interactively (no prompt flag, no API), so the hand-over is a copied task to paste.
+  const openFreebuff = async () => {
+    const task = useStore.getState().snapshot?.tasks.find((t) => ['ready', 'rework', 'failed', 'todo'].includes(t.status))
+    if (task) await guard(() => navigator.clipboard.writeText(`${task.title}\n\n${task.description}\n\nDone when: ${task.acceptance}`), 'Task copied. Paste it into Freebuff.')
+    runInPanel('Freebuff', 'freebuff')
+  }
   const runInPanel = (label: string, command: string) => { setRun({ label, command, key: Date.now() }); setPanel('run') }
   /** The panel remembers its last tab, so Ctrl+J reopens the panel where it was (V12). */
   const lastPanel = useRef<'problems' | 'output' | 'debug' | 'terminal'>('problems')
@@ -651,9 +657,12 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     const timer = setInterval(() => {
       setRevision((value) => value + 1)
       const tab = selected.current ? tabs.current.get(selected.current) : null
-      if (tab && tab.saved === tab.model.getValue() && !saving.current) {
+      if (tab && !tab.readOnly && !saving.current) {
         void window.ventriee.filesRead(project.id, tab.file.path).then((file) => {
-          if (mounted.current && !tab.model.isDisposed() && tab.saved === tab.model.getValue() && tab.file.version !== file.version) {
+          if (!mounted.current || saving.current || tab.model.isDisposed() || tab.file.version === file.version) return
+          // An agent changed the file under unsaved edits: say so now, not at the next save.
+          if (tab.saved !== tab.model.getValue()) setConflict(tab.file.path)
+          else {
             tab.file = file; tab.model.setValue(file.text); tab.saved = tab.model.getValue(); changed()
           }
         }).catch(() => {})
@@ -975,6 +984,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'File: Close editor', keys: scKeys('closeTab'), run: () => { if (active) close(active) }, disabled: !active },
     { label: 'File: New file', run: () => { setNewPath(''); setCreate('file') } },
     { label: 'File: New folder', run: () => { setNewPath(''); setCreate('folder') } },
+    { label: 'Freebuff: Open here, with the next unfinished task copied', run: () => void openFreebuff() },
     { label: 'Go to file', keys: 'Ctrl+P', run: () => setQuick(true) },
     { label: 'Search: Find in files', keys: 'Ctrl+Shift+F', run: () => setSidebar('search') },
     { label: 'View: Explorer', keys: scKeys('explorer'), run: () => setSidebar('files') },

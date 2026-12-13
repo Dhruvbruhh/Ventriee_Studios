@@ -87,6 +87,32 @@ export function effectiveProfile(option: ModelOption, overrides?: Record<string,
   return patch ? { ...base, ...patch } : base
 }
 
+/**
+ * Who pays for a call: nobody (free tier or this computer), a plan the owner already has
+ * (Claude, Codex and Gemini sign-ins), or by use. A price nobody reported counts as by use,
+ * so an unknown never turns into a surprise bill.
+ */
+export function billing(option: ModelOption, overrides?: RouteInput['profiles']): 'free' | 'plan' | 'metered' {
+  if (option.free === true || LOCAL.has(option.provider) || overrides?.[`${option.provider}::${option.model}`]?.costTier === 'free') return 'free'
+  return PLAN.has(option.provider) ? 'plan' : 'metered'
+}
+const LOCAL = new Set(['cli-ollama', 'api-ollama', 'api-lmstudio'])
+const PLAN = new Set(['cli-claude', 'cli-codex', 'cli-gemini', 'cli-custom'])
+
+/**
+ * Free OpenCode models whose provider does not train on what it is sent, per
+ * https://opencode.ai/docs/zen (read 2026-12-13). The free list changes often, so a name
+ * missing here counts as training until someone has checked it.
+ */
+const PRIVATE_FREE = /^opencode\/(muse-ember|deepseek|hy4|mimo|subq)/i
+/** True when the provider may keep and learn from the prompts and code this model is sent. */
+export function mayTrain(option: ModelOption): boolean {
+  return option.provider === 'cli-opencode' && option.free === true && !PRIVATE_FREE.test(option.model)
+}
+
+/** Shown when the owner's cost and privacy rules leave no model for a task. */
+export const NO_ALLOWED_MODEL_ERROR = 'No free model is available for this task, and paid models are off. Connect a free one (Groq key, or OpenCode), or turn on "Allow paid models" in Settings, Workers.'
+
 export interface RouteChoice {
   option: ModelOption
   reason: string
@@ -103,6 +129,10 @@ export interface RouteInput {
   difficulty?: Difficulty | null
   /** Owner overrides for capability profiles, keyed by `${provider}::${model}`. */
   profiles?: Record<string, Partial<ModelProfile>>
+  /** Leave out models billed by use. */
+  freeOnly?: boolean
+  /** Leave out free models that may learn from the code they are sent. */
+  privateOnly?: boolean
   /** Measured outcomes of finished tasks, per model × role × difficulty. */
   outcomes?: ModelOutcomeStat[]
 }
@@ -155,9 +185,14 @@ function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wan
  */
 export function routeModels(input: RouteInput): RouteChoice[] {
   const hard = input.difficulty === 'high' || CODE_ROLES.has(input.role)
-  const candidates = input.models
+  const usable = input.models
     .filter((m) => m.configured && (m.model.trim() || m.provider.startsWith('cli-')))
     .filter((m) => !NON_CHAT.test(m.model))
+  const allowed = usable
+    .filter((m) => !input.freeOnly || billing(m, input.profiles) !== 'metered')
+    .filter((m) => !input.privateOnly || !mayTrain(m))
+  if (usable.length && !allowed.length) throw new Error(NO_ALLOWED_MODEL_ERROR)
+  const candidates = allowed
     .map((m) => ({ option: m, profile: effectiveProfile(m, input.profiles) }))
     .filter((c) => c.profile.availability !== 'unavailable')
   const wantsStrength = input.difficulty === 'high' || (!input.difficulty && DEEP_ROLES.has(input.role))

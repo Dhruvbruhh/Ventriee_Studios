@@ -495,18 +495,20 @@ export function normalizeRole(raw: string, valid: string[]): string {
  */
 export function applyHeuristicRoles(plan: Plan, validRoles: string[]): Plan {
   const roleOf = (role: string) => role === 'aeo' && !validRoles.includes('aeo') ? 'seo' : role
-  const dropped = new Map(plan.tasks
-    .filter((t) => ['security', 'seo', 'aeo'].includes(t.role) && !validRoles.includes(roleOf(t.role)))
-    .map((t) => [t.key, t.dependsOnKeys]))
+  const kept = { ...plan, tasks: [...plan.tasks] }
+  dropTasks(kept, plan.tasks.filter((t) => ['security', 'seo', 'aeo'].includes(t.role) && !validRoles.includes(roleOf(t.role))))
+  return { ...kept, tasks: kept.tasks.map((t) => ({ ...t, role: normalizeRole(roleOf(t.role), validRoles) })) }
+}
+
+/** Take tasks out of a plan. Whatever waited for one now waits for what that one was waiting for. */
+export function dropTasks(plan: Plan, out: PlannedTask[]) {
+  const dropped = new Map(out.map((t) => [t.key, t.dependsOnKeys]))
   const live = (keys: string[], seen = new Set<string>()): string[] => [...new Set(keys.flatMap((k) => {
     if (!dropped.has(k)) return [k]
     if (seen.has(k)) return []
     return live(dropped.get(k)!, new Set(seen).add(k))
   }))]
-  const tasks = plan.tasks
-    .filter((t) => !dropped.has(t.key))
-    .map((t) => ({ ...t, role: normalizeRole(roleOf(t.role), validRoles), dependsOnKeys: live(t.dependsOnKeys) }))
-  return { ...plan, tasks }
+  plan.tasks = plan.tasks.filter((t) => !dropped.has(t.key)).map((t) => ({ ...t, dependsOnKeys: live(t.dependsOnKeys) }))
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
