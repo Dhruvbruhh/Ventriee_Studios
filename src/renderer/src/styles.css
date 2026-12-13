@@ -483,10 +483,8 @@
     background: var(--bg-deep);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.02), 0 24px 60px -40px #000;
   }
-  .office-canvas { position: absolute; inset: 0; }
-  .office-canvas canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
   .office-legend {
-    position: absolute; left: 12px; bottom: 10px;
+    position: absolute; right: 12px; bottom: 10px;
     display: flex; gap: 12px; align-items: center;
     padding: 5px 10px; border-radius: 99px;
     background: color-mix(in srgb, var(--bg-deep) 72%, transparent);
@@ -2360,8 +2358,12 @@ body { background: var(--bg-layer); }
 .team-pack { display: grid; gap: 6px; margin-bottom: var(--s-4); }
 .team-pack .input { flex: 1; }
 
-.avatar.avatar-face { padding: 0; overflow: visible; background: none; }
-.avatar.avatar-face img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.avatar.avatar-face { width: 46px; height: 46px; margin-block: -4px; border: 0; background: none; }
+.avatar.avatar-face.tiny { width: 34px; height: 34px; }
+.avatar.avatar-face img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dash-task-meta .avatar.avatar-face { width: 28px; height: 28px; }
+.roster-who .avatar.avatar-face, .agent-pick .avatar.avatar-face { width: 36px; height: 36px; }
+.drawer-id .avatar.avatar-face { width: 60px; height: 60px; }
 
 /* W30: drag-resizable panels. Unlayered so these beat the @layer component defaults. */
 .shell { position: relative; }

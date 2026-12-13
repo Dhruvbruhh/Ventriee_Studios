@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MOODS } from '../src/renderer/src/office/portraitArt'
+import { MOODS } from '../src/renderer/src/office/faces'
 
 describe('agent moods', () => {
   it('has the eight expressions of an anime expression sheet', () => {

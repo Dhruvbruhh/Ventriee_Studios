@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { IconGrid, IconList, IconPlus, IconSpark } from '../icons'
+import { AgentAvatar } from './AgentAvatar'
 import { OfficeFloor } from './OfficeFloor'
 import type { Agent } from '../../../shared/types'
 
@@ -120,10 +121,7 @@ export function Floor({ onNewProject }: { onNewProject: () => void }) {
                   role="row"
                 >
                   <span className="roster-who">
-                    <span className="avatar" style={{ ['--who' as string]: agent.color }}>
-                      {initials(agent.name)}
-                      <span className={`status-pip ${agent.status}`} />
-                    </span>
+                    <AgentAvatar agent={agent} pip />
                     {agent.name}
                     <span className="roster-role">{roleShort(agent.role)}</span>
                   </span>
@@ -138,10 +136,6 @@ export function Floor({ onNewProject }: { onNewProject: () => void }) {
       )}
     </>
   )
-}
-
-function initials(name: string) {
-  return name.slice(0, 2).toUpperCase()
 }
 
 function shortModel(agent: Agent) {

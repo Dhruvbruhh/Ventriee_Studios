@@ -60,8 +60,7 @@ console.log('hello.txt:', existsSync(join(workspace, 'hello.txt')))
 await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 700, deviceScaleFactor: 1, mobile: false })
 await sleep(2200)
 const narrow = await evaluate(`({
-  canvas: Boolean(document.querySelector('.office-stage canvas')),
-  canvasWidth: document.querySelector('.office-stage canvas')?.getBoundingClientRect().width ?? 0,
+  workers: document.querySelectorAll('.office-scene .worker').length,
   railVisible: getComputedStyle(document.querySelector('.rail')).display !== 'none',
   previewVisible: Boolean(document.querySelector('.preview'))
 })`)
@@ -74,4 +73,4 @@ console.log('console errors:', errors.length ? errors.slice(0, 5) : 'none')
 app.ws.close()
 killApp(child)
 await sleep(800)
-process.exit(sawWorking && existsSync(join(workspace, 'hello.txt')) && narrow.canvas && !errors.length ? 0 : 1)
+process.exit(sawWorking && existsSync(join(workspace, 'hello.txt')) && narrow.workers && !errors.length ? 0 : 1)

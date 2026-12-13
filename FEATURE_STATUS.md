@@ -77,7 +77,7 @@ Last updated: 2026-11-26
 | Agent task queue | ✅ | tasks table + orchestrator |
 | Task dependencies | ✅ | parentId on tasks |
 | Agent execution logs | ✅ | events + sessions tables |
-| Office floor visualization | ✅ | PixiJS OfficeFloor |
+| Office floor visualization | ✅ | OfficeFloor.tsx (SVG and CSS) |
 | Agent inspector | ✅ | Inspector.tsx |
 | Multi-agent orchestration | ✅ | orchestrator.ts pipeline |
 | Outcome report | ✅ | When a run finishes, the owner gets one dense message: the verdict (complete / failed with the unfinished task titles / paused), what was built (done task titles, capped), where to see it (the live preview URL when one is running, otherwise the project folder), and what was skipped (`src/main/outcome.ts`) |

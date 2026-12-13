@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { MOODS, type Mood } from './portraitArt'
 import type { Agent } from '../../../shared/types'
 
 // Face sheets come from installed packs (agent role → a 2×4 grid of the eight moods,
-// in MOODS order). Without one, agents keep their drawn pixel faces.
+// in MOODS order). Without one, agents keep their initials in lists and a drawn face in the office.
+
+export const MOODS = ['smile', 'angry', 'cry', 'blush', 'surprised', 'laugh', 'tired', 'wink'] as const
+export type Mood = (typeof MOODS)[number]
 
 let sheets: Promise<Map<string, HTMLImageElement>> | null = null
 
@@ -22,12 +24,14 @@ export function faceSheets(): Promise<Map<string, HTMLImageElement>> {
   return sheets
 }
 
-export function reloadFaces() { sheets = null; cells.clear() }
+const watchers = new Set<() => void>()
+
+export function reloadFaces() { sheets = null; cells.clear(); watchers.forEach((load) => load()) }
 
 const cells = new Map<string, HTMLCanvasElement>()
 
 /** The mood's cell from a sheet, cropped to a square head-and-shoulders at `size` px. */
-export function faceCell(sheet: HTMLImageElement, role: string, mood: Mood, size = 128): HTMLCanvasElement {
+export function faceCell(sheet: HTMLImageElement, role: string, mood: Mood, size = 192): HTMLCanvasElement {
   const key = `${role}:${mood}:${size}`
   const cached = cells.get(key)
   if (cached) return cached
@@ -49,11 +53,13 @@ export function useFace(role: string, mood: Mood): string | null {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    void faceSheets().then((map) => {
+    const load = () => void faceSheets().then((map) => {
       const sheet = map.get(role)
       if (alive) setUrl(sheet ? faceCell(sheet, role, mood).toDataURL() : null)
     })
-    return () => { alive = false }
+    load()
+    watchers.add(load)
+    return () => { alive = false; watchers.delete(load) }
   }, [role, mood])
   return url
 }

@@ -110,7 +110,7 @@ check('list view shows every worker', list.rows >= 15, `${list.rows} rows includ
 await screenshot('ui-list.png')
 await evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Office')?.click()`)
 await sleep(1500)
-check('office view returns', await evaluate(`Boolean(document.querySelector('.office-stage canvas'))`))
+check('office view returns', await evaluate(`Boolean(document.querySelector('.office-scene .worker'))`))
 
 // Worker inspector from the list, then its config tab
 await evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'List')?.click()`)

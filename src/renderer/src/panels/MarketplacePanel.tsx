@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../shell'
 import { guard, useStore } from '../store'
+import { reloadFaces } from '../office/faces'
 import AIConnect from '../components/kokonutui/ai-connect'
 import type { PluginAgentTemplate, PluginInfo, RegistryServer } from '../../../shared/types'
 
@@ -119,12 +120,12 @@ function Plugins() {
     if (!preview) return
     const info = await guard(() => window.ventriee.pluginInstall(preview.token), preview.installed ? `Updated ${preview.name} to ${preview.version}` : `Installed ${preview.name}`)
     setPreview(null)
-    if (info) await load()
+    if (info) { reloadFaces(); await load() }
   }
   const cancel = () => { if (preview) void window.ventriee.pluginDiscard(preview.token); setPreview(null) }
   const remove = async (p: PluginInfo) => {
     if (!window.confirm(`Remove ${p.name}? Its skills, MCP servers and workflows are removed too.`)) return
-    if ((await guard(() => window.ventriee.pluginRemove(p.id), `Removed ${p.name}`)) !== null) await load()
+    if ((await guard(() => window.ventriee.pluginRemove(p.id), `Removed ${p.name}`)) !== null) { reloadFaces(); await load() }
   }
   const addAgent = async (t: PluginAgentTemplate) => {
     const projectId = snapshot.activeProjectId

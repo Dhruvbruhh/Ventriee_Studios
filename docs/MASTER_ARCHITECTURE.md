@@ -7,7 +7,7 @@ part is conditional it says so.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ Renderer — React 19, Zustand, Monaco, xterm, Pixi office      │
+│ Renderer — React 19, Zustand, Monaco, xterm, office scene     │
 │ src/renderer/src   (no Node access, no secrets, no disk)       │
 └───────────────────────────┬──────────────────────────────────┘
                             │ contextBridge: window.ventriee
