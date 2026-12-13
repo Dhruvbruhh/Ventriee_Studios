@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { UpdateState } from '../shared/types'
 
 const { autoUpdater } = updaterPackage
-const SIX_HOURS = 6 * 60 * 60 * 1000
+const CHECK_EVERY = 30 * 60 * 1000
 
 /** The release page for a version, from the publish settings electron-builder packs next to the app. */
 function releaseUrl(version: string): string | undefined {
@@ -60,7 +60,7 @@ export class Updater {
     autoUpdater.on('error', (error) => this.set({ status: 'error', version: this.state.version, message: String(error?.message ?? error).split('\n')[0].slice(0, 200) }))
     this.set({ status: 'idle' })
     setTimeout(() => void this.check(), 10_000)
-    setInterval(() => void this.check(), SIX_HOURS).unref()
+    setInterval(() => void this.check(), CHECK_EVERY).unref()
   }
 
   async check() {

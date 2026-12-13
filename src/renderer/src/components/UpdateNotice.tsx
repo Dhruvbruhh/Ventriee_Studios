@@ -21,31 +21,24 @@ export const AUTO_SECONDS = 10
 /** A downloaded update installs on its own unless files are unsaved or the owner chose Later. */
 export const canAutoInstall = (state: UpdateState | null, dirty: boolean, later: boolean) => state?.status === 'ready' && !dirty && !later
 
-/** What the top bar icon says for each state. */
-export function updateLabel({ status, current, version, percent }: UpdateState): string {
-  if (status === 'ready') return `Restart to update to ${version}`
-  if (status === 'manual') return `Download version ${version}`
-  if (status === 'downloading') return `Downloading update ${version} (${percent ?? 0}%)`
-  if (status === 'checking') return 'Checking for updates'
-  if (status === 'error') return 'Could not check for updates. Try again'
-  return `Check for updates (version ${current})`
+/** What the top bar's update pill says, and its short text on hover; null while there is nothing to install. */
+export function updatePill({ status, version, percent, url }: UpdateState): { text: string; label: string } | null {
+  if (status === 'ready') return { text: 'Update', label: `Restart to update to ${version}` }
+  if (status === 'manual' && url) return { text: 'Update', label: `Download version ${version}` }
+  if (status === 'downloading') return { text: `${percent ?? 0}%`, label: `Downloading update ${version} (${percent ?? 0}%)` }
+  return null
 }
 
-/** The top bar's update icon: checks on click, fills while downloading, and restarts into a downloaded update. */
+/** A round arrow beside the window buttons while an update is waiting; it opens into a pill on hover or focus. */
 export function UpdateButton() {
   const state = useUpdateState()
-  if (!state || state.status === 'unsupported') return null
-  const { status } = state
-  const label = updateLabel(state)
-  const look = { className: `icon-btn update-btn is-${status}`, title: label, 'aria-label': label, style: { '--done': `${state.percent ?? 0}%` } as CSSProperties }
-  if (status === 'manual' && state.url) return <a {...look} href={state.url} target="_blank" rel="noreferrer"><IconUpdate /></a>
-  const click = async () => {
-    if (status === 'ready') { await installUpdate(); return }
-    const now = await guard(() => window.ventriee.updateCheck())
-    if (now?.status === 'current') useStore.getState().notify(`You have the latest version (${now.current}).`)
-    if (now?.status === 'error') useStore.getState().notify(`Could not check for updates: ${now.message ?? 'unknown error'}`, 'error')
-  }
-  return <button {...look} disabled={status === 'checking' || status === 'downloading'} onClick={() => void click()}><IconUpdate /></button>
+  const pill = state && updatePill(state)
+  if (!pill) return null
+  const look = { className: `update-btn is-${state.status}`, title: pill.label, 'aria-label': pill.label, style: { '--done': `${state.percent ?? 0}%` } as CSSProperties }
+  const inside = <><span>{pill.text}</span><IconUpdate weight="bold" /></>
+  return <div className="update-slot">{state.status === 'manual'
+    ? <a {...look} href={state.url} target="_blank" rel="noreferrer">{inside}</a>
+    : <button {...look} aria-disabled={state.status === 'downloading'} onClick={() => { if (state.status === 'ready') void installUpdate() }}>{inside}</button>}</div>
 }
 
 /** A small toast: download progress, then a countdown to restart into the new version. */

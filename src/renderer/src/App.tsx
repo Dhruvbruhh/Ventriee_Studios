@@ -211,10 +211,10 @@ export function App() {
         <div className="tb-spacer" />
         <UpdateNotice />
         <OrgPicker />
-        <UpdateButton />
         <button className={`icon-btn${showAdvisor ? ' active' : ''}`} onClick={() => setShowAdvisor((v) => !v)} title="Side chat" aria-label="Side chat">
           <IconSpark />
         </button>
+        <UpdateButton />
         {switcher ? <ProjectSwitcher onClose={() => setSwitcher(false)} onNewProject={() => { setSwitcher(false); setNewProject(true) }} /> : null}
       </header>
 
