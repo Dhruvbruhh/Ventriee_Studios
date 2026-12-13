@@ -113,6 +113,22 @@ describe('Groq conductor', () => {
     const contents = store.messages(project.id).map((m) => m.content).join(' ')
     expect(contents).not.toContain('gsk_abc')
   })
+
+  it('asks again with a shorter answer when the request is over the per-minute limit', async () => {
+    let n = 0
+    const calls = serve(() => (n++ ? ok() : new Response('{"error":{"message":"Request too large (TPM): Limit 8000, Requested 9500, please reduce"}}', { status: 413 })))
+    expect((await setup().make()).tasks).toHaveLength(3)
+    expect(calls.map((c) => c.model)).toEqual([GROQ_CONDUCTOR_MODEL, GROQ_CONDUCTOR_MODEL])
+    expect(calls.map((c) => JSON.parse(c.body).max_tokens)).toEqual([6000, 4400])
+    expect(JSON.parse(calls[0].body).reasoning_effort).toBe('low')
+  })
+
+  it('says so when the plan was cut off', async () => {
+    serve((url) => (url.includes('groq.com') ? new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: PLAN.slice(0, 200) }, finish_reason: 'length' }] })}\n\ndata: [DONE]\n\n`, { status: 200 }) : ok()))
+    const { store, project, make } = setup()
+    await make()
+    expect(store.messages(project.id).map((m) => m.content).join()).toContain('cut off')
+  })
 })
 
 it('work without a matching specialist goes to the general agent, not the frontend one', () => {

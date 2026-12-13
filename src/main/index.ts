@@ -24,7 +24,7 @@ import { foldClarifications } from './orchestration/clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
 import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
-import { isInside } from './core/paths'
+import { isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
 import { detectProviders, testEngine, defaultEndpoint, runEngine } from './engines/engines'
 import { IPC } from '../shared/ipc'
@@ -927,8 +927,20 @@ function registerIpc() {
   })
 
   handle(IPC.createProject, async (event, input: { name: string; path: string; description: string; template?: TemplateId; clientId?: string | null }) => {
-    const path = input.path.trim()
+    let path = input.path.trim()
     if (!path) throw new Error('A project workspace path is required')
+    if (isTooBroad(path, (['home', 'desktop', 'documents', 'downloads'] as const).map((name) => app.getPath(name)))) {
+      const own = join(path, input.name.trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/[. ]+$/, '').trim() || 'New project')
+      const options = {
+        type: 'warning' as const, buttons: ['Make a new folder', 'Use it anyway', 'Cancel'], defaultId: 0, cancelId: 2,
+        message: 'This folder holds your other files',
+        detail: `Agents can read and change everything in ${path}. Ventriee can make a folder just for this project instead:\n${own}`
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
+      if (response === 2) throw new Error('No project was made. Pick another folder to start.')
+      if (response === 0) path = own
+    }
     if (!existsSync(path)) mkdirSync(path, { recursive: true })
     const brief = applyTemplate(path, input.template ?? 'empty')
     const description = [input.description?.trim(), brief].filter(Boolean).join('\n\n')

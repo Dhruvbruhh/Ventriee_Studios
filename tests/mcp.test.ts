@@ -25,4 +25,12 @@ describe('MCP servers', () => {
     expect(buildCliInvocation({ ...base, engine: 'cli-claude' }).args).toContain('--mcp-config')
     expect(buildCliInvocation({ ...base, engine: 'cli-codex' }).args).not.toContain('--mcp-config')
   })
+  it('lets a CLI agent change files only when the run delivers work', () => {
+    const base = { model: '', endpoint: '', system: '', prompt: 'hi', cwd: '.', maxTokens: 10, timeoutMs: 10 }
+    const args = (engine: 'cli-codex' | 'cli-claude', writes?: boolean) => buildCliInvocation({ ...base, engine, writes }).args.join(' ')
+    expect(args('cli-codex', true)).toContain('--sandbox workspace-write')
+    expect(args('cli-codex')).toContain('--sandbox read-only')
+    expect(args('cli-claude', true)).toContain('--permission-mode acceptEdits')
+    expect(args('cli-claude')).not.toContain('--permission-mode')
+  })
 })

@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 
 import { basename, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../core/store'
+import { removeTree } from '../core/paths'
 import type { SkillService } from './skills'
 import type { McpServer, PluginInfo } from '../../shared/types'
 import { compareVersions, permissionsOf, readManifest, type PluginManifest } from './pluginManifest'
@@ -23,7 +24,10 @@ export class PluginService {
    * update can keep the owner's keys. Absent in tests → plaintext, as before.
    */
   constructor(private store: Store, private skills: SkillService, private userData: string, private appVersion: string,
-    private hooks?: { seal(servers: McpServer[]): McpServer[]; envOf(name: string): Record<string, string> | undefined }) {}
+    private hooks?: { seal(servers: McpServer[]): McpServer[]; envOf(name: string): Record<string, string> | undefined }) {
+    // left behind when an install was interrupted
+    try { removeTree(join(this.root, '.staging')) } catch { /* still in use: the next start tries again */ }
+  }
 
   private get root() { return join(this.userData, 'plugins') }
   private get skillsRoot() { return join(this.userData, 'skills') }
@@ -51,7 +55,7 @@ export class PluginService {
       this.staged.set(token, { dir, source })
       return { token, id: manifest.id, name: manifest.name, version: manifest.version, description: manifest.description, installed: this.list().find((p) => p.id === manifest.id)?.version ?? null, permissions: permissionsOf(manifest), errors: [...errors, ...this.missingDeps(manifest)] }
     } catch (e) {
-      rmSync(dir, { recursive: true, force: true })
+      try { removeTree(dir) } catch { /* cleared at the next start */ }
       throw e
     }
   }
@@ -83,10 +87,13 @@ export class PluginService {
         // adoptSkills: a trusted pack takes over same-named copies it shipped before (older builds bundled them), never another plugin's.
         if (existsSync(join(this.skillsRoot, name)) && adoptSkills && !owned.has(name)) rmSync(join(this.skillsRoot, name), { recursive: true, force: true })
         if (existsSync(join(this.skillsRoot, name))) { errors.push(`Skill "${name}" already exists, so the plugin's copy was skipped`); continue }
-        const r = this.skills.installFrom(dir)
+        let r: ReturnType<SkillService['installFrom']>
+        // one unreadable skill must not cost the pack its agents and faces
+        try { r = this.skills.installFrom(dir, false) } catch (e) { errors.push(`Skill "${name}" could not be copied (${(e as Error).message})`); continue }
         if (r.removed) errors.push(`Skill "${name}" was rejected by the security scan (${r.report.findings[0]?.title ?? 'serious findings'})`)
         else if (r.skill) added.skills.push(name)
       }
+      const installed = this.skills.scan()
       const servers = this.store.settings().mcpServers
       for (const s of manifest.mcpServers) {
         const name = serverName(s.name, [...servers.map((x) => x.name), ...added.mcpServers])
@@ -101,14 +108,14 @@ export class PluginService {
       for (const w of manifest.workflows) added.workflows.push(this.store.saveWorkflow({ ...w, projectId: null, enabled: false }).id)
       if (manifest.catalogue) {
         try {
-          const parsed = parseManifest(JSON.parse(readFileSync(manifest.catalogue, 'utf8')), { skills: this.skills.scan().map((s) => s.id), mcpServers: servers.map((s) => s.name) })
+          const parsed = parseManifest(JSON.parse(readFileSync(manifest.catalogue, 'utf8')), { skills: installed.map((s) => s.id), mcpServers: servers.map((s) => s.name) })
           this.store.importAgents(parsed, true)
           added.agents = parsed.templates.map((t) => t.role)
         } catch (e) { errors.push(`Agent catalogue skipped: ${(e as Error).message}`) }
       }
 
       const target = join(this.root, manifest.id)
-      rmSync(target, { recursive: true, force: true })
+      removeTree(target)
       renameSync(staged.dir, target)
       const info: PluginInfo = {
         id: manifest.id, name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author,
@@ -118,7 +125,8 @@ export class PluginService {
       this.saveList([...this.list().filter((p) => p.id !== info.id), info])
       return info
     } finally {
-      rmSync(staged.dir, { recursive: true, force: true })
+      // never let a failed clean-up hide why the install failed
+      try { removeTree(staged.dir) } catch { /* cleared at the next start */ }
     }
   }
 
@@ -143,7 +151,7 @@ export class PluginService {
     const dependents = list.filter((x) => x.dependencies[id]).map((x) => x.name)
     if (dependents.length) throw new Error(`Remove ${dependents.join(', ')} first: ${dependents.length === 1 ? 'it needs' : 'they need'} this plugin`)
     this.removeContributions(p)
-    rmSync(join(this.root, id), { recursive: true, force: true })
+    removeTree(join(this.root, id))
     this.saveList(list.filter((x) => x.id !== id))
   }
 
@@ -169,7 +177,7 @@ export class PluginService {
 
   discard(token: string) {
     const staged = this.staged.get(token)
-    if (staged) rmSync(staged.dir, { recursive: true, force: true })
+    if (staged) removeTree(staged.dir)
     this.staged.delete(token)
   }
 }

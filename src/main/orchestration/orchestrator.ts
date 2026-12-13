@@ -482,19 +482,25 @@ export class Orchestrator {
     if (research.note) this.log(project.id, orchestrator.id, null, 'plan', research.note)
     const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
     const prompt = this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n'))
+    // Groq's free tier allows 8,000 tokens a minute for prompt and answer together, so a long
+    // prompt goes without the memory and code map to leave room for the plan itself.
+    const groqPrompt = prompt.length > 10_000 ? this.planningPrompt(project, instruction, roster, '(left out to save space)', research.block) : prompt
     let failure = ''
     let groqFailure = ''
     for (const planner of planners) {
+      const groq = planner.engine === 'api-groq'
+      const reasoning = orchestrator.reasoning ?? 'auto'
       const result = await runEngine(
         {
           ...planner,
           system: withRules(orchestrator.instructions, project.path),
-          prompt,
+          prompt: groq ? groqPrompt : prompt,
           images: this.images.get(project.id),
           cwd: project.path,
-          maxTokens: 3000,
+          // thinking counts against this too: at 3000 a ten-task plan was cut off mid-JSON
+          maxTokens: 6000,
           timeoutMs: 4 * 60 * 1000,
-          reasoning: orchestrator.reasoning ?? 'auto'
+          reasoning: groq && reasoning === 'auto' ? 'low' : reasoning
         },
         this.deps.creds
       )
@@ -506,10 +512,10 @@ export class Orchestrator {
           return { ...parsed, summary: parsed.summary }
         }
         this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)
-        if (planner.engine === 'api-groq') groqFailure = 'Groq was not used: its answer was not a usable plan.'
+        if (groq) groqFailure = result.truncated ? 'Groq was not used: its plan was cut off by the token limit. A shorter brief helps.' : 'Groq was not used: its answer was not a usable plan.'
         failure = 'The planner answered, but its reply was not a usable plan'
       } else {
-        if (planner.engine === 'api-groq') groqFailure = groqFailureLine(result.error ?? '')
+        if (groq) groqFailure = groqFailureLine(result.error ?? '')
         this.log(project.id, orchestrator.id, null, 'plan', `Planner ${planner.engine} failed (${this.safe(result.error ?? 'unknown')})`)
         failure = `The planner failed (${result.error ?? 'unknown error'})`
       }
@@ -1187,6 +1193,7 @@ export class Orchestrator {
           prompt: ask,
           images: this.images.get(project.id),
           cwd,
+          writes: true,
           // Room for a thinking model to plan before it writes, and for a
           // file-heavy deliverable to finish. Probes: 8000 produced nothing on a
           // full brief; 16000 is enough for a light one but a design system still

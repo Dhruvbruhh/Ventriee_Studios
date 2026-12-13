@@ -43,6 +43,8 @@ export interface EngineRunInput {
   onChunk?: (chunk: string) => void
   /** Path to an MCP servers JSON file; only Claude Code accepts one per run. */
   mcpConfig?: string
+  /** This run delivers work, so it may change files in `cwd`. Left out, a CLI agent only reads. */
+  writes?: boolean
   /** Absolute paths of images the owner attached (screenshots, mockups). */
   images?: string[]
   /** Extra environment for CLI agents, such as connector keys. */
@@ -201,10 +203,13 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       const args = ['-p', '--output-format', 'json']
       if (model) args.push('--model', model)
       if (input.mcpConfig) args.push('--mcp-config', input.mcpConfig)
+      // Nobody can answer a permission prompt in -p mode, so without this every edit is refused.
+      if (input.writes) args.push('--permission-mode', 'acceptEdits')
       return { bin: 'claude', args, stdin: input.prompt }
     }
     case 'cli-codex': {
-      const args = ['exec', '--json', '--skip-git-repo-check']
+      // `codex exec` is read-only unless told otherwise; workspace-write still keeps it inside cwd.
+      const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', input.writes ? 'workspace-write' : 'read-only']
       // Codex takes its thinking budget as a config override, not a flag.
       // 'none' is OpenAI's own "do not think" value; the flag is the same, so no special case.
       const effort = input.reasoning && input.reasoning !== 'auto' ? input.reasoning : ''
@@ -499,24 +504,34 @@ async function openaiCompatible(
         ]
       })
     })
-    let res = await send(input.maxTokens)
+    let budget = input.maxTokens
+    let res = await send(budget)
     if (res.status === 400) {
       // Small hosted models cap output below the studio's default (Groq: "`max_tokens` must be
       // less than or equal to `4096`"). Retry once at the cap the provider named.
       const body = await res.text()
       const cap = Number(/max_tokens`? must be less than or equal to `?(\d+)/i.exec(body)?.[1])
       if (!(cap > 0 && cap < input.maxTokens)) return fail(httpError(400, body), `${input.engine} ${input.model}`)
-      res = await send(cap)
+      res = await send(budget = cap)
+    }
+    if (res.status === 413) {
+      // Free tiers count the prompt plus max_tokens against a per-minute limit (Groq: "Limit 8000,
+      // Requested 8556"). Retry once with the answer trimmed to what is left, if that is still useful.
+      const body = await res.text()
+      const over = /Limit (\d+), Requested (\d+)/i.exec(body)
+      const left = over ? budget - (Number(over[2]) - Number(over[1])) - 100 : 0
+      if (left < 1024) return fail(httpError(413, body), `${input.engine} ${input.model}`)
+      res = await send(budget = left)
     }
     if (res.status === 429) {
       // Free tiers meter tokens per minute and say how long to wait (Groq: "Please try again in 6.2s").
       // A short wait beats failing the planner over to a generic plan; a long one is a real quota.
       const body = await res.text()
       const wait = retryAfterSeconds(res.headers.get('retry-after'), body)
-      if (wait === null || wait > 30) return fail(httpError(429, body), `${input.engine} ${input.model}`)
+      if (wait === null || wait > 60) return fail(httpError(429, body), `${input.engine} ${input.model}`)
       await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait * 1000) + 250))
       if (input.signal?.aborted) return fail('Cancelled', `${input.engine} ${input.model}`)
-      res = await send(input.maxTokens)
+      res = await send(budget)
     }
     if (!res.ok || !res.body) {
       return fail(httpError(res.status, await res.text()), `${input.engine} ${input.model}`)
@@ -547,7 +562,7 @@ async function openaiCompatible(
       // Deploy answered three times with no finish_reason, exactly max_tokens
       // reported, and a tsconfig cut off mid-object was accepted as done. So a
       // reply that spent its whole budget without saying it stopped is cut off.
-      truncated: finish === 'length' || (finish !== 'stop' && outTok >= input.maxTokens)
+      truncated: finish === 'length' || (finish !== 'stop' && outTok >= budget)
     })
   } catch (error) {
     return fail((error as Error).message, `POST ${url}`)

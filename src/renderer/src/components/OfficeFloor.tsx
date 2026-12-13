@@ -129,7 +129,8 @@ function Worker({ agent, spot, corridor, still, selected, says, onSelect, track 
     </span>
     {agent.status === 'error' ? <span className="worker-mark">!</span> : null}
     {says && !walking ? <span className={`worker-says${agent.status === 'waiting' ? ' thinking' : ''}`}>{says}</span> : null}
-    {away ? <span className="worker-tag">{agent.name}</span> : null}
+    {/* the aisle runs behind the desks, which would cover half the name */}
+    {away && !walking ? <span className="worker-tag">{agent.name}</span> : null}
   </button>
 }
 

@@ -3,6 +3,7 @@ import { join, basename } from 'node:path'
 import { mergeReports, runSkillSpector, scanSkill, skillSignature, type SkillScanReport } from './skillsec'
 import { findExecutable } from '../editor/lsp'
 import type { Store } from '../core/store'
+import { removeTree } from '../core/paths'
 import type { SkillRecord } from '../../shared/types'
 
 /** Registry keys for stored scan reports: skillsec:<skillId>. */
@@ -108,8 +109,10 @@ export class SkillService {
    * Copy an external skill folder into the registry, scan it, and reject it if
    * the scan says DO NOT INSTALL (the copy is removed). Returns the installed
    * skill plus its report, or a removed result when the scan rejected it.
+   * A caller adding many passes `register` false and calls scan() once at the end,
+   * since scan() re-reads every installed skill.
    */
-  installFrom(sourceDir: string): { skill: SkillRecord | null; report: SkillScanReport; removed: boolean } {
+  installFrom(sourceDir: string, register = true): { skill: SkillRecord | null; report: SkillScanReport; removed: boolean } {
     const file = join(sourceDir, 'SKILL.md')
     if (!existsSync(file)) return { skill: null, report: { score: 0, severity: 'LOW', recommendation: 'SAFE', executable: false, findings: [] }, removed: false }
     const target = join(this.root, basename(sourceDir))
@@ -120,6 +123,7 @@ export class SkillService {
       if (existsSync(target)) rmSync(target, { recursive: true, force: true })
       return { skill: null, report, removed: true }
     }
+    if (!register) return { skill: parseSkill(join(target, 'SKILL.md'), basename(target)), report, removed: false }
     const skill = this.scan().find((s) => s.path === target) ?? null
     if (skill) this.store.db.kvSet(scanKey(skill.id), JSON.stringify(report))
     return { skill, report, removed: false }
@@ -165,7 +169,7 @@ export class SkillService {
     } catch (e) {
       throw new Error(`Could not install skill from URL: ${(e as Error).message}`)
     } finally {
-      if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
+      if (existsSync(tmpDir)) removeTree(tmpDir)
     }
   }
 

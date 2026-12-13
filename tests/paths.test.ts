@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { join, resolve, sep } from 'node:path'
-import { isInside } from '../src/main/core/paths'
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { isInside, isTooBroad, removeTree } from '../src/main/core/paths'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
 const root = resolve('D:/work/client-site')
@@ -66,4 +66,20 @@ describe('isInside', () => {
   it('is not fooled by the separator suffix of the root', () => {
     expect(isInside(`${root}${sep}`, join(root, 'a'))).toBe(true)
   })
+})
+
+it('flags folders that hold personal files, not a folder of their own inside one', () => {
+  const home = resolve('/people/sam'), downloads = join(home, 'Downloads')
+  for (const broad of [resolve('/'), resolve('/people'), home, downloads]) expect(isTooBroad(broad, [home, downloads])).toBe(true)
+  for (const fine of [join(downloads, 'hotel'), join(home, 'code', 'hotel'), resolve('/work/hotel')]) expect(isTooBroad(fine, [home, downloads])).toBe(false)
+})
+
+it('deletes a folder with read-only files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ventriee-ro-'))
+  mkdirSync(join(dir, '.git', 'objects'), { recursive: true })
+  writeFileSync(join(dir, '.git', 'objects', 'a.pack'), 'x')
+  chmodSync(join(dir, '.git', 'objects', 'a.pack'), 0o444)
+  removeTree(dir)
+  expect(existsSync(dir)).toBe(false)
+  removeTree(dir) // already gone is fine
 })
