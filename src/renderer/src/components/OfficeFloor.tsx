@@ -100,7 +100,7 @@ function Worker({ agent, spot, corridor, still, selected, says, onSelect, track 
   const prop = !walking && agent.status === 'idle' ? spot.prop : undefined
   const away = walking || spot.mood || agent.status === 'error'
   // prefixed: the app's stylesheet has global .typing, .working and similar classes
-  const state = [agent.status, walking && 'walking', !walking && agent.status === 'working' && 'typing', !walking && spot.sit && 'sitting', cheering && 'cheering', selected && 'selected', !agent.enabled && 'disabled'].filter(Boolean).map((s) => `is-${s}`).join(' ')
+  const state = [agent.status, walking && 'walking', !walking && agent.status === 'working' && 'typing', !walking && spot.sit && 'sitting', cheering && 'cheering', selected && 'selected', !agent.enabled && 'disabled', face && 'pictured', away && 'away'].filter(Boolean).map((s) => `is-${s}`).join(' ')
   return <button
     className={`worker ${state}`}
     style={{ transform: `translate(${leg.x}px, ${leg.y}px)`, zIndex: Math.round(leg.y), transitionDuration: `${leg.ms}ms`, '--who': agent.color } as CSSProperties}
@@ -112,16 +112,20 @@ function Worker({ agent, spot, corridor, still, selected, says, onSelect, track 
       <svg className="worker-body" viewBox="0 0 80 78" aria-hidden>
         <g className="leg left"><rect x="25" y="46" width="12" height="28" rx="5" /><rect className="shoe" x="22" y="70" width="16" height="8" rx="4" /></g>
         <g className="leg right"><rect x="43" y="46" width="12" height="28" rx="5" /><rect className="shoe" x="42" y="70" width="16" height="8" rx="4" /></g>
+        {face ? <path className="hem" d="M4 46h72l-9 15q-27 7 -54 0z" /> : null}
         <path className="top" d="M18 54Q16 14 40 12T62 54Q40 60 18 54z" />
         <path className="collar" d="M30 14l10 12l10 -12z" />
         <g className="arm left"><path d="M21 24Q10 34 15 48" /><circle cx="15" cy="49" r="4.5" /></g>
         <g className="arm right">
           <path d="M59 24Q70 34 65 48" /><circle cx="65" cy="49" r="4.5" />
-          {prop === 'mug' ? <g><rect x="60" y="36" width="13" height="13" rx="3" fill="#fff" /><path d="M73 39q6 3 0 7" fill="none" stroke="#fff" strokeWidth="2.5" /></g> : null}
-          {prop === 'can' ? <g><rect x="60" y="40" width="15" height="13" rx="3" fill="#6fb3a2" /><path d="M75 44l9 -5" stroke="#6fb3a2" strokeWidth="3" strokeLinecap="round" /></g> : null}
         </g>
       </svg>
       <span className="worker-head" key={mood}>{face ? <img className="worker-face" src={face} alt="" draggable={false} /> : <DrawnFace role={agent.role} mood={mood} />}</span>
+      {prop ? <svg className="worker-prop" viewBox="0 0 34 24" aria-hidden>
+        {prop === 'mug' ? <g><rect x="4" y="5" width="15" height="16" rx="3" fill="#fff" /><path d="M19 9q7 4 0 8" fill="none" stroke="#fff" strokeWidth="2.5" /></g>
+          : <g><rect x="4" y="7" width="16" height="14" rx="3" fill="#6fb3a2" /><path d="M20 12l11 -6" stroke="#6fb3a2" strokeWidth="3" strokeLinecap="round" /></g>}
+        <circle cx="5" cy="15" r="4.5" fill="#ffdcc8" />
+      </svg> : null}
     </span>
     {agent.status === 'error' ? <span className="worker-mark">!</span> : null}
     {says && !walking ? <span className={`worker-says${agent.status === 'waiting' ? ' thinking' : ''}`}>{says}</span> : null}
@@ -194,7 +198,7 @@ function Room({ office }: { office: Office }) {
     <div className="sofa" style={at(lounge + 108, 512)}><i /><i /></div>
     <div className="coffee-bar" style={at(lounge + 292, 506)}><i className="machine" /><i className="steam" /><i className="cups" /></div>
     <div className="round-table" style={at(lounge + 177, height - 60)}><i /></div>
-    <div className="help-mat" style={{ left: 34, top: lastRow + 118, width: corridor - 190 }}>Needs you</div>
+    <div className="help-mat" style={{ left: 34, top: lastRow + 166, width: corridor - 190 }}>Needs you</div>
     <Plant x={lounge - 44} y={height - 36} size={1.1} /><Plant x={lounge + 338} y={height - 44} /><Plant x={lounge + 338} y={272} size={0.8} />
     {Array.from({ length: 10 }, (_, i) => <span key={i} className={`office-wisp${i % 3 ? '' : ' blue'}`} style={{ left: `${(i * 37 + 8) % 100}%`, top: 190 + (i * 173) % (height - 230), animationDelay: `${i * -1.3}s` }} />)}
   </div>

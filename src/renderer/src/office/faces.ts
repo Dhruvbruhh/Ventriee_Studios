@@ -30,8 +30,8 @@ export function reloadFaces() { sheets = null; cells.clear(); watchers.forEach((
 
 const cells = new Map<string, HTMLCanvasElement>()
 
-/** The mood's cell from a sheet, cropped to a square head-and-shoulders at `size` px. */
-export function faceCell(sheet: HTMLImageElement, role: string, mood: Mood, size = 192): HTMLCanvasElement {
+/** The mood's cell from a sheet, as a square `size` px wide holding the whole character. */
+export function faceCell(sheet: HTMLImageElement, role: string, mood: Mood, size = 320): HTMLCanvasElement {
   const key = `${role}:${mood}:${size}`
   const cached = cells.get(key)
   if (cached) return cached
