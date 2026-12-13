@@ -1,7 +1,7 @@
 name: Release
 # Every push to master that passes the type check and tests ships as the next version:
 # built for Windows, macOS and Linux and published as the latest GitHub release, so every
-# installed copy updates itself (it checks at launch and every six hours, installs on quit).
+# installed copy updates itself (it checks at launch and every half hour, installs on quit).
 # The version is the last v* tag plus one patch, or package.json's version if that is higher,
 # so a manual bump in package.json (say to 0.4.0) is respected.
 on:
@@ -67,10 +67,6 @@ jobs:
       - run: npm ci
       # The installers and the update feed (latest.yml) carry this version; package.json in git is not changed.
       - run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
-      # The conductor model is not in git; fetch the exact build and verify it
-      # (fails on checksum mismatch) so the packaged app ships a valid file.
-      - name: Fetch conductor model
-        run: node scripts/fetch-conductor-model.mjs
       # The sign-in config is baked into the app at build time (electron.vite.config.ts reads
       # VITE_SUPABASE_* from the environment), so installers need these repository secrets.
       - run: |

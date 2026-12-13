@@ -245,7 +245,6 @@ const api: VentrieeApi = {
   remoteSetEnabled: (on) => ipcRenderer.invoke(IPC.remoteSetEnabled, on),
   cloudSyncStatus: () => ipcRenderer.invoke(IPC.cloudSyncStatus),
   cloudSyncKeepDesktop: (kind, localId) => ipcRenderer.invoke(IPC.cloudSyncKeepDesktop, kind, localId),
-  conductorStatus: () => ipcRenderer.invoke(IPC.conductorStatus),
   hostStatus: (fresh) => ipcRenderer.invoke(IPC.hostingStatus, fresh),
   hostDeploy: (projectId) => ipcRenderer.invoke(IPC.hostingDeploy, projectId),
   hostUrl: (projectId) => ipcRenderer.invoke(IPC.hostingUrl, projectId)
