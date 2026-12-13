@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { autopilotAction, autopilotLine, runAutopilot, type AutopilotDeps, type AutopilotStage } from '../src/main/autopilot'
-import { guessIntent } from '../src/main/intent'
+import { autopilotAction, autopilotLine, runAutopilot, type AutopilotDeps, type AutopilotStage } from '../src/main/orchestration/autopilot'
+import { guessIntent } from '../src/main/orchestration/intent'
 
 type Prompt = { id: string; enhanced?: boolean; assigned?: boolean }
 

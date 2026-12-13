@@ -6,7 +6,7 @@ import {
   dependencyLicenceFindings, fontLicenceFindings, licenceOf, normaliseLicence,
   type DependencyLicence
 } from '../src/shared/licenses'
-import { scanLicences } from '../src/main/licenceScan'
+import { scanLicences } from '../src/main/checks/licenceScan'
 
 const dep = (name: string, licence: string, source: 'installed' | 'lockfile' = 'installed'): DependencyLicence =>
   ({ name, version: '1.0.0', licence, source })

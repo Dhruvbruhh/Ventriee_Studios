@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvalTransition } from '../src/main/approval'
+import { approvalTransition } from '../src/main/orchestration/approval'
 
 const task = (status: string, review = 'Awaiting owner approval. 2 files changed.') =>
   ({ status, title: 'T', review }) as Parameters<typeof approvalTransition>[0]

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FileService, MAX_TEXT_BYTES, workspacePath } from '../src/main/files'
+import { FileService, MAX_TEXT_BYTES, workspacePath } from '../src/main/editor/files'
 let root: string
 const files = new FileService()
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'ventriee-files-')) })

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveKey } from '../src/main/engines'
-import { isInside } from '../src/main/paths'
-import { allowedBackgroundExt, backgroundsDir, clearBackgroundFiles } from '../src/main/backgroundFiles'
-import type { Credentials } from '../src/main/credentials'
+import { resolveKey } from '../src/main/engines/engines'
+import { isInside } from '../src/main/core/paths'
+import { allowedBackgroundExt, backgroundsDir, clearBackgroundFiles } from '../src/main/core/backgroundFiles'
+import type { Credentials } from '../src/main/core/credentials'
 
 describe('per-provider API key resolution', () => {
   // A minimal Credentials stand-in: provider keys live under `cred:provider:<id>`,

@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
+import { Store } from '../src/main/core/store'
 import type { Agent } from '../src/shared/types'
 
 const store = () => new Store(join(mkdtempSync(join(tmpdir(), 'ventriee-analytics-')), 'ventriee.db'))

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { deployPreview, hostStatus, isPrivateFile, previewUrl, stageProject } from '../src/main/hosting'
+import { deployPreview, hostStatus, isPrivateFile, previewUrl, stageProject } from '../src/main/cloud/hosting'
 
 describe('isPrivateFile', () => {
   const cases: Array<[string, boolean]> = [

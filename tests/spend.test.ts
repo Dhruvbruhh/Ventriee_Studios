@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spendBlock, startOfToday } from '../src/main/spend'
+import { spendBlock, startOfToday } from '../src/main/orchestration/spend'
 
 describe('spending limits', () => {
   const spent = (all: number, project: number) => (id?: string) => (id ? project : all)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLocalHost, parseSteps } from '../src/main/browserSteps'
+import { isLocalHost, parseSteps } from '../src/main/preview/browserSteps'
 
 describe('parseSteps', () => {
   it('parses a test flow and fills {{input}}', () => {

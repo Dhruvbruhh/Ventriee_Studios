@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { validMcpServers, writeMcpConfig } from '../src/main/mcp'
-import { buildCliInvocation } from '../src/main/engines'
+import { validMcpServers, writeMcpConfig } from '../src/main/extensions/mcp'
+import { buildCliInvocation } from '../src/main/engines/engines'
 
 describe('MCP servers', () => {
   it('drops malformed entries and writes only enabled servers in Claude Code format', () => {

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CheckpointService } from '../src/main/checkpoint'
+import { CheckpointService } from '../src/main/core/checkpoint'
 
 describe('run checkpoints', { timeout: 60_000 }, () => {
   it('undoes everything a run changed, added and deleted, leaving dependencies alone', async () => {

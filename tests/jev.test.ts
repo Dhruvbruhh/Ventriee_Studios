@@ -2,9 +2,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { jevRelevance } from '../src/main/jev'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { jevRelevance } from '../src/main/engines/jev'
 
 function setupMemory() {
   const userData = mkdtempSync(join(tmpdir(), 'ventriee-jev-'))

@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { HistoryService } from '../src/main/history'
+import { HistoryService } from '../src/main/editor/history'
 
 describe('local history', () => {
   it('keeps each distinct saved version, newest first, and prunes old ones', () => {

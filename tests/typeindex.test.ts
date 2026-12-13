@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FileService } from '../src/main/files'
-import { parseJsonc, projectTypes } from '../src/main/typeindex'
+import { FileService } from '../src/main/editor/files'
+import { parseJsonc, projectTypes } from '../src/main/editor/typeindex'
 
 describe('project type index', () => {
   it('collects sources, declared packages with their @types, and tsconfig options', () => {

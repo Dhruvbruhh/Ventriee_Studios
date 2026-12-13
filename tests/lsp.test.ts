@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FrameReader, LspServer, encodeMessage, findExecutable } from '../src/main/lsp'
+import { FrameReader, LspServer, encodeMessage, findExecutable } from '../src/main/editor/lsp'
 import { fileUrl, relativePath } from '../src/shared/fileurl'
 
 // A tiny language server: answers initialize and hover, asks the client for configuration, publishes diagnostics on open.

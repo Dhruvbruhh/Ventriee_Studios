@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteJobs, ownsAttachedDevice, parsePoll, resolveRemoteProject, runScript, startScript, validateRemote, type RemoteProvider } from '../src/main/remote'
+import { RemoteJobs, ownsAttachedDevice, parsePoll, resolveRemoteProject, runScript, startScript, validateRemote, type RemoteProvider } from '../src/main/cloud/remote'
 import type { RemoteJob, RemoteJobInput } from '../src/shared/types'
 
 const INPUT: RemoteJobInput = {
@@ -82,7 +82,7 @@ describe('RemoteJobs', () => {
 })
 
 
-import { RemoteControl, defaultExpiry, type Capability, type CommandBus } from '../src/main/remote'
+import { RemoteControl, defaultExpiry, type Capability, type CommandBus } from '../src/main/cloud/remote'
 import type { CommandStatus, Device, RemoteCommand } from '../src/main/cloud/types'
 
 const T0 = Date.parse('2026-06-01T00:00:00Z')

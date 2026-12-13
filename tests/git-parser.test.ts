@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseGitChanges } from '../src/main/git'
+import { parseGitChanges } from '../src/main/editor/git'
 describe('Git status framing', () => {
   it('preserves paths with spaces and pairs renamed paths in porcelain -z order', () => {
     expect(parseGitChanges('R  new file.ts\0old file.ts\0 M other.ts\0?? file[1].py\0')).toEqual([

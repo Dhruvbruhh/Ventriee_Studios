@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ciDigest, conditionPasses, fileMatches, prDigest, runWorkflow, triggerOf, type WorkflowDeps } from '../src/main/workflows'
+import { ciDigest, conditionPasses, fileMatches, prDigest, runWorkflow, triggerOf, type WorkflowDeps } from '../src/main/orchestration/workflows'
 import type { Workflow, WorkflowNode, WorkflowRunEvent } from '../src/shared/types'
 
 const node = (id: string, kind: WorkflowNode['kind'], config: Record<string, string> = {}): WorkflowNode => ({ id, kind, x: 0, y: 0, label: id, config })

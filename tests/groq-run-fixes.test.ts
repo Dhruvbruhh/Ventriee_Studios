@@ -2,10 +2,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { Store } from '../src/main/store'
-import { retryAfterSeconds, runEngine } from '../src/main/engines'
+import { Store } from '../src/main/core/store'
+import { retryAfterSeconds, runEngine } from '../src/main/engines/engines'
 import { failureScope, routeModels } from '../src/shared/routing'
-import type { Credentials } from '../src/main/credentials'
+import type { Credentials } from '../src/main/core/credentials'
 import type { ModelOption, Task } from '../src/shared/types'
 
 // Found by a real Groq run: each of these stopped or slowed a one-line typo fix.

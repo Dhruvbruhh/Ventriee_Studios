@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildCliInvocation, loadImages, userContent } from '../src/main/engines'
-import { attachmentPaths, recentScreenshots, saveAttachment } from '../src/main/attachments'
+import { buildCliInvocation, loadImages, userContent } from '../src/main/engines/engines'
+import { attachmentPaths, recentScreenshots, saveAttachment } from '../src/main/core/attachments'
 
 const png = Buffer.from('89504e470d0a1a0a', 'hex')
 

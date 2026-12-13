@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NotebookService } from '../src/main/notebook'
+import { NotebookService } from '../src/main/editor/notebook'
 import { joinText, parseNotebook, serializeNotebook } from '../src/shared/notebook'
 import type { NotebookEvent } from '../src/shared/workspace'
 

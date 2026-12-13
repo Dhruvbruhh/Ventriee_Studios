@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldClarifications, parseClarifyAnswer } from '../src/main/clarify'
+import { foldClarifications, parseClarifyAnswer } from '../src/main/orchestration/clarify'
 
 describe('parseClarifyAnswer', () => {
   it('reads fenced JSON wrapped in prose', () => {

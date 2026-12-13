@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bm25, docOf, stemToken } from '../src/main/bm25'
-import { bm25SkillScorer, matchSkills, skillScore, type SkillScorer } from '../src/main/skillMatch'
+import { bm25, docOf, stemToken } from '../src/main/knowledge/bm25'
+import { bm25SkillScorer, matchSkills, skillScore, type SkillScorer } from '../src/main/extensions/skillMatch'
 import type { SkillRecord } from '../src/shared/types'
 
 const skill = (id: string, description: string, extra: Partial<SkillRecord> = {}): SkillRecord => ({

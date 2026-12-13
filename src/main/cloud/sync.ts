@@ -10,11 +10,11 @@
 //   conflict and shown until the owner chooses to keep the desktop version.
 // - Metadata only: names, titles, statuses and the model/worker name. Never
 //   paths, descriptions, output, code, memory docs or secrets (see payloads).
-import type { Store } from '../store'
+import type { Store } from '../core/store'
 import type { Task, TaskStatus } from '../../shared/types'
 import type { CloudClient, CloudTaskPatch } from './types'
 import type { SyncStatus } from '../../shared/ipc'
-import { redact } from '../redact'
+import { redact } from '../core/redact'
 
 export type SyncKind = 'project' | 'task'
 

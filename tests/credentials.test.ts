@@ -6,8 +6,8 @@ const storage = vi.hoisted(() => ({
   decryptString: vi.fn((value: Buffer) => value.toString())
 }))
 vi.mock('electron', () => ({ safeStorage: storage }))
-import { Credentials } from '../src/main/credentials'
-import type { Db } from '../src/main/db'
+import { Credentials } from '../src/main/core/credentials'
+import type { Db } from '../src/main/core/db'
 
 function credentials() {
   const values = new Map<string, string>()

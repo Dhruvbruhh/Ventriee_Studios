@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { RESOURCE_CATALOG, buildResources, discoverResources, packageNames, type ResourceSources } from '../src/shared/resources'
-import { readProjectDeps } from '../src/main/resources'
+import { readProjectDeps } from '../src/main/core/resources'
 
 const sources = (deps: Set<string> | null): ResourceSources => ({
   skills: [

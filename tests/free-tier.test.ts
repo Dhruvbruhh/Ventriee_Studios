@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freeHint } from '../src/main/planning'
+import { freeHint } from '../src/main/orchestration/planning'
 import { deriveProfile } from '../src/shared/routing'
 
 describe('free model tier', () => {

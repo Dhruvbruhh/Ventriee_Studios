@@ -2,7 +2,7 @@
 // Run through `npm run eval:planner`; edit BRIEFS to add cases.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { planningPromptText } from '../../src/main/planner'
+import { planningPromptText } from '../../src/main/orchestration/planner'
 
 const ROLES = [
   'researcher (Researcher)', 'architect (Architect)', 'designer (Designer)', 'frontend (Frontend Engineer)',

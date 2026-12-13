@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TerminalService, shells, spawnOptions, wslDistros } from '../src/main/terminal'
+import { TerminalService, shells, spawnOptions, wslDistros } from '../src/main/editor/terminal'
 import { cleanTerminalOutput } from '../src/shared/terminalClean'
 
 const service = new TerminalService()

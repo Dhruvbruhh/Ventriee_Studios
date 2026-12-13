@@ -5,7 +5,7 @@
  * media brief that states what is being produced and why.
  *
  * Data and decisions only. Nothing here talks to a network; the adapters in
- * src/main/media.ts do that, and only after this check passes.
+ * src/main/engines/media.ts do that, and only after this check passes.
  */
 
 export type MediaModality = 'image' | 'video' | 'audio' | '3d'

@@ -2,10 +2,10 @@
 
 How to apply the multi-tenant schema to a Supabase project. This is a one-time
 step the project owner runs; the desktop app already signs in with Supabase Auth
-(see [supabase-authentication.md](./supabase-authentication.md)).
+(see [supabase-authentication.md](supabase-authentication.md)).
 
 The schema and access model are described in
-[DATABASE_ARCHITECTURE.md](./DATABASE_ARCHITECTURE.md). The migrations live in
+[DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md). The migrations live in
 [`supabase/migrations/`](../supabase/migrations/) and must be applied in filename
 order:
 

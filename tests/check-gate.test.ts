@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkFailure, detectChecks, runChecks } from '../src/main/checkGate'
+import { checkFailure, detectChecks, runChecks } from '../src/main/checks/checkGate'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ventriee-gate-'))
 const pkg = (root: string, scripts: Record<string, string>) => writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'x', scripts }))

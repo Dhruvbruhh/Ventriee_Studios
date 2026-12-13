@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseIntent, guessIntent, protocolFor, classifyIntent } from '../src/main/intent'
+import { parseIntent, guessIntent, protocolFor, classifyIntent } from '../src/main/orchestration/intent'
 
 describe('chat intent (W46)', () => {
   it('parses the one-word model reply', () => {

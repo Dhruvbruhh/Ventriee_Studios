@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LspService, findExecutable } from '../src/main/lsp'
+import { LspService, findExecutable } from '../src/main/editor/lsp'
 import { baseCatalog } from '../src/shared/catalog'
 import { fileUrl } from '../src/shared/fileurl'
 

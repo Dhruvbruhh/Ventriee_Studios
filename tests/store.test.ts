@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
+import { Store } from '../src/main/core/store'
 
 const store = () => new Store(join(mkdtempSync(join(tmpdir(), 'ventriee-store-')), 'ventriee.db'))
 

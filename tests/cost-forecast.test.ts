@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forecastPlan, type BudgetHeadroom, type RoleCostStat } from '../src/main/costEstimate'
+import { forecastPlan, type BudgetHeadroom, type RoleCostStat } from '../src/main/orchestration/costEstimate'
 
 const task = (role: string) => ({ role })
 

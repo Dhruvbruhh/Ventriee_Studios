@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { visualQa } from '../src/main/visualQa'
+import { visualQa } from '../src/main/checks/visualQa'
 import type { BrowserRunResult } from '../src/shared/types'
 
 /** Minimal fake of the sandboxed browser automation: screenshots for screenshot steps, text for text steps. */

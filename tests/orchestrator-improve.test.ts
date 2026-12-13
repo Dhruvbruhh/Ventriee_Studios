@@ -12,8 +12,8 @@ let optimizerAvailable = true
 
 vi.mock('electron', () => mockElectron())
 
-vi.mock('../src/main/engines', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../src/main/engines')>()
+vi.mock('../src/main/engines/engines', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/main/engines/engines')>()
   return {
     ...real,
     isCliEngine: () => true,
@@ -41,10 +41,10 @@ vi.mock('../src/main/engines', async (importOriginal) => {
   }
 })
 
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
 import type { Agent, Job, Task } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
 

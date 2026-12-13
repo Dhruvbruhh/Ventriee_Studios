@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { routeModel, routeModels, deriveProfile, paramsFromName, NO_MODEL_ERROR } from '../src/main/routing'
-import { parsePlanAnswer } from '../src/main/planner'
+import { routeModel, routeModels, deriveProfile, paramsFromName, NO_MODEL_ERROR } from '../src/main/orchestration/routing'
+import { parsePlanAnswer } from '../src/main/orchestration/planner'
 import type { ModelOption } from '../src/shared/types'
 
 const option = (model: string, free: boolean | null = null): ModelOption => ({ provider: 'api-openrouter', providerLabel: 'OpenRouter', model, free, configured: true })
@@ -81,7 +81,7 @@ describe('provider lists', () => {
 describe('providerModel', () => {
   it('uses the first model the provider lists when none is picked', async () => {
     const { vi } = await import('vitest')
-    const { providerModel } = await import('../src/main/engines')
+    const { providerModel } = await import('../src/main/engines/engines')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'models/gem-x' }] })))
     expect(await providerModel('api-gemini', 'https://example.test/v1', 'k')).toBe('gem-x')
     expect(fetchMock.mock.calls[0][0]).toBe('https://example.test/v1/models')
@@ -94,7 +94,7 @@ describe('providerModel', () => {
 describe('ollamaShow', () => {
   it('calls the native /api/show root (not the /v1 compat layer) and parses size and context', async () => {
     const { vi } = await import('vitest')
-    const { ollamaShow } = await import('../src/main/planning')
+    const { ollamaShow } = await import('../src/main/orchestration/planning')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       details: { parameter_size: '7.6B' },
       model_info: { 'llama3:8b.context_length': 8192 }

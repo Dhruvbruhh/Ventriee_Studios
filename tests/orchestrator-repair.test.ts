@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { git } from './fixtures/git'
 
 /** A fake CLI worker that repairs the project's broken state when asked to. */
-vi.mock('../src/main/engines', () => ({
+vi.mock('../src/main/engines/engines', () => ({
   isCliEngine: () => true,
   modelFor: () => 'test-model',
   connectorEnv: () => ({}),
@@ -20,12 +20,12 @@ vi.mock('../src/main/engines', () => ({
   },
   plannerFollowUp: async () => null
 }))
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
-import { WorktreeService } from '../src/main/worktrees'
-import type { RepairReport } from '../src/main/repair'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
+import { WorktreeService } from '../src/main/orchestration/worktrees'
+import type { RepairReport } from '../src/main/orchestration/repair'
 import type { Agent, Job } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
 
