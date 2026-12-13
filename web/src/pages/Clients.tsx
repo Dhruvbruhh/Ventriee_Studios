@@ -161,7 +161,7 @@ function VisitorsTab({ orgId, company, events }: { orgId: string | null; company
         <p className="muted" style={{ fontSize: 13.5, marginBottom: 12 }}>
           Add the tracking snippet to <strong>{company.website || company.domain}</strong> to start collecting traffic.
         </p>
-        {orgId && <pre className="snippet">{trackSnippet(orgId, company.id)}</pre>}
+        {orgId && <pre className="snippet">{trackSnippet(company.id)}</pre>}
         {!orgId && <div className="muted" style={{ fontSize: 13 }}>Select a workspace to get a copyable snippet.</div>}
       </div>
     )
@@ -251,13 +251,10 @@ function formatDuration(ms: number): string {
 }
 
 /** The snippet to paste into <head> of the client's site (see web/public/track.js). */
-function trackSnippet(orgId: string, companyId: string): string {
+function trackSnippet(companyId: string): string {
   const host = typeof location !== 'undefined' ? location.origin : 'https://YOUR_HOST'
-  return [
-    `<script async defer src="${host}/track.js"></script>`,
-    `<meta name="ventriee-org" content="${orgId}">`,
-    `<meta name="ventriee-company" content="${companyId}">`,
-  ].join('\n')
+  const endpoint = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/track-visit`
+  return `<script async src="${host}/track.js" data-company="${companyId}" data-endpoint="${endpoint}"></script>`
 }
 
 // --- Demo data (only when ?demo=1) ----------------------------------------

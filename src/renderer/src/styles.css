@@ -1868,7 +1868,6 @@
 .attach-strip figure { position: relative; margin: 0; }
 .attach-strip img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
 .attach-remove { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 12px; line-height: 1; cursor: pointer; padding: 0; }
-.btn.recording { background: var(--err); color: var(--accent-ink); }
 .file-icon { width: 16px; height: 16px; flex: none; margin-right: 5px; vertical-align: -3px; }
 .split-drop { position: absolute; top: 0; right: 0; bottom: 0; width: 18%; z-index: 2; display: flex; align-items: center; justify-content: center; font-size: 11px; color: transparent; pointer-events: none; }
 body.dragging-tab .split-drop { pointer-events: auto; color: var(--muted); background: color-mix(in srgb, var(--accent) 12%, transparent); border-left: 2px dashed var(--accent); }
@@ -2082,76 +2081,15 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 .analytics-table tr:last-child td { border-bottom: none; }
 
 
-/* ---- Ventriee voice assistant ---- */
-.vx-pill {
-  position: fixed; right: 22px; bottom: 22px; z-index: 900;
-  display: inline-grid; place-items: center;
-  width: 40px; height: 40px; padding: 0; border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  backdrop-filter: blur(18px) saturate(1.3);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  color: var(--text); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.01em;
-  transition: transform 0.18s var(--ease), border-color 0.18s;
-}
-.vx-pill:hover { transform: translateY(-2px); border-color: var(--accent-line); }
-.vx-pill-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
-.vx-pill-bars i { width: 3px; border-radius: 2px; background: var(--accent); }
+/* ---- First-run setup guide ---- */
+.setup-steps { display: flex; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--muted); }
+.setup-steps li { flex: 1; padding-top: 7px; border-top: 2px solid var(--line); }
+.setup-steps li.on { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.setup-steps li.done { border-color: var(--ok); }
+.setup-list { display: grid; gap: 8px; margin: 12px 0; padding-left: 20px; list-style: decimal; font-size: var(--fs-sm); line-height: 1.6; }
 
-.vx-card {
-  position: fixed; right: 22px; bottom: 22px; z-index: 900;
-  width: 360px; max-height: min(560px, calc(100vh - 44px));
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 14px; border-radius: 22px;
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-pop);
-  animation: vx-rise 0.22s var(--ease);
-}
-@keyframes vx-rise { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-
-.vx-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
-.vx-head b { font-size: var(--fs-base); letter-spacing: -0.01em; }
-.vx-status { color: var(--muted); font-size: var(--fs-xs); }
-.vx-spacer { flex: 1; }
-.vx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transition: background 0.2s; }
-.vx-listening .vx-dot { background: var(--ok); }
-.vx-hearing .vx-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-.vx-transcribing .vx-dot, .vx-thinking .vx-dot { background: var(--info); animation: vx-blink 1s ease-in-out infinite; }
-.vx-speaking .vx-dot { background: var(--accent); }
-@keyframes vx-blink { 50% { opacity: 0.35; } }
-.vx-chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-dim); }
-.vx-chip:hover { border-color: var(--accent-line); color: var(--text); }
-.vx-icon { width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: 13px; }
-.vx-icon:hover { background: var(--surface-3); color: var(--text); }
-
-.vx-log { flex: 1; min-height: 80px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px; user-select: text; }
-.vx-empty { margin: auto; color: var(--muted); font-size: var(--fs-sm); text-align: center; padding: 18px 8px; }
-.vx-msg { max-width: 86%; padding: 7px 12px; border-radius: 16px; font-size: var(--fs-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; animation: vx-rise 0.18s var(--ease); }
-.vx-user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 5px; }
-.vx-assistant { align-self: flex-start; background: var(--surface-3); color: var(--text); border-bottom-left-radius: 5px; }
-.vx-streaming { opacity: 0.85; }
-.vx-error { background: var(--err-soft); color: var(--err); }
-
-.vx-viz { display: flex; align-items: center; justify-content: center; gap: 3px; height: 34px; }
-.vx-viz i { width: 4px; height: 100%; border-radius: 3px; background: var(--accent); opacity: 0.75; transform-origin: center; transition: transform 0.08s linear; }
-.vx-thinking .vx-viz i, .vx-transcribing .vx-viz i { background: var(--info); animation: vx-wave 1.1s ease-in-out infinite; }
-.vx-speaking .vx-viz i { animation: vx-wave 0.7s ease-in-out infinite; }
-@keyframes vx-wave { 0%, 100% { transform: scaleY(0.2); } 50% { transform: scaleY(0.9); } }
-@media (prefers-reduced-motion: reduce) { .vx-viz i, .vx-dot, .vx-card, .vx-msg { animation: none !important; } }
-
-.vx-talk { align-self: center; min-width: 170px; padding: 10px 18px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); font-weight: 600; font-size: var(--fs-sm); touch-action: none; }
-.vx-talk:hover { border-color: var(--accent-line); }
-.vx-talk.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.vx-type { display: flex; gap: 6px; }
-.vx-type .input { flex: 1; }
-.vx-modes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); }
-.vx-modes button { flex: 1; padding: 5px 4px; border-radius: 999px; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
-.vx-modes button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(80 40 110 / 0.15); }
-.vx-modes button:hover:not(.on) { color: var(--text); }
-.vx-err { font-size: var(--fs-xs); color: var(--err); }
-.vx-metrics { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* ---- Put a prototype online ---- */
+.put-online { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 
 /* ---- MCP inspector ---- */
 .mcp-inspect { margin: 4px 0 10px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line-soft); font-size: var(--fs-sm); }
@@ -2453,9 +2391,6 @@ body.dragging-size { user-select: none; cursor: inherit; }
 .code-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; }
 .code-keys > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
-/* the voice pill floats above the command bar instead of covering Run */
-body:has(.command) .vx-pill { bottom: 206px; }
-
 /* ── Dock: the only navigation. Floats at the bottom like a macOS dock; pages end above it. ── */
 .dock-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 10px; z-index: 50; }
 .dock-bar .dock { position: absolute; left: 50%; bottom: 12px; opacity: 0; pointer-events: none;
@@ -2648,7 +2583,6 @@ body:has(.command) .vx-pill { bottom: 206px; }
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.9);
 }
 :root[data-theme="midnight"] .btn.tiny,
-:root[data-theme="midnight"] .vx-chip { border-radius: 999px; }
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="midnight"] .btn { transition: none; }
 }
@@ -2862,5 +2796,4 @@ body:has(.command) .vx-pill { bottom: 206px; }
 .chat-actions .icon-btn svg { width: 16px; height: 16px; }
 .chat-actions .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .chat-actions .btn.primary { margin-left: 6px; }
-.icon-btn.recording { color: var(--err); background: var(--err-soft); }
 .chat-actions .icon-btn { color: var(--muted); } .chat-actions .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }

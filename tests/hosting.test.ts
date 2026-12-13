@@ -1,0 +1,148 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { deployPreview, hostStatus, isPrivateFile, previewUrl, stageProject } from '../src/main/hosting'
+
+describe('isPrivateFile', () => {
+  const cases: Array<[string, boolean]> = [
+    ['sub/.ENV', true],
+    ['.env.example', false],
+    [String.raw`a\.env.local`, true],
+    ['config/prod.pem', true],
+    ['src/index.ts', false],
+    ['node_modules/react/index.js', true],
+    ['build/out/app.js', true],
+    ['.git/config', true],
+    ['id_rsa', true],
+    ['id_ed25519.pub', true],
+    ['service-account-key.json', true],
+    ['x.env.sample', false],
+    ['y.env.template', false],
+    ['certs/app.p12', true],
+    ['data.sqlite', true],
+    ['certs/PROD.PEM', true]
+  ]
+  for (const [rel, expected] of cases) {
+    it(`${rel} -> ${expected}`, () => {
+      expect(isPrivateFile(rel)).toBe(expected)
+    })
+  }
+})
+
+function walk(dir: string, base: string): string[] {
+  const acc: string[] = []
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const rel = base ? `${base}/${e.name}` : e.name
+    if (e.isDirectory()) acc.push(...walk(join(dir, e.name), rel))
+    else acc.push(rel)
+  }
+  return acc
+}
+
+describe('stageProject', () => {
+  it('drops .env, node_modules and keys, keeps index.html and src', async () => {
+    const src = mkdtempSync(join(tmpdir(), 'ventriee-src-'))
+    writeFileSync(join(src, 'index.html'), '<div/>')
+    writeFileSync(join(src, '.env'), 'SECRET=1')
+    writeFileSync(join(src, 'key.pem'), 'k')
+    mkdirSync(join(src, 'node_modules', 'react'), { recursive: true })
+    writeFileSync(join(src, 'node_modules', 'react', 'index.js'), 'x')
+    mkdirSync(join(src, 'src'))
+    writeFileSync(join(src, 'src', 'index.ts'), 'export {}')
+    let stage = ''
+    try {
+      stage = await stageProject(src)
+      const files = walk(stage, '')
+      expect(files).toContain('index.html')
+      expect(files).toContain('src/index.ts')
+      expect(files).not.toContain('.env')
+      expect(files).not.toContain('key.pem')
+      expect(files).not.toContain('node_modules/react/index.js')
+    } finally {
+      rmSync(src, { recursive: true, force: true })
+      if (stage) rmSync(stage, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('previewUrl', () => {
+  it('returns the first vercel.app url', () => {
+    expect(previewUrl('Deploying... https://my-app.vercel.app done')).toBe('https://my-app.vercel.app')
+  })
+  it('returns null when there is no url', () => {
+    expect(previewUrl('no url here')).toBeNull()
+  })
+})
+
+describe('deployPreview', () => {
+  function makeSource() {
+    const src = mkdtempSync(join(tmpdir(), 'ventriee-deploy-'))
+    writeFileSync(join(src, '.env'), 'X=1')
+    writeFileSync(join(src, 'index.html'), '<div/>')
+    return src
+  }
+
+  it('passes no --prod, stages without .env, and removes the stage on success', async () => {
+    const src = makeSource()
+    const calls: Array<{ args: string[]; cwd: string }> = []
+    let stageHadEnv: boolean | null = null
+    try {
+      const url = await deployPreview({ name: 'My App', path: src }, async (args, cwd) => {
+        calls.push({ args, cwd })
+        stageHadEnv = readdirSync(cwd).includes('.env')
+        return { ok: true, out: 'Deploying! https://acme.vercel.app' }
+      })
+      expect(url).toBe('https://acme.vercel.app')
+      expect(calls[0].args).not.toContain('--prod')
+      expect(calls[0].args).toContain('--project')
+      expect(stageHadEnv).toBe(false)
+      expect(existsSync(calls[0].cwd)).toBe(false)
+    } finally {
+      rmSync(src, { recursive: true, force: true })
+    }
+  })
+
+  it('removes the stage and reports the sign-in message when logged out', async () => {
+    const src = makeSource()
+    let cwd = ''
+    try {
+      await expect(deployPreview({ name: 'x', path: src }, async (_args, c) => {
+        cwd = c
+        return { ok: false, out: '> Logged out.\n> Run `vercel login` to log in.' }
+      })).rejects.toThrow('Sign in to Vercel first: Settings, Hosting.')
+      expect(existsSync(cwd)).toBe(false)
+    } finally {
+      rmSync(src, { recursive: true, force: true })
+    }
+  })
+
+  it('removes the stage when the output has no url', async () => {
+    const src = makeSource()
+    let cwd = ''
+    try {
+      await expect(deployPreview({ name: 'x', path: src }, async (_args, c) => {
+        cwd = c
+        return { ok: true, out: 'no url here' }
+      })).rejects.toThrow('Vercel could not deploy')
+      expect(existsSync(cwd)).toBe(false)
+    } finally {
+      rmSync(src, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('hostStatus', () => {
+  it('maps exit codes to connected for each host', async () => {
+    const hosts = await hostStatus(async (args) => {
+      if (args.includes('vercel@latest')) return { ok: true, out: '' }
+      if (args.includes('supabase@latest')) return { ok: false, out: '' }
+      return { ok: true, out: '' }
+    })
+    expect(hosts).toEqual([
+      { id: 'vercel', connected: true },
+      { id: 'supabase', connected: false },
+      { id: 'convex', connected: true }
+    ])
+  })
+})

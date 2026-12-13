@@ -3,8 +3,9 @@ import { guard, useStore } from '../store'
 import { RichText } from './RichText'
 import { plannerModel } from './ModelPicker'
 import { Preview } from './Preview'
+import { PutOnline } from './PutOnline'
 import { ForecastLine, NewProjectDialog, useAutoGrow, useCostForecast } from '../shell'
-import { useAttachments, useVoice } from './Attachments'
+import { useAttachments } from './Attachments'
 import { useClarify } from './Clarify'
 import { useAutopilot, type AutopilotPick } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
@@ -117,7 +118,7 @@ export function SimpleMode() {
           </div>
         </div>
       ) : phase === 'building' || phase === 'done' ? (
-        <BuildView tasks={snapshot.tasks} running={snapshot.running} done={phase === 'done'} onStartOver={startOver} />
+        <BuildView projectId={project.id} tasks={snapshot.tasks} running={snapshot.running} done={phase === 'done'} onStartOver={startOver} />
       ) : (
         <div className="simple-stage">
           <ChatThread chat={snapshot.chat} />
@@ -198,7 +199,6 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
   const [sending, setSending] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const attach = useAttachments(project?.id)
-  const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
 
   useAutoGrow(ref, draft, 180)
 
@@ -240,7 +240,7 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
           {noEngine ? <span className="faint text-sm">No engine is set up yet — switch to Developer mode to add one.</span>
             : <span className="chat-hint"><span className="kbd">Enter</span> send</span>}
           <div className="ml-auto flex gap-8">
-            {attach.button}{mic}
+            {attach.button}
             <button className="btn" onClick={onPlan} disabled={!canPlan || busy} title="Turn this conversation into a plan to approve">
               <IconSpark width={12} height={12} /> {busy ? 'Thinking…' : hasPlan ? 'Update the plan' : 'Create the plan'}
             </button>
@@ -254,8 +254,8 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
   )
 }
 
-function BuildView({ tasks, running, done, onStartOver }: {
-  tasks: Task[]; running: boolean; done: boolean; onStartOver: () => void
+function BuildView({ projectId, tasks, running, done, onStartOver }: {
+  projectId: string; tasks: Task[]; running: boolean; done: boolean; onStartOver: () => void
 }) {
   const total = tasks.length
   const doneCount = tasks.filter((t) => t.status === 'done').length
@@ -308,9 +308,12 @@ function BuildView({ tasks, running, done, onStartOver }: {
         {tasks.length ? <AILoadingState steps={steps} /> : null}
 
         {(done || finishedWithIssues) ? (
-          <div className="simple-progress-actions">
-            <button className="btn" onClick={onStartOver}>Build something else</button>
-          </div>
+          <>
+            <PutOnline projectId={projectId} />
+            <div className="simple-progress-actions">
+              <button className="btn" onClick={onStartOver}>Build something else</button>
+            </div>
+          </>
         ) : null}
       </section>
 

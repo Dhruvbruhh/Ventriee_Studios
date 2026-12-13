@@ -43,6 +43,7 @@ import type {
   WorkflowRunEvent
 } from './types'
 import type { Resource } from './resources'
+import type { HostAccount } from './hosting'
 import type { SecurityReport } from './security'
 import type { ComplianceReport } from './compliance'
 import type { A11yReport } from './a11y'
@@ -133,7 +134,6 @@ export const IPC = {
   chatAdvisor: 'chat:advisor',
   attachmentSave: 'attachment:save',
   screenshots: 'screenshots:list',
-  transcribe: 'voice:transcribe',
   modelsDiscover: 'models:discover',
   modelPrefs: 'models:prefs',
   addProvider: 'provider:add',
@@ -148,11 +148,6 @@ export const IPC = {
   clientUpdate: 'client:update',
   clientDelete: 'client:delete',
   analyticsOverview: 'analytics:overview',
-  voiceAsk: 'voice:ask',
-  voiceChunk: 'voice:chunk',
-  voiceCancel: 'voice:cancel',
-  voiceTranscribe: 'voice:transcribe-local',
-  voiceSpeak: 'voice:speak',
   mcpInspect: 'mcp:inspect',
   workflowList: 'workflow:list',
   workflowSave: 'workflow:save',
@@ -211,7 +206,10 @@ export const IPC = {
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
   cloudSyncKeepDesktop: 'cloud:sync-keep-desktop',
-  conductorStatus: 'conductor:status'
+  conductorStatus: 'conductor:status',
+  hostingStatus: 'hosting:status',
+  hostingDeploy: 'hosting:deploy',
+  hostingUrl: 'hosting:url'
 } as const
 
 /** Desktop <-> cloud project/task sync (main/cloud/sync.ts). */
@@ -425,8 +423,6 @@ export interface VentrieeApi {
   attachmentSave(projectId: string, name: string, data: Uint8Array): Promise<string>
   /** Screenshots agents took of the app (.ventriee/screens), newest first. */
   screenshots(projectId: string): Promise<Array<{ name: string; time: number; url: string }>>
-  /** Speech to text: a local Whisper, else an OpenAI or Mistral key the owner added. */
-  transcribe(audio: Uint8Array): Promise<string>
   modelsDiscover(projectId: string | null): Promise<ModelOption[]>
   saveModelPrefs(patch: Partial<ModelPrefs>): Promise<ModelPrefs>
   addProvider(input: {
@@ -457,14 +453,6 @@ export interface VentrieeApi {
   clientUpdate(id: string, patch: Partial<Client>): Promise<Client>
   clientDelete(id: string): Promise<void>
   analyticsOverview(sinceMs: number): Promise<AnalyticsOverview>
-  /** One spoken turn: the reply streams through onVoiceChunk while this resolves with the whole text. */
-  voiceAsk(input: { requestId: string; text: string; history: Array<{ role: 'user' | 'assistant'; text: string }> }): Promise<{ reply: string; model: string }>
-  onVoiceChunk(cb: (payload: { requestId: string; chunk: string }) => void): () => void
-  voiceCancel(requestId: string): Promise<void>
-  /** 16 kHz mono WAV of one turn to text. */
-  voiceTranscribe(audio: Uint8Array): Promise<string>
-  /** One sentence as MP3 from the cloud voice. */
-  voiceSpeak(text: string): Promise<Uint8Array>
   /** Handshake with a saved MCP server by name and list its tools. */
   mcpInspect(name: string): Promise<McpInspectResult>
   workflowList(): Promise<Workflow[]>
@@ -559,4 +547,10 @@ export interface VentrieeApi {
   cloudSyncKeepDesktop(kind: 'project' | 'task', localId: string): Promise<SyncStatus>
   /** Runtime state of the built-in conductor (model present, loaded, RAM, speed). */
   conductorStatus(): Promise<ConductorStatus>
+  /** Each vendor's CLI login status (Vercel, Supabase, Convex). */
+  hostStatus(fresh?: boolean): Promise<HostAccount[]>
+  /** Stage the project and deploy it to the owner's Vercel; returns the live URL. */
+  hostDeploy(projectId: string): Promise<string>
+  /** The last deploy URL for a project, or '' when none yet. */
+  hostUrl(projectId: string): Promise<string>
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAutoGrow } from '../shell'
 import { guard, useStore } from '../store'
-import { useAttachments, useVoice } from './Attachments'
+import { useAttachments } from './Attachments'
 import { useClarify } from './Clarify'
 import { IconSend, IconStop } from '../icons'
 
@@ -23,7 +23,6 @@ export function CommandBar() {
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const running = snapshot.running
   const attach = useAttachments(project?.id)
-  const mic = useVoice((text) => { const d = useStore.getState().draft; setDraft(d ? `${d} ${text}` : text) })
   const configured = snapshot.providers.filter((p) => p.available).length
   const [shortcuts, setShortcuts] = useState<Array<{ id: string; title: string; prompt: string }>>([])
   // Refetched when settings change, which is what installing or removing a plugin does.
@@ -75,7 +74,7 @@ export function CommandBar() {
             aria-label="Owner instruction"
             {...attach.handlers}
           />
-          {attach.button}{mic}
+          {attach.button}
           {shortcuts.length ? <select className="select" value="" onChange={(e) => { const c = shortcuts.find((x) => x.id === e.target.value); if (c) setDraft(c.prompt) }} aria-label="Plugin shortcuts" title="Prompt shortcuts from your plugins">
             <option value="" disabled>Shortcuts</option>
             {shortcuts.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}

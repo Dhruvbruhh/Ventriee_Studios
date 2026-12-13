@@ -85,6 +85,11 @@ Last updated: 2026-11-26
 | Planner reviews failed attempts | ✅ | When a task is reworked or a QA/evidence check fails, the planner model (Settings → Planning) reviews the evidence and writes specific fixer notes ("Planner follow-up: …") that lead the next attempt; null on any planner error, so the loop never blocks on the reviewer (`src/main/plannerReview.ts`) |
 | Checkpoint / undo | ✅ | checkpoints service |
 | Agent cancellation | ✅ | stop IPC |
+| Jev memory reranking | ✅ | Optional Jev connector key reranks saved memories before they reach agents (src/main/jev.ts); without a key retrieval is unchanged |
+| Groq conductor | ✅ | With a Groq key saved, planning and the questions before it run on `openai/gpt-oss-120b`; a Groq error falls back to the planner's own engine, and a local planner never uses Groq. Switch in Settings → Run policy. Tested with mocked replies; no live Groq call yet |
+| First-run setup guide | ✅ | SetupGuide.tsx: 1. Groq key (required, checked with Groq), 2. coding tool, 3. hosting. Closing it without a key brings it back on the next launch |
+| Built-in specialists | ✅ | Frontend, Security and SEO ship with the app (`src/main/roles.ts`), editable in Workers and replaceable by a team pack; the planner creates any other specialist a brief needs |
+| Own hosting accounts | ✅ | Settings → Hosting signs in to the user's own Vercel, Supabase and Convex through each vendor's CLI; "Put it online" makes a Vercel preview from a copy without env, key and database files. Deploying has not been tried with a real Vercel account |
 
 ## Phase 5 — MCP System
 | Feature | Status | Notes |
@@ -232,27 +237,7 @@ Last updated: 2026-11-26
 | Client badge in Plan view | ✅ | Workspace.tsx |
 | Team invite by email | ✅ | Team page "Invite member" → invite-member Edge Function (owner/admin verified server-side; account created with an invite email or existing account joined); deploy steps in docs/cloud-setup.md |
 
-## Voice assistant ("Ventriee")
-| Feature | Status | Notes |
-|---|---|---|
-| Floating voice UI | ✅ | VoiceAssistant.tsx; pill bottom-right, Ctrl+Alt+V |
-| Modes | ✅ | Hands-free, Push-to-talk, Wake word ("Hey Ventriee" + 8 s follow-up), Text only |
-| Voice activity detection | ✅ | voice/audio.ts: adaptive noise floor, min-speech, end-of-turn silence (setting) |
-| Noise handling | ✅ | Browser echo cancellation + noise suppression + adaptive VAD floor |
-| Speech recognition | 🟡 | Turn-based, not word-streaming: VAD cuts a turn, then Whisper. Fast with a local Whisper server (Settings → Voice); the built-in `whisper` CLI reloads its model each turn (seconds) |
-| Hindi / English / Hinglish | ✅ | Whisper prompt keeps Hinglish in Latin script; replies follow the speaker's style |
-| Streaming AI → streaming TTS | ✅ | Reply tokens stream; each finished sentence is spoken while the rest is generated |
-| TTS | ✅ | System voices (local) or OpenAI voices (prefetched per sentence); voice, speed, volume |
-| Interrupt | ✅ | Talk over it (barge-in, raised threshold while speaking), Esc, or Stop |
-| Context + history | ✅ | Last 12 turns sent; 40 kept across restarts (localStorage) |
-| Local / cloud model | ✅ | Chip in the header; local = Ollama model in Settings → Voice |
-| Studio actions | ✅ | Open project, show a view, start/stop an agent run, new session |
-| Progress announcements | ✅ | Speaks when a run starts and finishes (and how many tasks failed) |
-| Latency measurement | ✅ | Per turn on this machine: transcription, first word, first sound |
-| Not verified with a real microphone | ⚠️ | UI and logic tested with a fake mic device and unit tests; real-room accuracy and latency not measured yet |
-
 ---
 
 ## Still open
 - Plugin code (UI extensions, editor enhancements) — kept out on purpose for safety
-- Voice: not yet measured with a real microphone

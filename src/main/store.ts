@@ -91,21 +91,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   accent: '',
   background: 'gradient',
-  voice: {
-    source: 'cloud',
-    localModel: '',
-    localEndpoint: '',
-    sttEndpoint: '',
-    sttModel: 'whisper-1',
-    tts: 'system',
-    ttsModel: 'gpt-4o-mini-tts',
-    voiceName: '',
-    rate: 1.05,
-    volume: 1,
-    language: 'auto',
-    bargeIn: true,
-    endSilenceMs: 700
-  },
   connectors: {
     resendKey: '',
     posthogKey: '',
@@ -113,7 +98,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     sentryDsn: '',
     firecrawlKey: '',
     stripeKey: '',
-    e2bKey: ''
+    e2bKey: '',
+    jevKey: ''
   },
   simpleMode: false,
   autopilot: true,
@@ -171,7 +157,6 @@ export class Store {
       return {
         ...DEFAULT_SETTINGS,
         ...saved,
-        voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
         connectors: { ...DEFAULT_SETTINGS.connectors, ...saved.connectors }
       }
     } catch {

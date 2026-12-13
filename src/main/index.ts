@@ -56,8 +56,6 @@ import { applyTemplate, type TemplateId } from './templates'
 import { Updater } from './updater'
 import { spendBlock, startOfToday } from './spend'
 import { attachmentPaths, recentScreenshots, saveAttachment } from './attachments'
-import { transcribe } from './transcribe'
-import { voiceEngine, voiceSpeak, voiceSystemPrompt, voiceTranscribe } from './voice'
 import { inspectMcp } from './mcpInspect'
 import { installServer, searchRegistry } from './mcpRegistry'
 import { PluginService } from './plugins'
@@ -80,6 +78,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createRateLimiter } from './webhookRateLimit'
 import { WEBHOOK_PORT } from '../shared/types'
 import { NotebookService } from './notebook'
+import { hostStatus, deployPreview } from './hosting'
 import type { GithubAction, CodeAskInput, CodeChangeInput, CodeCompleteInput, DebugBreakpoint, DebugEvent, DebugStartInput } from '../shared/workspace'
 import type {
   Agent,
@@ -103,7 +102,6 @@ import type {
 } from '../shared/types'
 
 const bus = new EventEmitter()
-const voiceRequests = new Map<string, AbortController>()
 /** At most one run per workflow; the controller stops it. */
 const workflowRuns = new Map<string, AbortController>()
 /** Pending approval promises: key is `${runId}:${nodeId}`, value resolves when approved/rejected. */
@@ -406,11 +404,8 @@ function createWindow(projectId?: string) {
   win.webContents.on('will-redirect', (event, url) => {
     if (event.isMainFrame && originOf(url) !== rendererOrigin) event.preventDefault()
   })
-  // Only the app's own page may use the microphone (voice input): audio only, no camera, nothing else.
-  win.webContents.session.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    const types = 'mediaTypes' in details ? details.mediaTypes ?? [] : []
-    callback(permission === 'media' && originOf(details.requestingUrl) === rendererOrigin && types.length > 0 && types.every((t) => t === 'audio'))
-  })
+  // The app needs no camera, microphone, location or similar; Electron would otherwise allow them all.
+  win.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   return win
 }
 
@@ -522,45 +517,6 @@ function registerIpc() {
   handle(IPC.clientUpdate, (_e, id: string, patch: Partial<import('../shared/types').Client>) => { const c = store.updateClient(id, patch); debouncedNotify(); return c })
   handle(IPC.clientDelete, (_e, id: string) => { store.deleteClient(id); debouncedNotify() })
   handle(IPC.analyticsOverview, (_e, sinceMs: number) => store.analyticsOverview(sinceMs))
-
-  handle(IPC.voiceAsk, async (event, input: { requestId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }> }) => {
-    const requestId = String(input.requestId)
-    const text = String(input.text ?? '').trim().slice(0, 4000)
-    if (!text) throw new Error('Nothing was said')
-    const controller = new AbortController()
-    voiceRequests.set(requestId, controller)
-    try {
-      const settings = store.settings()
-      const choice = voiceEngine(settings)
-      const active = store.project(projectOf(event) ?? '') ?? null
-      const system = voiceSystemPrompt({
-        projects: store.projects(),
-        active,
-        running: active ? Boolean(store.runningJob(active.id)) : false,
-        tasks: active ? store.tasks(active.id).slice(-6).map((t) => `- [${t.status}] ${t.title}`) : []
-      })
-      const history = (Array.isArray(input.history) ? input.history.slice(-12) : []).map((m) => `${m.role === 'user' ? 'Owner' : 'Ventriee'}: ${String(m.text).slice(0, 2000)}`)
-      const result = await runEngine({
-        ...choice,
-        system,
-        prompt: [...history, `Owner: ${text}`].join('\n') + '\n\nReply to the Owner as Ventriee.',
-        cwd: active?.path ?? app.getPath('home'),
-        maxTokens: 700,
-        timeoutMs: 90_000,
-        reasoning: 'auto',
-        signal: controller.signal,
-        onChunk: (chunk) => { if (!event.sender.isDestroyed()) event.sender.send(IPC.voiceChunk, { requestId, chunk }) }
-      }, creds)
-      if (controller.signal.aborted) return { reply: '', model: choice.model }
-      if (!result.ok) throw new Error(result.error ?? 'The voice model did not answer')
-      return { reply: result.text, model: choice.model || choice.engine }
-    } finally {
-      voiceRequests.delete(requestId)
-    }
-  })
-  handle(IPC.voiceCancel, (_e, requestId: string) => { voiceRequests.get(String(requestId))?.abort() })
-  handle(IPC.voiceTranscribe, (_e, audio: Uint8Array) => voiceTranscribe(audio, store.settings().voice, creds))
-  handle(IPC.voiceSpeak, (_e, text: string) => voiceSpeak(String(text), store.settings().voice, creds))
 
   handle(IPC.githubAuth, () => githubAuth())
   handle(IPC.remoteList, () => remoteJobs.list())
@@ -902,6 +858,32 @@ function registerIpc() {
     return { device, enabled, commands }
   })
   handle(IPC.conductorStatus, () => conductor.status())
+  /** One deploy per project at a time, so two clicks cannot race the same stage. */
+  const deploying = new Set<string>()
+  /** Each check starts three vendor CLIs, so the answer is kept until Settings asks for a fresh one. */
+  let hostsSeen: ReturnType<typeof hostStatus> | null = null
+  handle(IPC.hostingStatus, async (_e, fresh?: boolean) => {
+    if (hostsSeen && !fresh) return hostsSeen
+    const hosts = await (hostsSeen = hostStatus())
+    store.db.kvSet('hostingConnected', JSON.stringify(hosts.filter((h) => h.connected).map((h) => h.id)))
+    return hosts
+  })
+  handle(IPC.hostingDeploy, async (_e, projectId: string) => {
+    const project = store.project(projectId)
+    if (!project) throw new Error('Project not found')
+    if (store.runningJob(projectId)) throw new Error('Stop the active run before putting this online')
+    if (deploying.has(projectId)) throw new Error('A deploy is already running for this project')
+    deploying.add(projectId)
+    try {
+      const url = await deployPreview({ name: project.name, path: project.path })
+      store.db.kvSet(`hostingUrl:${projectId}`, url)
+      debouncedNotify()
+      return url
+    } finally {
+      deploying.delete(projectId)
+    }
+  })
+  handle(IPC.hostingUrl, (_e, projectId: string) => store.db.kvGet(`hostingUrl:${projectId}`) ?? '')
   handle(IPC.remoteSetEnabled, async (event, on: boolean) => {
     const session = auth.requireSession(event.sender.id)
     if (!ownsAttachedDevice(session.userId, remoteUserId)) throw new Error('Not signed in as this device\u2019s owner')
@@ -1088,7 +1070,6 @@ function registerIpc() {
     return copy
   })
 
-  handle(IPC.transcribe, (_e, audio: Uint8Array) => transcribe(audio, creds))
   handle(IPC.screenshots, (event, id: string) => recentScreenshots(projectRoot(event, id)))
   handle(IPC.attachmentSave, (event, id: string, name: string, data: Uint8Array) => saveAttachment(projectRoot(event, id), name, data))
   handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {

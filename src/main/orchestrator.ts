@@ -64,6 +64,7 @@ import type {
   SessionRecord,
   Task
 } from '../shared/types'
+import { LOCAL_API_ENGINES } from '../shared/types'
 
 const exec = promisify(execFile)
 
@@ -216,6 +217,9 @@ const pathsOverlap = (a: string[], b: string[]) =>
 
 /** How long a provider or model that failed for good is left out of routing. */
 const UNUSABLE_FOR_MS = 30 * 60_000
+
+/** Groq's strongest open model with JSON support; it plans and asks the questions, other models do the work. */
+export const GROQ_CONDUCTOR_MODEL = 'openai/gpt-oss-120b'
 
 export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
@@ -439,14 +443,15 @@ export class Orchestrator {
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
     const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
-    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock, website })
+    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock, hosting: this.hostingLine(), website })
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
     const orchestrator = roster.find((a) => a.role === 'orchestrator' && a.enabled)
     const website = this.profiles.get(project.id) === 'website'
     const validRoles = this.plannableRoles(roster, website)
-    const fallback = this.deps.store.settings().plannerFallback
+    const settings = this.deps.store.settings()
+    const fallback = settings.plannerFallback
     const noPlan = (reason: string): Plan => {
       // the fallback names the classic squad's roles; map each onto a role this studio actually has
       if (fallback) { const plan = heuristicPlan(instruction, website); return { ...plan, tasks: plan.tasks.map((t) => ({ ...t, role: normalizeRole(t.role, validRoles) })) } }
@@ -455,45 +460,78 @@ export class Orchestrator {
       )
     }
     if (!orchestrator) return noPlan('No enabled orchestrator to plan with')
-    const providers = await detectProviders(this.deps.creds)
-    const provider = providers.find((p) => p.engine === orchestrator.engine)
-    const usable = provider?.available && (isCliEngine(orchestrator.engine) ? true : this.deps.creds.configured(orchestrator.engine))
-    if (!usable) {
+    const planners = await this.planners(orchestrator)
+    if (!planners.length) {
       this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${orchestrator.engine} unavailable`)
       return noPlan(`Orchestrator engine ${orchestrator.engine} is unavailable`)
     }
-    const memoryDocs = this.deps.memory.retrieve(project.id, instruction, 5)
+    const memoryDocs = await this.deps.memory.retrieveRanked(project.id, instruction, 5, {
+      key: settings.connectors.jevKey,
+      redact: (s) => this.safe(s),
+      onError: (message) => this.log(project.id, orchestrator.id, null, 'error', `Jev reranking skipped: ${message}`)
+    })
     const research = this.deps.store.settings().researchUrls
       ? await researchBriefUrls(instruction)
       : { block: '', note: '' }
     if (research.note) this.log(project.id, orchestrator.id, null, 'plan', research.note)
     const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
-    const result = await runEngine(
-      {
-        engine: orchestrator.engine,
-        model: orchestrator.model,
-        endpoint: orchestrator.endpoint,
-        system: withRules(orchestrator.instructions, project.path),
-        prompt: this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n')),
-        images: this.images.get(project.id),
-        cwd: project.path,
-        maxTokens: 3000,
-        timeoutMs: 4 * 60 * 1000,
-        reasoning: orchestrator.reasoning ?? 'auto'
-      },
-      this.deps.creds
-    )
-    if (result.ok) {
-      const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
-      if (parsed && parsed.tasks.length) {
-        this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${orchestrator.engine} with ${parsed.tasks.length} tasks`)
-        return { ...parsed, summary: parsed.summary }
+    const prompt = this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n'))
+    let failure = ''
+    for (const planner of planners) {
+      const result = await runEngine(
+        {
+          ...planner,
+          system: withRules(orchestrator.instructions, project.path),
+          prompt,
+          images: this.images.get(project.id),
+          cwd: project.path,
+          maxTokens: 3000,
+          timeoutMs: 4 * 60 * 1000,
+          reasoning: orchestrator.reasoning ?? 'auto'
+        },
+        this.deps.creds
+      )
+      if (result.ok) {
+        const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
+        if (parsed && parsed.tasks.length) {
+          this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
+          return { ...parsed, summary: parsed.summary }
+        }
+        this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)
+        failure = 'The planner answered, but its reply was not a usable plan'
+      } else {
+        this.log(project.id, orchestrator.id, null, 'plan', `Planner ${planner.engine} failed (${this.safe(result.error ?? 'unknown')})`)
+        failure = `The planner failed (${result.error ?? 'unknown error'})`
       }
-      this.log(project.id, orchestrator.id, null, 'plan', 'Model plan was unusable')
-      return noPlan('The planner answered, but its reply was not a usable plan')
+      if (this.stopping.has(project.id)) break
     }
-    this.log(project.id, orchestrator.id, null, 'plan', `Planner failed (${result.error ?? 'unknown'})`)
-    return noPlan(`The planner failed (${result.error ?? 'unknown error'})`)
+    return noPlan(failure)
+  }
+
+  /**
+   * Who plans, best first: Groq when its key is saved (fast, and it has a free tier), then
+   * the planner's own engine, so a Groq rate limit never stops a run. An owner who plans on
+   * a local model keeps their briefs on this computer.
+   */
+  private async planners(orchestrator: Agent): Promise<Array<Pick<Agent, 'engine' | 'model' | 'endpoint'>>> {
+    const out: Array<Pick<Agent, 'engine' | 'model' | 'endpoint'>> = []
+    const local = orchestrator.engine === 'cli-ollama' || LOCAL_API_ENGINES.includes(orchestrator.engine)
+    if (!local && orchestrator.engine !== 'api-groq' && this.deps.store.settings().groqConductor !== false && this.deps.creds.configured('api-groq')) {
+      out.push({ engine: 'api-groq', model: GROQ_CONDUCTOR_MODEL, endpoint: '' })
+    }
+    const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
+    if (provider?.configured) {
+      out.push({ engine: orchestrator.engine, model: orchestrator.model, endpoint: orchestrator.endpoint })
+    }
+    return out
+  }
+
+  /** What the planner may rely on for hosting and data: only accounts the owner connected in Settings. */
+  private hostingLine(): string {
+    let ids: string[] = []
+    try { ids = JSON.parse(this.deps.store.db.kvGet('hostingConnected') ?? '[]') as string[] } catch { /* none saved */ }
+    if (!ids.length) return ''
+    return `Accounts the owner has connected on this computer: ${ids.join(', ')}. When the brief needs a database or sign-in, prefer a connected Supabase or Convex account through its own CLI, in a new project made for this brief; never change or delete an existing one, and ask the owner before anything that costs money.${ids.includes('vercel') ? ' The studio puts the prototype on Vercel itself, so do not plan a deployment task for that.' : ''}`
   }
 
   /**
@@ -506,23 +544,22 @@ export class Orchestrator {
     const orchestrator = this.ensureRoster(project).find((a) => a.role === 'orchestrator' && a.enabled)
     if (!orchestrator) return []
     try {
-      const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
-      if (!provider?.available || !(isCliEngine(orchestrator.engine) || this.deps.creds.configured(orchestrator.engine))) return []
-      const result = await runEngine(
-        {
-          engine: orchestrator.engine,
-          model: orchestrator.model,
-          endpoint: orchestrator.endpoint,
-          system: withRules(orchestrator.instructions, project.path),
-          prompt: clarifyPrompt(brief),
-          cwd: project.path,
-          maxTokens: 800,
-          timeoutMs: 90 * 1000,
-          reasoning: orchestrator.reasoning ?? 'auto'
-        },
-        this.deps.creds
-      )
-      return result.ok ? parseClarifyAnswer(result.text) : []
+      for (const planner of await this.planners(orchestrator)) {
+        const result = await runEngine(
+          {
+            ...planner,
+            system: withRules(orchestrator.instructions, project.path),
+            prompt: clarifyPrompt(brief),
+            cwd: project.path,
+            maxTokens: 800,
+            timeoutMs: 90 * 1000,
+            reasoning: orchestrator.reasoning ?? 'auto'
+          },
+          this.deps.creds
+        )
+        if (result.ok) return parseClarifyAnswer(result.text)
+      }
+      return []
     } catch {
       return []
     }
@@ -950,7 +987,12 @@ export class Orchestrator {
     this.deps.notify()
 
     const settings = this.deps.store.settings()
-    const memoryDocs = this.deps.memory.retrieve(project.id, `${task.title} ${task.description}`, 6)
+    const memoryDocs = await this.deps.memory.retrieveRanked(project.id, `${task.title} ${task.description}`, 6, {
+      key: settings.connectors.jevKey,
+      redact: (s) => this.safe(s),
+      onError: (message) => this.log(project.id, agent.id, task.id, 'error', `Jev reranking skipped: ${message}`)
+    })
+    if (this.stopping.has(project.id)) return // stopRun parked the task; the run's end frees the agent
     // Project Intelligence: index the workspace and gather the minimum relevant code.
     // The context compiler below turns memory, skills and this code into one package.
     let code: ContextCode[] = []

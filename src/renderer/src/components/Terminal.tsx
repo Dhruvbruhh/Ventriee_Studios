@@ -45,11 +45,12 @@ function closeOtherProjects(projectId: string) {
 }
 
 /** `closeOnUnmount` is for one-off terminals (sign-in, install): their shell ends with the view instead of living on. */
-export function TerminalView({ projectId, slot: name, label, command, closeOnUnmount, shell, cwd }: { projectId: string; slot: string; label: string; command?: string; closeOnUnmount?: boolean; shell?: string; cwd?: string }) {
+export function TerminalView({ projectId, slot: name, label, command, closeOnUnmount, shell, cwd, onExit }: { projectId: string; slot: string; label: string; command?: string; closeOnUnmount?: boolean; shell?: string; cwd?: string; onExit?: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [exited, setExited] = useState(false)
   const [generation, setGeneration] = useState(0)
+  useEffect(() => { if (exited) onExit?.() }, [exited, onExit])
   useEffect(() => {
     wire(); closeOtherProjects(projectId)
     const key = `${projectId}:${name}`

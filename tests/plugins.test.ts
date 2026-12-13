@@ -128,7 +128,7 @@ describe('team pack', () => {
     expect(cat.find((t) => t.role === 'reviewer')).toMatchObject({ enabled: true, builtin: false })
     expect(cat.find((t) => t.role === 'orchestrator')).toMatchObject({ name: 'Ada', builtin: true })
     plugins.remove('team-pack')
-    expect(store.agentCatalogue().templates.map((t) => [t.role, t.name])).toEqual([['orchestrator', 'Planner'], ['assistant', 'Assistant']])
+    expect(store.agentCatalogue().templates.map((t) => [t.role, t.name])).toEqual([['orchestrator', 'Planner'], ['assistant', 'Assistant'], ['frontend', 'Frontend'], ['security', 'Security'], ['seo', 'SEO']])
     expect(existsSync(join(data, 'skills', 'ponytail'))).toBe(false)
   })
 })

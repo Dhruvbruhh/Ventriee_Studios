@@ -2,7 +2,6 @@ import './rail.css'
 import { useEffect, useRef, useState } from 'react'
 import { RichText } from './RichText'
 import { guard, useStore } from '../store'
-import { useVoice } from './Attachments'
 import AI_Prompt, { type PromptModel } from './kokonutui/ai-prompt'
 
 interface AdvisorMsg {
@@ -20,7 +19,6 @@ export function SideChat({ onClose }: { onClose: () => void }) {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const [msgs, setMsgs] = useState<AdvisorMsg[]>([])
-  const mic = useVoice((text) => setMsgs((m) => [...m, { role: 'user', text, time: Date.now() }]))
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
 
@@ -115,7 +113,6 @@ export function SideChat({ onClose }: { onClose: () => void }) {
           placeholder="Ask anything: what next, ideas, how something works…"
           onSubmit={handleSubmit}
         />
-        {mic}
       </div>
     </aside>
   )

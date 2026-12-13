@@ -81,8 +81,6 @@ mac:
   identity: null
   notarize: false
   hardenedRuntime: true
-  extendInfo:
-    NSMicrophoneUsageDescription: Voice input turns what you say into a brief or a question for the agents.
 
 nsis:
   oneClick: false

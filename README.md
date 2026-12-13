@@ -32,8 +32,9 @@ studio. It does **not** replace your tools — it orchestrates them:
   Python scripts, images and documents preview live as files change.
 - **Memory.** Markdown + SQLite memory, shared across projects, workers and sessions, that
   survives restarts.
-- **Skills and agents.** Starts plain: a planner and one general agent, no skills. Add your
-  own skills and agent types, import them, or install a plugin. Every skill is scanned for
+- **Skills and agents.** Starts with a planner, a general agent and three specialists
+  (frontend, security, SEO). The planner adds other agents when a brief needs them, and plans
+  on Groq when you save a free Groq key. Add your own skills and agent types, import them, or install a plugin. Every skill is scanned for
   malicious patterns (SkillSpector-style) before it is installed.
 - **Team packs.** A team can keep its own agents and skills in a private Git repository
   (a plugin with an agent catalogue). Paste its address in Settings → Workers → Team pack:

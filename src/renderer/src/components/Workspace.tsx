@@ -7,7 +7,7 @@ import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
 import { Preview } from './Preview'
 import './studio.css'
-import { useAttachments, useVoice } from './Attachments'
+import { useAttachments } from './Attachments'
 import { AIAutocomplete } from './kokonutui/ai-autocomplete'
 import { FileText, LoaderCircle } from 'lucide-react'
 import AITextLoading from './kokonutui/ai-text-loading'
@@ -415,7 +415,6 @@ function ChatComposer({
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
   const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
-  const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
 
   return (
@@ -461,7 +460,7 @@ function ChatComposer({
               draft={draft}
               onInsert={(content) => setDraft(draft ? `${draft}\n\n${content}` : content)}
             />
-            {attach.button}{mic}
+            {attach.button}
             <button className="icon-btn" onClick={createPrompt} disabled={!canCreate || creating} aria-label={creating ? 'Writing the prompt' : 'Create prompt'} title="Create prompt: turn the conversation into a structured development prompt">
               {creating ? <LoaderCircle className="animate-spin" /> : <IconSpark />}
             </button>

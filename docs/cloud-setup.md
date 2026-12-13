@@ -181,3 +181,17 @@ a notification. Phones only register once the mobile app has an EAS projectId
   this foundation.
 - Keep service-role/secret keys out of the app and out of `.env`. The build
   rejects administrator keys.
+
+## Client-site monitoring
+
+Uptime checks and visitor counts for the web dashboard. Uses the same two Vault secrets
+as the task pushes above.
+
+```bash
+supabase functions deploy track-visit check-uptime
+supabase db push
+```
+
+`supabase/config.toml` turns JWT checks off for `track-visit` only (visitors have no
+account) and keeps them on for the others. Then open a client in the dashboard, copy its
+snippet and paste it into that site's `<head>`.

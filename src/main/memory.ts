@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, rmSync, renameSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { isInside } from './paths'
+import { jevRelevance } from './jev'
 import type { Store } from './store'
 import type { Agent, MemoryDoc, Project, Task } from '../shared/types'
 
@@ -187,6 +188,49 @@ export class MemoryService {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map((s) => s.doc)
+  }
+
+  /**
+   * retrieve() plus an optional Jev rerank. Without a key (or on any error) this
+   * is exactly retrieve(). With a key, pinned docs always survive and other docs
+   * below the noul threshold are dropped; order is pinned first, then noul high
+   * to low (null counts as 0.5), ties keeping keyword order.
+   */
+  async retrieveRanked(
+    projectId: string,
+    query: string,
+    limit: number,
+    opts: { key?: string; redact?: (s: string) => string; onError?: (message: string) => void }
+  ): Promise<MemoryDoc[]> {
+    if (!opts.key) return this.retrieve(projectId, query, limit)
+    const base = this.retrieve(projectId, query, 12)
+    if (!base.length) return base
+    try {
+      const redact = opts.redact ?? ((s: string) => s)
+      const scores = await jevRelevance(
+        opts.key,
+        redact(query),
+        base.map((d) => ({ title: redact(d.title), body: redact(d.body) }))
+      )
+      const pinned = new Set(base.filter((d) => d.pinned).map((d) => d.id))
+      return base
+        .map((doc, i) => ({ doc, score: scores[i] }))
+        .filter(({ doc, score }) => pinned.has(doc.id) || score === null || score >= 0.45)
+        .sort((a, b) => {
+          const pa = a.doc.pinned ? 1 : 0
+          const pb = b.doc.pinned ? 1 : 0
+          if (pa !== pb) return pb - pa
+          const sa = a.score == null ? 0.5 : a.score
+          const sb = b.score == null ? 0.5 : b.score
+          return sb - sa
+        })
+        .slice(0, limit)
+        .map(({ doc }) => doc)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      opts.onError?.(message)
+      return this.retrieve(projectId, query, limit)
+    }
   }
 
   promptBlock(docs: MemoryDoc[]): string {
