@@ -207,7 +207,7 @@ function Subscriptions() {
   </>
 }
 
-function HostingTab() {
+export function HostingTab() {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const [hosts, setHosts] = useState<HostAccount[] | null>(null)

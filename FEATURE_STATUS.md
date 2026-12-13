@@ -87,6 +87,7 @@ Last updated: 2026-11-26
 | Agent cancellation | ✅ | stop IPC |
 | Jev memory reranking | ✅ | Optional Jev connector key reranks saved memories before they reach agents (src/main/jev.ts); without a key retrieval is unchanged |
 | Groq conductor | ✅ | With a Groq key saved, planning and the questions before it run on `openai/gpt-oss-120b`; a Groq error falls back to the planner's own engine, and a local planner never uses Groq. Switch in Settings → Run policy. Tested with mocked replies; no live Groq call yet |
+| First-run setup guide | ✅ | SetupGuide.tsx: 1. Groq key (required, checked with Groq), 2. coding tool, 3. hosting. Closing it without a key brings it back on the next launch |
 | Built-in specialists | ✅ | Frontend, Security and SEO ship with the app (`src/main/roles.ts`), editable in Workers and replaceable by a team pack; the planner creates any other specialist a brief needs |
 | Own hosting accounts | ✅ | Settings → Hosting signs in to the user's own Vercel, Supabase and Convex through each vendor's CLI; "Put it online" makes a Vercel preview from a copy without env, key and database files. Deploying has not been tried with a real Vercel account |
 

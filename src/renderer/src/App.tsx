@@ -1,10 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { homepage } from '../../shared/auth-config'
 import { guard, useStore, type Panel } from './store'
 import { Modal, NewProjectDialog, PageMode, Toast } from './shell'
 import { CommandPalette, Sidebar, pageLabel, openSession as openProjectSession, newSession as newProjectSession } from './components/AppNav'
 import Loader from './components/kokonutui/loader'
-import GradientButton from './components/kokonutui/gradient-button'
 import TypewriterTitle from './components/kokonutui/type-writer'
 import { Floor } from './components/Floor'
 import { Rail } from './components/Rail'
@@ -36,7 +34,7 @@ import { MarketplacePanel } from './panels/MarketplacePanel'
 import { HelpPanel } from './panels/HelpPanel'
 import { IconChevron, IconFolder, IconPlus, IconSpark, IconWindow } from './icons'
 import { UpdateNotice } from './components/UpdateNotice'
-import { Toolchains } from './components/Toolchains'
+import { SetupGuide } from './components/SetupGuide'
 import { impact } from './fx'
 import { normaliseBackground } from '../../shared/background'
 const CodeWorkspace = lazy(() => import('./editor/CodeWorkspace'))
@@ -55,6 +53,8 @@ export function App() {
   const [newProject, setNewProject] = useState(false)
   const [showAdvisor, setShowAdvisor] = useState(false)
   const [switcher, setSwitcher] = useState(false)
+  // Closed before a Groq key was saved: out of the way now, back on the next launch.
+  const [guideLater, setGuideLater] = useState(false)
   // A task that turns done while you watch gets the impact effect, on the task counter or the open view's tab.
   const statuses = useRef(new Map<string, string>())
   useEffect(() => {
@@ -161,6 +161,7 @@ export function App() {
 
   if (snapshot.settings.simpleMode) return <SimpleMode />
 
+  const guiding = !snapshot.settings.onboardingSeen && !guideLater
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const sessionNumber = snapshot.conversations.findIndex((c) => c.id === snapshot.conversation?.id) + 1
   const sessionTitle = snapshot.conversation?.title || (sessionNumber ? `Session ${sessionNumber}` : 'Chat')
@@ -236,66 +237,20 @@ export function App() {
       </Suspense> : workspace === 'code' && !project && !onPage ? <div className="code-empty"><p>Create a project to open its files.</p><button className="btn primary" onClick={() => setNewProject(true)}>Create project</button></div> : null}
 
       {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
-      {!project && snapshot.projects.length > 0 ? (
+      {!guiding && !project && snapshot.projects.length > 0 ? (
         <Modal title="No active project" onClose={() => setPanel('none')} narrow>
           <p className="dim text-sm">
             Pick a project, or create a new one.
           </p>
         </Modal>
       ) : null}
-      {project && !snapshot.settings.onboardingSeen ? (
-        <OnboardingModal onClose={() => void guard(() => window.ventriee.saveSettings({ onboardingSeen: true }))} />
+      {guiding ? (
+        <SetupGuide onDone={() => void guard(() => window.ventriee.saveSettings({ onboardingSeen: true }))} onLater={() => setGuideLater(true)} />
       ) : null}
       {showAdvisor ? <SideChat onClose={() => setShowAdvisor(false)} /> : null}
       <Toast />
     </div>
     </div>
-  )
-}
-
-/** First-run: no engine is usable yet, tell the owner what to install or configure. */
-function OnboardingModal({ onClose }: { onClose: () => void }) {
-  return (
-    <Modal title="Get set up" onClose={onClose} narrow>
-      <p className="dim text-sm lh-relaxed">
-        Ventriee runs agents through CLI tools or API providers. Pick one to start, then connect the rest when you need it:
-      </p>
-      <div className="kv-row space-above">
-        <div className="kv-row-main">
-          <div className="kv-row-title">CLI agent (recommended)</div>
-          <div className="kv-row-sub">
-            Install and sign in to one of these, then restart: OpenCode (<span className="mono">npm i -g opencode-ai</span>), Claude Code (<span className="mono">claude</span>), Codex, or Ollama.
-          </div>
-        </div>
-      </div>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">API provider</div>
-          <div className="kv-row-sub">Add a provider and API key in Settings → Providers (OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Mistral, local Ollama/LM Studio).</div>
-        </div>
-      </div>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">Groq key for planning (free tier)</div>
-          <div className="kv-row-sub">Save your own Groq key in Settings → Engines. Groq then reads your brief, picks the team and hands out the tasks.</div>
-        </div>
-        <button className="btn tiny" onClick={() => void guard(() => window.ventriee.openExternal('https://console.groq.com/keys'))}>Get a key</button>
-      </div>
-      <div className="kv-row">
-        <div className="kv-row-main">
-          <div className="kv-row-title">Your own hosting</div>
-          <div className="kv-row-sub">Connect Vercel, and Supabase or Convex for a database, in Settings → Hosting, so your prototypes live in your accounts.</div>
-        </div>
-      </div>
-      <div className="section-label space-above">Your coding tools</div>
-      <Toolchains />
-      <div className="flex gap-8 space-above">
-        <GradientButton variant="purple" onClick={onClose}>I'll set it up</GradientButton>
-        <button className="btn" onClick={() => void guard(() => window.ventriee.openExternal(`${homepage}#engines`))}>
-          Read the guide
-        </button>
-      </div>
-    </Modal>
   )
 }
 

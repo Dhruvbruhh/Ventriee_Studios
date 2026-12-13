@@ -2081,6 +2081,13 @@ button.gh-line:hover, button.gh-line:focus-visible { background: color-mix(in sr
 .analytics-table tr:last-child td { border-bottom: none; }
 
 
+/* ---- First-run setup guide ---- */
+.setup-steps { display: flex; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--muted); }
+.setup-steps li { flex: 1; padding-top: 7px; border-top: 2px solid var(--line); }
+.setup-steps li.on { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.setup-steps li.done { border-color: var(--ok); }
+.setup-list { display: grid; gap: 8px; margin: 12px 0; padding-left: 20px; list-style: decimal; font-size: var(--fs-sm); line-height: 1.6; }
+
 /* ---- Put a prototype online ---- */
 .put-online { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 
