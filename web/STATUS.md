@@ -11,7 +11,8 @@ One build serves three subdomains; `src/lib/surface.ts` picks what shows.
 ## Done
 
 - **App surface (public, `src/pages/Landing.tsx`).**
-  - Describes the product as it is now: describe a client project in chat, Groq
+  - Describes the product as it is now: say what you want in chat (any kind of
+    project, not only client sites), Groq
     plans it and creates the agents, free engines build it, and it goes online in
     the user's own Vercel, Supabase or Convex account.
   - Names the built-in Frontend, Security and SEO agents, and the three setup

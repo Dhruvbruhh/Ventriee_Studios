@@ -77,7 +77,7 @@ const AGENT_LANES: AgentLane[] = [
     name: 'Coder',
     summary: 'wrote the export module in one pass',
     steps: [
-      { tool: 'read', label: 'Read the spec', start: 1.6, end: 3, result: 'Spec: build the export view' },
+      { tool: 'read', label: 'Read the spec', start: 1.6, end: 3, result: 'Spec: export sales to a spreadsheet' },
       { tool: 'write', label: 'Write modules', start: 3.1, end: 6.6, result: 'export.py done' },
     ],
   },
@@ -166,15 +166,15 @@ export function AppLanding() {
   const assetUrl = (u: string | null) => u ?? DESKTOP_DOWNLOAD_URL
 
   useEffect(() => {
-    document.title = 'Ventriee · describe a project, agents build it'
-    setMeta('description', 'Ventriee is an open-source AI IDE. Describe a client project in chat, Groq plans it and creates the agents, free engines build it, and it goes online in your own Vercel, Supabase or Convex account.')
-    setMeta('og:title', 'Ventriee · describe a project, agents build it')
-    setMeta('og:description', 'Groq plans your project and creates the agents. Free engines build it. It goes online in your own hosting account. Open source under MIT.')
+    document.title = 'Ventriee · say what you want, it builds it'
+    setMeta('description', 'Say what you want in chat and Ventriee builds it: apps, games, scripts, websites, research and documents. Groq plans it, AI agents do the work, and free engines run on your own computer. Open source.')
+    setMeta('og:title', 'Ventriee · say what you want, it builds it')
+    setMeta('og:description', 'Apps, games, scripts, websites, research and documents. Groq plans it and AI agents build it on your own computer. Open source under MIT.')
     setMeta('og:type', 'website')
     setMeta('og:url', 'https://app.ventriee.in/')
     setMeta('twitter:card', 'summary')
-    setMeta('twitter:title', 'Ventriee · describe a project, agents build it')
-    setMeta('twitter:description', 'Plan in chat, agents build, and the result goes online in your own hosting account.')
+    setMeta('twitter:title', 'Ventriee · say what you want, it builds it')
+    setMeta('twitter:description', 'Apps, games, scripts, websites, research and documents, built by AI agents on your own computer.')
     setLink('canonical', 'https://app.ventriee.in/')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -201,10 +201,10 @@ export function AppLanding() {
           <span className="text-lg font-bold tracking-tight">Ventriee</span>
         </div>
         <h1 className="text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl">
-          A local-first AI IDE
+          Say what you want.
           <br />
           <span className="bg-gradient-to-r from-[#a78bfa] to-[#8b5cf6] bg-clip-text text-transparent">
-            that builds with you
+            It builds it.
           </span>
         </h1>
         <TypewriterTitle
@@ -212,9 +212,9 @@ export function AppLanding() {
           className="mt-5 justify-center font-sans text-white/60"
           textClassName="justify-items-center text-xl leading-snug @lg:text-2xl @2xl:text-2xl"
           sequences={[
-            { text: 'Describe the project in chat.', deleteAfter: true },
+            { text: 'An app, a game, a script, a website.', deleteAfter: true },
             { text: 'Groq plans it and creates the agents.', deleteAfter: true },
-            { text: 'Free engines build it, then it goes online.', deleteAfter: false },
+            { text: 'Free engines build it on your computer.', deleteAfter: false },
           ]}
         />
         <div className="mx-auto mt-8 max-w-4xl">
@@ -246,12 +246,12 @@ export function AppLanding() {
       <section id="agents" className="mx-auto max-w-6xl scroll-mt-28 px-6 py-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Your agent team</h2>
         <p className="mt-2 max-w-xl text-white/60">
-          Describe a client project in chat. Groq plans the work and creates the agents it needs.
+          Ask for anything in chat. Groq plans the work and creates the agents it needs.
           The built-in Frontend, Security and SEO agents are there from the start, and you can add
           your own.
         </p>
         <div className="mt-8">
-          <AIAgentLanes task="Plan, build and review the client site." lanes={AGENT_LANES} answer={AGENT_ANSWER} />
+          <AIAgentLanes task="Build a script that exports my sales to a spreadsheet." lanes={AGENT_LANES} answer={AGENT_ANSWER} />
         </div>
         <div className="mt-8 grid gap-5 sm:grid-cols-3">
           <ValueCard title="Frontend" body="Builds the pages and components, then checks the result in the live preview." />
@@ -263,7 +263,15 @@ export function AppLanding() {
       {/* What it builds */}
       <section id="builds" className="mx-auto max-w-6xl scroll-mt-28 px-6 py-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">What it builds</h2>
-        <p className="mt-2 max-w-xl text-white/60">One goal in chat, a whole engineering loop in motion.</p>
+        <p className="mt-2 max-w-xl text-white/60">Whatever you can describe. A few things to ask for:</p>
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <ValueCard title="Apps" body="“Make a desktop app that tracks my expenses.”" />
+          <ValueCard title="Games" body="“Build a space shooter I can play in the browser.”" />
+          <ValueCard title="Scripts and bots" body="“Rename all my photos by the date they were taken.”" />
+          <ValueCard title="Websites" body="“Build a booking site for a yoga studio.”" />
+          <ValueCard title="Research and documents" body="“Compare three note apps and write it up in two pages.”" />
+          <ValueCard title="AI tools" body="“Make a chatbot that answers from my PDF files.”" />
+        </div>
         <div className="mt-8">
           <WidgetGrid items={BUILD_WIDGETS} defaultLayout={[{ id: 'plan', span: 2 }, { id: 'agents', span: 2 }, { id: 'local', span: 2 }]} />
         </div>
@@ -325,9 +333,9 @@ export function AppLanding() {
       <section className="mx-auto max-w-6xl px-6 pb-16">
         <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">How it works</h2>
         <div className="mt-8 grid gap-6 sm:grid-cols-3">
-          <TrackStep n="01" title="Plan" body="Describe the client project in chat. Groq plans it and creates the agents it needs." />
-          <TrackStep n="02" title="Build" body="Free engines such as OpenCode build the project on your machine, with the agents reporting as they go." />
-          <TrackStep n="03" title="Put it online" body="The finished prototype goes online in your own Vercel, Supabase or Convex account." />
+          <TrackStep n="01" title="Say it" body="Say what you want in chat. Groq plans it and creates the agents it needs. If something is unclear, it asks." />
+          <TrackStep n="02" title="Build" body="Free engines such as OpenCode build it on your machine, with the agents reporting as they go." />
+          <TrackStep n="03" title="Use it" body="The files are on your computer. Websites and web apps can also go online in your own Vercel, Supabase or Convex account." />
         </div>
       </section>
 
@@ -340,7 +348,7 @@ export function AppLanding() {
         <div className="mt-8 grid gap-6 sm:grid-cols-3">
           <TrackStep n="01" title="Your Groq key" body="Save a free Groq key in Settings so the conductor can plan and set up agents." />
           <TrackStep n="02" title="A coding tool" body="Install a free coding tool such as OpenCode and connect it in Settings. Other CLI tools work too." />
-          <TrackStep n="03" title="Your hosting" body="Connect your own Vercel, Supabase or Convex account so finished projects can go online." />
+          <TrackStep n="03" title="Your hosting" body="Connect your own Vercel, Supabase or Convex account so websites and web apps can go online. Skip it if you do not need that." />
         </div>
       </section>
 
@@ -350,7 +358,7 @@ export function AppLanding() {
         <div className="mt-8 flex flex-col gap-3">
           <Faq q="Does it work if I have a low-end PC?" a="Yes. The built-in conductor model is small enough to run locally on modest hardware; heavier agents can use any model you connect, including remote APIs." />
           <Faq q="Can I use my own model or API?" a="Yes. You bring your own keys and accounts, including a free Groq key for planning, and you can connect other local or hosted models too." />
-          <Faq q="Is there code stored in the cloud?" a="Your project files stay on your machine, apart from what your agents send to the AI services you connect. Project names, tasks and run status sync to your workspace if you turn that on. Sign-in uses Supabase. When you put a project online, it deploys to the hosting account you connected." />
+          <Faq q="Is there code stored in the cloud?" a="Your project files stay on your machine, apart from what your agents send to the AI services you connect. While you are signed in, project names, task titles, task status and which model is working sync to your workspace, never your code, files, prompts or keys. This is on by default, and you can turn it off in the app. Sign-in uses Supabase. When you put a project online, it deploys to the hosting account you connected." />
           <Faq q="Do I need an account to try it?" a="Downloading and installing is free. You'll sign in with a workspace account so the desktop and the web workspace stay in sync." />
           <Faq q="What do I need to set up?" a="Your own free Groq key, a coding tool such as OpenCode, and your own Vercel, Supabase or Convex account if you want to put projects online." />
           <Faq q="Is it open source?" a="Yes, Ventriee is open source under the MIT licence. You can read the code, change it and build it yourself." />
