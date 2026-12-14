@@ -42,7 +42,7 @@ import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
-import { selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
+import { profileForRole, selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
@@ -433,9 +433,16 @@ export class Orchestrator {
       lastError: null,
       createdAt: Date.now()
     }
+    // A standard role whose name matches a profile the Conductor offered for this brief gets that playbook too.
+    const profile = profileForRole(tpl.role, tpl.title, this.offeredProfiles.get(project.id) ?? [])
+    const playbook = profile ? this.deps.capabilities?.body(profile) ?? '' : ''
+    if (playbook) {
+      agent.instructions = `${agent.instructions}\n\n## Playbook (${profile!.name})\n${playbook}`
+      this.deps.store.db.kvSet(`agentProfile:${agent.id}`, profile!.id)
+    }
     this.deps.store.insertAgent(agent)
     this.deps.memory.bootstrapAgent(agent, project)
-    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this run`)
+    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this run${playbook ? ` with the ${profile!.id} playbook` : ''}`)
     return agent
   }
 

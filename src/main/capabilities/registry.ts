@@ -83,6 +83,16 @@ export function selectForBrief(brief: string, caps: Capability[], installedSkill
   }
 }
 
+/**
+ * The offered profile whose name shares a word with a catalogue role (Code Reviewer ->
+ * code-reviewer), so a planned standard role also gets the matching playbook. Pure.
+ */
+export function profileForRole(role: string, title: string, offered: Capability[]): Capability | undefined {
+  const words = new Set(`${role} ${title}`.toLowerCase().match(/[a-z]{3,}/g) ?? [])
+  const shared = (c: Capability) => c.name.toLowerCase().split(/[^a-z]+/).filter((w) => words.has(w)).length
+  return offered.filter((c) => shared(c) > 0).sort((a, b) => shared(b) - shared(a))[0]
+}
+
 /** One line of attribution that travels with any text taken from a source. */
 export function attribution(cap: Capability): string {
   return `Source: ${cap.source.url} (${cap.source.path} @ ${cap.source.commit.slice(0, 12)}), license ${cap.source.license}.`

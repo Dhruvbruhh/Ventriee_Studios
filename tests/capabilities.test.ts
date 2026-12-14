@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { frontMatter, parseAgentSkills, parseEcc } from '../src/main/capabilities/adapters'
-import { CapabilityRegistry, proposeExpansion, searchCapabilities, selectForBrief } from '../src/main/capabilities/registry'
+import { CapabilityRegistry, profileForRole, proposeExpansion, searchCapabilities, selectForBrief } from '../src/main/capabilities/registry'
 import { createRuntimeAdapter, RUNTIME_BACKENDS, runtimeFeatures } from '../src/main/capabilities/runtime'
 import { SOURCES, type SourceRecord } from '../src/shared/capabilities'
 import { withoutPaidFallback, type RouteChoice } from '../src/shared/routing'
@@ -76,6 +76,12 @@ describe('ECC adapter', () => {
     const extra = [...caps, { ...caps.find((c) => c.id === 'ecc/agent/security-reviewer')!, id: 'ecc/agent/django-security-reviewer', name: 'django-security-reviewer' }]
     expect(searchCapabilities('security review of authentication', extra, { categories: ['agent'] }).map((c) => c.name)).not.toContain('django-security-reviewer')
     expect(searchCapabilities('django security review of authentication', extra, { categories: ['agent'] }).map((c) => c.name)).toContain('django-security-reviewer')
+  })
+
+  it('maps a catalogue role to an offered profile by shared name words only', () => {
+    const offered = caps.filter((c) => c.category === 'agent')
+    expect(profileForRole('security', 'Security Reviewer', offered)?.id).toBe('ecc/agent/security-reviewer')
+    expect(profileForRole('qa', 'QA Engineer', offered)).toBeUndefined()
   })
 
   it('selection keeps scripted skills for the owner, skips installed ones, and can be empty', () => {

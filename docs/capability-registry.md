@@ -55,3 +55,14 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 - Selection uses metadata only, so a very small brief can still pull in a loosely related skill. The per-task `matchSkills` drops it again. This is marked `shortcut:` in `registry.ts`.
 - The record of which capabilities a task used is kept in memory, so outcomes for tasks still running when the app restarts are not credited.
 - There is no UI panel yet. Use `window.ventriee.capabilitySources()`, `capabilityFetch(id)` and `capabilitySearch(text)`.
+
+## End-to-end check (dev app, 2026-12-14)
+
+Brief, in a scratch Express API project: "login endpoint with email/password auth, bcrypt, tests first, security review". Planner: Groq `openai/gpt-oss-120b`, set as the architect role model. Workers: free models only.
+
+- The Conductor installed the ECC skills `email-ops` and `ai-regression-testing`. The skill scan refused `search-first`.
+- It offered three ECC profiles: `security-reviewer`, `code-reviewer` and `pr-test-analyzer`.
+- The plan had 4 tasks. Vera (Code Reviewer) was hired with the `ecc/agent/code-reviewer` playbook.
+- The first task got the `ecc/workflow/multi-backend` workflow in its context (4,074 of 6,000 tokens).
+- Routing skipped the expired DeepSeek key and the Groq models that need terms acceptance or hit the 8,000 tokens-per-minute limit, and ran on Groq `qwen3.8-27b`.
+- Weak spots seen: email skills still match "email/password" briefs, and the workflow pick is loose. Both come from matching on metadata only.
