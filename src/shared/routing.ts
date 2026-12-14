@@ -266,6 +266,9 @@ export function failureScope(error: string): 'provider' | 'model' | null {
   return null
 }
 
+/** The model is fine and the key is fine: its free allowance is spent and comes back by itself. */
+export const allowanceSpent = (error: string) => /usage limit reached/i.test(error)
+
 export function routeModel(input: RouteInput): RouteChoice | null {
   return routeModels(input)[0] ?? null
 }

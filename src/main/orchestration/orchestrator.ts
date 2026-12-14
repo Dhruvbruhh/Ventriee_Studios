@@ -29,7 +29,7 @@ import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentReques
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { approvalTransition } from './approval'
-import { billing, routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
+import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
@@ -182,6 +182,7 @@ const WRITE_SCOPE: Record<string, string[]> = {
 }
 
 const scopeFor = (role: string): string[] => WRITE_SCOPE[role] ?? [STAR]
+const OWNED_FOLDERS = new Set(Object.values(WRITE_SCOPE).flat())
 
 /** Pipeline phase a role naturally belongs to, for manual assignment. */
 const ROLE_PHASE: Record<string, string> = {
@@ -284,6 +285,45 @@ export class Orchestrator {
     }
     return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
   }
+  /** Tasks that had another writer in the same folder while they ran, so a change there may not be theirs. */
+  private sharing = new Set<string>()
+  /** Models ("provider::model") whose free allowance ran out, and when. A subset of `unusable` that waiting fixes. */
+  private spent = new Map<string, number>()
+  /** Tasks with no model left until an allowance comes back, and when to look again. */
+  private resting = new Map<string, number>()
+  /** Until when the owner already knows this project waits, so they are told once. */
+  private restNotice = new Map<string, number>()
+
+  /** Null when waiting would not help; otherwise when the first spent model that fits this work is due back. */
+  private allowanceBack(input: Parameters<typeof routeModels>[0]): number | null {
+    try {
+      const back = routeModels({ ...input, models: this.deps.models() })
+        .map((c) => (this.spent.get(`${c.option.provider}::${c.option.model}`) ?? 0) + UNUSABLE_FOR_MS)
+        .filter((at) => at > Date.now())
+      return back.length ? Math.min(...back) : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Put a task back as it was, without spending one of its tries: nothing was wrong with the work. */
+  private rest(project: Project, task: Task, agent: Agent, until: number) {
+    this.runners.delete(agent.id)
+    this.resting.set(task.id, until)
+    this.deps.store.updateTask(task.id, { status: task.status === 'rework' ? 'rework' : 'ready', attempts: task.attempts, review: task.review })
+    this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null, lastError: null })
+    this.log(project.id, agent.id, task.id, 'note', `"${task.title}" waits: every model that may do it has used up its allowance`)
+    if ((this.restNotice.get(project.id) ?? 0) < Date.now()) {
+      this.restNotice.set(project.id, until)
+      const at = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      this.deps.store.addMessage({
+        projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', status: 'read',
+        content: `Waiting for free models. Every model I may use has reached its free limit for now. Nothing is lost: I try again at ${at} and keep trying while the app is open. To go on sooner, add another free engine in Settings, then stop and resume this run.`
+      })
+    }
+    this.deps.notify()
+  }
+
   /** Tasks out of tries, waiting for the Conductor; and the ones it already helped once. */
   private stuck = new Set<string>()
   private recovered = new Set<string>()
@@ -1075,6 +1115,7 @@ export class Orchestrator {
         (t) =>
           (t.status === 'ready' || t.status === 'todo' || t.status === 'rework') &&
           t.attempts < tries(t) &&
+          (this.resting.get(t.id) ?? 0) < Date.now() &&
           // brief cooldown so a failing engine is not retried in a tight loop
           (t.status !== 'rework' || Date.now() - t.updatedAt > 4000)
       )
@@ -1097,7 +1138,7 @@ export class Orchestrator {
       const active = tasks.filter((t) => ['running', 'review', 'approval'].includes(t.status))
 
       // A rework still in its cooldown is not finished: without this a lone conflict rework ended the run instead of retrying.
-      const cooling = tasks.some((t) => t.status === 'rework' && t.attempts < tries(t))
+      const cooling = tasks.some((t) => (t.status === 'rework' && t.attempts < tries(t)) || (t.status === 'ready' && (this.resting.get(t.id) ?? 0) >= Date.now()))
       if (!pending.length && !active.length && !cooling && inflight.size === 0) break
 
       for (const task of pending) {
@@ -1162,6 +1203,8 @@ export class Orchestrator {
         if (writes && !workspace && claims.some((c) => c.isolated || pathsOverlap(c.scope, scope))) continue
         // Non-writing roles still read the whole tree; they never block a writer.
         const claim = writes ? { taskId: task.id, scope, isolated: Boolean(workspace) } : null
+        this.sharing.delete(task.id)
+        if (claim && !claim.isolated && claims.length) for (const id of [task.id, ...claims.map((c) => c.taskId)]) this.sharing.add(id)
         if (claim) claims.push(claim)
         const depTasks = task.dependsOn.map((d) => this.deps.store.task(d)).filter((t): t is Task => Boolean(t))
         const context = depTasks.map((d) => `- ${d.title}: ${d.output ? d.output.slice(0, 600) : '(delivered)'}`).join('\n')
@@ -1223,6 +1266,7 @@ export class Orchestrator {
   }
 
   private noteRepeat(taskId: string) {
+    if ((this.resting.get(taskId) ?? 0) > Date.now()) return // it waits for a model; the work did not fail again
     const task = this.deps.store.task(taskId)
     const signature = task?.status === 'rework' ? failureSignature(task.review) : null
     if (!task || !signature) { this.repeats.delete(taskId); return }
@@ -1345,6 +1389,8 @@ export class Orchestrator {
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
       const failedModel = (task.model ?? '').trim() || agent.model.trim()
+      // Without this the task would run on a model known to be spent, or on an engine's own, perhaps billed, default.
+      const back = routeInput.models.length < this.deps.models().length ? this.allowanceBack(routeInput) : null
       try {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
@@ -1354,7 +1400,9 @@ export class Orchestrator {
           // After two failed attempts, stop hoping a cheap model will do: route for strength.
           chain = routeModels({ ...routeInput, difficulty: task.attempts >= 2 ? 'high' : task.difficulty })
         }
+        if (!chain.length && back) return this.rest(project, task, agent, back)
       } catch (err) {
+        if (back) return this.rest(project, task, agent, back)
         // Fail fast: burning three retries on a model that cannot code helps nobody.
         // 'failed' (not 'blocked'): promotable would re-promote a dependency-free
         // blocked task and spin the queue forever.
@@ -1589,9 +1637,15 @@ export class Orchestrator {
         if (!result.reasoningOnly) whole = mergeAnswer(whole, result.text)
       }
 
+      const usedUp = !result.ok && allowanceSpent(result.error ?? '')
+      if (usedUp && chain[ci]) {
+        const key = `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`
+        this.spent.set(key, Date.now())
+        this.unusable.set(key, Date.now())
+      }
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
-      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
@@ -1609,6 +1663,7 @@ export class Orchestrator {
 
     this.runners.delete(agent.id)
 
+    if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) return this.rest(project, task, agent, Date.now() + UNUSABLE_FOR_MS)
     if (!result.ok) {
       const error = this.safe(result.error ?? 'Session failed')
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
@@ -1677,7 +1732,7 @@ export class Orchestrator {
     }
 
     const after = await this.evidenceDigest(cwd)
-    const evidence = this.checkEvidence(task, before, after, text, written)
+    const evidence = this.checkEvidence(task, before, after, text, written, !this.sharing.has(task.id))
     const outgoing = parseMessageBlocks(text).map((m) => ({ ...m, from: agent.name }))
     this.relayMail(project, outgoing, task.id)
     for (const mail of outgoing) { try { this.mailbox(project).deliver(mail) } catch { /* the Mail tab still has it */ } }
@@ -2122,7 +2177,8 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     before: { files: Map<string, number>; git: string },
     after: { files: Map<string, number>; git: string },
     output: string,
-    written: string[] = []
+    written: string[] = [],
+    alone = false
   ): { passed: boolean; summary: string; changed: string[]; removed: string[] } {
     // Files the studio wrote from this task's own answer are this task's, whatever folder they are in.
     const own = new Set(written.map((w) => w.replace(/\\/g, '/')))
@@ -2135,13 +2191,16 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     const writes = this.writesCode(task.role, task.projectId)
     // With concurrent writers on disjoint scopes, the workspace changes during this
     // task's window include other workers' files. Count only files this role owns,
-    // plus root-level shared files (package.json, tsconfig, lockfiles).
+    // plus root-level shared files (package.json, tsconfig, lockfiles) and folders no role
+    // owns: a site's rooms/ or about/ once counted as "no files changed" and was built twice.
+    // With nobody else writing, every change is this task's.
     const scope = scopeFor(task.role)
     const inScope = (file: string) => {
-      if (scope.includes(STAR) || own.has(file.replace(/\\/g, '/'))) return true
+      if (alone || scope.includes(STAR) || own.has(file.replace(/\\/g, '/'))) return true
       const sepIdx = file.search(/[\\/]/)
       if (sepIdx < 0) return true
-      return scope.includes(file.slice(0, sepIdx))
+      const folder = file.slice(0, sepIdx)
+      return scope.includes(folder) || !OWNED_FOLDERS.has(folder)
     }
     const changed = writes ? changedAll.filter(inScope) : changedAll
     const removed = writes ? removedAll.filter(inScope) : removedAll
@@ -2350,6 +2409,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // would claim an independent review that did not happen, so say so.
       const broken = result.ok ? null : failureScope(result.error ?? '')
       if (broken && reviewer.charter) this.unusable.set(broken === 'provider' ? reviewer.engine : `${reviewer.engine}::${reviewer.model}`, Date.now())
+      if (reviewer.charter && allowanceSpent(result.error ?? '')) this.spent.set(`${reviewer.engine}::${reviewer.model}`, Date.now())
       const reason = !result.ok ? 'the reviewer session failed' : `${reviewer.name} returned no JSON verdict`
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note.slice(0, 900) })
@@ -2467,6 +2527,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     this.repeats.delete(taskId)
     this.recovered.delete(taskId)
     this.deps.store.updateTask(taskId, { status: 'ready', attempts: 0, review: 'Retry requested by owner' })
+    this.resting.delete(taskId)
     this.deps.store.updateAgent(task.agentId ?? '', { status: 'idle' })
     // A retry after the job closed needs a fresh job to drive the queue, or the
     // ready task never runs (run #28). Run the existing queue directly: re-planning
@@ -2672,6 +2733,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     for (const task of left) {
       this.repeats.delete(task.id)
       this.recovered.delete(task.id)
+      this.resting.delete(task.id)
       if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
     }
     const last = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)[0]
@@ -2679,6 +2741,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       id: newId('job'), projectId, instruction: last?.instruction ?? 'Resume unfinished work', status: 'running',
       planSource: last?.planSource ?? 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null
     }
+    this.restNotice.delete(projectId)
     this.deps.store.insertJob(job)
     this.stopping.delete(projectId)
     this.log(projectId, null, null, 'plan', `Resumed: ${left.length} unfinished task(s), finished work kept`)
