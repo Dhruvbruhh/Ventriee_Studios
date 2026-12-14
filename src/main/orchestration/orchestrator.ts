@@ -2018,7 +2018,7 @@ ${writes ? `
 ## Nothing may pretend to work
 - A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
 - With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
-- When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending.
+- When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending. A server that could not deliver answers with an error, never with success and a note, so the page can take that other way.
 - What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
 OWNER MUST: <what to get, where it goes, and what does not work until then>
 ` : ''}`
@@ -2289,7 +2289,8 @@ Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ')
 ${this.briefBlock(project.id)}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
 Judge only what this task was asked to deliver, but fail it when its part differs from what the owner
 specified above (a renamed route, field, file or status, another number), or when something only
-pretends to work: a form that says "sent" or "we will confirm" without sending or saving anything,
+pretends to work: a form that says "sent" or "we will confirm" without sending or saving anything
+(also when a key the owner has not supplied yet is missing: follow what the server answers and what the page then says),
 a button that does nothing, a note to the owner on a page visitors see. Read those files and check them against the
 acceptance criteria. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this

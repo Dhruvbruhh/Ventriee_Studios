@@ -50,3 +50,18 @@ Directive: no fixed team; the Conductor creates, reuses and ends agents as the w
 
 Found by the live run and fixed: workers and reviewers only saw the plan's retelling of the brief, so one built the wrong
 routes and the review passed it. They now get the owner's words.
+
+## 2026-12-14: a whole client website, four times
+
+`scripts/checks/website-live.mjs` gives the real app one owner's message (a nine-room hotel) and an empty folder. Groq
+plans, free OpenCode models build. Every run finished; a person then looked at the pages and the code.
+
+| Run | Minutes | What was wrong | Cause fixed in Ventriee |
+|---|---|---|---|
+| 1 | 5 | Booking form said "we will confirm" and sent nothing; preview saw a script, not a site; dark look nobody asked for; notes to the owner on public pages | Page check reads what the form's scripts can do; preview finds `src/`, `dist/` and so on; Ventriee's own taste no longer ships as the owner's preference; frontend rules |
+| 2 | 13 | Stretched drawings; preview kept serving plain files after the project got a server; the owner was never told mail needs credentials | Page check; preview follows the project; `OWNER MUST:` lines reach the final report |
+| 3 | 8 | "Placeholder image" boxes | The Conductor planned them; it now plans finished artwork, and the check reads the page text |
+| 4 | 15 | Preview waited forever for a server that prints no address, and stayed blank because the site forbids framing; without mail credentials the page still says "was received" | Server found on a port it is given; framing allowed for local pages in the preview panel only; worker and reviewer rules on failed delivery |
+
+Not proven by a fifth run: the last rule in row 4. Page checks need a rendered site, so they are skipped once a project has
+its own server, until the owner has pressed Start in that project once.

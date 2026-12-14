@@ -20,6 +20,19 @@ interface Running {
   server: Server | null
 }
 
+/**
+ * Headers of a local page with the "never show me inside another page" rules removed. A well
+ * secured site sends them, and the preview panel would stay blank. Everything else is kept.
+ */
+export function framable(headers: Record<string, string[]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [name, values] of Object.entries(headers)) {
+    if (/^x-frame-options$/i.test(name)) continue
+    out[name] = /^content-security-policy$/i.test(name) ? values.map((v) => v.split(';').filter((rule) => !/^\s*frame-ancestors\b/i.test(rule)).join(';')) : values
+  }
+  return out
+}
+
 export class PreviewService {
   private running = new Map<string, Running>()
   private state = new Map<string, PreviewState>()
@@ -255,14 +268,19 @@ export class PreviewService {
     this.state.set(project.id, next)
     this.onChange()
 
+    // Many small servers never print their address, so a plain Node one gets a port to be found on.
+    const port = profile.kind === 'node' ? await freePort() : null
+    if (this.running.has(project.id)) return this.get(project.id, project.path)
     const child = shellRun(profile.runCommand, project.path, {
       ...process.env,
+      ...(port ? { PORT: String(port) } : {}),
       BROWSER: 'none',
       CI: '0',
       FORCE_COLOR: '0'
     })
     const entry: Running = { child, command: profile.runCommand, url: null, server: null }
     this.running.set(project.id, entry)
+    if (port) void this.findServer(project.id, entry, `http://127.0.0.1:${port}`)
 
     const push = (chunk: Buffer) => {
       const current = this.state.get(project.id)
@@ -471,6 +489,20 @@ export class PreviewService {
       return { ok: true, data: buffer.toString('base64'), mime }
     } catch (error) {
       return { ok: false, error: (error as Error).message }
+    }
+  }
+
+  /** Ready as soon as the server answers on the port it was given, unless its log named an address first. */
+  private async findServer(projectId: string, entry: Running, url: string) {
+    for (let tries = 0; tries < 60; tries++) {
+      await new Promise((done) => setTimeout(done, 500).unref?.())
+      if (this.running.get(projectId) !== entry || entry.url) return
+      const answered = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then(() => true, () => false)
+      const current = this.state.get(projectId)
+      if (!answered || !current || entry.url || this.running.get(projectId) !== entry) continue
+      entry.url = url
+      this.publish(projectId, { ...current, url, status: 'ready' })
+      return
     }
   }
 

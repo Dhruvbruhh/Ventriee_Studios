@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events'
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +15,7 @@ vi.mock('node:child_process', () => ({ spawn: vi.fn(() => {
   children.push(child)
   return child
 }) }))
-import { PreviewService } from '../src/main/preview/preview'
+import { framable, PreviewService } from '../src/main/preview/preview'
 
 let root: string
 let service: PreviewService
@@ -28,6 +30,11 @@ function setup() {
   service = new PreviewService(() => {})
   return project
 }
+
+it('lets the preview panel show a secured site, and keeps its other rules', () => {
+  expect(framable({ 'X-Frame-Options': ['DENY'], 'content-security-policy': ["default-src 'self'; frame-ancestors 'none'; object-src 'none'"], 'x-content-type-options': ['nosniff'] }))
+    .toEqual({ 'content-security-policy': ["default-src 'self'; object-src 'none'"], 'x-content-type-options': ['nosniff'] })
+})
 
 describe('preview lifecycle', () => {
   it('opens a static site by itself, follows it to the build folder, and serves nothing outside it', async () => {
@@ -60,6 +67,20 @@ describe('preview lifecycle', () => {
     await service.openStatic(project)
     expect(service.get(project.id)).toMatchObject({ kind: 'node', url: null, status: 'manual' })
     expect(children).toHaveLength(0)
+  })
+
+  it('finds a server that never prints its address', async () => {
+    const project = setup()
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }))
+    await service.start(project)
+    const env = (vi.mocked(spawn).mock.calls.at(-1) as unknown as [string, string[], { env: NodeJS.ProcessEnv }])[2].env
+    expect(service.get(project.id).status).toBe('starting')
+    const server = createServer((_req, res) => res.end('hi')).listen(Number(env.PORT), '127.0.0.1')
+    try {
+      await vi.waitFor(() => expect(service.get(project.id)).toMatchObject({ status: 'ready', url: `http://127.0.0.1:${env.PORT}` }), 4000)
+    } finally {
+      server.close()
+    }
   })
 
   it('never starts a project that has to run code by itself', async () => {
