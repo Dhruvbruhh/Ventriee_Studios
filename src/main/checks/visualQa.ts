@@ -33,7 +33,7 @@ export interface VisualQaResult {
 const WAIT_MS = 2500
 const MAX_PAGES = 8
 
-interface PageFacts { links: string[]; overflow: number; broken: string[]; deadForm: boolean }
+interface PageFacts { links: string[]; overflow: number; broken: string[]; deadForm: boolean; stretched?: string[]; filler?: string | null }
 
 /**
  * What a phone visitor would hit on this page. A form that asks for contact details while no
@@ -51,7 +51,10 @@ const PAGE_FACTS = `(() => {
     links: [...new Set([...document.querySelectorAll('a[href]')].filter((a) => a.origin === location.origin && !a.hasAttribute('download')).map((a) => a.origin + a.pathname))],
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     broken: [...document.images].filter((i) => i.complete && i.currentSrc && !i.naturalWidth).map((i) => i.currentSrc.slice(0, 120)),
-    deadForm: forms.length > 0 && !sends()
+    deadForm: forms.length > 0 && !sends(),
+    // A height attribute with no height in the CSS: the width shrinks to the phone, the height does not.
+    stretched: [...document.images].filter((i) => { const h = Number(i.getAttribute('height')), w = Number(i.getAttribute('width')), r = i.getBoundingClientRect(); return h > 100 && w && Math.abs(r.height - h) < 1 && r.width < w * 0.7 }).map((i) => (i.getAttribute('src') || '').slice(0, 80)),
+    filler: /lorem ipsum/i.test(document.body.innerText) ? 'lorem ipsum text' : [...document.images].some((i) => /placeholder/i.test(i.alt)) ? 'an image described as a placeholder' : null
   }
 })()`
 
@@ -123,6 +126,8 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
         if (!facts) return
         if (facts.overflow > 4) problems.push(`On a phone, ${name} scrolls sideways by ${facts.overflow}px`)
         if (facts.broken.length) problems.push(`Broken image(s) on ${name}, ${facts.broken.length}: ${facts.broken[0]}`)
+        if (facts.stretched?.length) problems.push(`Image(s) stretched tall on ${name}: ${facts.stretched[0]}. The height attribute needs height:auto in the CSS`)
+        if (facts.filler) problems.push(`${name} still has ${facts.filler}`)
         if (facts.deadForm) problems.push(`The form on ${name} sends nothing: no script on the page can deliver what people type. Send it to a server, or open a ready-written WhatsApp message or email to the owner`)
       }
       const home = await pageFacts(read)

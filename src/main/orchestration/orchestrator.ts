@@ -20,7 +20,8 @@ import { scopeToRole, DELIVERABLE_BY_ROLE } from './brief'
 import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify'
 import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
-import { outcomeReport } from './outcome'
+import { outcomeReport, ownerNeeds } from './outcome'
+import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
 import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
@@ -743,7 +744,8 @@ export class Orchestrator {
           failed,
           done: allTasks.filter((t) => t.status === 'done'),
           skipped: plan.skipped,
-          where: preview ? `open ${preview}` : 'the result is in the project folder',
+          where: this.whereToSee(project, preview),
+          needs: this.needsFromOwner(project.id, job.createdAt),
           forecast: this.forecastVsActual(forecast, allTasks),
           repair: repair?.summary ?? null,
           checks
@@ -1694,7 +1696,8 @@ export class Orchestrator {
       sender: agent.id,
       recipient: 'orchestrator',
       type: 'handover',
-      content: `Delivered "${task.title}".\nEvidence: ${evidence.summary}\n\n${text.slice(-1200)}`,
+      // The owner's to-dos go first: the answer is cut to its end, and the final report reads them here.
+      content: `Delivered "${task.title}".\nEvidence: ${evidence.summary}\n${ownerNeeds(text).map((need) => `OWNER MUST: ${need}\n`).join('')}\n${text.slice(-1200)}`,
       status: 'unread'
     })
 
@@ -1851,6 +1854,16 @@ export class Orchestrator {
     this.deps.notify()
   }
 
+  private whereToSee(project: Project, preview: string | null): string {
+    if (preview) return `open ${preview}`
+    return profileProject(project.path).runCommand ? 'press Start in the preview panel (it runs the project\'s own server)' : 'the result is in the project folder'
+  }
+
+  private needsFromOwner(projectId: string, since: number): string[] {
+    const handovers = this.deps.store.messages(projectId).filter((m) => m.type === 'handover' && m.createdAt >= since)
+    return ownerNeeds(handovers.map((m) => m.content).join('\n'))
+  }
+
   /** The address of the rendered project, opening it first when it only needs its files served. */
   private async rendered(project: Project): Promise<string | null> {
     try {
@@ -2005,7 +2018,9 @@ ${writes ? `
 ## Nothing may pretend to work
 - A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
 - With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
-- What the owner still has to supply goes in your final answer, never on a page visitors see.
+- When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending.
+- What the owner still has to supply never goes on a page visitors see. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
+OWNER MUST: <what to get, where it goes, and what does not work until then>
 ` : ''}`
   }
 
@@ -2739,7 +2754,8 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         failed,
         done: tasks.filter((t) => t.status === 'done'),
         skipped: plan.skipped,
-        where: preview ? `open ${preview}` : 'the result is in the project folder',
+        where: this.whereToSee(project, preview),
+        needs: this.needsFromOwner(project.id, job.createdAt),
         forecast: plan.forecast ? this.forecastVsActual(plan.forecast, tasks) : null,
         repair: repair?.summary ?? null,
         checks: await this.backgroundChecks(project)

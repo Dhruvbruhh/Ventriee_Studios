@@ -50,6 +50,18 @@ describe('preview lifecycle', () => {
     expect(await text('/')).toBe('from dist')
   })
 
+  it('stops serving plain files once the project has its own server, and never serves hidden files', async () => {
+    const project = setup()
+    writeFileSync(join(root, 'index.html'), 'home')
+    writeFileSync(join(root, '.env'), 'KEY=1')
+    await service.openStatic(project)
+    expect((await fetch(`${service.get(project.id).url}/.env`)).status).toBe(404)
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }))
+    await service.openStatic(project)
+    expect(service.get(project.id)).toMatchObject({ kind: 'node', url: null, status: 'manual' })
+    expect(children).toHaveLength(0)
+  })
+
   it('never starts a project that has to run code by itself', async () => {
     const project = setup()
     writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }))

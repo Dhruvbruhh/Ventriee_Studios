@@ -10,6 +10,8 @@ export interface OutcomeInput {
   failed: OutcomeTask[]
   done: OutcomeTask[]
   skipped: string[]
+  /** What only the owner can supply before the result fully works. */
+  needs?: string[]
   /** Where the owner can see the result: a preview URL or the project folder. */
   where: string
   /** R11: forecast against what the run actually cost, so the estimate is checkable. */
@@ -21,6 +23,12 @@ export interface OutcomeInput {
 }
 
 const CAP = 6
+
+/** The "OWNER MUST:" lines in workers' answers, once each. The prompt's own example is not one. */
+export function ownerNeeds(text: string): string[] {
+  const found = [...text.matchAll(/^[\s>*_-]*OWNER MUST:[*_\s]*([^\s<].{5,})$/gm)].map((m) => m[1].replace(/[\s*_]+$/, '').slice(0, 300))
+  return [...new Set(found)].slice(0, 10)
+}
 
 /** One dense message: what was built, how to see it, what needs attention. */
 export function outcomeReport(input: OutcomeInput): string {
@@ -40,6 +48,7 @@ export function outcomeReport(input: OutcomeInput): string {
     lines.push(`\nWhat was built (${input.done.length}): ${titles}${input.done.length > CAP ? `; +${input.done.length - CAP} more` : ''}`)
   }
   if (input.where) lines.push(`\nSee it: ${input.where}`)
+  if (input.needs?.length) lines.push(`\nNeeds you before it fully works:\n${input.needs.map((need) => `- ${need}`).join('\n')}`)
   if (input.skipped.length) lines.push(`\nSkipped: ${input.skipped.join('; ')}`)
   if (input.forecast) lines.push(`\n${input.forecast}`)
   if (input.repair) lines.push(`\n${input.repair}`)

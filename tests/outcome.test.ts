@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeReport } from '../src/main/orchestration/outcome'
+import { outcomeReport, ownerNeeds } from '../src/main/orchestration/outcome'
 
 const t = (title: string, status = 'done') => ({ title, status })
 
@@ -16,6 +16,12 @@ describe('outcome report (W49)', () => {
     expect(text).toContain('What was built (2): Login page; Dashboard')
     expect(text).toContain('See it: open http://localhost:4173')
     expect(text).not.toContain('Skipped')
+  })
+
+  it('tells the owner what only they can supply, once each', () => {
+    const needs = ownerNeeds('OWNER MUST: <what to get>\n- **OWNER MUST:** Add the mailbox password to .env\nOWNER MUST: Add the mailbox password to .env\nThe OWNER MUST: not be matched here')
+    expect(needs).toEqual(['Add the mailbox password to .env'])
+    expect(outcomeReport({ ended: 'done', failed: [], done: [t('Form')], skipped: [], where: '', needs })).toContain('Needs you before it fully works:\n- Add the mailbox')
   })
 
   it('lists failures first with their titles', () => {

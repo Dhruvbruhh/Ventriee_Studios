@@ -56,6 +56,8 @@ export class PreviewService {
   rescan(project: Project) {
     this.profiles.delete(project.id)
     const profile = this.profile(project.id, project.path)
+    // The project grew a server: plain files would show the pages, but every form on them would fail.
+    if (this.running.get(project.id)?.server && profile.kind !== 'static') this.stop(project.id)
     const prev = this.state.get(project.id)
     const next: PreviewState = {
       ...fromProfile(project.id, profile),
@@ -192,7 +194,7 @@ export class PreviewService {
         const site = resolve(project.path, dirname(this.profile(project.id, project.path).entry ?? 'index.html'))
         const asked = resolve(site, `.${normalize(relativePath)}`)
         // Hosts serve /rooms from rooms.html or rooms/index.html, so the preview does too.
-        const target = [asked, join(asked, 'index.html'), `${asked}.html`].find((file) => isInside(site, file) && existsSync(file) && statSync(file).isFile())
+        const target = /(^|[\\/])\.(?!well-known)/.test(relativePath) ? null : [asked, join(asked, 'index.html'), `${asked}.html`].find((file) => isInside(site, file) && existsSync(file) && statSync(file).isFile())
         if (!target) {
           res.writeHead(404, { 'content-type': 'text/plain' })
           res.end('Not found')
