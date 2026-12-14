@@ -37,7 +37,9 @@ brief -> clarify (only if something important is missing) -> research linked URL
       -> runQueue: promote tasks whose dependencies are done, run them up to the session limit
             each task: route a model -> build a context package -> run in its own Git worktree
                        -> evidence -> lean gate -> project checks -> merge -> visual QA -> review
-            fail: planner's follow-up, then retry (3 tries at most)
+            asks for another agent: the Conductor decides (add work and agents, or decline)
+            fail: planner's follow-up, then retry (3 tries at most); then the Conductor once
+            agents the Conductor made leave when their work is done
       -> repairProject: project checks, fix tasks, check again (bounded)
       -> outcome report in the chat
 ```
@@ -49,6 +51,10 @@ brief -> clarify (only if something important is missing) -> research linked URL
 | Same role, independent tasks | `freeColleague` | A second worker joins, up to the session limit. Colleagues share the role's budget |
 | Retry limits | `runQueue`, `queue.failureSignature` | 3 tries. Two identical failures from one model stop the task early. Time, silence and budget limits per session |
 | Resume | `orchestrator.resumeRun` | Finished tasks stay finished; the rest runs without planning again |
+| Agents | `planner.planningPromptText`, `team.checkTeam`, `persistPlan` | No fixed team. The plan designs up to 8 agents for the brief, each with an objective, instructions, model tier, file rights and tries. Catalogue agents are used only when they fit |
+| Agent lifecycle | `lifecycle.ts`, `orchestrator.agentFor/retireDone/considerRequests/recover` | An agent may end its answer with `=== REQUEST AGENT ===`. The Conductor approves or declines, reusing an agent when one fits. Its new tasks run after the asker, and what waited for the asker waits for them too. A task out of tries goes to the Conductor once: another agent, another approach, or work it needs first. At most 10 added tasks a run, and requests stop two levels down. Agents it made leave when they have no open work, keep their history and come back if new work needs them |
+| Charter | `Agent.charter`, `TIER_LIMITS` | Why the agent exists, its objective, whether it may write files (read-only agents run OpenCode's `plan` agent, Codex read-only, Claude without edits, and their file blocks are not written), tries per task and minutes per session |
+| Independent review | `orchestrator.reviewerFor` | Tasks the plan marks `verify` (or rates high) get a reviewer made for that, on a different model of the same cost class than the worker. A reviewer the owner added checks everything, as before |
 | Evidence | `checkEvidence`, `checkGate.ts` | A worker's "done" counts only if files changed and the project's checks pass |
 
 ## Choosing a model (`src/shared/routing.ts`)
@@ -71,6 +77,8 @@ A model the owner picks by hand is always used. Search, Git, tests, builds, scan
 `knowledge/` indexes the project by file hash and finds relevant code with BM25. `orchestration/context.ts` packs the
 task, memory, matching skills and that code into one budget (`contextBudget`, 6,000 tokens). Workers never receive the
 whole conversation, so a task can move to another model without losing its place.
+Every worker and reviewer also gets the owner's brief word for word (`briefBlock`), because a plan's retelling loses
+route names and numbers. Where the two differ, the owner's words win.
 
 ## Safety
 

@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { guard, useStore } from '../store'
 import { IconChat, IconCoins, IconExternal, IconFolder, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
@@ -147,7 +148,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
   const hasHistory = snapshot.sessions.some((s) => s.startedAt <= startOfToday)
 
   const metrics = <>
-    <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.length}</small></>} label="Workers active now" />
+    <Metric icon={<IconUsers />} value={<>{working}<small> / {snapshot.agents.filter(onStaff).length}</small></>} label="Workers active now" />
     <Metric icon={<IconTasks />} value={<>{done}<small> / {tasks.length}</small></>} label="Tasks accepted" />
     <Metric icon={<IconPulse />} value={tokens ? compact.format(tokens) : '0'} label="Tokens, all sessions" />
     <Metric icon={<IconCoins />} value={spend ? `$${spend.toFixed(2)}` : '$0'} label={`API spend, ${engines} ${engines === 1 ? 'engine' : 'engines'} ready`} />
@@ -215,7 +216,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
             ) },
             { id: 'agents', title: 'A team of agents', icon: <IconUsers width={14} height={14} />, defaultSpan: 2, render: () => {
               const lead = snapshot.agents.find((a) => a.role === 'orchestrator')
-              const crew = snapshot.agents.filter((a) => a !== lead)
+              const crew = snapshot.agents.filter((a) => a !== lead && onStaff(a))
               return <div className="mini-team" aria-label="Team">
                 <span className={`pill ${lead?.status ?? ''}`}>{lead?.name ?? 'Planner'}</span>
                 <span className="mini-team-dots" aria-hidden>· · ·</span>
@@ -257,9 +258,9 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
 
       <div className="dash-cols">
         <section className="dash-panel" aria-label="Team">
-          <h2>Team <span>{snapshot.agents.length}</span></h2>
+          <h2>Team <span>{snapshot.agents.filter(onStaff).length}</span></h2>
           <div className="dash-list">
-            {[...snapshot.agents].sort((a, b) => Number(b.status === 'working') - Number(a.status === 'working')).slice(0, 8).map((a) => {
+            {snapshot.agents.filter(onStaff).sort((a, b) => Number(b.status === 'working') - Number(a.status === 'working')).slice(0, 8).map((a) => {
               const task = tasks.find((t) => t.id === a.currentTaskId)
               return <button key={a.id} className="dash-row" onClick={() => openWorker(a.id)}>
                 <AgentAvatar agent={a} pip />

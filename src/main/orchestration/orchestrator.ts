@@ -2,7 +2,7 @@ import { withRules } from '../core/rules'
 import { spendBlock, startOfToday, headroom } from './spend'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { EventEmitter } from 'node:events'
 import type { Store } from '../core/store'
@@ -24,6 +24,7 @@ import { outcomeReport } from './outcome'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
 import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
+import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { approvalTransition } from './approval'
@@ -48,6 +49,7 @@ import { leanGate, leanFailure, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
 import { threeDGuidance, wants3D } from '../../shared/threeD'
 import type { AppSettings,
+  AgentCharter,
   Clarification,
   Agent,
   RunProfile,
@@ -201,7 +203,7 @@ const phaseForRole = (role: string): string => ROLE_PHASE[role] ?? 'build'
 /** One line naming the specialists the plan hired, so a team change is never silent. */
 const teamLine = (plan: Plan): string =>
   plan.team?.length
-    ? `\nHired for this brief: ${plan.team.map((m) => `${m.name} (${m.title})`).join(', ')}. They are on this project only; edit or remove them in Agents.`
+    ? `\nAgents made for this brief:${plan.team.map((m) => `\n- ${m.name}, ${m.title}${m.objective ? `: ${m.objective}` : ''}`).join('')}\n They were made for this job and leave when their work is done.`
     : ''
 
 const topLevel = (p: string) => p.split('/')[0].toLowerCase()
@@ -279,6 +281,9 @@ export class Orchestrator {
     }
     return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
   }
+  /** Tasks out of tries, waiting for the Conductor; and the ones it already helped once. */
+  private stuck = new Set<string>()
+  private recovered = new Set<string>()
   /** The last failure of each unfinished task and how often it came back unchanged. */
   private repeats = new Map<string, { model: string; signature: string; count: number }>()
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
@@ -367,10 +372,16 @@ export class Orchestrator {
 
   /** Roles the planner may schedule: enabled workers plus any enabled catalogue template the owner has not switched off in this project. */
   private plannableRoles(roster: Agent[], website = false): string[] {
-    const disabled = new Set(roster.filter((a) => !a.enabled).map((a) => a.role))
-    const enabled = new Set(roster.filter((a) => a.enabled).map((a) => a.role))
+    const disabled = new Set(roster.filter((a) => !a.enabled && !a.retiredAt).map((a) => a.role))
+    // Someone who already worked here knows the project: a retired agent can be called back.
+    const enabled = new Set(roster.filter((a) => a.enabled || a.retiredAt).map((a) => a.role))
     const hireable = this.deps.store.agentCatalogue().templates.filter((t) => t.enabled).map((t) => t.role).filter((role) => (website || !WEBSITE_ROLES.has(role)) && (!disabled.has(role) || enabled.has(role)))
     return [...new Set([...enabled, ...hireable])]
+  }
+
+  /** Catalogue roles nobody fills here yet: a plan may write its own version of them for the project. */
+  private tailorable(roster: Agent[]): string[] {
+    return this.deps.store.agentCatalogue().templates.map((t) => t.role).filter((role) => role !== 'assistant' && role !== 'orchestrator' && !roster.some((a) => a.role === role))
   }
 
   /** Create a worker for a template role, on the engine and model the owner configured in Settings. */
@@ -409,42 +420,79 @@ export class Orchestrator {
   }
 
   /**
-   * Hire a specialist the plan asked for. The owner's catalogue stays untouched:
-   * the worker exists in this project only, so a one-off need does not turn into a
-   * permanent agent the owner never asked for.
+   * The worker for a role: one already here, one who was here before, or a new one made from
+   * the Conductor's own description or the catalogue. None when the owner switched the role off.
    */
-  private hireMember(project: Project, member: TeamMember, roster: Agent[]): Agent | null {
+  private agentFor(project: Project, role: string, roster: Agent[], team: TeamMember[], why: Pick<AgentCharter, 'origin' | 'requestedBy'>): Agent | undefined {
+    const own = roster.filter((a) => a.role === role)
+    const here = own.find((a) => a.enabled)
+    if (here) return here
+    const gone = own.find((a) => a.retiredAt)
+    if (gone) return this.rehire(gone)
+    if (own.length) return undefined
+    const member = team.find((m) => m.role === role)
+    const agent = member ? this.hireMember(project, member, roster, why) : this.hire(project, role, roster)
+    if (agent) roster.push(agent)
+    return agent ?? undefined
+  }
+
+  private rehire(agent: Agent): Agent {
+    this.deps.store.updateAgent(agent.id, { enabled: true, status: 'idle', lastError: null })
+    this.log(agent.projectId, agent.id, null, 'plan', `${agent.name} (${agent.title}) is back, there is new work for them`)
+    return Object.assign(agent, { enabled: true, status: 'idle' as const, lastError: null, retiredAt: null })
+  }
+
+  /** Let go of agents the Conductor made whose work is done. `all` also ends the reviewer, at the end of a run. */
+  private retireDone(project: Project, all = false) {
+    const open = this.deps.store.tasks(project.id).filter((t) => t.status !== 'done')
+    for (const agent of this.deps.store.agents(project.id)) {
+      if (!agent.charter || !agent.enabled || this.busy(agent) || agent.status === 'waiting') continue
+      if (agent.charter.origin === 'review' ? !all || open.length : open.some((t) => t.agentId === agent.id)) continue
+      this.deps.store.updateAgent(agent.id, { enabled: false, status: 'idle', currentTaskId: null, retiredAt: Date.now() })
+      this.log(project.id, agent.id, null, 'plan', `${agent.name} (${agent.title}) finished and left the team`)
+    }
+  }
+
+  /**
+   * Make an agent for this job. The owner's catalogue stays untouched: the worker exists in
+   * this project only, so a one-off need does not turn into a permanent agent the owner
+   * never asked for.
+   */
+  private hireMember(project: Project, member: TeamMember, roster: Agent[], why: Pick<AgentCharter, 'origin' | 'requestedBy'>): Agent | null {
+    // A known role made for this project keeps the owner's standards, engine and budget for it.
     const tpl = this.template(member.role)
     if (tpl && !tpl.enabled) return null
     const settings = this.deps.store.settings()
+    this.rememberHired(project.id, member)
     const agent: Agent = {
       id: newId('agt'),
       projectId: project.id,
       role: member.role,
       name: member.name,
       title: member.title,
-      engine: settings.orchestratorEngine,
-      model: settings.orchestratorModel,
+      engine: tpl?.engine || settings.orchestratorEngine,
+      // Hybrid routing picks only for agents without a model of their own.
+      model: tpl?.engine ? tpl.model : settings.routingMode === 'hybrid' ? '' : settings.orchestratorModel,
       endpoint: '',
-      instructions: member.instructions,
-      autonomy: 'scoped',
+      instructions: tpl ? `${member.instructions}\n\nStandards for this role:\n${tpl.instructions}` : member.instructions,
+      autonomy: tpl?.requiresApproval ? 'ask' : 'scoped',
       reasoning: reasoningFor(member.tier),
-      skills: member.skills,
-      mcpServers: [],
+      skills: [...new Set([...member.skills, ...(tpl?.skills ?? [])])],
+      mcpServers: tpl?.mcpServers ?? [],
       concurrency: 1,
-      budgetUsd: 5,
+      budgetUsd: tpl?.budgetUsd ?? TIER_LIMITS[member.tier].budgetUsd,
       color: '#94a3b8',
       desk: roster.reduce((max, a) => Math.max(max, a.desk + 1), 0),
       enabled: true,
       status: 'idle',
       currentTaskId: null,
       lastError: null,
+      charter: { ...why, objective: member.objective ?? member.title, writes: this.writesCode(member.role, project.id), maxTries: member.tries ?? MAX_TRIES, maxMinutes: TIER_LIMITS[member.tier].maxMinutes },
       createdAt: Date.now()
     }
-    this.rememberHired(project.id, member)
     this.deps.store.insertAgent(agent)
     this.deps.memory.bootstrapAgent(agent, project)
-    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this brief`)
+    this.log(project.id, agent.id, null, 'plan', `Made ${agent.name} (${agent.title}): ${agent.charter!.objective}`)
     return agent
   }
 
@@ -511,7 +559,7 @@ export class Orchestrator {
         this.deps.creds
       )
       if (result.ok) {
-        const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
+        const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(roster))
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
           if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
@@ -710,6 +758,7 @@ export class Orchestrator {
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       }
+      this.retireDone(project, true)
       this.deps.notify()
     }
   }
@@ -723,7 +772,8 @@ export class Orchestrator {
   private async repairProject(job: Job, project: Project): Promise<RepairReport | null> {
     const settings = this.deps.store.settings()
     if (settings.selfRepair === false) return null
-    const roster = () => this.deps.store.agents(project.id).filter((a) => a.enabled).map((a) => a.role)
+    // A team made for the job may have left already, so a fix can go to anyone who can be called.
+    const roster = () => this.plannableRoles(this.deps.store.agents(project.id)).filter((r) => r !== 'orchestrator' && this.writesCode(r, project.id))
     const ports: RepairPorts = {
       check: async () => {
         const outcome = await runChecks(project.path, undefined, 300_000, 'repair')
@@ -801,35 +851,24 @@ export class Orchestrator {
     return `Cost: forecast ~${money(forecast.estimatedUsd)}, actual ${money(actual)}${actual > 0 ? '' : ' (no engine reported a cost, so actual is unknown rather than zero)'}.`
   }
 
-  private persistPlan(project: Project, plan: Plan, roster: Agent[]): number {
+  /** `added` links work that joins a running plan: to the task it came from, and to what it waits for. */
+  private persistPlan(project: Project, plan: Plan, roster: Agent[], added?: { parent: string; after: string[]; origin: AgentCharter['origin']; ids: string[] }): number {
     for (const [task, waitsFor] of breakCycles(plan.tasks)) {
       const name = (key: string) => plan.tasks.find((t) => t.key === key)?.title ?? key
       this.log(project.id, null, null, 'plan', `The plan went in a circle: "${name(task)}" no longer waits for "${name(waitsFor)}"`)
     }
     const ordered = orderTasks(plan.tasks)
-    // R13: the plan names its own team, so hire the new specialists before any task
-    // is scheduled. A role the owner disabled stays disabled: the plan cannot
-    // override a deliberate decision.
-    const disabled = new Set(roster.filter((a) => !a.enabled).map((a) => a.role))
-    const used = new Set(ordered.map((t) => t.role))
-    for (const member of plan.team ?? []) {
-      if (!used.has(member.role) || disabled.has(member.role) || roster.some((a) => a.role === member.role)) continue
-      const agent = this.hireMember(project, member, roster)
-      if (agent) roster.push(agent)
-    }
+    const why = { origin: added?.origin ?? 'plan' as const, ...(added ? { requestedBy: added.parent } : {}) }
     const keyToId = new Map<string, string>()
     for (const planned of ordered) {
-      let agent = roster.find((a) => a.role === planned.role && a.enabled)
-      if (!agent && !roster.some((a) => a.role === planned.role)) {
-        agent = this.hire(project, planned.role, roster) ?? undefined
-        if (agent) roster.push(agent)
-      }
+      const agent = this.agentFor(project, planned.role, roster, plan.team ?? [], why)
       const id = newId('tsk')
       keyToId.set(planned.key, id)
+      added?.ids.push(id)
       this.deps.store.insertTask({
         id,
         projectId: project.id,
-        parentId: null,
+        parentId: added?.parent ?? null,
         title: planned.title,
         description: planned.description,
         acceptance: planned.acceptance,
@@ -847,6 +886,7 @@ export class Orchestrator {
         routedBy: null,
         difficulty: planned.difficulty ?? null,
         skills: planned.skills ?? [],
+        verify: planned.verify,
         createdAt: Date.now(),
         updatedAt: Date.now()
       })
@@ -855,12 +895,132 @@ export class Orchestrator {
       const id = keyToId.get(planned.key)
       if (!id) continue
       const deps = planned.dependsOnKeys.map((k) => keyToId.get(k)).filter((v): v is string => Boolean(v))
+      if (!deps.length && added) deps.push(...added.after)
       this.deps.store.updateTask(id, {
         dependsOn: deps,
         status: deps.length ? 'blocked' : 'ready'
       })
     }
     return ordered.length
+  }
+
+  /** Put a question about the running project to the Conductor's model. Null when none answered. */
+  private async consult(project: Project, prompt: string): Promise<string | null> {
+    const orchestrator = this.deps.store.agents(project.id).find((a) => a.role === 'orchestrator' && a.enabled)
+    if (!orchestrator) return null
+    for (const planner of await this.planners(orchestrator)) {
+      const result = await runEngine(
+        {
+          ...planner, system: withRules(orchestrator.instructions, project.path), prompt, cwd: project.path, maxTokens: 3000, timeoutMs: 3 * 60 * 1000,
+          reasoning: planner.engine === 'api-groq' && (orchestrator.reasoning ?? 'auto') === 'auto' ? 'low' : orchestrator.reasoning ?? 'auto'
+        },
+        this.deps.creds
+      ).catch((error: Error) => ({ ok: false, text: '', error: error.message }))
+      if (result.ok && result.text.includes('{')) return result.text
+      this.log(project.id, orchestrator.id, null, 'plan', `${planner.engine} gave no decision (${this.safe(result.error ?? 'unusable answer').slice(0, 160)})`)
+      if (this.stopping.has(project.id)) return null
+    }
+    return null
+  }
+
+  /** Ask the Conductor what to do about a task that needs help. Null when nothing may or could be decided. */
+  private async decide(project: Project, task: Task, report: string, requests: AgentRequest[]): Promise<Decision | null> {
+    const tasks = this.deps.store.tasks(project.id)
+    const job = this.deps.store.runningJob(project.id)
+    const room = Math.max(0, MAX_ADDED_TASKS - tasks.filter((t) => t.parentId && t.createdAt >= (job?.createdAt ?? 0)).length)
+    let depth = 0
+    for (let t: Task | undefined = task; t?.parentId && depth <= MAX_DEPTH; t = tasks.find((x) => x.id === t!.parentId)) depth++
+    if (requests.length && (!room || depth >= MAX_DEPTH)) {
+      const reason = room ? 'it was itself added on request, and that chain stops here' : `this run already added ${MAX_ADDED_TASKS} tasks`
+      return { approve: false, reason, plan: null, team: [], role: '', instruction: '' }
+    }
+    const agents = this.deps.store.agents(project.id)
+    const roles = this.plannableRoles(agents, this.profiles.get(project.id) === 'website').filter((r) => r !== 'orchestrator' && r !== 'reviewer')
+    const line = (role: string) => {
+      const own = agents.filter((a) => a.role === role)
+      const doing = own.some((a) => a.status === 'working') ? 'working' : own.some((a) => a.enabled) ? 'free' : own.length ? 'left, can come back' : 'not started'
+      return `- ${role} (${own[0]?.title ?? this.template(role)?.title ?? role}): ${doing}${this.writesCode(role, project.id) ? '' : ', read-only'}`
+    }
+    const answer = await this.consult(project, decisionPrompt({
+      brief: this.ownerBrief(project.id) || project.description, team: roles.map(line).join('\n'), tasks: tasks.slice(-30).map((t) => `- [${t.status}] ${t.title} (${t.role})`).join('\n'),
+      task, report: this.safe(report), requests, room
+    }))
+    if (!answer) return null
+    const decision = parseDecision(answer, roles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(agents))
+    if (decision?.plan) dropTasks(decision.plan, decision.plan.tasks.slice(room))
+    const broke = decision?.plan?.tasks.length ? this.forecast(decision.plan.tasks, project.id).refusal : null
+    return broke ? { ...decision!, approve: false, plan: null, reason: broke } : decision
+  }
+
+  /** Add the decided tasks, and make their agents. Returns the new task ids. */
+  private grow(project: Project, task: Task, plan: Plan | null, origin: 'request' | 'recovery', after: string[]): string[] {
+    if (!plan?.tasks.length) return []
+    const added = { parent: task.id, after, origin, ids: [] as string[] }
+    this.persistPlan(project, plan, this.deps.store.agents(project.id), added)
+    return added.ids
+  }
+
+  /** Tell the owner, in the chat, that the team changed and why. */
+  private announce(project: Project, task: Task, content: string) {
+    this.log(project.id, null, task.id, 'plan', content)
+    this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: 'owner', type: 'note', content: this.safe(content), status: 'read' })
+  }
+
+  private describe(ids: string[]): string {
+    return ids.map((id) => this.deps.store.task(id)).filter((t): t is Task => Boolean(t))
+      .map((t) => `\n- ${t.title}: ${(t.agentId && this.deps.store.agent(t.agentId)?.title) || t.role}`).join('')
+  }
+
+  /**
+   * A worker asked for more agents. Returns true when its own task now waits for them, because
+   * it could not deliver without. One answer per task: a retry does not ask again.
+   */
+  private async considerRequests(project: Project, task: Task, agent: Agent, requests: AgentRequest[], delivered: boolean, report: string): Promise<boolean> {
+    if (this.deps.store.tasks(project.id).some((t) => t.parentId === task.id) || this.recovered.has(`ask:${task.id}`)) return false
+    this.recovered.add(`ask:${task.id}`)
+    const wanted = requests.map((r) => r.title).join(', ')
+    this.log(project.id, agent.id, task.id, 'plan', `${agent.name} asks for: ${wanted}`)
+    const decision = await this.decide(project, task, report, requests)
+    if (this.stopping.has(project.id)) return false
+    const ids = decision?.approve ? this.grow(project, task, decision.plan, 'request', delivered ? [task.id] : []) : []
+    if (!ids.length) {
+      this.announce(project, task, `${agent.name} asked for ${wanted}. Not added: ${decision ? decision.reason : 'the Conductor could not be reached'}.`)
+      return false
+    }
+    // Whatever was going to build on this task builds on the added work too.
+    for (const t of this.deps.store.tasks(project.id)) {
+      if (t.status === 'blocked' && !ids.includes(t.id) && t.dependsOn.includes(task.id)) this.deps.store.updateTask(t.id, { dependsOn: [...t.dependsOn, ...ids] })
+    }
+    this.announce(project, task, `${agent.name} asked for ${wanted}. Added: ${decision!.reason}${this.describe(ids)}`)
+    if (delivered) return false
+    this.deps.store.updateTask(task.id, { status: 'blocked', attempts: 0, dependsOn: [...task.dependsOn, ...ids], review: `Waits for the agents it asked for: ${wanted}` })
+    return true
+  }
+
+  /** A task is out of tries. Once, the Conductor may give it to someone else, change the approach or add work it needs first. */
+  private async recover(project: Project, taskId: string) {
+    const task = this.deps.store.task(taskId)
+    if (!task || task.status !== 'failed') return
+    const decision = await this.decide(project, task, task.review, [])
+    const now = this.deps.store.task(taskId)
+    if (!decision || this.stopping.has(project.id) || now?.status !== 'failed') return
+    if (!decision.approve) {
+      this.announce(project, task, `"${task.title}" failed and was not tried again: ${decision.reason}`)
+      return
+    }
+    const ids = this.grow(project, task, decision.plan, 'recovery', [])
+    const roster = this.deps.store.agents(project.id)
+    // A task that must deliver files stays with someone who may write them, or it would pass without any.
+    const writes = this.writesCode(task.role, project.id)
+    const fits = (role: string) => (decision.team.find((m) => m.role === role)?.writesCode ?? this.writesCode(role, project.id)) === writes
+    const next = decision.role && decision.role !== task.role && fits(decision.role)
+      ? this.agentFor(project, decision.role, roster, decision.team, { origin: 'recovery', requestedBy: task.id }) : undefined
+    this.repeats.delete(taskId)
+    this.deps.store.updateTask(taskId, {
+      ...(next ? { role: next.role, agentId: next.id } : {}), attempts: 0, status: ids.length ? 'blocked' : 'ready', dependsOn: [...task.dependsOn, ...ids],
+      description: `${task.description}\n\nEarlier tries failed: ${task.review.slice(0, 600)}${decision.instruction ? `\nDo this differently now: ${decision.instruction}` : ''}`
+    })
+    this.announce(project, task, `"${task.title}" failed, so the Conductor changed the approach${next ? ` and gave it to ${next.name} (${next.title})` : ''}: ${decision.reason}${this.describe(ids)}`)
   }
 
   private async runQueue(job: Job, project: Project): Promise<'done' | 'paused'> {
@@ -895,6 +1055,8 @@ export class Orchestrator {
       if (this.stopping.has(project.id)) break
       try { this.relayMail(project, this.mailbox(project).collect()) } catch { /* mail is best effort; the run goes on */ }
       const tasks = this.deps.store.tasks(project.id)
+      const charters = new Map(this.deps.store.agents(project.id).map((a) => [a.id, a.charter]))
+      const tries = (t: Task) => charters.get(t.agentId ?? '')?.maxTries ?? MAX_TRIES
 
       // Promote satisfied dependencies before reading the queue: a task whose
       // deps just finished must be schedulable in this same pass, otherwise a
@@ -908,25 +1070,37 @@ export class Orchestrator {
       const pending = tasks.filter(
         (t) =>
           (t.status === 'ready' || t.status === 'todo' || t.status === 'rework') &&
-          t.attempts < 3 &&
+          t.attempts < tries(t) &&
           // brief cooldown so a failing engine is not retried in a tight loop
           (t.status !== 'rework' || Date.now() - t.updatedAt > 4000)
       )
-      const exhausted = tasks.filter((t) => t.status === 'rework' && t.attempts >= 3)
+      const exhausted = tasks.filter((t) => t.status === 'rework' && t.attempts >= tries(t))
       for (const task of exhausted) {
         this.deps.store.updateTask(task.id, { status: 'failed', review: `Retry limit reached. ${task.review}` })
         this.log(project.id, task.agentId, task.id, 'error', `"${task.title}" hit the retry limit and needs the owner`)
+        this.stuck.add(task.id)
       }
+      for (const { id } of tasks) {
+        if (!this.stuck.has(id) || inflight.has(id)) continue
+        this.stuck.delete(id)
+        if (this.recovered.has(id)) continue
+        this.recovered.add(id)
+        inflight.set(id, this.recover(project, id)
+          .catch((error) => this.log(project.id, null, id, 'error', `The Conductor could not help: ${(error as Error).message}`))
+          .finally(() => { inflight.delete(id); this.deps.notify() }))
+      }
+      this.retireDone(project)
       const active = tasks.filter((t) => ['running', 'review', 'approval'].includes(t.status))
 
       // A rework still in its cooldown is not finished: without this a lone conflict rework ended the run instead of retrying.
-      const cooling = tasks.some((t) => t.status === 'rework' && t.attempts < 3)
+      const cooling = tasks.some((t) => t.status === 'rework' && t.attempts < tries(t))
       if (!pending.length && !active.length && !cooling && inflight.size === 0) break
 
       for (const task of pending) {
         if (inflight.size >= maxSessions) break
         if (inflight.has(task.id)) continue
         let agent = task.agentId ? this.deps.store.agent(task.agentId) : null
+        if (agent?.retiredAt) agent = this.rehire(agent)
         if (!agent || !agent.enabled) {
           this.deps.store.updateTask(task.id, {
             status: 'failed',
@@ -1032,9 +1206,12 @@ export class Orchestrator {
     const same = all.filter((a) => a.role === agent.role && a.enabled && !this.paused.has(a.id))
     const idle = same.find((a) => !this.busy(a))
     if (idle || same.length >= most) return idle ?? null
+    const gone = all.find((a) => a.role === agent.role && a.retiredAt)
+    if (gone) return this.rehire(gone)
     const copy: Agent = {
       ...agent, id: newId('agt'), name: `${agent.name.replace(/ \d+$/, '')} ${same.length + 1}`, desk: Math.max(...all.map((a) => a.desk)) + 1,
-      status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now()
+      status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now(),
+      charter: { objective: agent.title, writes: this.writesCode(agent.role, project.id), maxTries: MAX_TRIES, maxMinutes: TIER_LIMITS.high.maxMinutes, ...agent.charter, origin: agent.charter?.origin === 'review' ? 'review' : 'parallel' }
     }
     this.deps.store.insertAgent(copy)
     this.log(project.id, copy.id, null, 'plan', `${copy.name} joined so independent ${agent.title} work can run at the same time`)
@@ -1091,6 +1268,8 @@ export class Orchestrator {
     this.deps.notify()
 
     const settings = this.deps.store.settings()
+    const writes = this.writesCode(agent.role, project.id)
+    const tries = agent.charter?.maxTries ?? MAX_TRIES
     const memoryDocs = await this.deps.memory.retrieveRanked(project.id, `${task.title} ${task.description}`, 6, {
       key: settings.connectors.jevKey,
       redact: (s) => this.safe(s),
@@ -1187,6 +1366,8 @@ export class Orchestrator {
       if (chain[0]) {
         Object.assign(run, runFromChoice(chain[0]))
         this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
+        // The model is the Conductor's choice for its own agents, so show the real one on the agent.
+        if (agent.charter && settings.routingMode === 'automatic') this.deps.store.updateAgent(agent.id, run)
         this.log(project.id, agent.id, task.id, 'plan', `Routed "${task.title}" to ${run.model}: ${chain[0].reason}${chain.length > 1 ? ` (+${chain.length - 1} fallback${chain.length > 2 ? 's' : ''})` : ''}`)
       }
     }
@@ -1203,6 +1384,7 @@ export class Orchestrator {
       this.deps.store.updateTask(task.id, { status: 'failed', review: `Stopped early: ${past.model.trim()} failed the same way twice. Give this task another model, or change it. ${task.review}` })
       this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       this.log(project.id, agent.id, task.id, 'error', `"${task.title}" made no progress in two tries, so it was not tried a third time`)
+      this.stuck.add(task.id)
       this.deps.notify()
       return
     }
@@ -1229,7 +1411,7 @@ export class Orchestrator {
     this.deps.store.insertSession(session)
     this.deps.notify()
 
-    const timeoutMs = Math.max(2, this.deps.store.settings().sessionTimeoutMinutes) * 60 * 1000
+    const timeoutMs = Math.min(Math.max(2, this.deps.store.settings().sessionTimeoutMinutes), agent.charter?.maxMinutes ?? Infinity) * 60 * 1000
     // Security workers get real scanner findings, so they verify patterns instead of guessing.
     let securityBlock = ''
     if (agent.role === 'security') {
@@ -1287,7 +1469,8 @@ export class Orchestrator {
           prompt: ask,
           images: this.images.get(project.id),
           cwd,
-          writes: true,
+          // An agent that only researches or checks gets no right to change files.
+          writes,
           // Room for a thinking model to plan before it writes, and for a
           // file-heavy deliverable to finish. Probes: 8000 produced nothing on a
           // full brief; 16000 is enough for a light one but a design system still
@@ -1416,7 +1599,7 @@ export class Orchestrator {
     // HTTP models never touched disk; the studio did, so record what it wrote.
     // Reasoning text is a plan and a truncated reply is half a file: never write either.
     const written =
-      result.ok && !result.reasoningOnly && !result.truncated && !isCliEngine(run.engine)
+      writes && result.ok && !result.reasoningOnly && !result.truncated && !isCliEngine(run.engine)
         ? deliverFiles(cwd, text)
         : []
 
@@ -1461,6 +1644,7 @@ export class Orchestrator {
         status: 'unread'
       })
       this.log(project.id, agent.id, task.id, 'error', `${agent.name} produced reasoning but no answer`)
+      this.stuck.add(task.id)
       this.deps.notify()
       return
     }
@@ -1483,6 +1667,7 @@ export class Orchestrator {
         status: 'unread'
       })
       this.log(project.id, agent.id, task.id, 'error', `${agent.name} hit the output limit mid-answer`)
+      this.stuck.add(task.id)
       this.deps.notify()
       return
     }
@@ -1516,6 +1701,9 @@ export class Orchestrator {
     this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
     this.log(project.id, agent.id, task.id, 'task', `${agent.name} delivered "${task.title}" (${evidence.summary})`)
 
+    const requests = parseAgentRequests(text)
+    if (requests.length && await this.considerRequests(project, task, agent, requests, evidence.passed, text.slice(-1500))) return
+
     if (this.writesCode(agent.role, project.id) && !evidence.passed) {
       const how = isCliEngine(run.engine)
         ? `Produce the actual deliverable in ${cwd}, then report back.`
@@ -1523,7 +1711,7 @@ export class Orchestrator {
       // The planner reads the failed attempt and writes a specific instruction,
       // so the retry fixes what was wrong instead of repeating the brief.
       // At the last attempt no retry happens; don't make the owner wait on a review.
-      const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, evidence, text) : null
+      const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, evidence, text) : null
       this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nEvidence: ${evidence.summary}` : `Evidence check failed: ${evidence.summary}` })
       this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
       this.deps.store.addMessage({
@@ -1550,7 +1738,7 @@ export class Orchestrator {
         this.log(project.id, agent.id, task.id, lean.ok ? 'review' : 'error', lean.summary)
         if (!lean.ok) {
           const findings = leanFailure(lean)
-          const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
+          const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
           this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nLean-code gate failed:\n${findings}` : `Lean-code gate failed; nothing was merged:\n${findings}` })
           this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
           this.deps.store.addMessage({
@@ -1572,7 +1760,7 @@ export class Orchestrator {
       this.log(project.id, agent.id, task.id, checks.ok ? 'review' : 'error', `Integration check: ${checks.ok ? checks.reason : checkFailure(checks).slice(0, 400)}`)
       if (!checks.ok) {
         const findings = checkFailure(checks)
-        const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
+        const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
         this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nIntegration check failed:\n${findings}` : `Integration check failed; nothing was merged:\n${findings}` })
         this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
@@ -1610,7 +1798,7 @@ export class Orchestrator {
             const detail = visual.problems.slice(0, 4).join(' | ')
             // The planner turns the visual problems into a concrete fix list for the retry.
             // At the last attempt no retry happens; don't make the owner wait on a review.
-            const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Visual QA failed: ${detail}. ${evidence.summary}`, changed: evidence.changed }, text) : null
+            const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Visual QA failed: ${detail}. ${evidence.summary}`, changed: evidence.changed }, text) : null
             this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nVisual QA failed: ${detail}. ${evidence.summary}` : `Visual QA failed: ${detail}. ${evidence.summary}` })
             this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
             this.deps.store.addMessage({
@@ -1695,6 +1883,21 @@ export class Orchestrator {
     }
   }
 
+  /** What the owner asked for in this run, in their own words. A retry of one task keeps the brief of the run it came from. */
+  private ownerBrief(projectId: string): string {
+    const jobs = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)
+    return jobs.find((j) => !j.instruction.startsWith('Retry: '))?.instruction.trim() ?? ''
+  }
+
+  /**
+   * The plan retells the brief, and a retelling loses names and numbers: workers once invented
+   * their own routes and the review had nothing to compare them with. Everyone gets the original.
+   */
+  private briefBlock(projectId: string): string {
+    const brief = this.ownerBrief(projectId)
+    return brief ? `## What the owner asked for, in their words\n${brief.slice(0, 6000)}\n\nYour task is one part of this; others do the rest. Where the task text and the owner's words differ, the owner's words win.\n\n` : ''
+  }
+
   private taskPrompt(
     project: Project,
     task: Task,
@@ -1713,7 +1916,13 @@ export class Orchestrator {
     // so its deliverable is the file-block contract and the studio writes the files.
     // Saying "create files" to an HTTP model produced prose about files and no files.
     const cli = isCliEngine(agent.engine)
-    const rules = cli
+    const writes = this.writesCode(agent.role, project.id)
+    const rules = !writes
+      ? `1. You are read-only: do not create, change or delete files. Your final answer is the deliverable, so put everything the next worker needs in it.
+2. ${cli ? `Read what you need inside ${project.path}, and nothing outside it.` : 'You cannot run commands or open files: work from what is in this message and say what you could not check.'}
+3. State facts with where you found them. Say plainly what you do not know.
+4. Never include secrets.`
+      : cli
       ? `1. Work inside ${project.path}. Do not touch anything outside it.
 2. Actually create or modify files. Do not describe what you would do.
 3. Verify your own work by running the project's typecheck, build or tests when they exist.
@@ -1730,7 +1939,7 @@ export class Orchestrator {
 6. Do not expand the task. Deliver the file named in the acceptance criteria and what it directly needs, then stop.
 7. After the blocks, state what each file is for and anything the next worker needs.`
     const mailPath = (name: string) => `.ventriee/mail/${name.replace(/[^A-Za-z0-9_-]/g, '_')}.md`
-    const talking = cli
+    const talking = cli && writes
       ? `Teammates may be working at the same time as you. Your mailbox is ${mailPath(agent.name)}: read it before you start and again between steps, and act on what it says. To tell a teammate something they need (a changed contract, a file you own, a question), append one line to their mailbox, for example ${mailPath(team[0]?.name ?? 'Kai')}, in exactly this form:
 - from ${agent.name}: <one-line message>
 Only message when it changes their work. Never edit anything else under .ventriee.`
@@ -1756,7 +1965,7 @@ ${reviewNotes(task.status, task.review)}
 ## Phase
 ${task.phase}
 
-## Prior deliverables
+${this.briefBlock(project.id)}## Prior deliverables
 ${dependencyContext || '(this is the first task in the chain)'}
 
 ## Teammates (use them instead of guessing)
@@ -1764,6 +1973,9 @@ ${roster || '(none)'}
 
 ## Talking to teammates
 ${team.length ? talking : '(you are working alone)'}
+
+## Asking for another agent
+${REQUEST_HELP}
 
 ## Available skills
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
@@ -1918,6 +2130,45 @@ ${rules}
   }
 
   // ------------------------------------------------------------------ review
+  /**
+   * Who checks this task. A reviewer the owner has checks everything; otherwise one is made
+   * only for tasks the Conductor marked, on another model than the one that did the work.
+   */
+  private reviewerFor(project: Project, task: Task): Agent | null {
+    const roster = this.deps.store.agents(project.id)
+    const own = roster.find((a) => a.role === 'reviewer' && a.enabled && !a.charter)
+    if (own) return own
+    if (!task.verify || !this.writesCode(task.role, project.id)) return null
+    const found = this.agentFor(project, 'reviewer', roster, this.template('reviewer') ? [] : [REVIEWER], { origin: 'review', requestedBy: task.id })
+    if (!found?.charter) return found ?? null
+    const settings = this.deps.store.settings()
+    const reviewer = this.busy(found) ? this.freeColleague(project, found, Math.max(1, settings.maxConcurrentSessions)) ?? found : found
+    if (settings.routingMode === 'manual') return reviewer
+    try {
+      const ranked = routeModels({
+        role: 'reviewer', writesCode: true, difficulty: 'high', models: this.deps.models().filter((m) => !this.isUnusable(m)),
+        costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles
+      })
+      const pays = (c: RouteChoice) => billing(c.option, settings.modelProfiles)
+      const pick = ranked.find((c) => c.option.model !== task.model && pays(c) === pays(ranked[0])) ?? ranked[0]
+      if (!pick) return reviewer
+      const config = this.deps.providerConfigs().find((p) => p.id === pick.option.provider)
+      const seat = { engine: (config?.engine ?? pick.option.provider) as EngineKind, model: pick.option.model, endpoint: config?.baseUrl ?? '', providerId: config?.id ?? null }
+      this.deps.store.updateAgent(reviewer.id, seat)
+      return { ...reviewer, ...seat }
+    } catch (error) {
+      this.log(project.id, reviewer.id, task.id, 'note', `No model for the review: ${(error as Error).message}`)
+      return reviewer
+    }
+  }
+
+  /** Changed files as text, for a reviewer whose model cannot open them. */
+  private fileText(root: string, files: string[]): string {
+    return files.slice(0, 8).map((f) => {
+      try { return `--- ${f} ---\n${this.safe(readFileSync(join(root, f), 'utf8').slice(0, 6000))}` } catch { return `--- ${f} --- (could not be read)` }
+    }).join('\n')
+  }
+
   private async reviewTask(
     project: Project,
     taskId: string,
@@ -1927,13 +2178,13 @@ ${rules}
     const tasks = this.deps.store.tasks(project.id)
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
-    const reviewer = this.deps.store.agents(project.id).find((a) => a.role === 'reviewer' && a.enabled)
+    const reviewer = this.reviewerFor(project, task)
     const providers = await detectProviders(this.deps.creds)
     const reviewerUsable = reviewer && providers.find((p) => p.engine === reviewer.engine)?.available
     if (!reviewer || !reviewerUsable) {
       // Be explicit: this task passed the mechanical evidence check, but no
       // independent review happened. The owner must be able to see that.
-      const reason = !reviewer ? 'no reviewer worker is enabled' : `${reviewer.name}'s engine is unavailable`
+      const reason = !reviewer ? (task.verify ? 'the reviewer role is switched off' : 'the Conductor did not ask for one on this task') : `${reviewer.name}'s engine is unavailable`
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note })
       this.deps.memory.recordTaskOutcome(task, worker, project, true, evidence.summary)
@@ -1990,6 +2241,7 @@ Flag anything here this task made worse or newly introduced. Items that need a h
         engine: reviewer.engine,
         model: reviewer.model,
         endpoint: reviewer.endpoint,
+        providerId: reviewer.providerId,
         system: withRules(reviewer.instructions, project.path),
         prompt: `Review the delivered work for this task inside ${project.path}.
 
@@ -2000,8 +2252,10 @@ Worker: ${worker.name} (${worker.role})
 Reported evidence: ${evidence.summary}
 Files this task changed: ${evidence.changed.length ? evidence.changed.join(', ') : 'none'}
 Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ') : 'none'}
-${complianceBlock}
-Judge only what this task was asked to deliver. Read those files and check them against the
+
+${this.briefBlock(project.id)}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
+Judge only what this task was asked to deliver, but fail it when its part differs from what the owner
+specified above (a renamed route, field, file or status, another number). Read those files and check them against the
 acceptance criteria. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
 task's failure, so do not fail it for one. If the task itself is incomplete or wrong, fail
@@ -2051,6 +2305,8 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       }
       // The reviewer ran but returned no usable verdict. Accepting it silently
       // would claim an independent review that did not happen, so say so.
+      const broken = result.ok ? null : failureScope(result.error ?? '')
+      if (broken && reviewer.charter) this.unusable.set(broken === 'provider' ? reviewer.engine : `${reviewer.engine}::${reviewer.model}`, Date.now())
       const reason = !result.ok ? 'the reviewer session failed' : `${reviewer.name} returned no JSON verdict`
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note.slice(0, 900) })
@@ -2166,6 +2422,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     // The queue only picks tasks under the retry cap, so a manual retry must reset
     // attempts or an exhausted task is set ready and silently ignored (run #27).
     this.repeats.delete(taskId)
+    this.recovered.delete(taskId)
     this.deps.store.updateTask(taskId, { status: 'ready', attempts: 0, review: 'Retry requested by owner' })
     this.deps.store.updateAgent(task.agentId ?? '', { status: 'idle' })
     // A retry after the job closed needs a fresh job to drive the queue, or the
@@ -2353,6 +2610,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // ready, zero sessions, job closed clean).
       .finally(() => {
         this.stopping.delete(project.id)
+        this.retireDone(project, true)
         this.deps.notify()
       })
   }
@@ -2370,6 +2628,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     if (!left.length) throw new Error('Everything in this project is already finished')
     for (const task of left) {
       this.repeats.delete(task.id)
+      this.recovered.delete(task.id)
       if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
     }
     const last = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)[0]
@@ -2431,6 +2690,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       }
+      this.retireDone(project, true)
       this.deps.notify()
     }
   }

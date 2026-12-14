@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
@@ -387,7 +388,7 @@ function Workers() {
     <TeamPack />
     <div className="agents-editor">
       <div className="agents-list">
-        {snapshot.agents.map((a) => (
+        {snapshot.agents.filter(onStaff).map((a) => (
           <button key={a.id} className={`agent-pick${a.id === selected ? ' on' : ''}`} onClick={() => setSelected(a.id)}>
             <AgentAvatar agent={a} />
             <span className="agent-pick-name">{a.name}</span>
@@ -1229,7 +1230,7 @@ function DataTab() {
       <dl>
         <div className="kv"><dt>Name</dt><dd>{project?.name ?? '—'}</dd></div>
         <div className="kv"><dt>Workspace</dt><dd className="mono">{project?.path ?? '—'}</dd></div>
-        <div className="kv"><dt>Workers</dt><dd>{snapshot.agents.length}</dd></div>
+        <div className="kv"><dt>Workers</dt><dd>{snapshot.agents.filter(onStaff).length}</dd></div>
         <div className="kv"><dt>Tasks</dt><dd>{snapshot.tasks.length}</dd></div>
         <div className="kv"><dt>Sessions</dt><dd>{snapshot.sessions.length}</dd></div>
         <div className="kv"><dt>Memory docs</dt><dd>{snapshot.memories.length}</dd></div>

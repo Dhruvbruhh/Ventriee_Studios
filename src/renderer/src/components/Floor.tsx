@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { IconGrid, IconList, IconPlus, IconSpark } from '../icons'
@@ -30,7 +31,7 @@ export function Floor({ onNewProject }: { onNewProject: () => void }) {
   const [view, setView] = useState<'floor' | 'list'>('floor')
 
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const agents = snapshot.agents
+  const agents = useMemo(() => snapshot.agents.filter(onStaff), [snapshot.agents])
   const tasks = snapshot.tasks
 
   const currentTask = (agent: Agent) => {

@@ -36,3 +36,17 @@ Order of work for the conductor, with state. Evidence for finished items is in
 3. Pause a whole run. Today one worker can be paused, and a run can be stopped and resumed.
 4. Wait for a provider's limit to reset instead of failing the task, when every free model is at its limit.
 5. Search by meaning, if word search turns out to miss things on a large project.
+
+## 2026-12-14: agents designed per task
+
+Directive: no fixed team; the Conductor creates, reuses and ends agents as the work needs them.
+
+| Check | Result |
+|---|---|
+| `npm test` (14+ new tests in `tests/dynamic-agents.test.ts`) | PASS |
+| `scripts/checks/dynamic-agents-live.mjs`, real app, Groq plans, free OpenCode models work | PASS. Three agents made for the brief, a reviewer made for four risky tasks on another model, all left when done, delivered service probed over HTTP |
+| Groq deciding on four requests and failures (`decisionPrompt`) | 4 of 4 sensible: hired a payments engineer, refused a social media manager, retried a fixable task, left a missing key to the owner |
+| An agent asking for another agent inside a live run | NOT SEEN. No model needed one in the live runs; covered by tests with scripted models |
+
+Found by the live run and fixed: workers and reviewers only saw the plan's retelling of the brief, so one built the wrong
+routes and the review passed it. They now get the owner's words.

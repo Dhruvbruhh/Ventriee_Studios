@@ -238,6 +238,12 @@ const MIGRATIONS: string[] = [
   // so its run resolves the per-provider key instead of falling back to the shared one.
   `
   ALTER TABLE agents ADD COLUMN providerId TEXT;
+  `,
+  // Agents the Conductor makes for one job carry their charter and leave when it is done.
+  `
+  ALTER TABLE agents ADD COLUMN charter TEXT;
+  ALTER TABLE agents ADD COLUMN retiredAt INTEGER;
+  ALTER TABLE tasks ADD COLUMN verify INTEGER NOT NULL DEFAULT 0;
   `
 ]
 

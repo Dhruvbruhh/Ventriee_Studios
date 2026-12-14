@@ -279,7 +279,9 @@ export class Store {
       desk: Number(r.desk ?? 0),
       reasoning: (r.reasoning as Agent['reasoning']) ?? 'auto',
       skills: safeJson<string[]>(r.skills as string, []),
-      mcpServers: safeJson<string[]>(r.mcpServers as string, [])
+      mcpServers: safeJson<string[]>(r.mcpServers as string, []),
+      charter: safeJson<Agent['charter']>(r.charter as string, null),
+      retiredAt: r.retiredAt == null ? null : Number(r.retiredAt)
     }))
   }
 
@@ -290,25 +292,27 @@ export class Store {
   insertAgent(a: Agent) {
     this.db.run(
       `INSERT INTO agents(id,projectId,role,name,title,engine,model,endpoint,providerId,instructions,autonomy,
-        reasoning,skills,mcpServers,concurrency,budgetUsd,color,desk,enabled,status,currentTaskId,lastError,createdAt)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        reasoning,skills,mcpServers,concurrency,budgetUsd,color,desk,enabled,status,currentTaskId,lastError,charter,retiredAt,createdAt)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       a.id, a.projectId, a.role, a.name, a.title, a.engine, a.model, a.endpoint, a.providerId ?? null, a.instructions,
       a.autonomy, a.reasoning ?? 'auto', JSON.stringify(a.skills ?? []), JSON.stringify(a.mcpServers ?? []),
-      a.concurrency, a.budgetUsd, a.color, a.desk, bolt(a.enabled), a.status, a.currentTaskId, a.lastError, a.createdAt
+      a.concurrency, a.budgetUsd, a.color, a.desk, bolt(a.enabled), a.status, a.currentTaskId, a.lastError,
+      a.charter ? JSON.stringify(a.charter) : null, a.retiredAt ?? null, a.createdAt
     )
   }
 
   updateAgent(id: string, patch: Partial<Agent>) {
     const cur = this.agent(id)
     if (!cur) return
-    const n = { ...cur, ...patch }
+    // Switching an agent on again, by the owner or the Conductor, brings it back to the team.
+    const n = { ...cur, ...patch, ...(patch.enabled ? { retiredAt: null } : {}) }
     this.db.run(
       `UPDATE agents SET role=?,name=?,title=?,engine=?,model=?,endpoint=?,providerId=?,instructions=?,autonomy=?,
-        reasoning=?,skills=?,mcpServers=?,concurrency=?,budgetUsd=?,color=?,desk=?,enabled=?,status=?,currentTaskId=?,lastError=?
+        reasoning=?,skills=?,mcpServers=?,concurrency=?,budgetUsd=?,color=?,desk=?,enabled=?,status=?,currentTaskId=?,lastError=?,retiredAt=?
         WHERE id=?`,
       n.role, n.name, n.title, n.engine, n.model, n.endpoint, n.providerId ?? null, n.instructions, n.autonomy,
       n.reasoning ?? 'auto', JSON.stringify(n.skills ?? []), JSON.stringify(n.mcpServers ?? []),
-      n.concurrency, n.budgetUsd, n.color, n.desk, bolt(n.enabled), n.status, n.currentTaskId, n.lastError, id
+      n.concurrency, n.budgetUsd, n.color, n.desk, bolt(n.enabled), n.status, n.currentTaskId, n.lastError, n.retiredAt ?? null, id
     )
   }
 
@@ -332,7 +336,8 @@ export class Store {
       changedFiles: safeJson<NonNullable<Task['changedFiles']>>(r.changedFiles as string, []),
       difficulty: (r.difficulty as Task['difficulty']) ?? null,
       reviewConfidence: r.reviewConfidence == null ? null : Number(r.reviewConfidence),
-      skills: safeJson<string[]>(r.skills as string, [])
+      skills: safeJson<string[]>(r.skills as string, []),
+      verify: unb(r.verify)
     }))
   }
 
@@ -343,12 +348,12 @@ export class Store {
   insertTask(t: Task) {
     this.db.run(
       `INSERT INTO tasks(id,projectId,parentId,title,description,acceptance,role,agentId,status,
-        dependsOn,output,review,attempts,phase,engine,model,endpoint,routedBy,difficulty,skills,createdAt,updatedAt)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        dependsOn,output,review,attempts,phase,engine,model,endpoint,routedBy,difficulty,skills,verify,createdAt,updatedAt)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       t.id, t.projectId, t.parentId, t.title, t.description, t.acceptance, t.role, t.agentId, t.status,
       JSON.stringify(t.dependsOn), t.output, t.review, t.attempts, t.phase,
       t.engine ?? null, t.model ?? null, t.endpoint ?? null, t.routedBy ?? null, t.difficulty ?? null,
-      JSON.stringify(t.skills ?? []),
+      JSON.stringify(t.skills ?? []), bolt(t.verify ?? false),
       t.createdAt, t.updatedAt
     )
     this.onChange?.('task', t.id)

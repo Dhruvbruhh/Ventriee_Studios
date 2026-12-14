@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { moodFor, useFace, type Mood } from '../office/faces'
 import { bossOf, crewOf, officeFor, placeWorkers, route, SEAT_BACK, type Office, type Spot } from '../office/layout'
@@ -210,7 +211,8 @@ interface Plane { id: string; type: Message['type']; from: Point; to: Point }
 export function OfficeFloor({ onSelect }: { onSelect: (id: string) => void }) {
   const snapshot = useStore((s) => s.snapshot)!
   const selectedId = useStore((s) => s.selectedAgentId)
-  const { agents, messages } = snapshot
+  const { messages } = snapshot
+  const agents = useMemo(() => snapshot.agents.filter(onStaff), [snapshot.agents])
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const crew = crewOf(agents), boss = bossOf(agents)
   const office = useMemo(() => officeFor(crew.length), [crew.length])
