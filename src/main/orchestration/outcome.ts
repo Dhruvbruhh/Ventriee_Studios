@@ -26,7 +26,7 @@ const CAP = 6
 
 /** The "OWNER MUST:" lines in workers' answers, once each. The prompt's own example is not one. */
 export function ownerNeeds(text: string): string[] {
-  const found = [...text.matchAll(/^[\s>*_-]*OWNER MUST:[*_\s]*([^\s<].{5,})$/gm)].map((m) => m[1].replace(/[\s*_]+$/, '').slice(0, 300))
+  const found = [...text.matchAll(/^[\s>*_-]*OWNER MUST:[*_\s]*([^\s<].{5,})$/gm)].map((m) => m[1].replace(/[\s*_]+$/, '').slice(0, 500))
   return [...new Set(found)].slice(0, 10)
 }
 

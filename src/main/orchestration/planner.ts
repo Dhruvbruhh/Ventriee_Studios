@@ -683,6 +683,8 @@ Rules:
 - dependsOn lists only tasks whose files or answer this task cannot start without. Everything else runs at the same time: when the brief already fixes an interface, both sides of it start together. Two tasks that run at the same time never change the same file.
 - Agents also see the owner's brief, but each description still names the exact files, routes, fields and names from the brief that are its part. Never rename, drop or reinvent anything the owner specified.
 - Pass on the look the owner asked for in their words. Never add a colour, theme, style or feature of your own: what they left open is the agent's to decide.
+- Missing photos or text never mean planning placeholders: the agent makes finished drawings, patterns or type layouts that suit the client, good enough to publish.
+- The task that builds the first page decides how everything looks: difficulty "high", for an agent whose instructions describe the mood the owner asked for and one idea that belongs to this client only.
 - For every form, say where its answers go: a server in this plan, or a ready-written WhatsApp message or email to the owner.
 - verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.

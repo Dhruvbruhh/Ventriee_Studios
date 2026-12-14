@@ -2019,7 +2019,7 @@ ${writes ? `
 - A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
 - With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
 - When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending.
-- What the owner still has to supply never goes on a page visitors see. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
+- What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
 OWNER MUST: <what to get, where it goes, and what does not work until then>
 ` : ''}`
   }

@@ -54,7 +54,7 @@ const PAGE_FACTS = `(() => {
     deadForm: forms.length > 0 && !sends(),
     // A height attribute with no height in the CSS: the width shrinks to the phone, the height does not.
     stretched: [...document.images].filter((i) => { const h = Number(i.getAttribute('height')), w = Number(i.getAttribute('width')), r = i.getBoundingClientRect(); return h > 100 && w && Math.abs(r.height - h) < 1 && r.width < w * 0.7 }).map((i) => (i.getAttribute('src') || '').slice(0, 80)),
-    filler: /lorem ipsum/i.test(document.body.innerText) ? 'lorem ipsum text' : [...document.images].some((i) => /placeholder/i.test(i.alt)) ? 'an image described as a placeholder' : null
+    filler: /lorem ipsum/i.test(document.body.innerText) ? 'lorem ipsum text' : /\\bplaceholder\\b/i.test(document.body.innerText + ' ' + [...document.querySelectorAll('[alt],[aria-label]')].map((e) => (e.getAttribute('alt') || '') + ' ' + (e.getAttribute('aria-label') || '')).join(' ')) ? 'something called a placeholder where visitors can see or hear it. Make a finished drawing, pattern or type layout instead' : null
   }
 })()`
 
