@@ -131,6 +131,17 @@ describe('team pack', () => {
     expect(store.agentCatalogue().templates.map((t) => [t.role, t.name])).toEqual([['orchestrator', 'Planner'], ['assistant', 'Assistant'], ['frontend', 'Frontend'], ['security', 'Security'], ['seo', 'SEO']])
     expect(existsSync(join(data, 'skills', 'ponytail'))).toBe(false)
   })
+
+  it('still adds its agents when one skill cannot be copied', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'vs-pack-'))
+    const store = new Store(join(data, 'ventriee.db'))
+    const skills = new SkillService(store, data)
+    skills.installFrom = () => { throw new Error('busy') }
+    const plugins = new PluginService(store, skills, data, '0.3.8')
+    const info = plugins.install((await plugins.preview({ type: 'folder', value: makePlugin(PACK, FILES) })).token, true)
+    expect(info.added).toMatchObject({ skills: [], agents: ['reviewer', 'orchestrator'] })
+    expect(info.errors.join()).toContain('could not be copied (busy)')
+  })
 })
 
 describe('pack face sheets', () => {

@@ -45,6 +45,7 @@ async function dispatch(attempts: number, reviewConfidence: number | null, taskM
   const project = store.createProject({ name: 'p', path: workspace, description: '' })
   // One model per tier, so the ladder has a rung above the one that failed.
   store.saveSettings({
+    allowPaidModels: true,
     modelProfiles: {
       'prov1::tiny-3b': { costTier: 'free', codingScore: 20, reasoningScore: 20 },
       'prov1::mid-8b': { costTier: 'low', codingScore: 60 },

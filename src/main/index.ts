@@ -24,9 +24,10 @@ import { foldClarifications } from './orchestration/clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
 import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
-import { isInside } from './core/paths'
+import { isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
-import { detectProviders, testEngine, defaultEndpoint, runEngine } from './engines/engines'
+import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
+import { routeModel } from './orchestration/routing'
 import { IPC } from '../shared/ipc'
 import { TerminalService, shells } from './editor/terminal'
 import { DebugSession } from './editor/debugger'
@@ -289,6 +290,13 @@ async function refreshModels(projectId: string | null) {
   const project = projectId ? store.project(projectId) : null
   const cwd = project?.path ?? store.projects()[0]?.path ?? app.getPath('userData')
   lastModels = await planning.discoverModels(cwd)
+  setOpenCodeDefault(() => {
+    const s = store.settings()
+    if (s.allowPaidModels) return ''
+    try {
+      return routeModel({ role: 'architect', models: lastModels.filter((m) => m.provider === 'cli-opencode' && m.model), costPreference: s.costPreference, freeOnly: true, privateOnly: !s.allowTrainingModels, profiles: s.modelProfiles })?.option.model ?? ''
+    } catch { return '' }
+  })
   debouncedNotify()
   return lastModels
 }
@@ -927,8 +935,20 @@ function registerIpc() {
   })
 
   handle(IPC.createProject, async (event, input: { name: string; path: string; description: string; template?: TemplateId; clientId?: string | null }) => {
-    const path = input.path.trim()
+    let path = input.path.trim()
     if (!path) throw new Error('A project workspace path is required')
+    if (isTooBroad(path, (['home', 'desktop', 'documents', 'downloads'] as const).map((name) => app.getPath(name)))) {
+      const own = join(path, input.name.trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/[. ]+$/, '').trim() || 'New project')
+      const options = {
+        type: 'warning' as const, buttons: ['Make a new folder', 'Use it anyway', 'Cancel'], defaultId: 0, cancelId: 2,
+        message: 'This folder holds your other files',
+        detail: `Agents can read and change everything in ${path}. Ventriee can make a folder just for this project instead:\n${own}`
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
+      if (response === 2) throw new Error('No project was made. Pick another folder to start.')
+      if (response === 0) path = own
+    }
     if (!existsSync(path)) mkdirSync(path, { recursive: true })
     const brief = applyTemplate(path, input.template ?? 'empty')
     const description = [input.description?.trim(), brief].filter(Boolean).join('\n\n')
@@ -1224,6 +1244,14 @@ function registerIpc() {
   handle(IPC.stopRun, async (_e, projectId: string) => {
     orchestrator.stopRun(projectId)
     debouncedNotify()
+  })
+
+  handle(IPC.resumeRun, async (_e, projectId: string) => {
+    capCheck(projectId)
+    await refreshProviders()
+    const left = orchestrator.resumeRun(projectId)
+    debouncedNotify()
+    return left
   })
 
   handle(IPC.approveTask, async (_e, taskId: string) => {
@@ -2005,12 +2033,16 @@ function bootstrapData() {
       }
     }
     for (const task of store.tasks(project.id)) {
-      if (task.status === 'running' || task.status === 'review' || task.status === 'approval') {
+      // A task waiting for approval is finished work: it keeps waiting for the owner.
+      if (task.status === 'running' || task.status === 'review') {
         store.updateTask(task.id, { status: 'rework', review: 'Interrupted. The app restarted mid-task; retry when ready.' })
       }
     }
     for (const job of store.jobs(project.id)) {
-      if (job.status === 'running') store.updateJob(job.id, { status: 'failed', error: 'Interrupted by app restart' })
+      if (job.status !== 'running') continue
+      store.updateJob(job.id, { status: 'failed', error: 'Interrupted by app restart' })
+      const left = store.tasks(project.id).filter((t) => t.status !== 'done').length
+      if (left) store.addMessage({ projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', content: `The app closed in the middle of a run. ${left} task(s) are left and finished work is kept: press Resume to carry on.`, status: 'unread' })
     }
     // Task worktrees left by a crash or quit; unmerged task branches are kept for the owner.
     void worktrees.recover(project.id, project.path).then((kept) => {

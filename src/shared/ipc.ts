@@ -87,6 +87,7 @@ export const IPC = {
   startRun: 'run:start',
   clarifyBrief: 'run:clarify',
   stopRun: 'run:stop',
+  resumeRun: 'run:resume',
   approveTask: 'task:approve',
   rejectTask: 'task:reject',
   retryTask: 'task:retry',
@@ -356,6 +357,8 @@ export interface VentrieeApi {
   /** Run the whole pre-build chain from the owner's last message, no click per step. */
   autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView>
   stopRun(projectId: string): Promise<void>
+  /** Carry on with the unfinished tasks of the last run; returns how many are left. */
+  resumeRun(projectId: string): Promise<number>
   approveTask(taskId: string): Promise<void>
   rejectTask(taskId: string, reason: string): Promise<void>
   retryTask(taskId: string): Promise<void>

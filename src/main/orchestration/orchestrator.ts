@@ -22,11 +22,12 @@ import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
 import { outcomeReport } from './outcome'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
-import { applyHeuristicRoles, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
+import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
-import { promotable } from './queue'
+import { breakCycles, failureSignature, promotable } from './queue'
+import { freeHint } from './planning'
 import { approvalTransition } from './approval'
-import { routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
+import { billing, routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
@@ -46,7 +47,7 @@ import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './r
 import { leanGate, leanFailure, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
 import { threeDGuidance, wants3D } from '../../shared/threeD'
-import type {
+import type { AppSettings,
   Clarification,
   Agent,
   RunProfile,
@@ -206,6 +207,9 @@ const teamLine = (plan: Plan): string =>
 const topLevel = (p: string) => p.split('/')[0].toLowerCase()
 
 /** Tasks the run could not finish; the same pair decides every job's status. */
+/** The owner's cost and privacy rules, as the router takes them. */
+const routeLimits = (s: AppSettings) => ({ freeOnly: !s.allowPaidModels, privateOnly: !s.allowTrainingModels })
+
 const needsAttention = (t: Task) => t.status === 'failed' || t.status === 'rework'
 
 const pathsOverlap = (a: string[], b: string[]) =>
@@ -275,6 +279,8 @@ export class Orchestrator {
     }
     return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
   }
+  /** The last failure of each unfinished task and how often it came back unchanged. */
+  private repeats = new Map<string, { model: string; signature: string; count: number }>()
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
   /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
@@ -482,19 +488,25 @@ export class Orchestrator {
     if (research.note) this.log(project.id, orchestrator.id, null, 'plan', research.note)
     const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
     const prompt = this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n'))
+    // Groq's free tier allows 8,000 tokens a minute for prompt and answer together, so a long
+    // prompt goes without the memory and code map to leave room for the plan itself.
+    const groqPrompt = prompt.length > 10_000 ? this.planningPrompt(project, instruction, roster, '(left out to save space)', research.block) : prompt
     let failure = ''
     let groqFailure = ''
     for (const planner of planners) {
+      const groq = planner.engine === 'api-groq'
+      const reasoning = orchestrator.reasoning ?? 'auto'
       const result = await runEngine(
         {
           ...planner,
           system: withRules(orchestrator.instructions, project.path),
-          prompt,
+          prompt: groq ? groqPrompt : prompt,
           images: this.images.get(project.id),
           cwd: project.path,
-          maxTokens: 3000,
+          // thinking counts against this too: at 3000 a ten-task plan was cut off mid-JSON
+          maxTokens: 6000,
           timeoutMs: 4 * 60 * 1000,
-          reasoning: orchestrator.reasoning ?? 'auto'
+          reasoning: groq && reasoning === 'auto' ? 'low' : reasoning
         },
         this.deps.creds
       )
@@ -506,10 +518,10 @@ export class Orchestrator {
           return { ...parsed, summary: parsed.summary }
         }
         this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)
-        if (planner.engine === 'api-groq') groqFailure = 'Groq was not used: its answer was not a usable plan.'
+        if (groq) groqFailure = result.truncated ? 'Groq was not used: its plan was cut off by the token limit. A shorter brief helps.' : 'Groq was not used: its answer was not a usable plan.'
         failure = 'The planner answered, but its reply was not a usable plan'
       } else {
-        if (planner.engine === 'api-groq') groqFailure = groqFailureLine(result.error ?? '')
+        if (groq) groqFailure = groqFailureLine(result.error ?? '')
         this.log(project.id, orchestrator.id, null, 'plan', `Planner ${planner.engine} failed (${this.safe(result.error ?? 'unknown')})`)
         failure = `The planner failed (${result.error ?? 'unknown error'})`
       }
@@ -537,8 +549,24 @@ export class Orchestrator {
       out.push({ engine: 'api-groq', model: GROQ_CONDUCTOR_MODEL, endpoint: '' })
     }
     const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
-    if (provider?.configured) {
-      out.push({ engine: orchestrator.engine, model: orchestrator.model, endpoint: orchestrator.endpoint })
+    const own = { engine: orchestrator.engine, model: orchestrator.model, endpoint: orchestrator.endpoint }
+    const settings = this.deps.store.settings()
+    const models = this.deps.models()
+    const known = models.find((m) => m.provider === own.engine && m.model === own.model)
+    // A model the owner named is theirs to pay for. Standing in for Groq, or running on
+    // whatever OpenCode has as its default, is not a choice they made: stay free there.
+    const chosen = !out.length && Boolean(own.model.trim())
+    if (provider?.configured && (settings.allowPaidModels || chosen || billing(known ?? { provider: own.engine, providerLabel: '', model: own.model, free: freeHint(own.model, undefined, own.engine), configured: true }, settings.modelProfiles) !== 'metered')) out.push(own)
+    if (local) return out // briefs planned on this computer stay on it
+    // Last resort: a free model plans better than the fixed plan, for example when a sign-in has expired.
+    try {
+      const free = routeModel({ role: 'architect', models: models.filter((m) => m.provider !== 'api-groq' && !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles })
+      const config = free && this.deps.providerConfigs().find((p) => p.id === free.option.provider)
+      if (free && !out.some((p) => p.model === free.option.model)) out.push({ engine: (config?.engine ?? free.option.provider) as EngineKind, model: free.option.model, endpoint: config?.baseUrl ?? '' })
+      // Nothing is known yet (models are still being listed): OpenCode's default beats not planning.
+      else if (!out.length && provider?.configured) out.push(own)
+    } catch (error) {
+      this.log(orchestrator.projectId, orchestrator.id, null, 'plan', `Planning without a paid model: ${(error as Error).message}`)
     }
     return out
   }
@@ -774,6 +802,10 @@ export class Orchestrator {
   }
 
   private persistPlan(project: Project, plan: Plan, roster: Agent[]): number {
+    for (const [task, waitsFor] of breakCycles(plan.tasks)) {
+      const name = (key: string) => plan.tasks.find((t) => t.key === key)?.title ?? key
+      this.log(project.id, null, null, 'plan', `The plan went in a circle: "${name(task)}" no longer waits for "${name(waitsFor)}"`)
+    }
     const ordered = orderTasks(plan.tasks)
     // R13: the plan names its own team, so hire the new specialists before any task
     // is scheduled. A role the owner disabled stays disabled: the plan cannot
@@ -894,7 +926,7 @@ export class Orchestrator {
       for (const task of pending) {
         if (inflight.size >= maxSessions) break
         if (inflight.has(task.id)) continue
-        const agent = task.agentId ? this.deps.store.agent(task.agentId) : null
+        let agent = task.agentId ? this.deps.store.agent(task.agentId) : null
         if (!agent || !agent.enabled) {
           this.deps.store.updateTask(task.id, {
             status: 'failed',
@@ -904,7 +936,14 @@ export class Orchestrator {
           continue
         }
         if (this.paused.has(agent.id)) continue
-        if (agent.status === 'working' || this.runners.has(agent.id)) continue
+        if (this.busy(agent)) {
+          // Independent work does not wait for one pair of hands. Writers without a worktree would
+          // collide in the project folder, so they still take turns.
+          const free = !isolate && this.writesCode(agent.role, project.id) ? null : this.freeColleague(project, agent, maxSessions)
+          if (!free) continue
+          agent = free
+          this.deps.store.updateTask(task.id, { agentId: agent.id })
+        }
         const cap = spendBlock((p) => this.deps.store.spendSince(startOfToday(), p), this.deps.store.settings(), project.id)
         if (cap) {
           this.deps.store.updateTask(task.id, { status: 'failed', review: cap })
@@ -914,7 +953,9 @@ export class Orchestrator {
         // Budget is a hard stop on reported spend. Engines that do not report
         // cost leave it at 0, so this gates Claude/OpenAI-style runs only.
         if (agent.budgetUsd > 0) {
-          const spent = this.deps.store.agentSpend(agent.id)
+          // A role's colleagues share its budget, or a second worker would double it.
+          const role = agent.role
+          const spent = this.deps.store.agents(project.id).filter((a) => a.role === role).reduce((sum, a) => sum + this.deps.store.agentSpend(a.id), 0)
           if (spent >= agent.budgetUsd) {
             this.deps.store.updateTask(task.id, {
               status: 'failed',
@@ -952,6 +993,7 @@ export class Orchestrator {
             this.log(project.id, agent.id, task.id, 'error', (error as Error).message)
           })
           .finally(async () => {
+            this.noteRepeat(task.id)
             if (workspace) await this.releaseWorktree(project, workspace)
             inflight.delete(task.id)
             const index = claims.findIndex((c) => c.taskId === task.id)
@@ -976,7 +1018,52 @@ export class Orchestrator {
     }
 
     await Promise.allSettled([...inflight.values()])
+    if (outcome === 'done' && !this.stopping.has(project.id)) this.reportStranded(project)
     return outcome
+  }
+
+  private busy(agent: Agent): boolean {
+    return agent.status === 'working' || this.runners.has(agent.id)
+  }
+
+  /** An idle worker of the same role, or a new one with the same setup while the role has fewer than `most`. */
+  private freeColleague(project: Project, agent: Agent, most: number): Agent | null {
+    const all = this.deps.store.agents(project.id)
+    const same = all.filter((a) => a.role === agent.role && a.enabled && !this.paused.has(a.id))
+    const idle = same.find((a) => !this.busy(a))
+    if (idle || same.length >= most) return idle ?? null
+    const copy: Agent = {
+      ...agent, id: newId('agt'), name: `${agent.name.replace(/ \d+$/, '')} ${same.length + 1}`, desk: Math.max(...all.map((a) => a.desk)) + 1,
+      status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now()
+    }
+    this.deps.store.insertAgent(copy)
+    this.log(project.id, copy.id, null, 'plan', `${copy.name} joined so independent ${agent.title} work can run at the same time`)
+    return copy
+  }
+
+  private noteRepeat(taskId: string) {
+    const task = this.deps.store.task(taskId)
+    const signature = task?.status === 'rework' ? failureSignature(task.review) : null
+    if (!task || !signature) { this.repeats.delete(taskId); return }
+    const last = this.deps.store.sessions().filter((s) => s.taskId === taskId).sort((a, b) => b.startedAt - a.startedAt)[0]
+    const model = `${last?.engine ?? ''} ${last?.model ?? ''}`
+    const past = this.repeats.get(taskId)
+    this.repeats.set(taskId, { model, signature, count: past?.model === model && past.signature === signature ? past.count + 1 : 1 })
+  }
+
+  /** Work that can never start must not end a run looking finished. */
+  private reportStranded(project: Project) {
+    const tasks = this.deps.store.tasks(project.id)
+    const blocked = tasks.filter((t) => t.status === 'blocked')
+    if (!blocked.length) return
+    const waiting = blocked.map((t) => t.title).slice(0, 6).join(', ')
+    // A failed task explains the wait, and its retry starts them again, so they stay blocked.
+    if (tasks.some(needsAttention)) {
+      this.log(project.id, null, null, 'note', `${blocked.length} task(s) did not start because an earlier one failed: ${waiting}`)
+      return
+    }
+    for (const task of blocked) this.deps.store.updateTask(task.id, { status: 'failed', review: 'Waits for work that will never finish. Retry it to start it anyway.', dependsOn: [] })
+    this.log(project.id, null, null, 'error', `${blocked.length} task(s) were waiting for each other and never started: ${waiting}`)
   }
 
   /** Relay mail a worker left in its worktree, then delete the worktree (and its branch unless kept). */
@@ -1070,7 +1157,7 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
-      const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
+      const routeInput = { role: task.role, writesCode: this.writesCode(task.role, project.id), models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
@@ -1096,6 +1183,7 @@ export class Orchestrator {
         this.deps.notify()
         return
       }
+      if (!chain[0] && !settings.allowPaidModels && !run.model.trim()) this.log(project.id, agent.id, task.id, 'note', `No model list yet, so this runs on ${run.engine}'s own default model, which may be billed by its provider`)
       if (chain[0]) {
         Object.assign(run, runFromChoice(chain[0]))
         this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
@@ -1106,6 +1194,18 @@ export class Orchestrator {
     // Manually assigned agents record their provider row; resolve its key even though
     // automatic routing skipped the per-choice lookup above.
     if (!runProviderId && agent.providerId) runProviderId = agent.providerId
+
+    // Two identical failures from one model: a third try costs the same and ends the same.
+    const past = this.repeats.get(task.id)
+    if (past && past.count >= 2 && past.model === `${run.engine} ${run.model}`) {
+      this.repeats.delete(task.id)
+      this.runners.delete(agent.id)
+      this.deps.store.updateTask(task.id, { status: 'failed', review: `Stopped early: ${past.model.trim()} failed the same way twice. Give this task another model, or change it. ${task.review}` })
+      this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
+      this.log(project.id, agent.id, task.id, 'error', `"${task.title}" made no progress in two tries, so it was not tried a third time`)
+      this.deps.notify()
+      return
+    }
 
     const session: SessionRecord = {
       id: sessionId,
@@ -1187,6 +1287,7 @@ export class Orchestrator {
           prompt: ask,
           images: this.images.get(project.id),
           cwd,
+          writes: true,
           // Room for a thinking model to plan before it writes, and for a
           // file-heavy deliverable to finish. Probes: 8000 produced nothing on a
           // full brief; 16000 is enough for a light one but a design system still
@@ -2064,6 +2165,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     if (!task) return
     // The queue only picks tasks under the retry cap, so a manual retry must reset
     // attempts or an exhausted task is set ready and silently ignored (run #27).
+    this.repeats.delete(taskId)
     this.deps.store.updateTask(taskId, { status: 'ready', attempts: 0, review: 'Retry requested by owner' })
     this.deps.store.updateAgent(task.agentId ?? '', { status: 'idle' })
     // A retry after the job closed needs a fresh job to drive the queue, or the
@@ -2083,14 +2185,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       }
       this.deps.store.insertJob(job)
       this.stopping.delete(project.id)
-      void this.runQueue(job, project).then(() => {
-        const failed = this.deps.store.tasks(project.id).filter(needsAttention)
-        this.deps.store.updateJob(job.id, {
-          status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
-          error: failed.length ? `${failed.length} task(s) need attention` : null
-        })
-        this.deps.notify()
-      })
+      this.drive(job, project)
     }
     this.deps.notify()
   }
@@ -2240,21 +2335,54 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         return { jobId: job.id, taskCount: 0 }
       }
       this.queueAssignedTasks(project, routed, prompt, input.note, forecast.text)
-      void this.runQueue(job, project)
-        .then(() => this.closeAssignedRun(job, project, { skipped: [], forecast: null }))
-        .catch((error) => {
-          this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
-          this.log(project.id, null, null, 'error', `Assigned run failed: ${(error as Error).message}`)
-        })
-        // Without this a single stop left the flag set forever, so every later
-        // manual assignment queued work that never started (run #23: task left
-        // ready, zero sessions, job closed clean).
-        .finally(() => {
-          this.stopping.delete(project.id)
-          this.deps.notify()
-        })
+      this.drive(job, project)
     }
     return { jobId: job.id, taskCount: input.mode === 'manual' ? routed.length : 0 }
+  }
+
+  /** Work through the tasks already queued for a project, then close and report the run. */
+  private drive(job: Job, project: Project) {
+    void this.runQueue(job, project)
+      .then(() => this.closeAssignedRun(job, project, { skipped: [], forecast: null }))
+      .catch((error) => {
+        this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
+        this.log(project.id, null, null, 'error', `Run failed: ${(error as Error).message}`)
+      })
+      // Without this a single stop left the flag set forever, so every later
+      // manual assignment queued work that never started (run #23: task left
+      // ready, zero sessions, job closed clean).
+      .finally(() => {
+        this.stopping.delete(project.id)
+        this.deps.notify()
+      })
+  }
+
+  /**
+   * Carry on with a run that was stopped, failed or cut off by a restart. The task graph is
+   * in the database, so finished work stays finished and only the rest runs, without planning
+   * again. Returns how many tasks are left.
+   */
+  resumeRun(projectId: string): number {
+    const project = this.deps.store.project(projectId)
+    if (!project) throw new Error('Project not found')
+    if (this.deps.store.runningJob(projectId)) throw new Error('A run is already active for this project')
+    const left = this.deps.store.tasks(projectId).filter((t) => t.status !== 'done')
+    if (!left.length) throw new Error('Everything in this project is already finished')
+    for (const task of left) {
+      this.repeats.delete(task.id)
+      if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
+    }
+    const last = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)[0]
+    const job: Job = {
+      id: newId('job'), projectId, instruction: last?.instruction ?? 'Resume unfinished work', status: 'running',
+      planSource: last?.planSource ?? 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null
+    }
+    this.deps.store.insertJob(job)
+    this.stopping.delete(projectId)
+    this.log(projectId, null, null, 'plan', `Resumed: ${left.length} unfinished task(s), finished work kept`)
+    this.drive(job, project)
+    this.deps.notify()
+    return left.length
   }
 
   /** Orchestrator mode: the planner breaks the approved prompt into tasks. */
@@ -2274,27 +2402,23 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         this.refuseRun(job, project, plan.summary, forecast)
         return
       }
-      const assigned = this.persistPlan(project, plan, roster)
-      // Only the workers the owner actually picked participate.
+      // Only the workers the owner picked take part, plus specialists this plan hires. Work for
+      // anyone else is left out here: queued as blocked, the queue would promote and run it.
       if (routed.length) {
-        const allowed = new Set(routed.map((r) => r.agent.role))
-        for (const task of this.deps.store.tasks(project.id)) {
-          const workers = roster.filter((a) => a.role === task.role && allowed.has(a.role))
-          if (!allowed.has(task.role) || !workers.length) {
-            this.deps.store.updateTask(task.id, {
-              status: 'blocked',
-              review: 'Not in the selected team. Assign it manually or add this role.'
-            })
-          }
-        }
+        const picked = new Set(routed.map((r) => r.agent.role))
+        const left = plan.tasks.filter((t) => !picked.has(t.role) && roster.some((a) => a.role === t.role))
+        dropTasks(plan, left)
+        plan.skipped.push(...left.map((t) => `${t.title} (${t.role} is not in the selected team)`))
+        if (!plan.tasks.length) throw new Error('The plan has no work for the workers you picked. Add more workers and try again.')
       }
+      const assigned = this.persistPlan(project, plan, roster)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
         sender: 'orchestrator',
         recipient: 'owner',
         type: 'note',
-        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).${teamLine(plan)}\n\n${forecast.text}`.trimEnd(),
+        content: `${plan.summary}\n\n${assigned} tasks queued from the approved prompt (${plan.source} plan).${plan.skipped.length ? `\nSkipped: ${plan.skipped.join('; ')}` : ''}${teamLine(plan)}\n\n${forecast.text}`.trimEnd(),
         status: 'read'
       })
       await this.runQueue(job, project)
@@ -2430,8 +2554,10 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     try {
       const choice = routeModel({
         role: agent.role,
+        writesCode: this.writesCode(agent.role, agent.projectId),
         models: this.deps.models(),
         costPreference: this.deps.store.settings().costPreference,
+        ...routeLimits(this.deps.store.settings()),
         inUse,
         profiles: this.deps.store.settings().modelProfiles,
         outcomes: this.deps.store.modelOutcomeStats()

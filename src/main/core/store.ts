@@ -59,6 +59,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   projectDocs: true,
   routingMode: 'automatic',
   costPreference: 'balanced',
+  allowPaidModels: false,
+  allowTrainingModels: false,
   modelProfiles: {},
   plannerEngine: 'cli-opencode',
   plannerModel: '',

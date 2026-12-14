@@ -547,7 +547,7 @@ function parseModelLines(raw: string, engine: EngineKind, label: string): ModelO
       provider: engine,
       providerLabel: label,
       model,
-      free: /free|:free/i.test(model) ? true : null,
+      free: freeHint(model, undefined, engine),
       configured: true
     }))
 }
@@ -556,7 +556,7 @@ function parseModelLines(raw: string, engine: EngineKind, label: string): ModelO
 export const FREE_TIER_ENGINES: ReadonlySet<EngineKind> = new Set(['api-groq', 'api-nvidia'])
 
 export function freeHint(model: string, config?: ProviderConfig, engine?: EngineKind): boolean | null {
-  if (/free/i.test(model)) return true
+  if (/free/i.test(model) || model === 'opencode/big-pickle') return true
   if (FREE_TIER_ENGINES.has(config?.engine ?? engine!)) return true
   // OpenRouter publishes a :free suffix; anything else is unknown, not "paid".
   if ((config?.engine ?? engine) === 'api-openrouter') return model.endsWith(':free')

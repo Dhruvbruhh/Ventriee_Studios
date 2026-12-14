@@ -1,0 +1,38 @@
+# Implementation plan
+
+Order of work for the conductor, with state. Evidence for finished items is in
+[FINAL_IMPLEMENTATION_REPORT.md](FINAL_IMPLEMENTATION_REPORT.md).
+
+## Choices made, and why
+
+| Choice | Reason |
+|---|---|
+| Extend the existing queue, do not add LangGraph | Tasks, dependencies and results are already saved in SQLite after every step. LangGraph's main lesson, continue from the last finished step and never redo finished siblings, needed one function (`resumeRun`), not a framework |
+| Free first, own plan second, never billed by use | Matches the brief, and an unknown price is treated as billed |
+| Block free models that may train on code | Client code must not leave without a decision by the owner |
+| Retry at most 3 times, 2 if nothing changes | A third identical try costs the same and ends the same |
+| Freebuff by hand | There is nothing to connect to |
+| No embeddings | Word search has been enough, and embeddings need a model running or a paid service |
+
+## Done
+
+- [x] Cost rule and data rule in routing, with two switches in Settings, Workers
+- [x] Free model for OpenCode runs where nobody chose one
+- [x] Free planner as backup when the planner's sign-in fails
+- [x] Resume after a stop, failure or restart; approvals survive a restart
+- [x] Circular waits untangled; stranded tasks reported
+- [x] Same failure twice stops the task
+- [x] Second worker of the same role for independent work
+- [x] Work outside the picked team left out
+- [x] Warning while typing when an agent changed the same file
+- [x] Freebuff from the command palette
+- [x] OpenCode: models listed, Stop works, right folder, planning only reads
+- [x] Live end-to-end check with free models (`scripts/checks/conductor-live.mjs`)
+
+## Next, most useful first
+
+1. Use it on a real client-style website: brief, supplied site, build, browser check, repair. The parts exist; the whole chain has not been proven on one real project.
+2. A backup plan that fits libraries, scripts and data work, for when no model can plan.
+3. Pause a whole run. Today one worker can be paused, and a run can be stopped and resumed.
+4. Wait for a provider's limit to reset instead of failing the task, when every free model is at its limit.
+5. Search by meaning, if word search turns out to miss things on a large project.

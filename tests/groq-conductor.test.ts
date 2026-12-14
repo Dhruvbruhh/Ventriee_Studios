@@ -62,9 +62,17 @@ describe('Groq conductor', () => {
 
   it("falls back to the planner's own engine when Groq refuses", async () => {
     const calls = serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid request"}}', { status: 400 }) : ok()))
-    const { make, store, project } = setup()
+    const { make, store, project } = setup({ allowPaidModels: true })
     expect((await make()).tasks).toHaveLength(3)
     expect(calls.at(-1)!.model).toBe('own-model')
+    expect(store.messages(project.id).map((m) => m.content).join()).toContain('Groq was not used')
+  })
+
+  it('does not fall back to a paid planner unless the owner allowed paid models', async () => {
+    const calls = serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid request"}}', { status: 400 }) : ok()))
+    const { make, store, project } = setup({ plannerFallback: true })
+    expect((await make()).source).toBe('heuristic')
+    expect(calls.every((c) => c.url.includes('groq.com'))).toBe(true)
     expect(store.messages(project.id).map((m) => m.content).join()).toContain('Groq was not used')
   })
 
@@ -112,6 +120,22 @@ describe('Groq conductor', () => {
     await make()
     const contents = store.messages(project.id).map((m) => m.content).join(' ')
     expect(contents).not.toContain('gsk_abc')
+  })
+
+  it('asks again with a shorter answer when the request is over the per-minute limit', async () => {
+    let n = 0
+    const calls = serve(() => (n++ ? ok() : new Response('{"error":{"message":"Request too large (TPM): Limit 8000, Requested 9500, please reduce"}}', { status: 413 })))
+    expect((await setup().make()).tasks).toHaveLength(3)
+    expect(calls.map((c) => c.model)).toEqual([GROQ_CONDUCTOR_MODEL, GROQ_CONDUCTOR_MODEL])
+    expect(calls.map((c) => JSON.parse(c.body).max_tokens)).toEqual([6000, 4400])
+    expect(JSON.parse(calls[0].body).reasoning_effort).toBe('low')
+  })
+
+  it('says so when the plan was cut off', async () => {
+    serve((url) => (url.includes('groq.com') ? new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: PLAN.slice(0, 200) }, finish_reason: 'length' }] })}\n\ndata: [DONE]\n\n`, { status: 200 }) : ok()))
+    const { store, project, make } = setup({ plannerFallback: true })
+    await make()
+    expect(store.messages(project.id).map((m) => m.content).join()).toContain('cut off')
   })
 })
 

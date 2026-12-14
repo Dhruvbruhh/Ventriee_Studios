@@ -21,6 +21,7 @@ export function CommandBar() {
   const ref = useRef<HTMLTextAreaElement>(null)
 
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const unfinished = snapshot.tasks.filter((t) => t.status !== 'done' && t.status !== 'approval').length
   const running = snapshot.running
   const attach = useAttachments(project?.id)
   const configured = snapshot.providers.filter((p) => p.available).length
@@ -88,9 +89,16 @@ export function CommandBar() {
               <IconStop /> Stop
             </button>
           ) : (
+            <>
+            {project && !draft.trim() && unfinished ? (
+              <button className="btn" onClick={() => void guard(() => window.ventriee.resumeRun(project.id), 'Run resumed')} title="Carry on with the unfinished tasks. Finished work is kept.">
+                Resume {unfinished} {unfinished === 1 ? 'task' : 'tasks'}
+              </button>
+            ) : null}
             <button className="send-btn" data-fx="send" onClick={submit} disabled={!project || !draft.trim() || busy || clarify.checking || clarify.pending}>
               <IconSend /> {clarify.checking ? 'Checking…' : 'Run'}
             </button>
+            </>
           )}
         </div>
         <div className="command-foot">
