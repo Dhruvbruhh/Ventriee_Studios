@@ -13,6 +13,17 @@ import type { Agent, MemoryDoc, Project, Task } from '../../shared/types'
  * Layers: global, org (orgs/<orgId>, local only, seen by projects created in that
  * org), project, agent, and session. Every content change keeps a version row.
  */
+const OWNER = `# Owner profile\n\n- Wants real working software, not mockups or placeholder flows.\n- Communicates directly and expects agents to make safe decisions independently.\n`
+const PREFERENCES = `# Preferences\n\n- Evidence over claims: a task is done when tests or artifacts prove it.\n`
+const CONVENTIONS = `# Conventions\n\n- Where a project uses TypeScript, keep it strict.\n- Small focused modules; no premature abstraction.\n- Tests for non-trivial logic.\n- Never commit secrets.\n`
+
+/** path, the text once shipped, what replaces it */
+const RETIRED_SEEDS: Array<[string, string, string]> = [
+  ['global/owner.md', `# Owner profile\n\n- Single owner, personal workstation. No multi-tenant concerns.\n- Wants real working software, not mockups or placeholder flows.\n- Prefers a single-screen workspace over multi-page dashboards.\n- Communicates directly and expects agents to make safe decisions independently.\n`, OWNER],
+  ['global/preferences.md', `# Preferences\n\n- Dark, graphite UI with restrained accent color.\n- Dense but calm layouts; no decorative clutter.\n- Evidence over claims: a task is done when tests or artifacts prove it.\n`, PREFERENCES],
+  ['global/conventions.md', `# Conventions\n\n- TypeScript strict everywhere.\n- Small focused modules; no premature abstraction.\n- Tests for non-trivial logic.\n- Never commit secrets; keys live in the OS keychain.\n`, CONVENTIONS]
+]
+
 export class MemoryService {
   readonly root: string
 
@@ -80,25 +91,31 @@ export class MemoryService {
   }
 
   bootstrap(project: Project | null) {
+    // Early versions shipped Ventriee's own taste as the owner's, and every client site came out
+    // dark and graphite. Only notes nobody has edited are replaced.
+    for (const [path, shipped, body] of RETIRED_SEEDS) {
+      const doc = this.store.memories().find((m) => m.path === path)
+      if (doc?.body.trim() === shipped.trim()) this.save({ ...doc, body })
+    }
     this.ensure('global/owner.md', {
       title: 'Owner profile',
       scope: 'global',
       pinned: true,
       tags: ['owner'],
-      body: `# Owner profile\n\n- Single owner, personal workstation. No multi-tenant concerns.\n- Wants real working software, not mockups or placeholder flows.\n- Prefers a single-screen workspace over multi-page dashboards.\n- Communicates directly and expects agents to make safe decisions independently.\n`
+      body: OWNER
     })
     this.ensure('global/preferences.md', {
       title: 'Owner preferences',
       scope: 'global',
       pinned: true,
       tags: ['preferences'],
-      body: `# Preferences\n\n- Dark, graphite UI with restrained accent color.\n- Dense but calm layouts; no decorative clutter.\n- Evidence over claims: a task is done when tests or artifacts prove it.\n`
+      body: PREFERENCES
     })
     this.ensure('global/conventions.md', {
       title: 'Development conventions',
       scope: 'global',
       tags: ['conventions'],
-      body: `# Conventions\n\n- TypeScript strict everywhere.\n- Small focused modules; no premature abstraction.\n- Tests for non-trivial logic.\n- Never commit secrets; keys live in the OS keychain.\n`
+      body: CONVENTIONS
     })
     if (!project) return
     if (project.orgId) {

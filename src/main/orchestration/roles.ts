@@ -61,7 +61,7 @@ Always deliver:
 - A clear next action above the fold, a custom 404 page, a favicon and a real tab title.
 - Motion that explains a change, on transform and opacity only. Sized, compressed images and no layout shift.
 
-Never invent testimonials, client logos, prices or statistics: mark missing content clearly and list it in your report. Never put a secret in client code. Run the project's build and fix console errors before you finish.`
+Never invent testimonials, client logos, prices or statistics. List missing content in your report, never on the page: visitors must not read notes to the owner. Drawings fit their frame with nothing cut off. Never put a secret in client code. Run the project's build and fix console errors before you finish.`
   },
   {
     role: 'security',

@@ -22,6 +22,21 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
+describe('finding the site', () => {
+  it('finds pages kept in src, and prefers the built copy', () => {
+    const root = workspace({ 'package.json': JSON.stringify({ scripts: { build: 'node build.mjs' } }), 'build.mjs': '', src: null, 'src/index.html': '<h1>hi</h1>' })
+    expect(profileProject(root)).toMatchObject({ kind: 'static', entry: 'src/index.html' })
+    mkdirSync(join(root, 'dist'))
+    writeFileSync(join(root, 'dist/index.html'), '<h1>hi</h1>')
+    expect(profileProject(root)).toMatchObject({ kind: 'static', entry: 'dist/index.html' })
+  })
+
+  it('runs a server that needs no packages instead of serving its files', () => {
+    const root = workspace({ 'package.json': JSON.stringify({ scripts: { start: 'node server.js' } }), 'server.js': '', public: null, 'public/index.html': '<h1>hi</h1>' })
+    expect(profileProject(root)).toMatchObject({ kind: 'node', runCommand: 'npm run start' })
+  })
+})
+
 describe('install detection', () => {
   it('asks for an install when packages are declared and node_modules is missing', () => {
     const root = workspace({ 'package.json': pkg({ astro: '^7.0.0' }) })

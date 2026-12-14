@@ -682,6 +682,8 @@ Rules:
 - tier: how strong a model the agent needs. writesCode: false for agents that only research or check; they cannot change files, so their answer is their deliverable. tries: 1 or 2 when repeating is pointless, otherwise leave it out.
 - dependsOn lists only tasks whose files or answer this task cannot start without. Everything else runs at the same time: when the brief already fixes an interface, both sides of it start together. Two tasks that run at the same time never change the same file.
 - Agents also see the owner's brief, but each description still names the exact files, routes, fields and names from the brief that are its part. Never rename, drop or reinvent anything the owner specified.
+- Pass on the look the owner asked for in their words. Never add a colour, theme, style or feature of your own: what they left open is the agent's to decide.
+- For every form, say where its answers go: a server in this plan, or a ready-written WhatsApp message or email to the owner.
 - verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.
 - When the brief leaves an interface open, one task defines it first and the agents on both sides wait for it.

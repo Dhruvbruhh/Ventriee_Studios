@@ -63,6 +63,30 @@ describe('visualQa', () => {
     expect(result.problems.some((p) => p.includes('#scene is rendered with no size'))).toBe(true)
   })
 
+  it('walks the linked pages and reports what a phone visitor would hit', async () => {
+    const pages: Record<string, object> = {
+      '/': { links: ['http://localhost:5173/', 'http://localhost:5173/rooms.html', 'http://localhost:5173/gone.html'], overflow: 0, broken: [], deadForm: true },
+      '/rooms.html': { links: [], overflow: 40, broken: ['a.jpg'], deadForm: false }
+    }
+    let at = '/'
+    const visited: string[] = []
+    const browser = {
+      ...fakeBrowser(),
+      run: async (script: string) => {
+        const url = /goto (\S+)/.exec(script)?.[1]
+        if (url) { at = new URL(url).pathname; visited.push(at) }
+        if (at === '/gone.html') { at = '/'; return { ok: false, results: [], error: 'answered HTTP 404' } }
+        return fakeBrowser().run(script)
+      },
+      evaluate: async (code: string) => (code.includes('deadForm') ? JSON.stringify(pages[at]) : '[]')
+    }
+    const { problems } = await visualQa(browser as never, 'http://localhost:5173', '')
+    expect(problems).toHaveLength(4)
+    expect(problems[0]).toContain('The form on the home page sends nothing')
+    expect(problems.join('\n')).toMatch(/rooms\.html scrolls sideways by 40px[\s\S]*Broken image\(s\) on \/rooms\.html, 1[\s\S]*gone\.html does not open/)
+    expect(visited.filter((p) => p === '/rooms.html')).toHaveLength(1)
+  })
+
   it('passes a sized canvas, and skips the check when the browser cannot evaluate', async () => {
     const browser = {
       ...fakeBrowser(),

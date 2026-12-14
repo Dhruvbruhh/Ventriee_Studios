@@ -31,6 +31,38 @@ export interface VisualQaResult {
 }
 
 const WAIT_MS = 2500
+const MAX_PAGES = 8
+
+interface PageFacts { links: string[]; overflow: number; broken: string[]; deadForm: boolean }
+
+/**
+ * What a phone visitor would hit on this page. A form that asks for contact details while no
+ * script on the page can send anything loses every enquiry, however good it looks.
+ */
+const PAGE_FACTS = `(() => {
+  const forms = [...document.forms].filter((f) => f.method !== 'dialog' && f.querySelector('input[type=email],input[type=tel],textarea'))
+    .filter((f) => ['', '#'].includes((f.getAttribute('action') || '').trim()))
+  const sends = () => [...document.scripts].some((s) => {
+    let code = s.textContent
+    if (s.src) try { const x = new XMLHttpRequest(); x.open('GET', s.src, false); x.send(); code = x.responseText } catch { return true }
+    return /fetch\\s*\\(|XMLHttpRequest|sendBeacon|WebSocket|axios|mailto:|wa\\.me|whatsapp|\\.submit\\s*\\(/i.test(code)
+  })
+  return {
+    links: [...new Set([...document.querySelectorAll('a[href]')].filter((a) => a.origin === location.origin && !a.hasAttribute('download')).map((a) => a.origin + a.pathname))],
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    broken: [...document.images].filter((i) => i.complete && i.currentSrc && !i.naturalWidth).map((i) => i.currentSrc.slice(0, 120)),
+    deadForm: forms.length > 0 && !sends()
+  }
+})()`
+
+async function pageFacts(evaluate: (code: string) => Promise<string>): Promise<PageFacts | null> {
+  try {
+    const facts = JSON.parse(await evaluate(PAGE_FACTS)) as Partial<PageFacts> | null
+    return Array.isArray(facts?.links) ? (facts as PageFacts) : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Screenshot the preview at two viewports and collect console errors.
@@ -85,6 +117,24 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
       const facts = await readCanvases({ evaluate: read })
       const canvases = facts ? canvasReport(facts) : null
       if (canvases?.problems.length) problems.push(...canvases.problems)
+
+      // Still at phone width: the home page, then every page it links to.
+      const judge = (facts: PageFacts | null, name: string) => {
+        if (!facts) return
+        if (facts.overflow > 4) problems.push(`On a phone, ${name} scrolls sideways by ${facts.overflow}px`)
+        if (facts.broken.length) problems.push(`Broken image(s) on ${name}, ${facts.broken.length}: ${facts.broken[0]}`)
+        if (facts.deadForm) problems.push(`The form on ${name} sends nothing: no script on the page can deliver what people type. Send it to a server, or open a ready-written WhatsApp message or email to the owner`)
+      }
+      const home = await pageFacts(read)
+      judge(home, 'the home page')
+      const homePath = new URL(url).pathname.replace(/index\.html$/, '')
+      const others = (home?.links ?? []).filter((link) => new URL(link).pathname.replace(/index\.html$/, '') !== homePath)
+      for (const link of others.slice(0, MAX_PAGES)) {
+        const name = new URL(link).pathname
+        const opened = await step(`goto ${link}\nwait 600`)
+        if (!opened.ok) problems.push(`The link to ${name} does not open: ${(opened.error ?? 'unknown').slice(0, 120)}`)
+        else judge(await pageFacts(read), name)
+      }
     }
   } catch (error) {
     problems.push(`Visual QA aborted: ${(error as Error).message}`)

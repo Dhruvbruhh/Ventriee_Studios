@@ -87,6 +87,8 @@ export interface OrchestratorDeps {
   mcpConfig?: (filter?: string[]) => string
   /** The project's running preview URL, if any, so browser-capable workers can test it. */
   previewUrl?: (projectId: string) => string | null
+  /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
+  openStatic?: (project: Project) => Promise<void>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
@@ -727,7 +729,7 @@ export class Orchestrator {
         error: stillFailed.length ? `${stillFailed.length} task(s) need attention` : ended === 'paused' ? 'Remaining tasks belong to paused workers' : null
       })
       if (!stillFailed.length && ended !== 'paused' && this.deps.store.settings().autoExtractLessons) this.extractLessons(project)
-      const preview = this.deps.previewUrl?.(project.id) ?? null
+      const preview = await this.rendered(project)
       // R21: the background checks report here, in the chat, instead of asking the owner to open a page.
       const checks = await this.backgroundChecks(project)
       this.deps.store.addMessage({
@@ -780,7 +782,7 @@ export class Orchestrator {
         // Visual QA joins the same fold, but only when there is a rendered app to look at
         // and the command checks have nothing left to report. One failing check is enough
         // to know the project is not finished.
-        const url = this.deps.previewUrl?.(project.id)
+        const url = await this.rendered(project)
         if ((outcome.ran && !outcome.ok) || !url || !this.deps.browser) return outcome
         try {
           const visual = await visualQa(this.deps.browser, url, '')
@@ -1788,8 +1790,9 @@ export class Orchestrator {
 
     // Visual QA: frontend deliverables are judged on the rendered app, not the diff.
     let visual: VisualQaResult | null = null
-    if (agent.role === 'frontend') {
-      const url = this.deps.previewUrl?.(project.id)
+    const rendersPages = agent.role === 'frontend' || evidence.changed.some((file) => /\.(html|css|jsx|tsx|vue|svelte|astro)$/i.test(file))
+    if (rendersPages) {
+      const url = await this.rendered(project)
       if (url && this.deps.browser) {
         try {
           visual = await visualQa(this.deps.browser, url, '')
@@ -1826,7 +1829,7 @@ export class Orchestrator {
     // so frontend deliverables also get their rendered DOM audited. Evidence for
     // the reviewer, not a gate: an audit pass is not conformance.
     let a11y = ''
-    if (agent.role === 'frontend' && this.deps.a11yAudit) {
+    if (rendersPages && this.deps.a11yAudit) {
       try {
         const report: A11yReport = await this.deps.a11yAudit(project.id)
         a11y = a11yDigest(report)
@@ -1846,6 +1849,16 @@ export class Orchestrator {
       summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
     })
     this.deps.notify()
+  }
+
+  /** The address of the rendered project, opening it first when it only needs its files served. */
+  private async rendered(project: Project): Promise<string | null> {
+    try {
+      await this.deps.openStatic?.(project)
+    } catch (error) {
+      this.log(project.id, null, null, 'error', `The site could not be opened: ${(error as Error).message}`)
+    }
+    return this.deps.previewUrl?.(project.id) ?? null
   }
 
   /** Ask the planner to write a specific follow-up for the retry; null when it cannot. */
@@ -1988,7 +2001,12 @@ ${inbox.length ? inbox.map((m) => `- from ${m.sender}: ${m.content.slice(0, 600)
 
 ${securityBlock}${threeDBlock ? `${threeDBlock}\n\n` : ''}## Rules
 ${rules}
-`
+${writes ? `
+## Nothing may pretend to work
+- A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
+- With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
+- What the owner still has to supply goes in your final answer, never on a page visitors see.
+` : ''}`
   }
 
   /**
@@ -2255,7 +2273,9 @@ Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ')
 
 ${this.briefBlock(project.id)}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
 Judge only what this task was asked to deliver, but fail it when its part differs from what the owner
-specified above (a renamed route, field, file or status, another number). Read those files and check them against the
+specified above (a renamed route, field, file or status, another number), or when something only
+pretends to work: a form that says "sent" or "we will confirm" without sending or saving anything,
+a button that does nothing, a note to the owner on a page visitors see. Read those files and check them against the
 acceptance criteria. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
 task's failure, so do not fail it for one. If the task itself is incomplete or wrong, fail
@@ -2706,7 +2726,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
       error: failed.length ? `${failed.length} task(s) need attention` : null
     })
-    const preview = this.deps.previewUrl?.(project.id) ?? null
+    const preview = await this.rendered(project)
     // R21: the run reports here, in the chat, not on a separate screen.
     this.deps.store.addMessage({
       projectId: project.id,

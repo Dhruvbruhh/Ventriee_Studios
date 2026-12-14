@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +30,33 @@ function setup() {
 }
 
 describe('preview lifecycle', () => {
+  it('opens a static site by itself, follows it to the build folder, and serves nothing outside it', async () => {
+    const project = setup()
+    writeFileSync(join(root, 'package.json'), '{"secret":1}')
+    mkdirSync(join(root, 'src'))
+    writeFileSync(join(root, 'src/index.html'), 'from src')
+    writeFileSync(join(root, 'src/rooms.html'), 'rooms')
+    await service.openStatic(project)
+    const url = service.get(project.id).url!
+    const text = async (path: string) => { const r = await fetch(url + path); return r.ok ? r.text() : r.status }
+    expect(await text('/')).toBe('from src')
+    expect(await text('/rooms')).toBe('rooms')
+    expect(await text('/package.json')).toBe(404)
+    expect(await text('/..%2fpackage.json')).toBe(404)
+    mkdirSync(join(root, 'dist'))
+    writeFileSync(join(root, 'dist/index.html'), 'from dist')
+    await service.openStatic(project)
+    expect(service.get(project.id).url).toBe(url)
+    expect(await text('/')).toBe('from dist')
+  })
+
+  it('never starts a project that has to run code by itself', async () => {
+    const project = setup()
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }))
+    await service.openStatic(project)
+    expect(children).toHaveLength(0)
+  })
+
   it('allows a failed dependency install to be retried', async () => {
     const project = setup()
     writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' }, dependencies: { vite: '*' } }))

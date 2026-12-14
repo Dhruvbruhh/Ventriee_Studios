@@ -2010,6 +2010,7 @@ function bootstrapData() {
     checkpoints,
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
+    openStatic: (p) => preview.openStatic(p),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser,
     a11yAudit: (id) => {
