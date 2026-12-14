@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { frontMatter, parseAgentSkills, parseEcc } from '../src/main/capabilities/adapters'
 import { CapabilityRegistry, proposeExpansion, searchCapabilities, selectForBrief } from '../src/main/capabilities/registry'
-import { createRuntimeAdapter, RUNTIME_FEATURES } from '../src/main/capabilities/runtime'
+import { createRuntimeAdapter, RUNTIME_BACKENDS, runtimeFeatures } from '../src/main/capabilities/runtime'
 import { SOURCES, type SourceRecord } from '../src/shared/capabilities'
 import { withoutPaidFallback, type RouteChoice } from '../src/shared/routing'
 import { checkTeam } from '../src/main/team'
@@ -170,9 +170,24 @@ describe('no paid fallback', () => {
 
 describe('runtime adapter', () => {
   const creds = {} as Credentials
-  it('states limits for every CLI backend', () => {
-    for (const f of Object.values(RUNTIME_FEATURES)) expect(f!.limits.length).toBeGreaterThan(0)
-    expect(RUNTIME_FEATURES['cli-ollama']!.editsFiles).toBe(false)
+  it('states limits for every backend in order', () => {
+    expect(RUNTIME_BACKENDS[0].id).toBe('cli-opencode')
+    expect(RUNTIME_BACKENDS[1].id).toBe('freebuff')
+    for (const b of RUNTIME_BACKENDS) expect(b.features.limits.length).toBeGreaterThan(0)
+    expect(runtimeFeatures('cli-ollama')!.editsFiles).toBe(false)
+  })
+
+  it('starting freebuff never calls the runner and reports failed with the headless error', async () => {
+    const runner = (() => { throw new Error('runner must not be called') }) as never
+    const rt = createRuntimeAdapter(creds, runner)
+    const s = rt.start({ engine: 'freebuff', model: '', endpoint: '', system: '', cwd: '.', maxTokens: 1, timeoutMs: 1000, instruction: 'hi' })
+    expect(s.state()).toBe('failed')
+    expect(s.events()).toEqual([])
+    expect(s.failure()).toEqual({ message: 'Freebuff has no headless mode; run it in the Terminal panel', scope: null })
+    const out = await s.result()
+    expect(out.ok).toBe(false)
+    expect(out.command).toBe('freebuff')
+    expect(out.error).toBe('Freebuff has no headless mode; run it in the Terminal panel')
   })
 
   it('streams, supplies context, reports failure scope, and cancels', async () => {
