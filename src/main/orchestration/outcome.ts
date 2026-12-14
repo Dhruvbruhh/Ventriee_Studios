@@ -30,6 +30,14 @@ export function ownerNeeds(text: string): string[] {
   return [...new Set(found)].slice(0, 10)
 }
 
+/**
+ * A task that asks for a check, not a change. Finding nothing to fix is a result, so no changed
+ * files must not fail it: it once did, and the retry left a security report among a site's public pages.
+ */
+export function onlyChecks(task: { title: string; description: string }): boolean {
+  return /^\W*(re-?)?(review|verify|audit|check|inspect|validate)\b/i.test(task.title) || /\bwithout (changing|editing|modifying) (any |the )?(files?|code)\b/i.test(task.description)
+}
+
 /** One dense message: what was built, how to see it, what needs attention. */
 export function outcomeReport(input: OutcomeInput): string {
   const lines: string[] = []

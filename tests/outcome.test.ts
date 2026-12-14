@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeReport, ownerNeeds } from '../src/main/orchestration/outcome'
+import { onlyChecks, outcomeReport, ownerNeeds } from '../src/main/orchestration/outcome'
 
 const t = (title: string, status = 'done') => ({ title, status })
 
@@ -22,6 +22,14 @@ describe('outcome report (W49)', () => {
     const needs = ownerNeeds('OWNER MUST: <what to get>\n- **OWNER MUST:** Add the mailbox password to .env\nOWNER MUST: Add the mailbox password to .env\nThe OWNER MUST: not be matched here')
     expect(needs).toEqual(['Add the mailbox password to .env'])
     expect(outcomeReport({ ended: 'done', failed: [], done: [t('Form')], skipped: [], where: '', needs })).toContain('Needs you before it fully works:\n- Add the mailbox')
+  })
+
+  it('knows a task that checks from one that must change something', () => {
+    const task = (title: string, description = '') => onlyChecks({ title, description })
+    expect(task('Verify the finished site end to end and fix failures')).toBe(true)
+    expect(task('Booking form security', 'Review the built site without changing files.')).toBe(true)
+    expect(task('Build the reviews page', 'Show guest reviews and check the dates')).toBe(false)
+    expect(task('Checkout page')).toBe(false)
   })
 
   it('lists failures first with their titles', () => {

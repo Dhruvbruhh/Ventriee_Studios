@@ -65,8 +65,8 @@ describe('visualQa', () => {
 
   it('walks the linked pages and reports what a phone visitor would hit', async () => {
     const pages: Record<string, object> = {
-      '/': { links: ['http://localhost:5173/', 'http://localhost:5173/rooms.html', 'http://localhost:5173/gone.html'], overflow: 0, broken: [], deadForm: true },
-      '/rooms.html': { links: [], overflow: 40, broken: ['a.jpg'], deadForm: false }
+      '/': { links: ['http://localhost:5173/', 'http://localhost:5173/rooms.html', 'http://localhost:5173/gone.html'], overflow: 0, broken: [], deadForm: true, edge: 'Shade and palms' },
+      '/rooms.html': { links: [], overflow: 40, broken: ['a.jpg'], deadForm: false, edge: 'Shade and palms' }
     }
     let at = '/'
     const visited: string[] = []
@@ -81,8 +81,9 @@ describe('visualQa', () => {
       evaluate: async (code: string) => (code.includes('deadForm') ? JSON.stringify(pages[at]) : '[]')
     }
     const { problems } = await visualQa(browser as never, 'http://localhost:5173', '')
-    expect(problems).toHaveLength(4)
-    expect(problems[0]).toContain('The form on the home page sends nothing')
+    expect(problems).toHaveLength(5)
+    expect(problems.filter((p) => p.includes('touches the edge'))).toEqual([expect.stringContaining('text on the home page')])
+    expect(problems[1]).toContain('The form on the home page sends nothing')
     expect(problems.join('\n')).toMatch(/rooms\.html scrolls sideways by 40px[\s\S]*Broken image\(s\) on \/rooms\.html, 1[\s\S]*gone\.html does not open/)
     expect(visited.filter((p) => p === '/rooms.html')).toHaveLength(1)
   })

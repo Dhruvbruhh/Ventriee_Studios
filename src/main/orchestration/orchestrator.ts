@@ -20,7 +20,7 @@ import { scopeToRole, DELIVERABLE_BY_ROLE } from './brief'
 import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify'
 import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
-import { outcomeReport, ownerNeeds } from './outcome'
+import { onlyChecks, outcomeReport, ownerNeeds } from './outcome'
 import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
 import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
@@ -1964,6 +1964,8 @@ export class Orchestrator {
 5. Never include secrets. Never propose destructive operations.
 6. Do not expand the task. Deliver the file named in the acceptance criteria and what it directly needs, then stop.
 7. After the blocks, state what each file is for and anything the next worker needs.`
+    const job = this.deps.store.jobs(project.id).sort((a, b) => b.createdAt - a.createdAt)[0]
+    const told = job ? this.needsFromOwner(project.id, job.createdAt) : []
     const mailPath = (name: string) => `.ventriee/mail/${name.replace(/[^A-Za-z0-9_-]/g, '_')}.md`
     const talking = cli && writes
       ? `Teammates may be working at the same time as you. Your mailbox is ${mailPath(agent.name)}: read it before you start and again between steps, and act on what it says. To tell a teammate something they need (a changed contract, a file you own, a question), append one line to their mailbox, for example ${mailPath(team[0]?.name ?? 'Kai')}, in exactly this form:
@@ -2021,6 +2023,10 @@ ${writes ? `
 - When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending. A server that could not deliver answers with an error, never with success and a note, so the page can take that other way.
 - What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
 OWNER MUST: <what to get, where it goes, and what does not work until then>
+${told.length ? `The owner has already been told the following. Do not say any of it again in other words:\n${told.map((need) => `- ${need}`).join('\n')}\n` : ''}
+## Nothing internal in what gets published
+- Reviews, findings and notes for the owner or a teammate go in your final answer, never in a file among the site's own files, where visitors could open them. Write such a file only when the task names it.
+- When the task asks you to check and you find nothing to fix, change nothing and say what you checked.
 ` : ''}`
   }
 
@@ -2151,6 +2157,7 @@ OWNER MUST: <what to get, where it goes, and what does not work until then>
       }
     }
     if (!changed.length && !removed.length && before.git === after.git) {
+      if (onlyChecks(task)) return { passed: true, summary: `Checked, nothing changed (report of ${output.length} chars)`, changed, removed }
       return { passed: false, summary: 'No files changed in the workspace', changed, removed }
     }
     const shown = changed.slice(0, 5).join(', ')
