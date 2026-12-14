@@ -286,3 +286,14 @@ export function escalateModels(input: RouteInput & { from: string; trigger: Esca
         : `No other model is available to retry ${input.from}: ${why}.`
   return { chain, escalation: { from: input.from, fromTier, to, toTier, trigger: input.trigger, text } }
 }
+
+/**
+ * No automatic fallback to a paid model. A first choice stays (routing picked it on
+ * purpose, or the owner configured only paid models), but the fallbacks behind it are
+ * free or local only, and an escalated retry never moves onto a paid model.
+ * `free === null` (pricing not reported, e.g. local servers) counts as not paid.
+ */
+export function withoutPaidFallback(chain: RouteChoice[], escalated: boolean): RouteChoice[] {
+  const notPaid = (c: RouteChoice) => c.option.free !== false
+  return escalated ? chain.filter(notPaid) : chain.filter((c, i) => i === 0 || notPaid(c))
+}

@@ -16,6 +16,8 @@ export interface TeamMember {
   /** Model tier the planner asked for. The router still picks the concrete model. */
   tier: Difficulty
   writesCode: boolean
+  /** Registry agent profile (e.g. ecc/agent/security-reviewer) whose playbook this member gets. */
+  profile?: string
 }
 
 /** More than a handful of new specialists in one plan means the plan is padded. */
@@ -37,7 +39,7 @@ function text(v: unknown, max: number): string {
  * project already has, real instructions, installed skills only. Order and names
  * are preserved; anything doubtful is dropped rather than guessed at.
  */
-export function checkTeam(raw: unknown, knownRoles: string[], skillIds: string[]): TeamMember[] {
+export function checkTeam(raw: unknown, knownRoles: string[], skillIds: string[], profileIds: string[] = []): TeamMember[] {
   if (!Array.isArray(raw)) return []
   const known = new Set(knownRoles)
   const installed = new Set(skillIds)
@@ -56,6 +58,7 @@ export function checkTeam(raw: unknown, knownRoles: string[], skillIds: string[]
     const picked = Array.isArray(r.skills)
       ? r.skills.filter((s): s is string => typeof s === 'string' && installed.has(s)).slice(0, 3)
       : []
+    const profile = typeof r.profile === 'string' && profileIds.includes(r.profile) ? r.profile : undefined
     seen.add(role)
     out.push({
       role,
@@ -64,7 +67,8 @@ export function checkTeam(raw: unknown, knownRoles: string[], skillIds: string[]
       instructions,
       skills: [...new Set([...MANDATORY_SKILLS, ...picked])],
       tier: tier === 'low' || tier === 'high' ? tier : 'medium',
-      writesCode: r.writesCode !== false
+      writesCode: r.writesCode !== false,
+      ...(profile ? { profile } : {})
     })
     if (out.length >= MAX_NEW_ROLES) break
   }

@@ -26,7 +26,7 @@ import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpeciali
 import { reasoningFor, type TeamMember } from './team'
 import { promotable } from './queue'
 import { approvalTransition } from './approval'
-import { routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
+import { routeModel, routeModels, escalateModels, escalationReason, failureScope, withoutPaidFallback, type RouteChoice } from './routing'
 import type { Conductor } from './conductor'
 import { newId } from './store'
 import { redact } from './redact'
@@ -42,6 +42,8 @@ import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
+import { selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
+import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
@@ -90,6 +92,10 @@ export interface OrchestratorDeps {
   a11yAudit?: (projectId: string) => Promise<A11yReport>
   /** The built-in conductor (tiny local planning model); optional so tests run without it. */
   conductor?: Conductor
+  /** Agent profiles, skills and workflows from pinned sources (ECC, Agent Skills); optional so tests run without it. */
+  capabilities?: CapabilityRegistry
+  /** Copy a skill folder into the skills store through the skill scanner; null skill when the scan refused it. */
+  installSkill?: (dir: string) => Promise<{ skill: { id: string } | null; removed: boolean }>
 }
 
 const STAR = '*'
@@ -223,6 +229,10 @@ export class Orchestrator {
   private profiles = new Map<string, RunProfile | undefined>()
   /** Live abort handles for the workers and reviewers currently running, keyed by agent id. */
   private runners = new Map<string, AbortController>()
+  /** Registry agent profiles the Conductor offered for the brief being planned, per project. */
+  private offeredProfiles = new Map<string, Capability[]>()
+  /** Skill and capability ids a task's worker was given, so its outcome is credited to them. */
+  private capsUsed = new Map<string, { skills: string[]; caps: string[] }>()
   private paused = new Set<string>()
   private stopping = new Set<string>()
   private mailboxes = new Map<string, Mailbox>()
@@ -341,6 +351,43 @@ export class Orchestrator {
     }
   }
 
+  /** Model outcome plus credit or blame for the skills and registry capabilities the worker used. */
+  private recordOutcome(taskId: string, agentId: string, outcome: 'passed' | 'rework' | 'failed') {
+    this.deps.store.recordModelOutcome(taskId, agentId, outcome)
+    const used = this.capsUsed.get(taskId)
+    if (!used) return
+    this.capsUsed.delete(taskId)
+    for (const id of used.skills) this.deps.store.recordSkillUse(id, outcome === 'passed')
+    for (const id of used.caps) this.deps.capabilities?.record(id, outcome === 'passed')
+  }
+
+  /**
+   * The Conductor's capability pick for one brief: searches the registry by metadata,
+   * installs the few matching skills through the scanner (never one that ships scripts:
+   * that waits for the owner), and offers matching expert profiles to the planner.
+   * Never blocks planning: any failure just means no registry help.
+   */
+  private async pickCapabilities(project: Project, instruction: string, agentId: string | null): Promise<Capability[]> {
+    const registry = this.deps.capabilities
+    if (!registry || this.deps.store.settings().capabilityRegistry === false || !registry.all().length) return []
+    try {
+      const pick = selectForBrief(instruction, registry.all(), this.deps.store.skills().map((s) => s.name), registry.outcomes())
+      for (const cap of pick.skills) {
+        const res = await this.deps.installSkill?.(registry.skillDir(cap))
+        this.log(project.id, agentId, null, 'plan', res?.skill
+          ? `Conductor loaded skill ${cap.name} from ${cap.source.id} (${cap.source.license}) for this brief`
+          : `Conductor skipped skill ${cap.name} from ${cap.source.id}: ${res?.removed ? 'the skill scan refused it' : 'install unavailable'}`)
+      }
+      for (const cap of pick.needsApproval) this.log(project.id, agentId, null, 'plan', `Skill ${cap.name} from ${cap.source.id} fits but ships scripts; not installed without your approval (Skills > Install from URL)`)
+      if (pick.profiles.length) this.log(project.id, agentId, null, 'plan', `Conductor offered expert profiles: ${pick.profiles.map((c) => c.id).join(', ')}`)
+      this.offeredProfiles.set(project.id, pick.profiles)
+      return pick.profiles
+    } catch (error) {
+      this.log(project.id, agentId, null, 'error', `Capability registry skipped: ${(error as Error).message}`)
+      return []
+    }
+  }
+
   private rememberHired(projectId: string, member: TeamMember) {
     const raw = this.deps.store.db.kvGet(`hiredWrites:${projectId}`)
     let all: Record<string, boolean> = {}
@@ -425,10 +472,16 @@ export class Orchestrator {
       lastError: null,
       createdAt: Date.now()
     }
+    const profile = member.profile ? this.offeredProfiles.get(project.id)?.find((c) => c.id === member.profile) : undefined
+    const playbook = profile ? this.deps.capabilities?.body(profile) ?? '' : ''
+    if (playbook) {
+      agent.instructions = `${member.instructions}\n\n## Playbook (${profile!.name})\n${playbook}`
+      this.deps.store.db.kvSet(`agentProfile:${agent.id}`, profile!.id)
+    }
     this.rememberHired(project.id, member)
     this.deps.store.insertAgent(agent)
     this.deps.memory.bootstrapAgent(agent, project)
-    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this brief`)
+    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this brief${playbook ? ` with the ${profile!.id} playbook` : ''}`)
     return agent
   }
 
@@ -439,7 +492,8 @@ export class Orchestrator {
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
     const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
-    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock, website })
+    const profiles = (this.offeredProfiles.get(project.id) ?? []).map((c) => `- ${c.id}: ${c.description.slice(0, 140)}`).join('\n')
+    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, profiles, memoryBlock, researchBlock, website })
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
@@ -455,13 +509,18 @@ export class Orchestrator {
       )
     }
     if (!orchestrator) return noPlan('No enabled orchestrator to plan with')
+    // Architect role model: planning may run on its own engine and model.
+    const architect = this.deps.store.settings().roleModels?.architect
+    const planner = architect?.engine ? { ...orchestrator, engine: architect.engine, model: architect.model, endpoint: '' } : orchestrator
+    if (architect?.engine) this.log(project.id, orchestrator.id, null, 'plan', `Architect model: ${architect.engine} ${architect.model || '(default)'}`)
     const providers = await detectProviders(this.deps.creds)
-    const provider = providers.find((p) => p.engine === orchestrator.engine)
-    const usable = provider?.available && (isCliEngine(orchestrator.engine) ? true : this.deps.creds.configured(orchestrator.engine))
+    const provider = providers.find((p) => p.engine === planner.engine)
+    const usable = provider?.available && (isCliEngine(planner.engine) ? true : this.deps.creds.configured(planner.engine))
     if (!usable) {
-      this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${orchestrator.engine} unavailable`)
-      return noPlan(`Orchestrator engine ${orchestrator.engine} is unavailable`)
+      this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${planner.engine} unavailable`)
+      return noPlan(`Orchestrator engine ${planner.engine} is unavailable`)
     }
+    const profiles = await this.pickCapabilities(project, instruction, orchestrator.id)
     const memoryDocs = this.deps.memory.retrieve(project.id, instruction, 5)
     const research = this.deps.store.settings().researchUrls
       ? await researchBriefUrls(instruction)
@@ -470,9 +529,9 @@ export class Orchestrator {
     const codeMap = this.deps.store.settings().codeGraph !== false ? await this.codeGraph.context(project.path, instruction).catch(() => '') : ''
     const result = await runEngine(
       {
-        engine: orchestrator.engine,
-        model: orchestrator.model,
-        endpoint: orchestrator.endpoint,
+        engine: planner.engine,
+        model: planner.model,
+        endpoint: planner.endpoint,
         system: withRules(orchestrator.instructions, project.path),
         prompt: this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n')),
         images: this.images.get(project.id),
@@ -484,9 +543,9 @@ export class Orchestrator {
       this.deps.creds
     )
     if (result.ok) {
-      const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id))
+      const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), profiles.map((c) => c.id))
       if (parsed && parsed.tasks.length) {
-        this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${orchestrator.engine} with ${parsed.tasks.length} tasks`)
+        this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
         return { ...parsed, summary: parsed.summary }
       }
       this.log(project.id, orchestrator.id, null, 'plan', 'Model plan was unusable')
@@ -999,6 +1058,20 @@ export class Orchestrator {
       const map = await this.codeGraph.context(project.path, `${task.title} ${task.description}`, 2500).catch(() => '')
       if (map) contextText = `${contextText}\n\n${map}`
     }
+    // Registry workflow (TDD, review, security, research-first...): at most one, only when it matches this task, capped.
+    const usedCaps: string[] = []
+    const profileId = this.deps.store.db.kvGet(`agentProfile:${agent.id}`)
+    if (profileId) usedCaps.push(profileId)
+    if (this.deps.capabilities && settings.capabilityRegistry !== false) {
+      const [workflow] = searchCapabilities(taskText, this.deps.capabilities.all(), { categories: ['workflow'], limit: 1, outcomes: this.deps.capabilities.outcomes() })
+      const steps = workflow ? this.deps.capabilities.body(workflow, 800) : ''
+      if (steps) {
+        contextText = `${contextText}\n\n## Workflow to follow: ${workflow.name}\n${steps}`
+        usedCaps.push(workflow.id)
+        this.log(project.id, agent.id, task.id, 'note', `Conductor attached workflow ${workflow.id} (${workflow.source.license})`)
+      }
+    }
+    this.capsUsed.set(task.id, { skills: skills.map((s) => s.id), caps: usedCaps })
     this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
@@ -1016,7 +1089,15 @@ export class Orchestrator {
       return { engine: (config?.engine ?? choice.option.provider) as EngineKind, model: choice.option.model, endpoint: config?.baseUrl ?? '' }
     }
     let chain: RouteChoice[] = []
-    if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
+    // Editor role model: the owner pinned one engine and model for all editing work.
+    const editor = settings.roleModels?.editor
+    if (editor?.engine) {
+      Object.assign(run, { engine: editor.engine, model: editor.model, endpoint: '' })
+      this.deps.store.updateTask(task.id, { ...run })
+      this.log(project.id, agent.id, task.id, 'plan', `Editor model: ${editor.engine} ${editor.model || '(default)'}`)
+    }
+    const paidOk = settings.allowPaidEscalation === true
+    if (!editor?.engine && (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim()))) {
       const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
@@ -1025,11 +1106,13 @@ export class Orchestrator {
       try {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
-          chain = escalated.chain
+          chain = paidOk ? escalated.chain : withoutPaidFallback(escalated.chain, true)
+          if (chain.length < escalated.chain.length) this.log(project.id, agent.id, task.id, 'escalation', 'Paid models left out of the escalation: allow paid escalation in Settings to use them')
           this.log(project.id, agent.id, task.id, 'escalation', escalated.escalation.text)
         } else {
           // After two failed attempts, stop hoping a cheap model will do: route for strength.
           chain = routeModels({ ...routeInput, difficulty: task.attempts >= 2 ? 'high' : task.difficulty })
+          if (!paidOk) chain = withoutPaidFallback(chain, false)
         }
       } catch (err) {
         // Fail fast: burning three retries on a model that cannot code helps nobody.
@@ -1265,7 +1348,7 @@ export class Orchestrator {
 
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
-      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted) this.recordOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
@@ -1297,7 +1380,7 @@ export class Orchestrator {
         status: ask ? 'failed' : 'rework',
         review: ask ? `All engines failed and the conductor asked the owner: ${error}.` : `Worker reported failure: ${error}. ${text.slice(-800)}`
       })
-      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted) this.recordOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1320,7 +1403,7 @@ export class Orchestrator {
       const why = `${agent.name}'s model spent its whole ${capUsed}-token output budget reasoning and never produced an answer. Pick a model without extended thinking for worker roles, or split the brief into smaller tasks.`
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: why, currentTaskId: null })
       this.deps.store.updateTask(task.id, { status: 'failed', review: `No answer: ${why}` })
-      this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      this.recordOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1342,7 +1425,7 @@ export class Orchestrator {
       const why = `${agent.name}'s model stopped at its ${capUsed}-token output limit, so its reply is incomplete and was not written. Split the task into smaller pieces.`
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: why, currentTaskId: null })
       this.deps.store.updateTask(task.id, { status: 'failed', review: `Incomplete answer: ${why}` })
-      this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      this.recordOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1395,7 +1478,7 @@ export class Orchestrator {
       // At the last attempt no retry happens; don't make the owner wait on a review.
       const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, evidence, text) : null
       this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nEvidence: ${evidence.summary}` : `Evidence check failed: ${evidence.summary}` })
-      this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+      this.recordOutcome(task.id, agent.id, 'rework')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1422,7 +1505,7 @@ export class Orchestrator {
           const findings = leanFailure(lean)
           const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
           this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nLean-code gate failed:\n${findings}` : `Lean-code gate failed; nothing was merged:\n${findings}` })
-          this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+          this.recordOutcome(task.id, agent.id, 'rework')
           this.deps.store.addMessage({
             projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
             content: `Your work was not merged because it carries avoidable bloat:\n${findings}\n\n${followUp ? `Follow this instruction on the next attempt:\n${followUp}\n\n` : ''}Remove the duplication or the unused code, or justify it, then deliver again.`, status: 'unread'
@@ -1444,7 +1527,7 @@ export class Orchestrator {
         const findings = checkFailure(checks)
         const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
         this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nIntegration check failed:\n${findings}` : `Integration check failed; nothing was merged:\n${findings}` })
-        this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+        this.recordOutcome(task.id, agent.id, 'rework')
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
           content: `Your work was not merged because ${checks.reason} in the project's own checks. Output:\n${findings}\n\nFix this in the workspace and deliver again.`, status: 'unread' })
         return
@@ -1482,7 +1565,7 @@ export class Orchestrator {
             // At the last attempt no retry happens; don't make the owner wait on a review.
             const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Visual QA failed: ${detail}. ${evidence.summary}`, changed: evidence.changed }, text) : null
             this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nVisual QA failed: ${detail}. ${evidence.summary}` : `Visual QA failed: ${detail}. ${evidence.summary}` })
-            this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+            this.recordOutcome(task.id, agent.id, 'rework')
             this.deps.store.addMessage({
               projectId: project.id,
               taskId: task.id,
@@ -1797,7 +1880,10 @@ ${rules}
     const tasks = this.deps.store.tasks(project.id)
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
-    const reviewer = this.deps.store.agents(project.id).find((a) => a.role === 'reviewer' && a.enabled)
+    const reviewerAgent = this.deps.store.agents(project.id).find((a) => a.role === 'reviewer' && a.enabled)
+    // Reviewer role model: the review may run on its own engine and model, apart from the editor's.
+    const reviewModel = this.deps.store.settings().roleModels?.reviewer
+    const reviewer = reviewerAgent && reviewModel?.engine ? { ...reviewerAgent, engine: reviewModel.engine, model: reviewModel.model, endpoint: '' } : reviewerAgent
     const providers = await detectProviders(this.deps.creds)
     const reviewerUsable = reviewer && providers.find((p) => p.engine === reviewer.engine)?.available
     if (!reviewer || !reviewerUsable) {
@@ -1807,7 +1893,7 @@ ${rules}
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note })
       this.deps.memory.recordTaskOutcome(task, worker, project, true, evidence.summary)
-      this.deps.store.recordModelOutcome(taskId, worker.id, 'passed')
+      this.recordOutcome(taskId, worker.id, 'passed')
       this.log(project.id, worker.id, taskId, 'review', `Accepted on evidence alone: ${reason}`)
       return
     }
@@ -1925,7 +2011,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note.slice(0, 900) })
       this.deps.memory.recordTaskOutcome(task, worker, project, true, evidence.summary)
-      this.deps.store.recordModelOutcome(taskId, worker.id, 'passed')
+      this.recordOutcome(taskId, worker.id, 'passed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId,
@@ -1948,7 +2034,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       reviewConfidence: parsed.confidence
     })
     this.deps.memory.recordTaskOutcome(task, worker, project, passed, evidence.summary)
-    this.deps.store.recordModelOutcome(taskId, worker.id, passed ? 'passed' : 'rework')
+    this.recordOutcome(taskId, worker.id, passed ? 'passed' : 'rework')
     this.deps.store.addMessage({
       projectId: project.id,
       taskId,

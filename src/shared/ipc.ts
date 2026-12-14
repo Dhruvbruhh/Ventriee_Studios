@@ -204,6 +204,9 @@ export const IPC = {
   skillRead: 'skill:read',
   skillWrite: 'skill:write',
   skillInstallUrl: 'skill:install-url',
+  capabilitySources: 'capability:sources',
+  capabilityFetch: 'capability:fetch',
+  capabilitySearch: 'capability:search',
   mcpToolCalls: 'mcp:tool-calls',
   cloudOrgs: 'cloud:orgs',
   cloudWorkspace: 'cloud:workspace',
@@ -545,6 +548,12 @@ export interface VentrieeApi {
   skillWrite(id: string, content: string): Promise<void>
   /** Clone a skill from a Git URL, scan it, and install it. */
   skillInstallUrl(url: string): Promise<SkillImportResult>
+  /** Approved sources, which are fetched at their pinned commit, and how many capabilities each indexed. */
+  capabilitySources(): Promise<{ sources: import('./capabilities').SourceRecord[]; fetched: string[]; counts: Record<string, number> }>
+  /** Fetch one approved source at its pinned commit and index it. Runs nothing from it. */
+  capabilityFetch(id: string): Promise<{ count: number }>
+  /** What the Conductor would pick for a brief (profiles, skills, workflows), plus self-expansion advice. */
+  capabilitySearch(text: string): Promise<{ profiles: string[]; skills: string[]; workflows: string[]; needsApproval: string[]; expansion: string }>
   mcpToolCalls(sessionId: string): Promise<McpToolCall[]>
   /** Proof-of-use for the cloud data layer: the orgs the signed-in user belongs to. */
   cloudOrgs(): Promise<Array<{ id: string; name: string; owner_id: string; created_at: string }>>

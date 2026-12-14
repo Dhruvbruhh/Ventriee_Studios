@@ -786,6 +786,15 @@ export interface AppSettings {
   cloudSync?: boolean
   /** Built-in conductor (tiny local instruction model); undefined means on. */
   conductorEnabled?: boolean
+  /**
+   * Architect / editor / reviewer split: an optional engine+model per role. Architect plans,
+   * editor does every task (overrides routing), reviewer reviews. Unset keeps the usual choice.
+   */
+  roleModels?: Partial<Record<'architect' | 'editor' | 'reviewer', { engine: EngineKind; model: string }>>
+  /** Escalation may move a retry onto a paid model; undefined means no, free and local only. */
+  allowPaidEscalation?: boolean
+  /** Use the capability registry (ECC, Agent Skills) when planning and running; undefined means on. */
+  capabilityRegistry?: boolean
   /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
   conductorGpu: 'auto' | 'off'
 }

@@ -18,6 +18,8 @@ import { Store, newId } from './store'
 import { Credentials } from './credentials'
 import { MemoryService } from './memory'
 import { SkillService } from './skills'
+import { CapabilityRegistry, proposeExpansion, selectForBrief } from './capabilities/registry'
+import { SOURCES, type Capability as RegistryCapability } from '../shared/capabilities'
 import { PreviewService } from './preview'
 import { Orchestrator } from './orchestrator'
 import { Conductor } from './conductor'
@@ -144,6 +146,7 @@ let mcpPlaintextFallback = false
 let errors: ErrorLog | null = null
 let memory: MemoryService
 let skills: SkillService
+let capabilities: CapabilityRegistry
 let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
@@ -1378,6 +1381,20 @@ function registerIpc() {
     debouncedNotify()
     return result
   })
+  handle(IPC.capabilitySources, () => {
+    const counts: Record<string, number> = {}
+    for (const c of capabilities.all()) counts[c.source.id] = (counts[c.source.id] ?? 0) + 1
+    return { sources: SOURCES, fetched: capabilities.fetched(), counts }
+  })
+  handle(IPC.capabilityFetch, async (_e, id: string) => capabilities.fetchSource(String(id)))
+  handle(IPC.capabilitySearch, (_e, text: string) => {
+    const brief = String(text)
+    const pick = selectForBrief(brief, capabilities.all(), store.skills().map((s) => s.name), capabilities.outcomes())
+    const ids = (cs: RegistryCapability[]) => cs.map((c) => c.id)
+    const need = proposeExpansion(brief, 'agent', capabilities.all(), capabilities.fetched())
+    const expansion = need.kind === 'have' ? `covered by ${ids(need.matches).join(', ')}` : need.kind === 'fetch' ? `fetch ${need.source.name} at ${need.source.commit.slice(0, 12)} (needs your OK)` : need.why
+    return { profiles: ids(pick.profiles), skills: ids(pick.skills), workflows: ids(pick.workflows), needsApproval: ids(pick.needsApproval), expansion }
+  })
   handle(IPC.mcpToolCalls, (_e, sessionId: string) => store.mcpToolCalls(sessionId))
 
   handle(IPC.saveSettings, async (_e, patch: Partial<AppSettings>) => {
@@ -1958,6 +1975,7 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
+  capabilities = new CapabilityRegistry(join(userData, 'capabilities'))
   skills.onChange = debouncedNotify
   plugins = new PluginService(store, skills, userData, app.getVersion(), {
     // Plugin-supplied MCP env/header values get the same encrypted-at-rest
@@ -2001,6 +2019,8 @@ function bootstrapData() {
     emit: bus,
     notify: debouncedNotify,
     conductor,
+    capabilities,
+    installSkill: (dir) => skills.vetImport(skills.installFrom(dir)),
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,

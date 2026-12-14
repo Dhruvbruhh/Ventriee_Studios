@@ -447,7 +447,7 @@ export function normalizeRole(raw: string, valid: string[]): string {
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
-export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = []): Plan | null {
+export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = [], profileIds: string[] = []): Plan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
   const candidate = fenced?.[1] ?? raw
   const start = candidate.indexOf('{')
@@ -473,7 +473,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
     if (!Array.isArray(parsed.tasks) || parsed.tasks.length === 0) return null
     // R13: the team is decided from the brief. New specialists are validated first
     // so a task can be scheduled on one that does not exist yet.
-    const team = checkTeam(parsed.team, validRoles, skillIds)
+    const team = checkTeam(parsed.team, validRoles, skillIds, profileIds)
     const roles = [...validRoles, ...team.map((t) => t.role)]
     const tasks: PlannedTask[] = []
     /** Model-provided key/title -> our generated key, so dependencies survive renaming. */
@@ -586,6 +586,8 @@ export interface PlanningPromptInput {
   roles: string
   /** "- id: description" lines for matching specialist skills; '' for none. */
   specialists: string
+  /** "- id: description" lines for registry expert profiles the Conductor picked; '' or absent for none. */
+  profiles?: string
   memoryBlock: string
   researchBlock?: string
   website: boolean
@@ -615,11 +617,11 @@ ${input.website ? '- Client website profile: use this order: researcher, then ar
 
 Specialists matching this brief (id: what it does):
 ${input.specialists || '(none installed)'}
-
+${input.profiles ? `\nExpert profiles you may give a new team member (set "profile" to the id; the worker gets that playbook). Use one only when the brief needs that expertise:\n${input.profiles}\n` : ''}
 Relevant stored memory:
 ${input.memoryBlock}
 ${input.researchBlock ? `\n${input.researchBlock}\n` : ''}
 JSON shape:
-{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
+{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"],"profile":""}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
 Leave "team" out when the existing roles cover the brief.`
 }

@@ -1,0 +1,56 @@
+# Capability registry and integrations
+
+Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules from approved open-source sources. It loads only the few a brief needs. Code lives in `src/main/capabilities/` and `src/shared/capabilities.ts`.
+
+## How it works
+
+1. **Source registry** (`SOURCES` in `src/shared/capabilities.ts`). Each source records its URL, pinned commit, license, capabilities, integration status, security notes, the date it was last checked (2026-12-14) and why it was kept or rejected.
+2. **Fetch** (`CapabilityRegistry.fetchSource`). This happens only when the owner acts, through `window.ventriee.capabilityFetch(id)`. A sparse git fetch downloads exactly the pinned commit and only the folders the adapter reads, into `userData/capabilities/sources/<id>@<sha12>`. Nothing in the checkout is run.
+3. **Adapters** (`adapters.ts`). They turn ECC and Agent Skills layouts into one `Capability` schema: id, category, source and attribution, version, dependencies, runtimes, permissions, resources, model needs, input/output, interface and security class. Each original file stays where it is.
+4. **Selection** (`selectForBrief`). Before planning, the Conductor runs a BM25 search over metadata only:
+   - at most 3 expert profiles, 4 skills and 2 workflows;
+   - capabilities named for a stack the brief doesn't mention are left out (for example, a Django reviewer for an Express app);
+   - matches below 65% of the best score are dropped;
+   - past pass/fail outcomes adjust the ranking;
+   - an empty pick is valid. There is no target agent count.
+5. **Wiring** (`orchestrator.ts`):
+   - Matching skills are installed through `SkillService.installFrom` and `vetImport`, so the skill scanner, and SkillSpector when it is installed, can refuse them.
+   - Skills that ship scripts are never auto-installed. The run log names them for the owner to approve.
+   - Offered profiles appear in the planner prompt. A team member the plan creates can set `"profile"` (checked by `checkTeam`) and then gets that playbook (capped at 1,500 tokens, with attribution) in its instructions.
+   - Each task can get at most one matching workflow, capped at 800 tokens, appended to its context.
+   - When a task passes or fails, the result is credited to its skills (`recordSkillUse`) and to its registry capabilities (`outcomes.json`).
+6. **Self-expansion** (`proposeExpansion`). When a capability is missing, the Conductor searches the registry first, then the approved sources not yet fetched. It returns a proposal to fetch; it never fetches by itself.
+
+## Roles, cost and runtime
+
+- **Architect, editor and reviewer split** (an idea taken from Aider). `settings.roleModels.{architect,editor,reviewer}` sets an optional engine and model for each role. Architect does the planning. Editor overrides routing for every task. Reviewer does the reviews. When a role is unset, the existing behaviour stays. Whether to iterate is still decided by the existing review → rework → escalation loop.
+- **No paid fallback** (`withoutPaidFallback`). A route's first choice stays. Fallbacks behind it must be free or local. An escalated retry never moves onto a model with `free === false` unless `settings.allowPaidEscalation` is true.
+- **Runtime adapter** (`runtime.ts`). One interface over the CLI engines: discover, start (instruction plus context), stream events, result, cancel, failure (with the provider/model scope) and state. `RUNTIME_FEATURES` states what each backend cannot do. For example: Claude Code returns its output only at the end; OpenCode and Ollama report no measured token counts; Ollama cannot edit files.
+- The token controls that were already in place still apply: on-demand skills (`matchSkills`, 6 per task), the context budget, the squeezer, graphify, `maxConcurrentSessions` and spend caps.
+- `settings.capabilityRegistry = false` turns the registry off.
+
+## Integrations
+
+| Source | Version / commit | License | Status | Used for | Limits |
+|---|---|---|---|---|---|
+| ECC (affaan-m/ECC) | 2.2.3 @ 4adeee67 | MIT | integrated | 72 agent profiles, 328 skills, 99 commands (workflows), 121 rules, 26 hooks | Hooks are recorded but quarantined and never run. 25 skills that ship scripts need the owner's approval. Rules are indexed but not yet injected. |
+| anthropics/skills | c82f95bc | per skill: Apache-2.0; docx/pdf/pptx/xlsx are source-available | integrated | 19 Agent Skills | Each skill's LICENSE.txt is recorded. 11 skills ship scripts and need approval. |
+| OpenCode | 5bf2886b | MIT | already-have | `cli-opencode` engine | No measured token counts; no resume |
+| Ollama | 6c4c2f52 | MIT | already-have | local models | `cli-ollama` cannot edit files |
+| graphify | 27692ddc | Apache-2.0 | already-have | code map | |
+| SkillSpector | 87229b3e | Apache-2.0 | already-have | deep skill scan | Optional CLI |
+| promptfoo | 66ba75de | MIT | already-have | planner evals | |
+| MCP Registry | c03c2794 | NOASSERTION | already-have | MCP search and install | |
+| Aider | 5dc9490b | Apache-2.0 | evaluated | architect/editor idea only | No push since 2026-05; not added as an engine |
+| Freebuff | n/a | Apache-2.0 client | evaluated | used outside the app | Hosted service; no local CLI contract to wrap |
+| Playwright MCP | 0b105c56 | Apache-2.0 | evaluated | can be installed through the MCP registry | Not bundled |
+| OpenHands, SWE-agent, SWE-ReX | see SOURCES | MIT | rejected | | Docker sandbox; heavier than the current per-task git worktrees |
+| E2B | 2a6afdcb | Apache-2.0 | rejected | | Paid hosted service |
+| browser-use, mem0, LLMLingua, LiteLLM | see SOURCES | various | rejected | | Each overlaps something Ventriee already has and adds a service or model |
+| Roo Code | b867ec91 | Apache-2.0 | rejected | | Archived |
+
+## Known limits
+
+- Selection uses metadata only, so a very small brief can still pull in a loosely related skill. The per-task `matchSkills` drops it again. This is marked `shortcut:` in `registry.ts`.
+- The record of which capabilities a task used is kept in memory, so outcomes for tasks still running when the app restarts are not credited.
+- There is no UI panel yet. Use `window.ventriee.capabilitySources()`, `capabilityFetch(id)` and `capabilitySearch(text)`.
