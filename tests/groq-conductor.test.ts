@@ -62,9 +62,17 @@ describe('Groq conductor', () => {
 
   it("falls back to the planner's own engine when Groq refuses", async () => {
     const calls = serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid request"}}', { status: 400 }) : ok()))
-    const { make, store, project } = setup()
+    const { make, store, project } = setup({ allowPaidModels: true })
     expect((await make()).tasks).toHaveLength(3)
     expect(calls.at(-1)!.model).toBe('own-model')
+    expect(store.messages(project.id).map((m) => m.content).join()).toContain('Groq was not used')
+  })
+
+  it('does not fall back to a paid planner unless the owner allowed paid models', async () => {
+    const calls = serve((url) => (url.includes('groq.com') ? new Response('{"error":{"message":"invalid request"}}', { status: 400 }) : ok()))
+    const { make, store, project } = setup({ plannerFallback: true })
+    expect((await make()).source).toBe('heuristic')
+    expect(calls.every((c) => c.url.includes('groq.com'))).toBe(true)
     expect(store.messages(project.id).map((m) => m.content).join()).toContain('Groq was not used')
   })
 
@@ -125,7 +133,7 @@ describe('Groq conductor', () => {
 
   it('says so when the plan was cut off', async () => {
     serve((url) => (url.includes('groq.com') ? new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: PLAN.slice(0, 200) }, finish_reason: 'length' }] })}\n\ndata: [DONE]\n\n`, { status: 200 }) : ok()))
-    const { store, project, make } = setup()
+    const { store, project, make } = setup({ plannerFallback: true })
     await make()
     expect(store.messages(project.id).map((m) => m.content).join()).toContain('cut off')
   })

@@ -53,7 +53,7 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
     const store = new Store(join(userData, 'ventriee.db'))
     const project = store.createProject({ name: 'p', path: workspace, description: '' })
     // alpha is derived-weak but forced to rank first; the fallback beta delivers.
-    store.saveSettings({ modelProfiles: { [`prov1::alpha`]: { codingScore: 100 }, [`prov1::beta`]: { codingScore: 10 } } })
+    store.saveSettings({ allowPaidModels: true, modelProfiles: { [`prov1::alpha`]: { codingScore: 100 }, [`prov1::beta`]: { codingScore: 10 } } })
 
     const provider: ProviderConfig = {
       id: 'prov1', label: 'Test', kind: 'openai', engine: 'api-openai',

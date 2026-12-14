@@ -683,6 +683,10 @@ export interface AppSettings {
   /** Who picks models: the owner, the orchestrator, or both. */
   routingMode: RoutingMode
   costPreference: CostPreference
+  /** Let automatic routing and fallbacks use models billed by use. Off: only free models and the owner's own plans. */
+  allowPaidModels: boolean
+  /** Let automatic routing use free models that may learn from the code they are sent. */
+  allowTrainingModels: boolean
   /** Owner overrides for a model's capability profile, keyed by `${provider}::${model}`. Only the fields present override the derived defaults. */
   modelProfiles: Record<string, Partial<ModelProfile>>
   /** Engine used for planning chat, prompt generation and enhancement. */

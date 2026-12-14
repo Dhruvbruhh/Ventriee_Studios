@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,6 +43,22 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     expect(readFileSync(join(root, 'node_modules', 'dep.js'), 'utf8')).toBe('dep')
     expect(branches(root)).toBe('')
     expect(git(root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
+  })
+
+  // Only Windows refuses to delete a folder a program is running in.
+  it.skipIf(process.platform !== 'win32')('gives a task a new folder when a left-over program still holds the old one', async () => {
+    const { root, service } = repo()
+    const old = await service.create('prj_1', root, 'tsk_1')
+    const holder = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: old.path })
+    await new Promise((r) => holder.stdout.once('data', r))
+    try {
+      const next = await service.create('prj_1', root, 'tsk_1')
+      expect(next.path).not.toBe(old.path)
+      writeFileSync(join(next.path, 'a.txt'), 'a2\n')
+      expect((await service.integrate(root, next, 'again')).ok).toBe(true)
+      expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('a2\n')
+      await service.recover('prj_1', root)
+    } finally { holder.kill() }
   })
 
   it('aborts a conflicting merge, lists the files and leaves the project as it was', async () => {

@@ -18,6 +18,7 @@
 - [Cloud database](DATABASE_ARCHITECTURE.md)
 - [Security](SECURITY_ARCHITECTURE.md)
 - [Feature status](FEATURE_STATUS.md)
+- [Product audit](PRODUCT_AUDIT.md), [plan](IMPLEMENTATION_PLAN.md) and [what was built and tested](FINAL_IMPLEMENTATION_REPORT.md), December 2026
 
 ## Archive
 [`archive/`](archive) keeps old progress logs, audits and screenshots. They describe the

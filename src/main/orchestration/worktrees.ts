@@ -61,12 +61,20 @@ export class WorktreeService {
   }
 
   async create(projectId: string, root: string, taskId: string): Promise<TaskWorktree> {
-    const path = this.dir(projectId, taskId)
-    const branch = `${BRANCH_PREFIX}${taskId}`
+    let path = this.dir(projectId, taskId)
+    let branch = `${BRANCH_PREFIX}${taskId}`
     // A leftover from an earlier attempt of the same task: start clean from the current HEAD.
-    await this.remove(root, { path, branch, taskId })
     mkdirSync(this.dir(projectId), { recursive: true })
-    await this.git(root, ['worktree', 'add', '--quiet', '-b', branch, path, 'HEAD'])
+    try {
+      await this.remove(root, { path, branch, taskId })
+      await this.git(root, ['worktree', 'add', '--quiet', '-b', branch, path, 'HEAD'])
+    } catch {
+      // A program that outlived the last attempt still holds the old folder (Windows locks it): use a new one.
+      const again = `${taskId}-${Date.now().toString(36)}`
+      path = this.dir(projectId, again)
+      branch = `${BRANCH_PREFIX}${again}`
+      await this.git(root, ['worktree', 'add', '--quiet', '-b', branch, path, 'HEAD'])
+    }
     // Workers run the project's typecheck and tests; reinstalling dependencies per task would take minutes.
     if (existsSync(join(root, 'node_modules')) && !existsSync(join(path, 'node_modules'))) {
       try { symlinkSync(join(root, 'node_modules'), join(path, 'node_modules'), 'junction') } catch { /* the worker can install */ }
@@ -119,7 +127,9 @@ export class WorktreeService {
    */
   async recover(projectId: string, root: string): Promise<string[]> {
     const base = this.dir(projectId)
-    if (existsSync(base)) for (const name of readdirSync(base)) deleteTree(join(base, name))
+    if (existsSync(base)) for (const name of readdirSync(base)) {
+      try { deleteTree(join(base, name)) } catch { /* still in use; the next start removes it */ }
+    }
     let listed: string
     try {
       await this.git(root, ['worktree', 'prune'])

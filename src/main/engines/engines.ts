@@ -186,6 +186,24 @@ export function providerModel(engine: EngineKind, endpoint: string, key: string 
 }
 
 /**
+ * OpenCode 2 hands a run to a background service, which carries on writing files after the run is
+ * stopped. `--standalone` ties the work to our process. Older versions lack the flag and do not need it.
+ */
+let standalone: Promise<boolean> | null = null
+const openCodeStandalone = () => standalone ??= runCli({ executable: 'opencode', args: ['run', '--help'], cwd: process.cwd(), timeoutMs: 15_000 })
+  .then((r) => {
+    if (!r.ok) standalone = null // ask again next time
+    return r.output.includes('--standalone')
+  })
+
+let openCodeDefault = () => ''
+/**
+ * The model for OpenCode runs that name none. OpenCode's own default may be billed by use, and
+ * a run nobody picked a model for must not cost money. '' leaves the choice to OpenCode.
+ */
+export function setOpenCodeDefault(pick: () => string) { openCodeDefault = pick }
+
+/**
  * CLI adapters differ per tool: each has its own non-interactive entrypoint and flags.
  * The prompt always goes over stdin. Passing a multi-line brief as an argument means
  * cmd.exe parses it on Windows (the npm .cmd shims), and a stray quote in the brief
@@ -196,7 +214,10 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
   switch (input.engine) {
     case 'cli-opencode': {
       const args = ['run', '--format', 'default']
-      if (model) args.push('--model', model)
+      const use = model || openCodeDefault()
+      if (use) args.push('--model', use)
+      // Planning and review only read. OpenCode's own `plan` agent refuses to change files.
+      if (!input.writes) args.push('--agent', 'plan')
       return { bin: 'opencode', args, stdin: input.prompt }
     }
     case 'cli-claude': {
@@ -227,12 +248,13 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       return { bin: 'ollama', args: ['run', model], stdin: input.prompt }
     }
     default: {
-      const template = input.endpoint.trim() || '{prompt}'
       // A custom template that asks for the prompt in its arguments gets it there;
       // otherwise the prompt is piped, which is safe for any length.
-      const wantsArg = template.includes('{prompt}')
-      const parts = splitArgs(template).map((p) => p.replaceAll('{prompt}', input.prompt))
-      return wantsArg ? { bin: 'custom-agent', args: parts } : { bin: 'custom-agent', args: parts, stdin: input.prompt }
+      // The first word is the program, as the owner wrote it; the prompt never becomes one.
+      const [bin = '', ...rest] = splitArgs(input.endpoint.trim())
+      const wantsArg = rest.some((p) => p.includes('{prompt}'))
+      const args = rest.map((p) => p.replaceAll('{prompt}', input.prompt))
+      return wantsArg ? { bin, args } : { bin, args, stdin: input.prompt }
     }
   }
 }
@@ -331,6 +353,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     const images = loadImages(input.images)
     if (images.length) input = { ...input, prompt: `${input.prompt}\n\nThe owner attached these images; open and look at them before you start:\n${images.map((i) => `- ${i.path}`).join('\n')}` }
     const { bin, args, stdin } = buildCliInvocation({ ...input, model })
+    if (input.engine === 'cli-opencode' && await openCodeStandalone()) args.splice(1, 0, '--standalone')
     const command = `${bin} ${args.map((a) => (a.length > 80 ? `${a.slice(0, 77)}...` : a)).join(' ')}`
     const result = await runCli({
       executable: bin,

@@ -26,7 +26,8 @@ import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
 import { isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
-import { detectProviders, testEngine, defaultEndpoint, runEngine } from './engines/engines'
+import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
+import { routeModel } from './orchestration/routing'
 import { IPC } from '../shared/ipc'
 import { TerminalService, shells } from './editor/terminal'
 import { DebugSession } from './editor/debugger'
@@ -289,6 +290,13 @@ async function refreshModels(projectId: string | null) {
   const project = projectId ? store.project(projectId) : null
   const cwd = project?.path ?? store.projects()[0]?.path ?? app.getPath('userData')
   lastModels = await planning.discoverModels(cwd)
+  setOpenCodeDefault(() => {
+    const s = store.settings()
+    if (s.allowPaidModels) return ''
+    try {
+      return routeModel({ role: 'architect', models: lastModels.filter((m) => m.provider === 'cli-opencode' && m.model), costPreference: s.costPreference, freeOnly: true, privateOnly: !s.allowTrainingModels, profiles: s.modelProfiles })?.option.model ?? ''
+    } catch { return '' }
+  })
   debouncedNotify()
   return lastModels
 }
@@ -1238,6 +1246,14 @@ function registerIpc() {
     debouncedNotify()
   })
 
+  handle(IPC.resumeRun, async (_e, projectId: string) => {
+    capCheck(projectId)
+    await refreshProviders()
+    const left = orchestrator.resumeRun(projectId)
+    debouncedNotify()
+    return left
+  })
+
   handle(IPC.approveTask, async (_e, taskId: string) => {
     orchestrator.approveTask(taskId)
     debouncedNotify()
@@ -2017,12 +2033,16 @@ function bootstrapData() {
       }
     }
     for (const task of store.tasks(project.id)) {
-      if (task.status === 'running' || task.status === 'review' || task.status === 'approval') {
+      // A task waiting for approval is finished work: it keeps waiting for the owner.
+      if (task.status === 'running' || task.status === 'review') {
         store.updateTask(task.id, { status: 'rework', review: 'Interrupted. The app restarted mid-task; retry when ready.' })
       }
     }
     for (const job of store.jobs(project.id)) {
-      if (job.status === 'running') store.updateJob(job.id, { status: 'failed', error: 'Interrupted by app restart' })
+      if (job.status !== 'running') continue
+      store.updateJob(job.id, { status: 'failed', error: 'Interrupted by app restart' })
+      const left = store.tasks(project.id).filter((t) => t.status !== 'done').length
+      if (left) store.addMessage({ projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', content: `The app closed in the middle of a run. ${left} task(s) are left and finished work is kept: press Resume to carry on.`, status: 'unread' })
     }
     // Task worktrees left by a crash or quit; unmerged task branches are kept for the owner.
     void worktrees.recover(project.id, project.path).then((kept) => {
