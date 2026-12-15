@@ -37,17 +37,18 @@ const OFFLINE = /ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ENOENT.*n
 
 /**
  * Install what package.json names and node_modules lacks. Package install scripts stay
- * off: a worker picked these packages and nobody has reviewed them.
+ * off: a worker picked these packages and nobody has reviewed them. Dev packages are asked
+ * for by name: the app runs with NODE_ENV=production, where npm silently skips them.
  */
-async function installMissing(root: string, exec: CheckExec): Promise<TestOutcome | null> {
+export async function installMissing(root: string, exec: CheckExec = execCaptureTool): Promise<TestOutcome | null> {
   const missing = missingPackages(root)
   if (!missing.length) return null
   // A task worktree links the project's real node_modules. Drop the link (never its target) and install a private copy.
   const deps = join(root, 'node_modules')
   try { if (lstatSync(deps).isSymbolicLink()) unlinkSync(deps) } catch { /* none yet */ }
-  const [command, args] = existsSync(join(root, 'pnpm-lock.yaml')) ? ['pnpm', ['install', '--ignore-scripts', '--no-frozen-lockfile']]
-    : existsSync(join(root, 'yarn.lock')) ? ['yarn', ['install', '--ignore-scripts']]
-      : ['npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', ...(existsSync(join(root, 'package-lock.json')) ? [] : ['--no-package-lock'])]]
+  const [command, args] = existsSync(join(root, 'pnpm-lock.yaml')) ? ['pnpm', ['install', '--ignore-scripts', '--prod=false', '--no-frozen-lockfile']]
+    : existsSync(join(root, 'yarn.lock')) ? ['yarn', ['install', '--ignore-scripts', '--production=false']]
+      : ['npm', ['install', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund', ...(existsSync(join(root, 'package-lock.json')) ? [] : ['--no-package-lock'])]]
   const result = await exec(command as string, args as string[], root, 300_000)
   if (result.ok) return null
   const detail = `Could not install ${missing.slice(0, 8).join(', ')}:\n${squeezeOutput(result.out, 1200)}`

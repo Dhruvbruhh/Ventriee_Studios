@@ -182,7 +182,7 @@ describe('test gate pieces', () => {
     const seen: string[][] = []
     const out = await runTests(d, async (cmd, args) => { seen.push([cmd, ...args]); return { ok: true, out: '' } })
     expect(out.state).toBe('passed')
-    expect(seen[0]).toEqual(expect.arrayContaining(['npm', 'install', '--ignore-scripts']))
+    expect(seen[0]).toEqual(expect.arrayContaining(['npm', 'install', '--ignore-scripts', '--include=dev']))
     expect(existsSync(join(d, 'node_modules'))).toBe(false)
     expect(existsSync(join(real, 'kept', 'x'))).toBe(true)
   })

@@ -47,7 +47,7 @@ import { conceptSkillScorer } from './capabilities/concepts'
 import { rerankShortlist, type AskModel } from './capabilities/rerank'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
-import { missingPackages, runTests, taskDiff, testCommand, type TestOutcome } from './testGate'
+import { installMissing, missingPackages, runTests, taskDiff, testCommand, type TestOutcome } from './testGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
 import { findModels } from './threeD'
@@ -789,7 +789,7 @@ export class Orchestrator {
     const ports: RepairPorts = {
       check: async () => {
         // Merged work may name packages the project folder does not have yet.
-        if (testCommand(project.path) && missingPackages(project.path).length) await runTests(project.path)
+        if (testCommand(project.path)) await installMissing(project.path)
         const outcome = await runChecks(project.path, undefined, 300_000, 'repair')
         // Visual QA joins the same fold, but only when there is a rendered app to look at
         // and the command checks have nothing left to report. One failing check is enough
@@ -1680,6 +1680,12 @@ export class Orchestrator {
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: merge.conflicts.length ? agent.id : 'owner', type: 'request', content: review, status: 'unread' })
         return
       }
+    }
+
+    // New packages go into the project folder too: the reviewer runs the tests there, and later tasks link it.
+    if (workspace && testCommand(project.path) && missingPackages(project.path).length) {
+      const problem = await installMissing(project.path).catch((error: Error) => ({ detail: error.message }))
+      this.log(project.id, agent.id, task.id, problem ? 'error' : 'note', problem ? problem.detail.slice(0, 400) : 'Installed the packages this task added')
     }
 
     const approval = task.phase === 'deploy' && this.deps.store.settings().requireDeployApproval
