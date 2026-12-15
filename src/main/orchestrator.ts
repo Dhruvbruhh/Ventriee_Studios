@@ -43,7 +43,7 @@ import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
 import { MAX_REGISTRY_SKILLS, profileForRole, selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
-import { briefConcepts, conceptSkillScorer } from './capabilities/concepts'
+import { conceptSkillScorer } from './capabilities/concepts'
 import { rerankShortlist, type AskModel } from './capabilities/rerank'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
@@ -1142,8 +1142,7 @@ export class Orchestrator {
     const usedCaps: string[] = []
     const profileId = this.deps.store.db.kvGet(`agentProfile:${agent.id}`)
     if (profileId) usedCaps.push(profileId)
-    // A task that names no known concept gets none: a shared word is not worth 800 tokens.
-    if (this.deps.capabilities && settings.capabilityRegistry !== false && briefConcepts(taskText).size) {
+    if (this.deps.capabilities && settings.capabilityRegistry !== false) {
       const [workflow] = searchCapabilities(taskText, this.deps.capabilities.all(), { categories: ['workflow'], limit: 1, outcomes: this.deps.capabilities.outcomes(), requireShared: true })
       const steps = workflow ? this.deps.capabilities.body(workflow, 800) : ''
       if (steps) {

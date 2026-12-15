@@ -84,3 +84,15 @@ describe('per-task skill matching uses the same meaning', () => {
     expect(conceptSkillScorer.score(LOGIN, [email])[0]).toBe(0)
   })
 })
+
+describe('ordinary words do not pull in the catalogue', () => {
+  const cap = (name: string, category: Capability['category'], description: string) => ({ id: `ecc/${category}/${name}`, name, category, description, status: 'available', securityClass: 'prompt-text' }) as Capability
+  const caps = [cap('pytorch-build-resolver', 'agent', 'Fixes build errors in training code'), cap('ui-reviewer', 'agent', 'Reviews frontend pages and components'), cap('gan-build', 'workflow', 'Build a project in a loop')]
+  it('"build a website" offers no build-error profile', () => {
+    expect(selectForBrief('Build a hotel website with rooms pages', caps, []).profiles.map((c) => c.name)).toEqual(['ui-reviewer'])
+  })
+  it('a brief that names no concept gets nothing', () => {
+    const pick = selectForBrief('Build a snake game', caps, [])
+    expect([...pick.profiles, ...pick.skills, ...pick.workflows]).toEqual([])
+  })
+})

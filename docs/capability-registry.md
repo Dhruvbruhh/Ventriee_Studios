@@ -9,7 +9,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 3. **Adapters** (`adapters.ts`). They turn ECC and Agent Skills layouts into one `Capability` schema: id, category, source and attribution, version, dependencies, runtimes, permissions, resources, model needs, input/output, interface and security class. Each original file stays where it is.
 4. **Selection** (`selectForBrief`). Before planning, the Conductor matches by meaning first (`concepts.ts`), then by words (BM25), over metadata only:
    - phrases that mislead are rewritten ("email/password" means credentials, not mail), and the brief and every entry are tagged with concepts such as auth, testing or email;
-   - when the brief names a concept, a skill or workflow must share one;
+   - a profile, skill or workflow must share a concept with the brief, so a brief that names none gets nothing;
    - the skill shortlist (at most 8) gets one optional rerank on a free API model (`rerank.ts`), chosen by routing. Without one, or on any failure, the concept ranking stands. `settings.capabilityRerank = false` turns it off;
    - at most 3 expert profiles, 4 skills and 2 workflows;
    - capabilities named for a stack the brief doesn't mention are left out (for example, a Django reviewer for an Express app);
@@ -55,7 +55,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 
 ## Known limits
 
-- Selection uses metadata only. A brief that names none of the concepts in `concepts.ts` falls back to word matching.
+- Selection uses metadata only. A brief that names none of the concepts in `concepts.ts` (a game, say) gets nothing from the registry; installed skills still match by words.
 - The record of which capabilities a task used is kept in memory, so outcomes for tasks still running when the app restarts are not credited.
 - There is no UI panel yet. Use `window.ventriee.capabilitySources()`, `capabilityFetch(id)` and `capabilitySearch(text)`.
 

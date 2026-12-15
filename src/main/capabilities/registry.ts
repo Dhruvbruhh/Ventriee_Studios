@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { SOURCES, type Capability, type CapabilityCategory, type SourceRecord } from '../../shared/capabilities'
-import { conceptSkillScorer, sharedConcepts, briefConcepts } from './concepts'
+import { conceptSkillScorer, sharedConcepts } from './concepts'
 import { ADAPTERS, frontMatter } from './adapters'
 import { RERANK_MAX } from './rerank'
 
@@ -38,9 +38,9 @@ const RELATIVE_FLOOR = 0.65
 
 /** Rank capabilities against a text. Rejected and quarantined entries never rank. Pure. */
 export function searchCapabilities(text: string, caps: Capability[], opts: { categories?: CapabilityCategory[]; limit?: number; outcomes?: Record<string, Outcome>; requireShared?: boolean } = {}): Capability[] {
-  // requireShared: when the brief names concepts, a pick must share one (a word match alone is not enough).
-  const strict = opts.requireShared && briefConcepts(text).size > 0
-  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)) && (!strict || sharedConcepts(text, c) > 0))
+  // requireShared: a pick must share a concept with the brief. In a catalogue of hundreds a word match alone is
+  // noise ("build a website" found pytorch-build-resolver), so a brief that names no concept gets nothing.
+  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)) && (!opts.requireShared || sharedConcepts(text, c) > 0))
   if (!pool.length || !text.trim()) return []
   // Concepts first (phrase rules, narrow-topic and stack filters), BM25 inside: see concepts.ts.
   const scores = conceptSkillScorer.score(text, pool.map((c) => ({ id: c.id, name: c.name, description: c.description })))
@@ -68,7 +68,7 @@ export function selectForBrief(brief: string, caps: Capability[], installedSkill
     .filter((c) => !installed.has(c.name.toLowerCase()))
   const installable = skills.filter((c) => c.securityClass !== 'executable')
   return {
-    profiles: searchCapabilities(brief, caps, { categories: ['agent'], limit: MAX_PROFILES, outcomes }),
+    profiles: searchCapabilities(brief, caps, { categories: ['agent'], limit: MAX_PROFILES, outcomes, requireShared: true }),
     skills: installable.slice(0, MAX_REGISTRY_SKILLS),
     skillShortlist: installable.slice(0, RERANK_MAX),
     workflows: searchCapabilities(brief, caps, { categories: ['workflow'], limit: MAX_WORKFLOWS, outcomes, requireShared: true }),
