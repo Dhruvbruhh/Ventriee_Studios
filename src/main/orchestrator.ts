@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events'
 import type { Store } from './store'
 import type { MemoryService } from './memory'
 import type { Credentials } from './credentials'
-import { runEngine, isCliEngine, defaultEndpoint, detectProviders, connectorEnv } from './engines'
+import { runEngine, isCliEngine, defaultEndpoint, detectProviders, connectorEnv, resolveKey } from './engines'
 import { REVIEW_SYSTEM, buildReviewAsk, parseFollowUp, reviewNotes } from './plannerReview'
 import { deliverFiles } from './deliver'
 import { Mailbox, parseMessageBlocks } from './mailbox'
@@ -43,7 +43,7 @@ import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
 import { MAX_REGISTRY_SKILLS, profileForRole, selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
-import { conceptSkillScorer } from './capabilities/concepts'
+import { briefConcepts, conceptSkillScorer } from './capabilities/concepts'
 import { rerankShortlist, type AskModel } from './capabilities/rerank'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
@@ -66,6 +66,8 @@ import type {
   ReasoningEffort,
   RoutingMode,
   SessionRecord,
+  SkillRecord,
+  SkillScanReport,
   Task
 } from '../shared/types'
 
@@ -96,8 +98,8 @@ export interface OrchestratorDeps {
   conductor?: Conductor
   /** Agent profiles, skills and workflows from pinned sources (ECC, Agent Skills); optional so tests run without it. */
   capabilities?: CapabilityRegistry
-  /** Copy a skill folder into the skills store through the skill scanner; null skill when the scan refused it. */
-  installSkill?: (dir: string) => Promise<{ skill: { id: string } | null; removed: boolean }>
+  /** Run the skill scanner over a registry skill where it is. Nothing is installed. */
+  vetSkill?: (dir: string) => Promise<SkillScanReport>
 }
 
 const STAR = '*'
@@ -353,8 +355,12 @@ export class Orchestrator {
     }
   }
 
-  /** Model outcome plus credit or blame for the skills and registry capabilities the worker used. */
-  private recordOutcome(taskId: string, agentId: string, outcome: 'passed' | 'rework' | 'failed') {
+  /**
+   * Model outcome plus credit or blame for the skills and registry capabilities the worker
+   * used. Only for work that was checked: a dead engine or a cut-off reply says nothing about
+   * a skill, so those call store.recordModelOutcome directly.
+   */
+  private recordOutcome(taskId: string, agentId: string, outcome: 'passed' | 'rework') {
     this.deps.store.recordModelOutcome(taskId, agentId, outcome)
     const used = this.capsUsed.get(taskId)
     if (!used) return
@@ -363,27 +369,65 @@ export class Orchestrator {
     for (const id of used.caps) this.deps.capabilities?.record(id, outcome === 'passed')
   }
 
+  /** Registry skills lent to this project's current plan. Kept as ids, so they survive a restart; never installed. */
+  private lentSkills(projectId: string): SkillRecord[] {
+    const registry = this.deps.capabilities
+    if (!registry || this.deps.store.settings().capabilityRegistry === false) return []
+    let ids: string[] = []
+    try { ids = JSON.parse(this.deps.store.db.kvGet(`lentSkills:${projectId}`) ?? '[]') } catch { /* none */ }
+    return ids.map((id) => registry.get(id)).filter((c): c is Capability => Boolean(c)).map((c) => ({
+      id: c.id, name: c.name, description: c.description, path: registry.skillDir(c), enabled: true,
+      version: c.version, uses: 0, successes: 0, source: c.source.id, updatedAt: 0
+    }))
+  }
+
+  /** What this project's workers may use: the owner's installed skills plus the ones lent to this plan. */
+  private availableSkills(projectId: string): SkillRecord[] {
+    return [...this.deps.store.skills(), ...this.lentSkills(projectId)]
+  }
+
+  /**
+   * Where a pinned role model runs. A provider the owner added brings its own address and
+   * key, the same as a routed choice; a built-in engine uses its defaults.
+   */
+  private roleModel(projectId: string, role: 'architect' | 'editor' | 'reviewer'): { engine: EngineKind; model: string; endpoint: string; providerId: string | null } | null {
+    const pick = this.deps.store.settings().roleModels?.[role]
+    if (!pick?.engine) return null
+    const config = pick.providerId ? this.deps.providerConfigs().find((p) => p.id === pick.providerId) : undefined
+    if (pick.providerId && !config) {
+      this.log(projectId, null, null, 'error', `The provider chosen for the ${role} model no longer exists, so the usual model is used`)
+      return null
+    }
+    return { engine: config?.engine ?? pick.engine, model: pick.model, endpoint: config?.baseUrl ?? '', providerId: config?.id ?? null }
+  }
+
   /**
    * The Conductor's capability pick for one brief: searches the registry by metadata,
-   * installs the few matching skills through the scanner (never one that ships scripts:
-   * that waits for the owner), and offers matching expert profiles to the planner.
+   * lends the few matching skills that pass the scanner to this plan (never one that ships
+   * scripts: that waits for the owner; nothing is installed), and offers matching expert profiles to the planner.
    * Never blocks planning: any failure just means no registry help.
    */
-  private async pickCapabilities(project: Project, instruction: string, agentId: string | null): Promise<Capability[]> {
+  private async pickCapabilities(project: Project, instruction: string, agentId: string | null, plannerModel = ''): Promise<Capability[]> {
     const registry = this.deps.capabilities
+    this.offeredProfiles.delete(project.id)
+    this.deps.store.db.kvSet(`lentSkills:${project.id}`, '[]')
     if (!registry || this.deps.store.settings().capabilityRegistry === false || !registry.all().length) return []
     try {
       const pick = selectForBrief(instruction, registry.all(), this.deps.store.skills().map((s) => s.name), registry.outcomes())
-      // One cheap rerank of the skill shortlist on free Groq, when there is one; deterministic otherwise.
-      const reranked = await rerankShortlist(instruction, pick.skillShortlist, this.rerankModel())
+      // One cheap rerank of the skill shortlist on a free model, when there is one; deterministic otherwise.
+      const reranked = await rerankShortlist(instruction, pick.skillShortlist, this.rerankModel(plannerModel))
       const skills = reranked.by === 'model' ? reranked.picked.slice(0, MAX_REGISTRY_SKILLS) : pick.skills
-      this.log(project.id, agentId, null, 'plan', `Skill shortlist ranked by ${reranked.by === 'model' ? 'concepts, then a Groq rerank' : 'concepts'}: ${skills.map((c) => c.name).join(', ') || 'none fit'}`)
+      this.log(project.id, agentId, null, 'plan', `Skill shortlist ranked by ${reranked.by === 'model' ? 'concepts, then a free model' : 'concepts'}: ${skills.map((c) => c.name).join(', ') || 'none fit'}`)
+      const lent: string[] = []
       for (const cap of skills) {
-        const res = await this.deps.installSkill?.(registry.skillDir(cap))
-        this.log(project.id, agentId, null, 'plan', res?.skill
-          ? `Conductor loaded skill ${cap.name} from ${cap.source.id} (${cap.source.license}) for this brief`
-          : `Conductor skipped skill ${cap.name} from ${cap.source.id}: ${res?.removed ? 'the skill scan refused it' : 'install unavailable'}`)
+        const report = await this.deps.vetSkill?.(registry.skillDir(cap))
+        const ok = report && report.recommendation !== 'DO NOT INSTALL' && report.severity !== 'CRITICAL'
+        if (ok) lent.push(cap.id)
+        this.log(project.id, agentId, null, 'plan', ok
+          ? `Conductor lent skill ${cap.name} from ${cap.source.id} (${cap.source.license}) to this plan`
+          : `Conductor skipped skill ${cap.name} from ${cap.source.id}: ${report ? 'the skill scan refused it' : 'no skill scanner'}`)
       }
+      this.deps.store.db.kvSet(`lentSkills:${project.id}`, JSON.stringify(lent))
       for (const cap of pick.needsApproval) this.log(project.id, agentId, null, 'plan', `Skill ${cap.name} from ${cap.source.id} fits but ships scripts; not installed without your approval (Skills > Install from URL)`)
       if (pick.profiles.length) this.log(project.id, agentId, null, 'plan', `Conductor offered expert profiles: ${pick.profiles.map((c) => c.id).join(', ')}`)
       this.offeredProfiles.set(project.id, pick.profiles)
@@ -394,11 +438,22 @@ export class Orchestrator {
     }
   }
 
-  /** The free model that may rerank a skill shortlist: Groq gpt-oss-20b when a Groq key is set, otherwise none. */
-  private rerankModel(): AskModel | null {
-    if (this.deps.store.settings().capabilityRerank === false || !this.deps.creds.configured('api-groq')) return null
+  /**
+   * The free model that may rerank a skill shortlist: whatever routing ranks best among the
+   * free API models, leaving out the planner's own, because free tiers meter each model per
+   * minute and the planner runs next. Null when there is none.
+   */
+  private rerankModel(plannerModel: string): AskModel | null {
+    const settings = this.deps.store.settings()
+    if (settings.capabilityRerank === false) return null
+    const free = this.deps.models().filter((m) => m.free === true && !m.provider.startsWith('cli-') && m.model !== plannerModel && !this.isUnusable(m))
+    let choice: RouteChoice | undefined
+    try { choice = routeModels({ role: 'reviewer', difficulty: 'medium', models: free, costPreference: settings.costPreference, profiles: settings.modelProfiles })[0] } catch { /* none is strong enough */ }
+    if (!choice) return null
+    const { provider, model } = choice.option
+    const config = this.deps.providerConfigs().find((p) => p.id === provider)
     return async (prompt) => {
-      const out = await runEngine({ engine: 'api-groq', model: 'openai/gpt-oss-20b', endpoint: '', system: 'You pick tools for a software task. Answer with JSON only.', prompt, cwd: '.', maxTokens: 600, timeoutMs: 20_000, reasoning: 'low' }, this.deps.creds)
+      const out = await runEngine({ engine: (config?.engine ?? provider) as EngineKind, model, endpoint: config?.baseUrl ?? '', providerId: config?.id ?? null, system: 'You pick tools for a software task. Answer with JSON only.', prompt, cwd: '.', maxTokens: 600, timeoutMs: 20_000, reasoning: 'low' }, this.deps.creds)
       if (!out.ok) throw new Error(out.error ?? 'rerank failed')
       return out.text
     }
@@ -513,7 +568,7 @@ export class Orchestrator {
     const website = this.profiles.get(project.id) === 'website'
     const roles = this.plannableRoles(roster, website).filter((role) => role !== 'orchestrator')
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
-    const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
+    const specialists = pickSpecialists(instruction, this.availableSkills(project.id).filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
     const profiles = (this.offeredProfiles.get(project.id) ?? []).map((c) => `- ${c.id}: ${c.description.slice(0, 140)}`).join('\n')
     return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, profiles, memoryBlock, researchBlock, website })
@@ -533,17 +588,17 @@ export class Orchestrator {
     }
     if (!orchestrator) return noPlan('No enabled orchestrator to plan with')
     // Architect role model: planning may run on its own engine and model.
-    const architect = this.deps.store.settings().roleModels?.architect
-    const planner = architect?.engine ? { ...orchestrator, engine: architect.engine, model: architect.model, endpoint: '' } : orchestrator
-    if (architect?.engine) this.log(project.id, orchestrator.id, null, 'plan', `Architect model: ${architect.engine} ${architect.model || '(default)'}`)
+    const architect = this.roleModel(project.id, 'architect')
+    const planner = architect ? { ...orchestrator, ...architect } : orchestrator
+    if (architect) this.log(project.id, orchestrator.id, null, 'plan', `Architect model: ${architect.engine} ${architect.model || '(default)'}`)
     const providers = await detectProviders(this.deps.creds)
     const provider = providers.find((p) => p.engine === planner.engine)
-    const usable = provider?.available && (isCliEngine(planner.engine) ? true : this.deps.creds.configured(planner.engine))
+    const usable = provider?.available || Boolean(planner.providerId && resolveKey(this.deps.creds, planner.engine, planner.providerId))
     if (!usable) {
       this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${planner.engine} unavailable`)
       return noPlan(`Orchestrator engine ${planner.engine} is unavailable`)
     }
-    const profiles = await this.pickCapabilities(project, instruction, orchestrator.id)
+    const profiles = await this.pickCapabilities(project, instruction, orchestrator.id, planner.model)
     const memoryDocs = this.deps.memory.retrieve(project.id, instruction, 5)
     const research = this.deps.store.settings().researchUrls
       ? await researchBriefUrls(instruction)
@@ -555,6 +610,7 @@ export class Orchestrator {
         engine: planner.engine,
         model: planner.model,
         endpoint: planner.endpoint,
+        providerId: planner.providerId ?? null,
         system: withRules(orchestrator.instructions, project.path),
         prompt: this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n')),
         images: this.images.get(project.id),
@@ -566,7 +622,7 @@ export class Orchestrator {
       this.deps.creds
     )
     if (result.ok) {
-      const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), profiles.map((c) => c.id))
+      const parsed = parsePlanAnswer(result.text, validRoles, this.availableSkills(project.id).filter((s) => s.enabled).map((s) => s.id), profiles.map((c) => c.id))
       if (parsed && parsed.tasks.length) {
         this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
         return { ...parsed, summary: parsed.summary }
@@ -1051,7 +1107,7 @@ export class Orchestrator {
     const taskText = `${task.title} ${task.description} ${task.acceptance}`
     const matched = matchSkills({
       task: taskText,
-      skills: this.deps.store.skills(),
+      skills: this.availableSkills(project.id),
       mandatory: MANDATORY_SKILLS,
       bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
       limit: MAX_TASK_SKILLS,
@@ -1086,7 +1142,8 @@ export class Orchestrator {
     const usedCaps: string[] = []
     const profileId = this.deps.store.db.kvGet(`agentProfile:${agent.id}`)
     if (profileId) usedCaps.push(profileId)
-    if (this.deps.capabilities && settings.capabilityRegistry !== false) {
+    // A task that names no known concept gets none: a shared word is not worth 800 tokens.
+    if (this.deps.capabilities && settings.capabilityRegistry !== false && briefConcepts(taskText).size) {
       const [workflow] = searchCapabilities(taskText, this.deps.capabilities.all(), { categories: ['workflow'], limit: 1, outcomes: this.deps.capabilities.outcomes(), requireShared: true })
       const steps = workflow ? this.deps.capabilities.body(workflow, 800) : ''
       if (steps) {
@@ -1095,7 +1152,10 @@ export class Orchestrator {
         this.log(project.id, agent.id, task.id, 'note', `Conductor attached workflow ${workflow.id} (${workflow.source.license})`)
       }
     }
-    this.capsUsed.set(task.id, { skills: skills.map((s) => s.id), caps: usedCaps })
+    // A lent skill is scored in the registry, an installed one in the skills store.
+    const isLent = (id: string) => Boolean(this.deps.capabilities?.get(id))
+    usedCaps.push(...skills.filter((s) => isLent(s.id)).map((s) => s.id))
+    this.capsUsed.set(task.id, { skills: skills.filter((s) => !isLent(s.id)).map((s) => s.id), caps: usedCaps })
     this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
     const sessionId = newId('ses')
@@ -1114,14 +1174,17 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     // Editor role model: the owner pinned one engine and model for all editing work.
-    const editor = settings.roleModels?.editor
-    if (editor?.engine) {
-      Object.assign(run, { engine: editor.engine, model: editor.model, endpoint: '' })
+    const editor = this.roleModel(project.id, 'editor')
+    if (editor) {
+      Object.assign(run, { engine: editor.engine, model: editor.model, endpoint: editor.endpoint })
+      runProviderId = editor.providerId
       this.deps.store.updateTask(task.id, { ...run })
       this.log(project.id, agent.id, task.id, 'plan', `Editor model: ${editor.engine} ${editor.model || '(default)'}`)
     }
     const paidOk = settings.allowPaidEscalation === true
-    if (!editor?.engine && (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim()))) {
+    // Set when escalation had only paid models left and the owner has not allowed them.
+    let onlyPaidLeft = false
+    if (!editor && (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim()))) {
       const routeInput = { role: task.role, models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
       // goes one cost/capability tier up instead of to the same model again.
@@ -1131,6 +1194,7 @@ export class Orchestrator {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
           chain = paidOk ? escalated.chain : withoutPaidFallback(escalated.chain, true)
+          onlyPaidLeft = !chain.length && escalated.chain.length > 0
           if (chain.length < escalated.chain.length) this.log(project.id, agent.id, task.id, 'escalation', 'Paid models left out of the escalation: allow paid escalation in Settings to use them')
           this.log(project.id, agent.id, task.id, 'escalation', escalated.escalation.text)
         } else {
@@ -1157,11 +1221,12 @@ export class Orchestrator {
       } else if (settings.conductorEnabled !== false && this.deps.conductor?.available()) {
         // Routing found no usable model; let the conductor propose one before giving up.
         try {
+          const candidates = this.deps.models().filter((m) => paidOk || m.free !== false)
           const picked = await this.deps.conductor.route(
             { title: task.title, kind: task.role, prompt: task.description, needs: task.skills ?? [] },
-            this.deps.models()
+            candidates
           )
-          const opt = picked && this.deps.models().find((m) => m.provider === picked.engine && m.model === picked.model)
+          const opt = picked && candidates.find((m) => m.provider === picked.engine && m.model === picked.model)
           if (opt) {
             chain = [{ option: opt, reason: picked!.why }]
             Object.assign(run, runFromChoice(chain[0]))
@@ -1170,11 +1235,21 @@ export class Orchestrator {
           }
         } catch { /* keep deterministic routing */ }
       }
+      if (onlyPaidLeft && !chain[0]) {
+        // Running the same failed model again would waste the attempt: this is the owner's call.
+        const message = 'Only paid models are left to retry this task. Allow paid escalation in Settings, or add another free model, then retry it.'
+        this.runners.delete(agent.id)
+        this.deps.store.updateTask(task.id, { status: 'failed', review: message })
+        this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null, lastError: message })
+        this.log(project.id, agent.id, task.id, 'error', message)
+        this.deps.notify()
+        return
+      }
     }
 
     // Manually assigned agents record their provider row; resolve its key even though
     // automatic routing skipped the per-choice lookup above.
-    if (!runProviderId && agent.providerId) runProviderId = agent.providerId
+    if (!editor && !runProviderId && agent.providerId) runProviderId = agent.providerId
 
     const session: SessionRecord = {
       id: sessionId,
@@ -1372,7 +1447,7 @@ export class Orchestrator {
 
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
-      if (!controller.signal.aborted) this.recordOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
@@ -1404,7 +1479,7 @@ export class Orchestrator {
         status: ask ? 'failed' : 'rework',
         review: ask ? `All engines failed and the conductor asked the owner: ${error}.` : `Worker reported failure: ${error}. ${text.slice(-800)}`
       })
-      if (!controller.signal.aborted) this.recordOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1427,7 +1502,7 @@ export class Orchestrator {
       const why = `${agent.name}'s model spent its whole ${capUsed}-token output budget reasoning and never produced an answer. Pick a model without extended thinking for worker roles, or split the brief into smaller tasks.`
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: why, currentTaskId: null })
       this.deps.store.updateTask(task.id, { status: 'failed', review: `No answer: ${why}` })
-      this.recordOutcome(task.id, agent.id, 'failed')
+      this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1449,7 +1524,7 @@ export class Orchestrator {
       const why = `${agent.name}'s model stopped at its ${capUsed}-token output limit, so its reply is incomplete and was not written. Split the task into smaller pieces.`
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: why, currentTaskId: null })
       this.deps.store.updateTask(task.id, { status: 'failed', review: `Incomplete answer: ${why}` })
-      this.recordOutcome(task.id, agent.id, 'failed')
+      this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: task.id,
@@ -1906,10 +1981,11 @@ ${rules}
     if (!task) return
     const reviewerAgent = this.deps.store.agents(project.id).find((a) => a.role === 'reviewer' && a.enabled)
     // Reviewer role model: the review may run on its own engine and model, apart from the editor's.
-    const reviewModel = this.deps.store.settings().roleModels?.reviewer
-    const reviewer = reviewerAgent && reviewModel?.engine ? { ...reviewerAgent, engine: reviewModel.engine, model: reviewModel.model, endpoint: '' } : reviewerAgent
+    const reviewModel = this.roleModel(project.id, 'reviewer')
+    const reviewer = reviewerAgent && reviewModel ? { ...reviewerAgent, ...reviewModel } : reviewerAgent
     const providers = await detectProviders(this.deps.creds)
-    const reviewerUsable = reviewer && providers.find((p) => p.engine === reviewer.engine)?.available
+    const reviewerUsable = reviewer && (providers.find((p) => p.engine === reviewer.engine)?.available ||
+      Boolean(reviewer.providerId && resolveKey(this.deps.creds, reviewer.engine, reviewer.providerId)))
     if (!reviewer || !reviewerUsable) {
       // Be explicit: this task passed the mechanical evidence check, but no
       // independent review happened. The owner must be able to see that.
@@ -1970,6 +2046,7 @@ Flag anything here this task made worse or newly introduced. Items that need a h
         engine: reviewer.engine,
         model: reviewer.model,
         endpoint: reviewer.endpoint,
+        providerId: reviewer.providerId ?? null,
         system: withRules(reviewer.instructions, project.path),
         prompt: `Review the delivered work for this task inside ${project.path}.
 

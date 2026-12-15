@@ -2020,7 +2020,7 @@ function bootstrapData() {
     notify: debouncedNotify,
     conductor,
     capabilities,
-    installSkill: (dir) => skills.vetImport(skills.installFrom(dir)),
+    vetSkill: (dir) => skills.vetFolder(dir),
     models: () => lastModels,
     providerConfigs: () => store.providers(),
     checkpoints,

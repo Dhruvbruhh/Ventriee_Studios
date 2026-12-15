@@ -97,6 +97,23 @@ export class SkillService {
     return { skill: null, report, removed: true }
   }
 
+  /**
+   * Scan a skill folder where it is, without adding it to the store: the same two
+   * checks an install gets. Registry skills are lent to one run this way.
+   */
+  async vetFolder(dir: string): Promise<SkillScanReport> {
+    const builtin = scanSkill(dir)
+    const exe = findExecutable('skillspector')
+    if (builtin.recommendation === 'DO NOT INSTALL' || !exe) return builtin
+    const sig = skillSignature(dir)
+    let cached = this.spector(dir)
+    if (cached?.sig !== sig) {
+      cached = { sig, report: await runSkillSpector(exe, dir) }
+      this.store.db.kvSet(spectorKey(dir), JSON.stringify(cached))
+    }
+    return cached.report ? mergeReports(builtin, cached.report) : builtin
+  }
+
   /** Scan a single installed skill, persisting the report. */
   scanOne(record: SkillRecord): SkillScanReport {
     const report = scanSkill(record.path)

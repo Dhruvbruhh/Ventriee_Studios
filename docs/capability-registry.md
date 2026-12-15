@@ -7,24 +7,27 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 1. **Source registry** (`SOURCES` in `src/shared/capabilities.ts`). Each source records its URL, pinned commit, license, capabilities, integration status, security notes, the date it was last checked (2026-12-14) and why it was kept or rejected.
 2. **Fetch** (`CapabilityRegistry.fetchSource`). This happens only when the owner acts, through `window.ventriee.capabilityFetch(id)`. A sparse git fetch downloads exactly the pinned commit and only the folders the adapter reads, into `userData/capabilities/sources/<id>@<sha12>`. Nothing in the checkout is run.
 3. **Adapters** (`adapters.ts`). They turn ECC and Agent Skills layouts into one `Capability` schema: id, category, source and attribution, version, dependencies, runtimes, permissions, resources, model needs, input/output, interface and security class. Each original file stays where it is.
-4. **Selection** (`selectForBrief`). Before planning, the Conductor runs a BM25 search over metadata only:
+4. **Selection** (`selectForBrief`). Before planning, the Conductor matches by meaning first (`concepts.ts`), then by words (BM25), over metadata only:
+   - phrases that mislead are rewritten ("email/password" means credentials, not mail), and the brief and every entry are tagged with concepts such as auth, testing or email;
+   - when the brief names a concept, a skill or workflow must share one;
+   - the skill shortlist (at most 8) gets one optional rerank on a free API model (`rerank.ts`), chosen by routing. Without one, or on any failure, the concept ranking stands. `settings.capabilityRerank = false` turns it off;
    - at most 3 expert profiles, 4 skills and 2 workflows;
    - capabilities named for a stack the brief doesn't mention are left out (for example, a Django reviewer for an Express app);
    - matches below 65% of the best score are dropped;
    - past pass/fail outcomes adjust the ranking;
    - an empty pick is valid. There is no target agent count.
 5. **Wiring** (`orchestrator.ts`):
-   - Matching skills are installed through `SkillService.installFrom` and `vetImport`, so the skill scanner, and SkillSpector when it is installed, can refuse them.
-   - Skills that ship scripts are never auto-installed. The run log names them for the owner to approve.
+   - Matching skills are lent to the plan, not installed. `SkillService.vetFolder` runs the skill scanner, and SkillSpector when it is installed, over the folder where it is, and can refuse it. The next brief starts with a clean list.
+   - Skills that ship scripts are never lent. The run log names them for the owner to approve.
    - Offered profiles appear in the planner prompt. A team member the plan creates can set `"profile"` (checked by `checkTeam`) and then gets that playbook (capped at 1,500 tokens, with attribution) in its instructions.
-   - Each task can get at most one matching workflow, capped at 800 tokens, appended to its context.
-   - When a task passes or fails, the result is credited to its skills (`recordSkillUse`) and to its registry capabilities (`outcomes.json`).
+   - Each task can get at most one workflow, capped at 800 tokens, and only when the task and the workflow share a concept.
+   - When checked work passes or goes to rework, the result is credited (a dead engine or a cut-off reply is not counted) to its skills (`recordSkillUse`) and to its registry capabilities (`outcomes.json`).
 6. **Self-expansion** (`proposeExpansion`). When a capability is missing, the Conductor searches the registry first, then the approved sources not yet fetched. It returns a proposal to fetch; it never fetches by itself.
 
 ## Roles, cost and runtime
 
-- **Architect, editor and reviewer split** (an idea taken from Aider). `settings.roleModels.{architect,editor,reviewer}` sets an optional engine and model for each role. Architect does the planning. Editor overrides routing for every task. Reviewer does the reviews. When a role is unset, the existing behaviour stays. Whether to iterate is still decided by the existing review → rework → escalation loop.
-- **No paid fallback** (`withoutPaidFallback`). A route's first choice stays. Fallbacks behind it must be free or local. An escalated retry never moves onto a model with `free === false` unless `settings.allowPaidEscalation` is true.
+- **Architect, editor and reviewer split** (an idea taken from Aider). `settings.roleModels.{architect,editor,reviewer}` sets an optional engine and model for each role, plus a `providerId` for a provider the owner added, so its address and key are used. Architect does the planning. Editor overrides routing for every task. Reviewer does the reviews. When a role is unset, the existing behaviour stays. Whether to iterate is still decided by the existing review → rework → escalation loop.
+- **No paid fallback** (`withoutPaidFallback`). A route's first choice stays. Fallbacks behind it must be free or local. An escalated retry never moves onto a model with `free === false` unless `settings.allowPaidEscalation` is true. When only paid models are left, the task stops and asks the owner.
 - **Runtime adapter** (`runtime.ts`). One interface over the CLI engines: discover, start (instruction plus context), stream events, result, cancel, failure (with the provider/model scope) and state. `RUNTIME_FEATURES` states what each backend cannot do. For example: Claude Code returns its output only at the end; OpenCode and Ollama report no measured token counts; Ollama cannot edit files.
   - **Backend order:** OpenCode, then Freebuff, Claude Code, Codex, Gemini, Ollama and custom CLIs. Freebuff v0.2.39 has no headless flag and ignores a piped prompt, so the adapter discovers it and states its limits but cannot drive it: starting it returns a failed session that says to open it in the Terminal panel.
 - The token controls that were already in place still apply: on-demand skills (`matchSkills`, 6 per task), the context budget, the squeezer, graphify, `maxConcurrentSessions` and spend caps.
@@ -52,7 +55,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 
 ## Known limits
 
-- Selection uses metadata only, so a very small brief can still pull in a loosely related skill. The per-task `matchSkills` drops it again. This is marked `shortcut:` in `registry.ts`.
+- Selection uses metadata only. A brief that names none of the concepts in `concepts.ts` falls back to word matching.
 - The record of which capabilities a task used is kept in memory, so outcomes for tasks still running when the app restarts are not credited.
 - There is no UI panel yet. Use `window.ventriee.capabilitySources()`, `capabilityFetch(id)` and `capabilitySearch(text)`.
 

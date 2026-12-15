@@ -790,12 +790,12 @@ export interface AppSettings {
    * Architect / editor / reviewer split: an optional engine+model per role. Architect plans,
    * editor does every task (overrides routing), reviewer reviews. Unset keeps the usual choice.
    */
-  roleModels?: Partial<Record<'architect' | 'editor' | 'reviewer', { engine: EngineKind; model: string }>>
+  roleModels?: Partial<Record<'architect' | 'editor' | 'reviewer', { engine: EngineKind; model: string; /** Row id of a provider the owner added, for its address and key. */ providerId?: string | null }>>
   /** Escalation may move a retry onto a paid model; undefined means no, free and local only. */
   allowPaidEscalation?: boolean
   /** Use the capability registry (ECC, Agent Skills) when planning and running; undefined means on. */
   capabilityRegistry?: boolean
-  /** One Groq rerank of the registry skill shortlist per brief when a Groq key is set; undefined means on. */
+  /** One rerank of the registry skill shortlist per brief on a free model, when there is one; undefined means on. */
   capabilityRerank?: boolean
   /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
   conductorGpu: 'auto' | 'off'
