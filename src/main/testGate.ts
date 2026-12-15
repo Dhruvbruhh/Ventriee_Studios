@@ -28,6 +28,14 @@ export function testCommand(root: string): { command: string; args: string[] } |
   return null
 }
 
+/**
+ * True when the tests never started because the test file itself is wrong. A missing app
+ * module or export is not that: tests written first are supposed to miss those.
+ */
+export function brokenTests(detail: string): boolean {
+  return /ERR_UNSUPPORTED_ESM_URL_SCHEME|requested module 'node:|ReferenceError: (describe|it|test|expect|jest|vi|before\w*|after\w*|require|__dirname) is not defined|SyntaxError: (?!The requested module)/.test(detail)
+}
+
 export function missingPackages(root: string): string[] {
   const m = manifest(root)
   return Object.keys({ ...m?.dependencies, ...m?.devDependencies }).filter((name) => !existsSync(join(root, 'node_modules', name)))

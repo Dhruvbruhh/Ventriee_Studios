@@ -17,7 +17,7 @@ import { Credentials } from '../src/main/credentials'
 import { MemoryService } from '../src/main/memory'
 import { Orchestrator } from '../src/main/orchestrator'
 import { Store } from '../src/main/store'
-import { missingPackages, runTests, taskDiff, testCommand } from '../src/main/testGate'
+import { brokenTests, missingPackages, runTests, taskDiff, testCommand } from '../src/main/testGate'
 import { WorktreeService } from '../src/main/worktrees'
 import { failureScope } from '../src/shared/routing'
 import type { Agent, Job, ModelOption, Task } from '../src/shared/types'
@@ -159,6 +159,25 @@ describe('the project\'s tests decide', { timeout: 120_000 }, () => {
     expect(log).toContain('Project tests: npm test passed')
   })
 
+  it('continues a rejected attempt instead of starting over', async () => {
+    const root = repo({ 'package.json': pkg, 'check.cjs': "const r=f=>require('fs').existsSync(f);process.exit(!r('one.txt')&&!r('two.txt') || r('one.txt')&&r('two.txt') ? 0 : 1)", 'app.txt': 'x\n' })
+    let step = 0
+    fake.run = (c) => {
+      const call = c as Call
+      if (isReview(call)) return PASS
+      if (call.cwd === root) return { text: 'Add the other file.' }
+      return writes(step++ ? 'two.txt' : 'one.txt', 'kept line\n')(call)
+    }
+    const { tasks, reviews } = await play(root, [])
+    expect(step).toBe(2)
+    expect(tasks[0].status).toBe('done')
+    expect(existsSync(join(root, 'one.txt')) && existsSync(join(root, 'two.txt'))).toBe(true)
+    expect((fake.calls as Call[]).filter((c) => !isReview(c) && c.cwd !== root)[1].prompt).toContain('+kept line')
+    // The reviewer sees both attempts' work as one change.
+    expect(reviews[0].prompt).toContain('one.txt')
+    expect(git(root, 'for-each-ref', 'refs/ventriee')).toBe('')
+  })
+
   it('does not blame a task for tests that failed before the run', async () => {
     const root = repo({ 'package.json': pkg, 'check.cjs': check, 'app.txt': 'old\n' })
     fake.run = (c) => isReview(c as Call) ? PASS : writes('other.txt', 'x\n')(c as Call)
@@ -187,6 +206,15 @@ describe('test gate pieces', () => {
     expect(seen[0]).toEqual(expect.arrayContaining(['npm', 'install', '--ignore-scripts', '--include=dev']))
     expect(existsSync(join(d, 'node_modules'))).toBe(false)
     expect(existsSync(join(real, 'kept', 'x'))).toBe(true)
+  })
+
+  it('tells a test file that cannot start from one that is waiting for the feature', () => {
+    expect(brokenTests("Error [ERR_UNSUPPORTED_ESM_URL_SCHEME]: Only URLs with a scheme")).toBe(true)
+    expect(brokenTests("SyntaxError: The requested module 'node:test' does not provide an export named 'afterAll'")).toBe(true)
+    expect(brokenTests('ReferenceError: describe is not defined')).toBe(true)
+    expect(brokenTests("SyntaxError: The requested module '../src/app.js' does not provide an export named 'login'")).toBe(false)
+    expect(brokenTests("Error: Cannot find module '../src/login.js'")).toBe(false)
+    expect(brokenTests('AssertionError: expected 404 to equal 200')).toBe(false)
   })
 
   it('tells a made-up package from being offline', async () => {

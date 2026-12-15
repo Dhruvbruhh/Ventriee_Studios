@@ -47,7 +47,7 @@ import { conceptSkillScorer } from './capabilities/concepts'
 import { rerankShortlist, type AskModel } from './capabilities/rerank'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
-import { installMissing, missingPackages, runTests, taskDiff, testCommand, type TestOutcome } from './testGate'
+import { brokenTests, installMissing, missingPackages, runTests, taskDiff, testCommand, type TestOutcome } from './testGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, type LeanReport } from './leanGate'
 import { findModels } from './threeD'
@@ -1076,6 +1076,12 @@ export class Orchestrator {
   }
 
   /** Relay mail a worker left in its worktree, then delete the worktree (and its branch unless kept). */
+  private async keepAttempt(project: Project, task: Task, workspace: TaskWorktree) {
+    try { await this.deps.worktrees!.saveAttempt(workspace) } catch (error) {
+      this.log(project.id, null, task.id, 'error', `The next try starts over; this one could not be kept: ${(error as Error).message.slice(0, 200)}`)
+    }
+  }
+
   private async releaseWorktree(project: Project, workspace: TaskWorktree) {
     try { this.relayMail(project, new Mailbox(workspace.path).collect(), workspace.taskId) } catch { /* mail is best effort */ }
     try {
@@ -1144,6 +1150,12 @@ export class Orchestrator {
     if (settings.conductorEnabled !== false && this.deps.conductor?.available()) {
       const compressed = await this.deps.conductor.compress(context.text, settings.contextBudget).catch(() => '')
       if (compressed && compressed.length < contextText.length) contextText = compressed
+    }
+    if (workspace?.resumed) {
+      // First, so it survives when the background is shortened. An HTTP model has no other way to see these files.
+      const kept = this.safe(await taskDiff(cwd, 6000))
+      contextText = `## Your last attempt, already in the workspace\nFix what was rejected and keep the rest. A file you send replaces the whole file.\n${kept}\n\n${contextText}`
+      this.log(project.id, agent.id, task.id, 'note', 'Continuing from the last attempt')
     }
     // The graphify code map rides after the compiled context: it is small and names files the worker should open.
     if (settings.codeGraph !== false) {
@@ -1642,13 +1654,14 @@ export class Orchestrator {
       // Tests written first must fail until the feature exists, and a half-built feature may too:
       // while another task still has code to write, a failure is information. The last one must be green.
       const codeToCome = this.deps.store.tasks(project.id).some((t) => t.id !== task.id && t.role !== 'qa' && !['done', 'failed', 'approval'].includes(t.status) && this.writesCode(t.role, project.id))
-      const excuse = tests.state !== 'failed' ? '' : codeToCome ? 'other tasks still have code to write'
+      const excuse = tests.state !== 'failed' ? '' : codeToCome && !brokenTests(tests.detail) ? 'other tasks still have code to write'
         : (await this.testBaseline.get(project.id)?.red) ? 'they already failed before this run' : ''
       if (tests.state !== 'none') this.log(project.id, agent.id, task.id, tests.state === 'failed' && !excuse ? 'error' : 'review', `Project tests: ${tests.detail.slice(0, 400)}${excuse ? ` (not blocking: ${excuse})` : ''}`)
       if (tests.state === 'failed' && !excuse) {
         const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `The project's tests fail: ${tests.detail.slice(0, 500)}`, changed: evidence.changed }, text) : null
         this.deps.store.updateTask(task.id, { status: 'rework', review: `${followUp ? `Planner follow-up: ${followUp}\n\n` : ''}The project's tests fail${workspace ? '; nothing was merged' : ''}:\n${tests.detail}` })
         this.recordOutcome(task.id, agent.id, 'rework')
+        if (workspace) await this.keepAttempt(project, task, workspace)
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
           content: `Your work is not accepted because the project's tests fail:\n${tests.detail}\n\nFix the code. If a test itself is wrong (a missing import, data the app never had), fix the test without weakening what it checks. Packages are installed with their install scripts off, so use ones that work without a build step. Then deliver again.`, status: 'unread' })
         return
@@ -1667,6 +1680,7 @@ export class Orchestrator {
         const followUp = task.attempts < 3 ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
         this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nIntegration check failed:\n${findings}` : `Integration check failed; nothing was merged:\n${findings}` })
         this.recordOutcome(task.id, agent.id, 'rework')
+        await this.keepAttempt(project, task, workspace)
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
           content: `Your work was not merged because ${checks.reason} in the project's own checks. Output:\n${findings}\n\nFix this in the workspace and deliver again.`, status: 'unread' })
         return

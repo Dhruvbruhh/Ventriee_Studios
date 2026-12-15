@@ -16,7 +16,7 @@ function deleteTree(path: string) {
   rmSync(path, { recursive: true, force: true })
 }
 
-export interface TaskWorktree { path: string; branch: string; taskId: string; keepBranch?: boolean }
+export interface TaskWorktree { path: string; branch: string; taskId: string; keepBranch?: boolean; /** The last attempt's unmerged work is already in here. */ resumed?: boolean }
 export type MergeResult =
   | { ok: true; merged: boolean; detail: string }
   | { ok: false; conflicts: string[]; detail: string }
@@ -71,7 +71,28 @@ export class WorktreeService {
     if (existsSync(join(root, 'node_modules')) && !existsSync(join(path, 'node_modules'))) {
       try { symlinkSync(join(root, 'node_modules'), join(path, 'node_modules'), 'junction') } catch { /* the worker can install */ }
     }
-    return { path, branch, taskId }
+    return { path, branch, taskId, resumed: await this.resume(path, taskId) }
+  }
+
+  private attemptRef(taskId: string) { return `refs/ventriee/attempt/${taskId}` }
+
+  /** Keep a rejected attempt, so the retry continues from it instead of starting from nothing. */
+  async saveAttempt(wt: TaskWorktree) {
+    await this.git(wt.path, ['add', '-A'])
+    await this.git(wt.path, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', '.ventriee', 'node_modules'])
+    if (!(await this.git(wt.path, ['diff', '--cached', '--name-only'])).trim()) return
+    await this.git(wt.path, ['commit', '--quiet', '--no-verify', '-m', 'Ventriee: unfinished attempt'])
+    await this.git(wt.path, ['update-ref', this.attemptRef(wt.taskId), 'HEAD'])
+  }
+
+  /** Put the saved attempt into a fresh worktree as uncommitted changes. One that no longer fits is dropped. */
+  private async resume(path: string, taskId: string): Promise<boolean> {
+    const ref = this.attemptRef(taskId)
+    if (!(await this.git(path, ['rev-parse', '--verify', '--quiet', ref]).then(() => true, () => false))) return false
+    const ok = await this.git(path, ['cherry-pick', '--no-commit', ref]).then(() => true, () => false)
+    if (!ok) await this.git(path, ['reset', '--quiet', '--hard', 'HEAD'])
+    await this.git(path, ['update-ref', '-d', ref]).catch(() => undefined)
+    return ok
   }
 
   /** Commit the task's changes on its branch and merge them into the project's current branch. */
