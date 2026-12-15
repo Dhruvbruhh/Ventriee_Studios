@@ -49,6 +49,8 @@ export interface EngineRunInput {
   env?: Record<string, string>
   /** The custom provider row this run belongs to, if any; its own key wins. */
   providerId?: string | null
+  /** This run is a coding task, so the agent may change files inside cwd. Planning and reviews leave it off. */
+  writes?: boolean
 }
 
 /** Connector keys as the variable names their SDKs read; empty ones are left out. */
@@ -205,6 +207,9 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
     }
     case 'cli-codex': {
       const args = ['exec', '--json', '--skip-git-repo-check']
+      // `codex exec` is read-only unless told otherwise. Writing stops at the task folder: the
+      // temp folders this mode normally adds are left out.
+      if (input.writes) args.push('--sandbox', 'workspace-write', '--config', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', '--config', 'sandbox_workspace_write.exclude_slash_tmp=true')
       // Codex takes its thinking budget as a config override, not a flag.
       // 'none' is OpenAI's own "do not think" value; the flag is the same, so no special case.
       const effort = input.reasoning && input.reasoning !== 'auto' ? input.reasoning : ''

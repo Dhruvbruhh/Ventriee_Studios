@@ -24,5 +24,7 @@ describe('MCP servers', () => {
     const base = { model: '', endpoint: '', system: '', prompt: 'hi', cwd: '.', maxTokens: 10, timeoutMs: 10, mcpConfig: 'C:/m.json' }
     expect(buildCliInvocation({ ...base, engine: 'cli-claude' }).args).toContain('--mcp-config')
     expect(buildCliInvocation({ ...base, engine: 'cli-codex' }).args).not.toContain('--mcp-config')
+    expect(buildCliInvocation({ ...base, engine: 'cli-codex' }).args).not.toContain('--sandbox')
+    expect(buildCliInvocation({ ...base, engine: 'cli-codex', writes: true }).args.join(' ')).toContain('--sandbox workspace-write')
   })
 })

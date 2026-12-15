@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { git } from './fixtures/git'
 
-type Call = { engine: string; model: string; prompt: string; cwd: string }
+type Call = { engine: string; model: string; prompt: string; cwd: string; writes?: boolean }
 const fake = vi.hoisted(() => ({ run: (_: unknown): unknown => null, calls: [] as unknown[] }))
 vi.mock('../src/main/engines', () => ({
   isCliEngine: (e: string) => e.startsWith('cli-'),
@@ -103,7 +103,9 @@ describe('moving a task between models', { timeout: 90_000 }, () => {
     await play(root, [free('big-70b'), cli], 1, 'automatic')
     const work = (fake.calls as Call[]).filter((c) => !isReview(c) && c.cwd !== root)
     for (const c of work) expect(c.prompt.includes('=== FILE:')).toBe(c.engine === 'api-groq')
-    expect(work.some((c) => c.engine === 'cli-codex')).toBe(true)
+    expect(work.some((c) => c.engine === 'cli-codex' && c.writes)).toBe(true)
+    // Only the coding task may write; reviews and planning never ask for it.
+    expect((fake.calls as Call[]).filter((c) => isReview(c) || c.cwd === root).some((c) => c.writes)).toBe(false)
   })
 
   it('retries a too-large prompt on the same model with less background', async () => {

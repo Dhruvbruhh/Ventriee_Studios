@@ -1337,6 +1337,7 @@ export class Orchestrator {
           prompt: ask,
           images: this.images.get(project.id),
           cwd,
+          writes: this.writesCode(agent.role, project.id),
           // Room for a thinking model to plan before it writes, and for a
           // file-heavy deliverable to finish. Probes: 8000 produced nothing on a
           // full brief; 16000 is enough for a light one but a design system still
