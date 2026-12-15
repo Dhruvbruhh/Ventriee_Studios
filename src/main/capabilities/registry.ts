@@ -8,8 +8,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { SOURCES, type Capability, type CapabilityCategory, type SourceRecord } from '../../shared/capabilities'
-import { bm25SkillScorer } from '../skillMatch'
+import { conceptSkillScorer, sharedConcepts, briefConcepts } from './concepts'
 import { ADAPTERS, frontMatter } from './adapters'
+import { RERANK_MAX } from './rerank'
 
 const run = promisify(execFile)
 
@@ -25,33 +26,24 @@ export interface Outcome { uses: number; passes: number }
 export interface Selection {
   profiles: Capability[]
   skills: Capability[]
+  /** Up to RERANK_MAX installable skills, best first, for an optional model rerank before the cap. */
+  skillShortlist: Capability[]
   workflows: Capability[]
   /** Skills that would fit but ship scripts: offered to the owner, never installed by themselves. */
   needsApproval: Capability[]
 }
 
-/**
- * Languages and frameworks that appear in capability names (fastapi-reviewer, react-test).
- * A capability named for a stack the brief never mentions is left out: generic words like
- * "review" or "test" would otherwise pull in a FastAPI reviewer for an Express app.
- */
-const STACKS = new Set(['python', 'django', 'fastapi', 'flask', 'laravel', 'php', 'rails', 'ruby', 'java', 'spring', 'springboot', 'quarkus',
-  'kotlin', 'go', 'golang', 'rust', 'cpp', 'csharp', 'dotnet', 'swift', 'swiftui', 'flutter', 'dart', 'react', 'vue', 'angular', 'svelte',
-  'nextjs', 'nuxt', 'express', 'nestjs', 'android', 'ios', 'unity', 'elixir', 'scala', 'perl', 'fsharp', 'arkts', 'typescript', 'node', 'bun', 'deno', 'gradle', 'maven'])
-
 /** Below this share of the best score in a search, a match is noise. */
 const RELATIVE_FLOOR = 0.65
 
-function offStack(cap: Capability, briefWords: Set<string>): boolean {
-  return cap.name.toLowerCase().split(/[^a-z0-9]+/).some((w) => STACKS.has(w) && !briefWords.has(w))
-}
-
 /** Rank capabilities against a text. Rejected and quarantined entries never rank. Pure. */
-export function searchCapabilities(text: string, caps: Capability[], opts: { categories?: CapabilityCategory[]; limit?: number; outcomes?: Record<string, Outcome> } = {}): Capability[] {
-  const words = new Set(text.toLowerCase().replace(/next\.js/g, 'nextjs').replace(/c\+\+/g, 'cpp').match(/[a-z0-9]+/g) ?? [])
-  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)) && !offStack(c, words))
+export function searchCapabilities(text: string, caps: Capability[], opts: { categories?: CapabilityCategory[]; limit?: number; outcomes?: Record<string, Outcome>; requireShared?: boolean } = {}): Capability[] {
+  // requireShared: when the brief names concepts, a pick must share one (a word match alone is not enough).
+  const strict = opts.requireShared && briefConcepts(text).size > 0
+  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)) && (!strict || sharedConcepts(text, c) > 0))
   if (!pool.length || !text.trim()) return []
-  const scores = bm25SkillScorer.score(text, pool.map((c) => ({ id: c.id, name: c.name, description: c.description })))
+  // Concepts first (phrase rules, narrow-topic and stack filters), BM25 inside: see concepts.ts.
+  const scores = conceptSkillScorer.score(text, pool.map((c) => ({ id: c.id, name: c.name, description: c.description })))
   return pool
     .map((c, i) => {
       // What worked before ranks a little higher; a record of failing drops it below fresh entries.
@@ -70,15 +62,16 @@ export function searchCapabilities(text: string, caps: Capability[], opts: { cat
  * The Conductor's pick for one brief: a few expert profiles it may hire, a few skills
  * and workflows. No target count: an empty selection is a valid answer. Pure.
  */
-// shortcut: BM25 on metadata only, so a tiny brief ("fix a typo") can still pull a loosely related skill; per-task matchSkills filters it out again. Upgrade to an embedding or conductor rerank if installs get noisy.
 export function selectForBrief(brief: string, caps: Capability[], installedSkillNames: string[], outcomes: Record<string, Outcome> = {}): Selection {
   const installed = new Set(installedSkillNames.map((n) => n.toLowerCase()))
-  const skills = searchCapabilities(brief, caps, { categories: ['skill'], limit: MAX_REGISTRY_SKILLS * 2, outcomes })
+  const skills = searchCapabilities(brief, caps, { categories: ['skill'], limit: RERANK_MAX * 2, outcomes, requireShared: true })
     .filter((c) => !installed.has(c.name.toLowerCase()))
+  const installable = skills.filter((c) => c.securityClass !== 'executable')
   return {
     profiles: searchCapabilities(brief, caps, { categories: ['agent'], limit: MAX_PROFILES, outcomes }),
-    skills: skills.filter((c) => c.securityClass !== 'executable').slice(0, MAX_REGISTRY_SKILLS),
-    workflows: searchCapabilities(brief, caps, { categories: ['workflow'], limit: MAX_WORKFLOWS, outcomes }),
+    skills: installable.slice(0, MAX_REGISTRY_SKILLS),
+    skillShortlist: installable.slice(0, RERANK_MAX),
+    workflows: searchCapabilities(brief, caps, { categories: ['workflow'], limit: MAX_WORKFLOWS, outcomes, requireShared: true }),
     needsApproval: skills.filter((c) => c.securityClass === 'executable').slice(0, MAX_REGISTRY_SKILLS)
   }
 }

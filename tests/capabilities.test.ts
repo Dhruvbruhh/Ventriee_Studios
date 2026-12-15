@@ -89,7 +89,7 @@ describe('ECC adapter', () => {
     expect(pick.skills.map((c) => c.name)).not.toContain('tdd-workflow')
     expect(pick.needsApproval.map((c) => c.name)).toContain('scripted')
     expect(pick.skills.every((c) => c.securityClass !== 'executable')).toBe(true)
-    expect(selectForBrief('zzzz qqqq', caps, [])).toEqual({ profiles: [], skills: [], workflows: [], needsApproval: [] })
+    expect(selectForBrief('zzzz qqqq', caps, [])).toEqual({ profiles: [], skills: [], skillShortlist: [], workflows: [], needsApproval: [] })
   })
 
   it('learned outcomes reorder near-equal matches', () => {

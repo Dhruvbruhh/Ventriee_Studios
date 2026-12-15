@@ -795,6 +795,8 @@ export interface AppSettings {
   allowPaidEscalation?: boolean
   /** Use the capability registry (ECC, Agent Skills) when planning and running; undefined means on. */
   capabilityRegistry?: boolean
+  /** One Groq rerank of the registry skill shortlist per brief when a Groq key is set; undefined means on. */
+  capabilityRerank?: boolean
   /** GPU acceleration for the conductor; 'off' keeps it CPU-only. */
   conductorGpu: 'auto' | 'off'
 }

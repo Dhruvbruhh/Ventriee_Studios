@@ -1,0 +1,100 @@
+[
+ [
+  "ecc/skill/ai-regression-testing",
+  "ai-regression-testing",
+  "skill",
+  "skill-files",
+  "Regression testing strategies for AI-assisted development. Sandbox-mode API testing without database dependencies, automated bug-check workflows, and patterns to catch AI blind spots where the same model writes and reviews code. Use when adding regression coverage to AI-assisted code, or when the same model both wrote and reviewed a change."
+ ],
+ [
+  "ecc/skill/backend-patterns",
+  "backend-patterns",
+  "skill",
+  "skill-files",
+  "Backend architecture patterns, API design, database optimization, and server-side best practices for Node.js, Express, and Next.js API routes. Use when building or reviewing Node.js, Express, or Next.js API routes and their data access."
+ ],
+ [
+  "ecc/skill/e2e-testing",
+  "e2e-testing",
+  "skill",
+  "skill-files",
+  "Playwright E2E testing patterns, Page Object Model, configuration, CI/CD integration, artifact management, and flaky test strategies. Use when writing Playwright tests, structuring page objects, or fixing flaky E2E runs in CI."
+ ],
+ [
+  "ecc/skill/email-ops",
+  "email-ops",
+  "skill",
+  "skill-files",
+  "Evidence-first mailbox triage, drafting, send verification, and sent-mail-safe follow-up workflow for ECC. Use when the user wants to organize email, draft or send through the real mail surface, or prove what landed in Sent."
+ ],
+ [
+  "ecc/skill/mailtrap-email-integration",
+  "mailtrap-email-integration",
+  "skill",
+  "skill-files",
+  "Guides agents through integrating transactional email sending via Mailtrap's Email API, including sandbox testing, domain verification, and API authentication. Use when implementing email-sending features, debugging delivery issues, or setting up safe dev/staging email testing."
+ ],
+ [
+  "ecc/skill/quarkus-security",
+  "quarkus-security",
+  "skill",
+  "skill-files",
+  "Quarkus security implementation patterns: JWT and OIDC authentication, @RolesAllowed RBAC and SecurityIdentity checks, Bean Validation and custom validators, parameterized Panache queries, BCrypt password hashing, CORS and security headers, rate limiting, audit logging, Vault or environment-variable secrets, and dependency CVE scanning. Use when adding authentication or authorization, validating input, managing secrets, or hardening a Quarkus application."
+ ],
+ [
+  "ecc/skill/security-review",
+  "security-review",
+  "skill",
+  "skill-files",
+  "Security review checklist and patterns for adding authentication, handling user input, managing secrets, creating API endpoints, or implementing payment and sensitive features."
+ ],
+ [
+  "ecc/skill/security-scan",
+  "security-scan",
+  "skill",
+  "skill-files",
+  "Scan your Claude Code configuration (.claude/ directory) for security vulnerabilities, misconfigurations, and injection risks using AgentShield. Checks CLAUDE.md, settings.json, MCP servers, hooks, and agent definitions. Use when auditing a .claude/ directory — CLAUDE.md, settings.json, MCP servers, hooks, or agent definitions."
+ ],
+ [
+  "ecc/skill/tdd-workflow",
+  "tdd-workflow",
+  "skill",
+  "skill-files",
+  "Test-driven development workflow: write a failing test first, watch it fail, implement the smallest change to green, then refactor with 80%+ coverage across unit, integration, and E2E tests. Use when writing a new feature, fixing a bug, refactoring, or when told to write failing tests first."
+ ],
+ [
+  "ecc/workflow/code-review",
+  "code-review",
+  "workflow",
+  "prompt-text",
+  "Code review — local uncommitted changes or GitHub PR (pass PR number/URL for PR mode). Use for a step-by-step PRP-style checklist review; for a multi-agent pass use /review-pr, and for the adversarially-verified Workflow pass use /orch-review."
+ ],
+ [
+  "ecc/workflow/multi-backend",
+  "multi-backend",
+  "workflow",
+  "prompt-text",
+  "Run a backend-focused multi-model workflow for APIs, algorithms, data, and business logic."
+ ],
+ [
+  "ecc/workflow/react-test",
+  "react-test",
+  "workflow",
+  "prompt-text",
+  "Enforce TDD workflow for React. Write React Testing Library tests first (behavior-focused, accessibility-first), then implement components. Detects Vitest or Jest and verifies coverage targets."
+ ],
+ [
+  "ecc/workflow/security-scan",
+  "security-scan",
+  "workflow",
+  "prompt-text",
+  "Run AgentShield against agent, hook, MCP, permission, and secret surfaces. This is the slash-command entrypoint for that audit; prefer the security-scan skill for the same AgentShield audit in conversation."
+ ],
+ [
+  "ecc/workflow/test-coverage",
+  "test-coverage",
+  "workflow",
+  "prompt-text",
+  "Analyze coverage, identify gaps, and generate missing tests toward the target threshold."
+ ]
+]

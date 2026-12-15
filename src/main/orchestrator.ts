@@ -42,7 +42,9 @@ import { a11yDigest, type A11yReport } from '../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from './skillMatch'
-import { profileForRole, selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
+import { MAX_REGISTRY_SKILLS, profileForRole, selectForBrief, searchCapabilities, type CapabilityRegistry } from './capabilities/registry'
+import { conceptSkillScorer } from './capabilities/concepts'
+import { rerankShortlist, type AskModel } from './capabilities/rerank'
 import type { Capability } from '../shared/capabilities'
 import { checkFailure, runChecks } from './checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
@@ -372,7 +374,11 @@ export class Orchestrator {
     if (!registry || this.deps.store.settings().capabilityRegistry === false || !registry.all().length) return []
     try {
       const pick = selectForBrief(instruction, registry.all(), this.deps.store.skills().map((s) => s.name), registry.outcomes())
-      for (const cap of pick.skills) {
+      // One cheap rerank of the skill shortlist on free Groq, when there is one; deterministic otherwise.
+      const reranked = await rerankShortlist(instruction, pick.skillShortlist, this.rerankModel())
+      const skills = reranked.by === 'model' ? reranked.picked.slice(0, MAX_REGISTRY_SKILLS) : pick.skills
+      this.log(project.id, agentId, null, 'plan', `Skill shortlist ranked by ${reranked.by === 'model' ? 'concepts, then a Groq rerank' : 'concepts'}: ${skills.map((c) => c.name).join(', ') || 'none fit'}`)
+      for (const cap of skills) {
         const res = await this.deps.installSkill?.(registry.skillDir(cap))
         this.log(project.id, agentId, null, 'plan', res?.skill
           ? `Conductor loaded skill ${cap.name} from ${cap.source.id} (${cap.source.license}) for this brief`
@@ -385,6 +391,16 @@ export class Orchestrator {
     } catch (error) {
       this.log(project.id, agentId, null, 'error', `Capability registry skipped: ${(error as Error).message}`)
       return []
+    }
+  }
+
+  /** The free model that may rerank a skill shortlist: Groq gpt-oss-20b when a Groq key is set, otherwise none. */
+  private rerankModel(): AskModel | null {
+    if (this.deps.store.settings().capabilityRerank === false || !this.deps.creds.configured('api-groq')) return null
+    return async (prompt) => {
+      const out = await runEngine({ engine: 'api-groq', model: 'openai/gpt-oss-20b', endpoint: '', system: 'You pick tools for a software task. Answer with JSON only.', prompt, cwd: '.', maxTokens: 600, timeoutMs: 20_000, reasoning: 'low' }, this.deps.creds)
+      if (!out.ok) throw new Error(out.error ?? 'rerank failed')
+      return out.text
     }
   }
 
@@ -1038,7 +1054,8 @@ export class Orchestrator {
       skills: this.deps.store.skills(),
       mandatory: MANDATORY_SKILLS,
       bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
-      limit: MAX_TASK_SKILLS
+      limit: MAX_TASK_SKILLS,
+      scorer: conceptSkillScorer
     })
     const skills = matched.picked
     if (matched.blocked.length) this.log(project.id, agent.id, task.id, 'note', `Skills refused by the scan or the owner, not offered: ${matched.blocked.join(', ')}`)
@@ -1070,7 +1087,7 @@ export class Orchestrator {
     const profileId = this.deps.store.db.kvGet(`agentProfile:${agent.id}`)
     if (profileId) usedCaps.push(profileId)
     if (this.deps.capabilities && settings.capabilityRegistry !== false) {
-      const [workflow] = searchCapabilities(taskText, this.deps.capabilities.all(), { categories: ['workflow'], limit: 1, outcomes: this.deps.capabilities.outcomes() })
+      const [workflow] = searchCapabilities(taskText, this.deps.capabilities.all(), { categories: ['workflow'], limit: 1, outcomes: this.deps.capabilities.outcomes(), requireShared: true })
       const steps = workflow ? this.deps.capabilities.body(workflow, 800) : ''
       if (steps) {
         contextText = `${contextText}\n\n## Workflow to follow: ${workflow.name}\n${steps}`
