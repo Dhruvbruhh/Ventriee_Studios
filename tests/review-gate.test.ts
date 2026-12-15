@@ -36,7 +36,7 @@ function repo(files: Record<string, string>) {
 }
 
 /** Run one or two code tasks to a standstill and stop the run if a task is waiting for the owner. */
-async function play(root: string, models: ModelOption[], taskCount = 1, routingMode: 'manual' | 'automatic' = 'manual') {
+async function play(root: string, models: ModelOption[], taskCount = 1, routingMode: 'manual' | 'automatic' = 'manual', roles: string[] = []) {
   const data = mkdtempSync(join(tmpdir(), 'ventriee-rgd-'))
   const store = withSquad(new Store(join(data, 'ventriee.db')))
   store.saveSettings({ codeGraph: false, conductorEnabled: false, routingMode })
@@ -48,9 +48,12 @@ async function play(root: string, models: ModelOption[], taskCount = 1, routingM
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }
   const agent = o.hire(project, 'backend', [])
   store.updateAgent(agent.id, { engine: 'cli-opencode', model: '' })
-  store.updateAgent(o.hire(project, 'reviewer', [agent]).id, { engine: 'cli-opencode', model: '' })
+  const team = [agent, o.hire(project, 'reviewer', [agent])]
+  store.updateAgent(team[1].id, { engine: 'cli-opencode', model: '' })
+  const member = (role: string) => team.find((a) => a.role === role) ?? (team.push(o.hire(project, role, team)), store.updateAgent(team.at(-1)!.id, { engine: 'cli-opencode', model: '' }), team.at(-1)!)
   for (let i = 1; i <= taskCount; i++) {
-    store.insertTask({ id: `tsk_${i}`, projectId: project.id, parentId: null, title: `task ${i}`, description: 'd', acceptance: 'a', role: 'backend', agentId: agent.id,
+    const role = roles[i - 1] ?? 'backend'
+    store.insertTask({ id: `tsk_${i}`, projectId: project.id, parentId: null, title: `task ${i}`, description: 'd', acceptance: 'a', role, agentId: member(role).id,
       status: i === 1 ? 'ready' : 'blocked', dependsOn: i === 1 ? [] : [`tsk_${i - 1}`], output: '', review: '', attempts: 0, phase: 'build', engine: null, model: null, endpoint: null, routedBy: null, createdAt: Date.now(), updatedAt: Date.now() } as Task)
   }
   store.insertJob({ id: 'job_1', projectId: project.id, instruction: 'x', status: 'running', planSource: 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null })
@@ -92,6 +95,35 @@ describe('review', { timeout: 90_000 }, () => {
     const { reviews, tasks } = await play(repo({ 'app.txt': 'old\n' }), [{ ...free('paid'), free: false }])
     expect(reviews.map((r) => r.engine)).toEqual(['cli-opencode'])
     expect(tasks[0].status).toBe('approval')
+  })
+})
+
+describe('a review task that finds problems', { timeout: 90_000 }, () => {
+  it('hands them to the coder as a fix task, and the work after the review waits for the fix', async () => {
+    const root = repo({ 'app.txt': 'old\n' })
+    const order: string[] = []
+    fake.run = (c) => {
+      const call = c as Call
+      if (isReview(call)) {
+        return call.prompt.includes('Task: task 2')
+          ? { text: '{"verdict":"pass","reasoning":"The report missed one problem","blockers":[],"fixes":["app.txt: remove the hard-coded secret"],"confidence":0.9}' }
+          : PASS
+      }
+      if (call.prompt.includes('task 3')) { order.push('qa'); return writes('qa.txt', 'checked\n')(call) }
+      if (call.prompt.includes('Fix what')) { order.push('fix'); return writes('app.txt', 'fixed\n')(call) }
+      if (call.prompt.includes('task 2')) { order.push('review'); return { text: 'Reviewed app.txt; the code looks fine and has no open issues.' } }
+      order.push('code'); return writes('app.txt', 'secret\n')(call)
+    }
+    const { tasks, reviews } = await play(root, [], 3, 'manual', ['backend', 'reviewer', 'qa'])
+    // The order of the calls shows the QA task waited for the fix the review asked for.
+    const fix = tasks.find((t) => t.parentId === 'tsk_2')
+    expect(fix).toMatchObject({ role: 'backend', status: 'done' })
+    expect(fix!.description).toContain('remove the hard-coded secret')
+    expect(tasks.find((t) => t.id === 'tsk_3')!.dependsOn).toContain(fix!.id)
+    expect(order).toEqual(['code', 'review', 'fix', 'qa'])
+    expect(tasks.every((t) => t.status === 'done')).toBe(true)
+    expect(reviews.find((r) => r.prompt.includes('Task: task 2'))!.prompt).toContain('"fixes"')
+    expect(readFileSync(join(root, 'app.txt'), 'utf8')).toBe('fixed\n')
   })
 })
 

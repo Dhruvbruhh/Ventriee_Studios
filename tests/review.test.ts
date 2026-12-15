@@ -24,6 +24,12 @@ describe('parseVerdict', () => {
     expect(v.blockers).toEqual(['no page markup'])
   })
 
+  it('reads the fixes a review task found, even from mangled JSON', () => {
+    expect(parseVerdict('{"verdict":"pass","reasoning":"ok","fixes":["src/app.js: drop the secret fallback"]}').fixes).toEqual(['src/app.js: drop the secret fallback'])
+    expect(parseVerdict('{"verdict":"pass","reasoning":"say "hi"","fixes":["a.js: x","b.js: y"]').fixes).toEqual(['a.js: x', 'b.js: y'])
+    expect(parseVerdict('{"verdict":"pass","reasoning":"ok"}').fixes).toEqual([])
+  })
+
   it('returns null rather than guessing when no verdict was given', () => {
     const v = parseVerdict('I inspected the workspace and it looks fine to me.')
     expect(v.verdict).toBeNull()

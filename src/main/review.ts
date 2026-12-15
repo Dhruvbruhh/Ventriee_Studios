@@ -2,6 +2,8 @@ export interface Verdict {
   verdict: 'pass' | 'fail' | null
   reasoning: string
   blockers: string[]
+  /** Code problems a review task found, each to be fixed by a coder. Empty for code tasks. */
+  fixes: string[]
   /** The reviewer's own 0-1 certainty, when it gave one. Null means it did not say. */
   confidence: number | null
 }
@@ -26,7 +28,7 @@ function field(raw: string, name: string): string {
 export function parseVerdict(raw: string): Verdict {
   const start = raw.indexOf('{')
   const end = raw.lastIndexOf('}')
-  let parsed: { verdict?: unknown; reasoning?: unknown; blockers?: unknown; confidence?: unknown } | null = null
+  let parsed: { verdict?: unknown; reasoning?: unknown; blockers?: unknown; fixes?: unknown; confidence?: unknown } | null = null
   if (start !== -1 && end > start) {
     try {
       parsed = JSON.parse(raw.slice(start, end + 1))
@@ -38,13 +40,17 @@ export function parseVerdict(raw: string): Verdict {
   // A mangled object still carries the reviewer's own words. Recovering them by
   // field beats storing "Reviewer Vera: fail — " with nothing the owner can act on.
   const reasoning = String(parsed?.reasoning ?? field(raw, 'reasoning')).trim()
-  const blockerText = Array.isArray(parsed?.blockers) ? parsed.blockers.map(String) : []
-  const listed = /"blockers"\s*:\s*\[((?:[^\]\\\\]|\\\\.)*)\]/.exec(raw)
-  const blockers = (blockerText.length ? blockerText : (listed?.[1].match(/"(?:[^"\\\\]|\\\\.)*"/g) ?? []).map((b) => b.slice(1, -1))).slice(0, 8)
+  const list = (name: 'blockers' | 'fixes') => {
+    const value = parsed?.[name]
+    if (Array.isArray(value)) return value.map(String).filter((v) => v.trim()).slice(0, 8)
+    const listed = new RegExp(`"${name}"\\s*:\\s*\\[((?:[^\\]\\\\]|\\\\.)*)\\]`).exec(raw)
+    return (listed?.[1].match(/"(?:[^"\\\\]|\\\\.)*"/g) ?? []).map((b) => b.slice(1, -1)).slice(0, 8)
+  }
   return {
     verdict: word === 'pass' || word === 'fail' ? word : null,
     reasoning,
-    blockers,
+    blockers: list('blockers'),
+    fixes: list('fixes'),
     confidence: confidenceOf(parsed, raw)
   }
 }
