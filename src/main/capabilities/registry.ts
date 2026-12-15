@@ -33,8 +33,8 @@ export interface Selection {
   needsApproval: Capability[]
 }
 
-/** Below this share of the best score in a search, a match is noise. */
-const RELATIVE_FLOOR = 0.5
+/** Below this share of the best score in a search, a match is noise. At 0.5 a strong security match hid the testing skills of the same brief. */
+const RELATIVE_FLOOR = 0.4
 
 /** Rank capabilities against a text. Rejected and quarantined entries never rank. Pure. */
 export function searchCapabilities(text: string, caps: Capability[], opts: { categories?: CapabilityCategory[]; limit?: number; outcomes?: Record<string, Outcome>; requireShared?: boolean } = {}): Capability[] {

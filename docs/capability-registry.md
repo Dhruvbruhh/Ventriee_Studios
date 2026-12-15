@@ -13,7 +13,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
    - the skill shortlist (at most 8) gets one optional rerank on a free API model (`rerank.ts`), chosen by routing. Without one, or on any failure, the concept ranking stands. `settings.capabilityRerank = false` turns it off;
    - at most 3 expert profiles, 4 skills and 2 workflows;
    - capabilities named for a stack the brief doesn't mention are left out (for example, a Django reviewer for an Express app);
-   - matches below 65% of the best score are dropped;
+   - matches below 40% of the best score are dropped;
    - past pass/fail outcomes adjust the ranking;
    - an empty pick is valid. There is no target agent count.
 5. **Wiring** (`orchestrator.ts`):
@@ -28,7 +28,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 
 - **Architect, editor and reviewer split** (an idea taken from Aider). `settings.roleModels.{architect,editor,reviewer}` sets an optional engine and model for each role, plus a `providerId` for a provider the owner added, so its address and key are used. Architect does the planning. Editor overrides routing for every task. Reviewer does the reviews. When a role is unset, the existing behaviour stays. Whether to iterate is still decided by the existing review → rework → escalation loop.
 - **No paid fallback** (`withoutPaidFallback`). A route's first choice stays. Fallbacks behind it must be free or local. An escalated retry never moves onto a model with `free === false` unless `settings.allowPaidEscalation` is true. When only paid models are left, the task stops and asks the owner.
-- **Runtime adapter** (`runtime.ts`). One interface over the CLI engines: discover, start (instruction plus context), stream events, result, cancel, failure (with the provider/model scope) and state. `RUNTIME_FEATURES` states what each backend cannot do. For example: Claude Code returns its output only at the end; OpenCode and Ollama report no measured token counts; Ollama cannot edit files.
+- **Runtime adapter** (`runtime.ts`). One interface over the CLI engines: discover, start (instruction plus context), stream events, result, cancel, failure (with the provider/model scope) and state. `RUNTIME_BACKENDS` states what each backend cannot do. For example: Claude Code returns its output only at the end; OpenCode and Ollama report no measured token counts; Ollama cannot edit files.
   - **Backend order:** OpenCode, then Freebuff, Claude Code, Codex, Gemini, Ollama and custom CLIs. Freebuff v0.2.39 has no headless flag and ignores a piped prompt, so the adapter discovers it and states its limits but cannot drive it: starting it returns a failed session that says to open it in the Terminal panel.
 - The token controls that were already in place still apply: on-demand skills (`matchSkills`, 6 per task), the context budget, the squeezer, graphify, `maxConcurrentSessions` and spend caps.
 - `settings.capabilityRegistry = false` turns the registry off.
@@ -68,7 +68,22 @@ Brief, in a scratch Express API project: "login endpoint with email/password aut
 - The plan had 4 tasks. Vera (Code Reviewer) was hired with the `ecc/agent/code-reviewer` playbook.
 - The first task got the `ecc/workflow/multi-backend` workflow in its context (4,074 of 6,000 tokens).
 - Routing skipped the expired DeepSeek key and the Groq models that need terms acceptance or hit the 8,000 tokens-per-minute limit, and ran on Groq `qwen3.8-27b`.
-- Weak spots seen: email skills still match "email/password" briefs, and the workflow pick is loose. Both come from matching on metadata only.
+- Weak spots seen: email skills matched the "email/password" brief, and the workflow pick was loose.
+
+### Same brief after matching by meaning (2026-12-15)
+
+Project `login-e2e-6`, same brief in shorter words, same planner.
+
+| | 2026-12-14 | 2026-12-15 |
+|---|---|---|
+| Skills for the test-writing task | `mailtrap-email-integration`, `netlify-functions`, `email-ops`, `tdd`, `ai-regression-testing` | `security-review`, `fix`, `tdd`, `webapp-testing`, `setup-pre-commit` |
+| Workflow for that task | `multi-backend` | `test-coverage` |
+| Profiles offered | `security-reviewer`, `code-reviewer`, `pr-test-analyzer` | `security-reviewer`, `pr-test-analyzer`, `tdd-guide` |
+| Reviewer's playbook | `code-reviewer` | `security-reviewer` |
+| Skills added to the owner's store | 2 | 0 |
+
+- No registry skill was lent in that run. `security-review` was already installed, and at the old 50% cut-off its score hid `tdd-workflow`. The cut-off is now 40%. That change is covered by a test and was checked on 12 briefs against the full catalogue, but not in a new app run.
+- The run did not finish. The tests and the login endpoint were done. The code review task then hit its retry limit: the plan asked for a report that says "no open issues", and the code had real ones (a hard-coded JWT secret fallback, a seeded plaintext password). The security review and QA tasks stayed blocked behind it.
 
 ## When code counts as done
 

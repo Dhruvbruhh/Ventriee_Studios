@@ -68,6 +68,21 @@ describe('registry selection for the login brief', () => {
   })
 })
 
+describe('a strong match on one topic does not hide the other topics', () => {
+  // The short wording from the 2026-12-15 dev-app run: security-review won and "tests first" got nothing.
+  it('still offers the test-first skill when security-review is already installed', () => {
+    // Word rarity decides the scores, so pad the fixture to ECC's size with how many of its 347 skills use each word.
+    const used: Record<string, number> = { review: 94, testing: 59, security: 25, first: 24, coverage: 15, 'test-driven': 13, tdd: 13, authentication: 11, endpoint: 5, vulnerability: 2 }
+    const filler = Array.from({ length: 330 }, (_, i) => ({
+      ...caps.find((c) => c.name === 'backend-patterns')!, id: `x/skill/f${i}`, name: `filler-${i}`,
+      // Spread the words out (one per entry where possible), as a passing mention late in the text.
+      description: `Guidance for planning everyday project work, with ${Object.keys(used).filter((_, k) => { const start = Object.values(used).slice(0, k).reduce((n, v) => n + v, 0); return i >= start && i < start + Object.values(used)[k] }).join(' ') || 'notes'}`
+    }))
+    const pick = selectForBrief('Login endpoint with email/password auth, bcrypt, tests first, security review', [...caps, ...filler], ['security-review'])
+    expect(pick.skills.map((c) => c.name)).toContain('tdd-workflow')
+  })
+})
+
 describe('per-task skill matching uses the same meaning', () => {
   const rec = (c: Capability): SkillRecord => ({ id: c.name, name: c.name, description: c.description, path: '', enabled: true, version: '1', uses: 0, successes: 0, source: 'local', updatedAt: 0 })
   const skills = caps.filter((c) => c.category === 'skill').map(rec)
