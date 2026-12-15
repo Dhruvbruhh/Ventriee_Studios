@@ -120,10 +120,13 @@ export function offStack(name: string, briefText: string): boolean {
   return name.toLowerCase().split(/[^a-z0-9]+/).some((w) => STACKS.has(w) && !words.has(w))
 }
 
-/** How many concepts a skill shares with the brief; 0 when the brief names none. */
+/**
+ * How many of the brief's concepts a skill is mostly about; 0 when the brief names none.
+ * A passing mention does not count: "session logs" is not a login topic.
+ */
 export function sharedConcepts(briefText: string, skill: Pick<SkillCandidate, 'name' | 'description'>): number {
   const brief = briefConcepts(briefText)
-  return [...skillConcepts(skill).all].filter((c) => brief.has(c)).length
+  return [...skillConcepts(skill).dominant].filter((c) => brief.has(c)).length
 }
 
 /** True when the skill is mostly about a narrow concept the brief does not have, or about another stack. */

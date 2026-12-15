@@ -34,13 +34,14 @@ export interface Selection {
 }
 
 /** Below this share of the best score in a search, a match is noise. */
-const RELATIVE_FLOOR = 0.65
+const RELATIVE_FLOOR = 0.5
 
 /** Rank capabilities against a text. Rejected and quarantined entries never rank. Pure. */
 export function searchCapabilities(text: string, caps: Capability[], opts: { categories?: CapabilityCategory[]; limit?: number; outcomes?: Record<string, Outcome>; requireShared?: boolean } = {}): Capability[] {
   // requireShared: a pick must share a concept with the brief. In a catalogue of hundreds a word match alone is
   // noise ("build a website" found pytorch-build-resolver), so a brief that names no concept gets nothing.
-  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)) && (!opts.requireShared || sharedConcepts(text, c) > 0))
+  // Applied after scoring: word rarity must be measured over the whole catalogue, not the few that are left.
+  const pool = caps.filter((c) => c.status !== 'rejected' && c.status !== 'quarantined' && (!opts.categories || opts.categories.includes(c.category)))
   if (!pool.length || !text.trim()) return []
   // Concepts first (phrase rules, narrow-topic and stack filters), BM25 inside: see concepts.ts.
   const scores = conceptSkillScorer.score(text, pool.map((c) => ({ id: c.id, name: c.name, description: c.description })))
@@ -51,7 +52,7 @@ export function searchCapabilities(text: string, caps: Capability[], opts: { cat
       const learned = o && o.uses >= 3 ? (o.passes / o.uses - 0.5) * 0.4 : 0
       return { c, s: scores[i] > 0 ? scores[i] * (1 + learned) : 0 }
     })
-    .filter((x) => x.s > 0)
+    .filter((x) => x.s > 0 && (!opts.requireShared || sharedConcepts(text, x.c) > 0))
     .sort((a, b) => b.s - a.s)
     .filter((x, _, all) => x.s >= all[0].s * RELATIVE_FLOOR)
     .slice(0, opts.limit ?? 10)

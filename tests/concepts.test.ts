@@ -91,6 +91,11 @@ describe('ordinary words do not pull in the catalogue', () => {
   it('"build a website" offers no build-error profile', () => {
     expect(selectForBrief('Build a hotel website with rooms pages', caps, []).profiles.map((c) => c.name)).toEqual(['ui-reviewer'])
   })
+  it('a passing mention of a topic is not a match', () => {
+    const tokenCard = cap('token-card', 'workflow', 'Render a token-usage stat card from local agent session logs and commit it to the repo.')
+    const coverage = cap('test-coverage', 'workflow', 'Analyze coverage, identify gaps, and generate missing tests.')
+    expect(selectForBrief('Write the test suite for the login endpoint', [tokenCard, coverage], []).workflows.map((c) => c.name)).toEqual(['test-coverage'])
+  })
   it('a brief that names no concept gets nothing', () => {
     const pick = selectForBrief('Build a snake game', caps, [])
     expect([...pick.profiles, ...pick.skills, ...pick.workflows]).toEqual([])

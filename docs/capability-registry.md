@@ -9,7 +9,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
 3. **Adapters** (`adapters.ts`). They turn ECC and Agent Skills layouts into one `Capability` schema: id, category, source and attribution, version, dependencies, runtimes, permissions, resources, model needs, input/output, interface and security class. Each original file stays where it is.
 4. **Selection** (`selectForBrief`). Before planning, the Conductor matches by meaning first (`concepts.ts`), then by words (BM25), over metadata only:
    - phrases that mislead are rewritten ("email/password" means credentials, not mail), and the brief and every entry are tagged with concepts such as auth, testing or email;
-   - a profile, skill or workflow must share a concept with the brief, so a brief that names none gets nothing;
+   - a profile, skill or workflow must be mostly about a concept the brief names, so a brief that names none gets nothing;
    - the skill shortlist (at most 8) gets one optional rerank on a free API model (`rerank.ts`), chosen by routing. Without one, or on any failure, the concept ranking stands. `settings.capabilityRerank = false` turns it off;
    - at most 3 expert profiles, 4 skills and 2 workflows;
    - capabilities named for a stack the brief doesn't mention are left out (for example, a Django reviewer for an Express app);
@@ -20,7 +20,7 @@ Ventriee's Conductor can now draw on agent profiles, skills, workflows and rules
    - Matching skills are lent to the plan, not installed. `SkillService.vetFolder` runs the skill scanner, and SkillSpector when it is installed, over the folder where it is, and can refuse it. The next brief starts with a clean list.
    - Skills that ship scripts are never lent. The run log names them for the owner to approve.
    - Offered profiles appear in the planner prompt. A team member the plan creates can set `"profile"` (checked by `checkTeam`) and then gets that playbook (capped at 1,500 tokens, with attribution) in its instructions.
-   - Each task can get at most one workflow, capped at 800 tokens, and only when the task and the workflow share a concept.
+   - Each task can get at most one workflow, capped at 800 tokens, and only when the workflow is mostly about a concept the task names.
    - When checked work passes or goes to rework, the result is credited (a dead engine or a cut-off reply is not counted) to its skills (`recordSkillUse`) and to its registry capabilities (`outcomes.json`).
 6. **Self-expansion** (`proposeExpansion`). When a capability is missing, the Conductor searches the registry first, then the approved sources not yet fetched. It returns a proposal to fetch; it never fetches by itself.
 

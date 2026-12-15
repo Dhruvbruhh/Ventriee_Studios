@@ -128,7 +128,8 @@ describe('registry capabilities in a run', { timeout: 20_000 }, () => {
   })
 })
 
-describe('vetFolder', () => {
+// Runs the real SkillSpector when it is installed, about 10 s.
+describe('vetFolder', { timeout: 60_000 }, () => {
   it('scans a folder in place and adds nothing to the store', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-vet-'))
     const store = new Store(join(userData, 'ventriee.db'))
