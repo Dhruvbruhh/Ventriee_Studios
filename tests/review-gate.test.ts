@@ -36,10 +36,10 @@ function repo(files: Record<string, string>) {
 }
 
 /** Run one or two code tasks to a standstill and stop the run if a task is waiting for the owner. */
-async function play(root: string, models: ModelOption[], taskCount = 1, reviewerHired = true) {
+async function play(root: string, models: ModelOption[], taskCount = 1, routingMode: 'manual' | 'automatic' = 'manual') {
   const data = mkdtempSync(join(tmpdir(), 'ventriee-rgd-'))
   const store = withSquad(new Store(join(data, 'ventriee.db')))
-  store.saveSettings({ codeGraph: false, conductorEnabled: false, routingMode: 'manual' })
+  store.saveSettings({ codeGraph: false, conductorEnabled: false, routingMode })
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
     models: () => models, providerConfigs: () => [], worktrees: new WorktreeService(data)
@@ -48,7 +48,7 @@ async function play(root: string, models: ModelOption[], taskCount = 1, reviewer
   const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }
   const agent = o.hire(project, 'backend', [])
   store.updateAgent(agent.id, { engine: 'cli-opencode', model: '' })
-  if (reviewerHired) store.updateAgent(o.hire(project, 'reviewer', [agent]).id, { engine: 'cli-opencode', model: '' })
+  store.updateAgent(o.hire(project, 'reviewer', [agent]).id, { engine: 'cli-opencode', model: '' })
   for (let i = 1; i <= taskCount; i++) {
     store.insertTask({ id: `tsk_${i}`, projectId: project.id, parentId: null, title: `task ${i}`, description: 'd', acceptance: 'a', role: 'backend', agentId: agent.id,
       status: i === 1 ? 'ready' : 'blocked', dependsOn: i === 1 ? [] : [`tsk_${i - 1}`], output: '', review: '', attempts: 0, phase: 'build', engine: null, model: null, endpoint: null, routedBy: null, createdAt: Date.now(), updatedAt: Date.now() } as Task)
@@ -92,6 +92,35 @@ describe('review', { timeout: 90_000 }, () => {
     const { reviews, tasks } = await play(repo({ 'app.txt': 'old\n' }), [{ ...free('paid'), free: false }])
     expect(reviews.map((r) => r.engine)).toEqual(['cli-opencode'])
     expect(tasks[0].status).toBe('approval')
+  })
+})
+
+describe('moving a task between models', { timeout: 90_000 }, () => {
+  it('gives a CLI its own instructions after an API model failed', async () => {
+    const cli: ModelOption = { provider: 'cli-codex', providerLabel: 'Codex', model: '', free: null, configured: true }
+    fake.run = (c) => isReview(c as Call) ? PASS : (c as Call).engine === 'api-groq' ? { ok: false, error: 'HTTP 503' } : writes('app.txt', 'new\n')(c as Call)
+    const root = repo({ 'app.txt': 'old\n' })
+    await play(root, [free('big-70b'), cli], 1, 'automatic')
+    const work = (fake.calls as Call[]).filter((c) => !isReview(c) && c.cwd !== root)
+    for (const c of work) expect(c.prompt.includes('=== FILE:')).toBe(c.engine === 'api-groq')
+    expect(work.some((c) => c.engine === 'cli-codex')).toBe(true)
+  })
+
+  it('retries a too-large prompt on the same model with less background', async () => {
+    const root = repo({ 'app.txt': 'old\n' })
+    writeFileSync(join(root, 'notes.md'), 'task d a app context '.repeat(2000)); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'notes')
+    const sizes: number[] = []
+    fake.run = (c) => {
+      const call = c as Call
+      if (isReview(call)) return PASS
+      if (call.cwd === root) return { text: 'ok' }
+      sizes.push(call.prompt.length)
+      return sizes.length === 1 ? { ok: false, error: 'HTTP 413: Request too large for model' } : { text: 'Done.\n=== FILE: app.txt ===\nnew\n=== END FILE ===\nThat is the whole change.' }
+    }
+    const { log, tasks } = await play(root, [free('big-70b')], 1, 'automatic')
+    expect(log.some((m) => m.includes('shorter background'))).toBe(true)
+    expect(sizes[1]).toBeLessThan(sizes[0])
+    expect(tasks[0].status).toBe('done')
   })
 })
 

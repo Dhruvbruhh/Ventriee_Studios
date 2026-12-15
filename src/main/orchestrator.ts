@@ -1306,23 +1306,18 @@ export class Orchestrator {
         ? `3D guidance attached: ${models.length} model(s) in the project`
         : '3D guidance attached: no GLB model in the project yet')
     }
-    let prompt = this.taskPrompt(
-      { ...project, path: cwd },
-      task,
-      { ...agent, ...run },
-      team,
-      contextText,
-      dependencyContext,
-      inbox,
-      context.skills,
-      securityBlock,
-      improved?.text,
-      threeDBlock
-    )
     const url = this.deps.previewUrl?.(project.id)
-    if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
-      prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
+    // Built per attempt: a CLI edits files itself and an HTTP model answers with file blocks, so
+    // a task that moves from one to the other needs the other one's instructions.
+    const buildPrompt = (background: string) => {
+      const text = this.taskPrompt(
+        { ...project, path: cwd }, task, { ...agent, ...run }, team, background, dependencyContext, inbox,
+        context.skills, securityBlock, improved?.text, threeDBlock
+      )
+      if (!(url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled))) return text
+      return `${text}\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
     }
+    let prompt = buildPrompt(contextText)
 
     const effort = agent.reasoning ?? 'auto'
     // The cap the last attempt actually ran with, for the failure messages below.
@@ -1388,6 +1383,7 @@ export class Orchestrator {
       if (ci > 0) {
         if (this.isUnusable(chain[ci]!.option)) continue
         Object.assign(run, runFromChoice(chain[ci]!))
+        prompt = buildPrompt(contextText)
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
         this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
@@ -1396,6 +1392,15 @@ export class Orchestrator {
 
       attemptedModels.push(run.model)
       result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
+      // Free tiers refuse a prompt over their per-minute size. The background is the part that can
+      // shrink, and a shorter one on this model beats a weaker model with all of it.
+      if (!result.ok && !isCliEngine(run.engine) && /HTTP 413|request too large/i.test(result.error ?? '') && contextText.length > 2000) {
+        const retryId = newId('ses')
+        this.deps.store.insertSession({ ...session, id: retryId, engine: run.engine, model: run.model, startedAt: Date.now() })
+        this.log(project.id, agent.id, task.id, 'note', `The prompt is too large for ${run.model}; retrying once with a shorter background`)
+        prompt = buildPrompt(`${contextText.slice(0, Math.floor(contextText.length * 0.4))}\n[background shortened to fit this model]`)
+        result = await runOnce(retryId, effort, WORKER_MAX_TOKENS)
+      }
       // Probes on Deploy: 'none' delivers files in seconds, while low/minimal/absent all
       // burn the whole budget thinking. Some models keep thinking even with it off (a
       // probe of Deploy's GLM 5.3 flash: 50 of 53 tokens were reasoning), so the one
@@ -2104,7 +2109,8 @@ acceptance criteria, reading the files too if you have tools. Fail it if it remo
 not ask to remove, or leaves a secret or an insecure default in the code. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
 task's failure, so do not fail it for one. If the task itself is incomplete or wrong, fail
-it and name the file and the problem.
+it and name the file and the problem. If a criterion asks for someone's approval or sign-off, your review is that
+approval: judge the work itself and never fail it for a missing signature.
 Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","blockers":["..."],"confidence":0.0-1.0}
 Confidence is your own certainty in the verdict. State it honestly: a low value on a pass means the work needs a stronger look on a retry.`
 

@@ -605,8 +605,8 @@ Available roles (use these exact role keys): ${input.roles}
 
 Rules:
 - Schedule the smallest team that can actually deliver this brief. Skip roles that add nothing.
-- Every task must have testable acceptance criteria.
-- Frontend and backend may run in parallel only after the architecture/contract task completes.
+- Every task must have acceptance criteria that can be checked by reading its files or running the project. Never require an approval, a sign-off or a comment from anyone: a worker cannot prove one, and every task is reviewed afterwards anyway.
+- Frontend and backend may run in parallel only after the architecture/contract task completes. A brief with only one of them needs no separate contract task.
 - Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is 1 to 3 tasks: the change, then one review, and no qa, fixer or deployment task. Larger work ends with review, then QA. Add deployment only when the brief implies shipping.
 ${input.website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
 - 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
