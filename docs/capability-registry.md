@@ -69,3 +69,10 @@ Brief, in a scratch Express API project: "login endpoint with email/password aut
 - The first task got the `ecc/workflow/multi-backend` workflow in its context (4,074 of 6,000 tokens).
 - Routing skipped the expired DeepSeek key and the Groq models that need terms acceptance or hit the 8,000 tokens-per-minute limit, and ran on Groq `qwen3.8-27b`.
 - Weak spots seen: email skills still match "email/password" briefs, and the workflow pick is loose. Both come from matching on metadata only.
+
+## When code counts as done
+
+1. The project's own tests run in the task's workspace before anything is merged (`src/main/testGate.ts`). Missing packages are installed first, with their install scripts off.
+2. A failure sends the work back. It is only allowed while another task still has code to write (tests first), or when the tests already failed before the run.
+3. The reviewer sees the diff, so removed features are visible. If its engine fails, up to three other free models are tried. Paid ones are used only when the owner allows paid escalation.
+4. If nobody can review, or the tests cannot be run, the task waits under "Needs you" instead of being marked done. A team without a reviewer is accepted on its tests and says so.

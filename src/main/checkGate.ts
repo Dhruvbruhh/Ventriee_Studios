@@ -13,7 +13,7 @@ export interface CheckOutcome { ran: boolean; ok: boolean; runs: CheckRun[]; rea
 export type CheckExec = (command: string, args: string[], cwd: string, timeoutMs: number) => Promise<{ ok: boolean; out: string }>
 
 /** The real runner: spawn through the same helper the test panel uses, which handles Windows .cmd shims. */
-const execCaptureTool: CheckExec = (command, args, cwd, timeoutMs) => new Promise((resolve) => {
+export const execCaptureTool: CheckExec = (command, args, cwd, timeoutMs) => new Promise((resolve) => {
   const file = findExecutable(command) ?? command
   let out = ''
   let settled = false
@@ -96,7 +96,8 @@ export function detectChecks(root: string, scope: 'merge' | 'repair' = 'merge', 
     try { scripts = (JSON.parse(pkg) as { scripts?: Record<string, unknown> }).scripts ?? {} } catch { scripts = {} }
     const names = scope === 'repair' ? ['typecheck', 'build', 'test'] : ['typecheck', 'build']
     for (const name of names) {
-      if (typeof scripts[name] === 'string' && (scripts[name] as string).trim()) out.push({ label: `npm run ${name}`, command: 'npm', args: ['run', name] })
+      // npm init's placeholder test script always fails and tests nothing.
+      if (typeof scripts[name] === 'string' && (scripts[name] as string).trim() && !/no test specified/i.test(scripts[name] as string)) out.push({ label: `npm run ${name}`, command: 'npm', args: ['run', name] })
     }
   }
   if (read(root, 'Cargo.toml')) out.push({ label: 'cargo check', command: 'cargo', args: ['check'] })

@@ -209,7 +209,7 @@ export function routeModels(input: RouteInput): RouteChoice[] {
  * server errors, or a 400 about this one prompt.
  */
 export function failureScope(error: string): 'provider' | 'model' | null {
-  if (/\(HTTP 40[13]\)|rejected the API key|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
+  if (/\(HTTP 40[13]\)|rejected the API key|not logged in|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
   if (/terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
   return null
 }
