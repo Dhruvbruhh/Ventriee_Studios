@@ -21,7 +21,8 @@ describe('isPrivateFile', () => {
     ['y.env.template', false],
     ['certs/app.p12', true],
     ['data.sqlite', true],
-    ['certs/PROD.PEM', true]
+    ['certs/PROD.PEM', true],
+    ['graphify-out/graph.html', true]
   ]
   for (const [rel, expected] of cases) {
     it(`${rel} -> ${expected}`, () => {
