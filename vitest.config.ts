@@ -23,6 +23,8 @@ export default defineConfig({
       '**/build/**',
       '**/dist-update-test/**',
       '.claude/**',
+      // Sites the live checks leave behind, with tests of their own.
+      'artifacts/**',
     ],
   },
 })

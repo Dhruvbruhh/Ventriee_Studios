@@ -257,14 +257,17 @@ export function routeModels(input: RouteInput): RouteChoice[] {
  * How far a failure reaches, so routing stops paying for calls that cannot succeed.
  * A rejected key or an endpoint that refuses connections fails every model on that
  * provider; a model the account cannot use (terms not accepted, not found, not a chat
- * model) fails only itself. Null for failures worth retrying: rate limits, timeouts,
+ * model, or one whose allowance is used up) fails only itself. Null for failures worth retrying: rate limits, timeouts,
  * server errors, or a 400 about this one prompt.
  */
 export function failureScope(error: string): 'provider' | 'model' | null {
   if (/\(HTTP 40[13]\)|rejected the API key|not logged in|please run \/login|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
-  if (/terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
+  if (/usage limit reached|terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
   return null
 }
+
+/** The model is fine and the key is fine: its free allowance is spent and comes back by itself. */
+export const allowanceSpent = (error: string) => /usage limit reached/i.test(error)
 
 export function routeModel(input: RouteInput): RouteChoice | null {
   return routeModels(input)[0] ?? null

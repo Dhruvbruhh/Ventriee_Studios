@@ -40,7 +40,7 @@ export function hostStatus(run: Runner = defaultRunner): Promise<HostAccount[]> 
   }))
 }
 
-const PRIVATE_DIRS = ['node_modules', '.git', '.ventriee', '.vercel', '.next', 'dist', 'out', '__pycache__', '.venv']
+const PRIVATE_DIRS = ['node_modules', '.git', '.ventriee', '.vercel', '.next', 'dist', 'out', '__pycache__', '.venv', 'graphify-out']
 const PRIVATE_EXT = /\.(pem|key|p12|pfx|sqlite|db)$/
 const PRIVATE_NAME = /^(id_rsa|id_ed25519)/
 const ENV_EXCEPTIONS = ['env.example', 'env.sample', 'env.template']

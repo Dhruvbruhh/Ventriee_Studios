@@ -18,7 +18,7 @@ import { Store, newId } from './core/store'
 import { Credentials } from './core/credentials'
 import { MemoryService } from './knowledge/memory'
 import { SkillService } from './extensions/skills'
-import { PreviewService } from './preview/preview'
+import { framable, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
 import { foldClarifications } from './orchestration/clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
@@ -411,6 +411,8 @@ function createWindow(projectId?: string) {
     if (event.isMainFrame && originOf(url) !== rendererOrigin) event.preventDefault()
   })
   // The app needs no camera, microphone, location or similar; Electron would otherwise allow them all.
+  win.webContents.session.webRequest.onHeadersReceived({ urls: ['http://127.0.0.1/*', 'http://localhost/*'] }, (details, callback) =>
+    callback(details.resourceType === 'subFrame' && details.responseHeaders ? { responseHeaders: framable(details.responseHeaders) } : {}))
   win.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   return win
 }
@@ -2010,6 +2012,7 @@ function bootstrapData() {
     checkpoints,
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
+    openStatic: (p) => preview.openStatic(p),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser,
     a11yAudit: (id) => {

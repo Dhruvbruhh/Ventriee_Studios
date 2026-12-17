@@ -20,7 +20,8 @@ import { scopeToRole, DELIVERABLE_BY_ROLE } from './brief'
 import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from './clarify'
 import { researchBriefUrls } from './urlResearch'
 import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEstimate'
-import { outcomeReport } from './outcome'
+import { onlyChecks, outcomeReport, ownerNeeds } from './outcome'
+import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
 import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
@@ -28,7 +29,7 @@ import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentReques
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { approvalTransition } from './approval'
-import { billing, routeModel, routeModels, escalateModels, escalationReason, failureScope, type RouteChoice } from './routing'
+import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
@@ -87,6 +88,8 @@ export interface OrchestratorDeps {
   mcpConfig?: (filter?: string[]) => string
   /** The project's running preview URL, if any, so browser-capable workers can test it. */
   previewUrl?: (projectId: string) => string | null
+  /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
+  openStatic?: (project: Project) => Promise<void>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
@@ -179,6 +182,7 @@ const WRITE_SCOPE: Record<string, string[]> = {
 }
 
 const scopeFor = (role: string): string[] => WRITE_SCOPE[role] ?? [STAR]
+const OWNED_FOLDERS = new Set(Object.values(WRITE_SCOPE).flat())
 
 /** Pipeline phase a role naturally belongs to, for manual assignment. */
 const ROLE_PHASE: Record<string, string> = {
@@ -281,6 +285,45 @@ export class Orchestrator {
     }
     return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
   }
+  /** Tasks that had another writer in the same folder while they ran, so a change there may not be theirs. */
+  private sharing = new Set<string>()
+  /** Models ("provider::model") whose free allowance ran out, and when. A subset of `unusable` that waiting fixes. */
+  private spent = new Map<string, number>()
+  /** Tasks with no model left until an allowance comes back, and when to look again. */
+  private resting = new Map<string, number>()
+  /** Until when the owner already knows this project waits, so they are told once. */
+  private restNotice = new Map<string, number>()
+
+  /** Null when waiting would not help; otherwise when the first spent model that fits this work is due back. */
+  private allowanceBack(input: Parameters<typeof routeModels>[0]): number | null {
+    try {
+      const back = routeModels({ ...input, models: this.deps.models() })
+        .map((c) => (this.spent.get(`${c.option.provider}::${c.option.model}`) ?? 0) + UNUSABLE_FOR_MS)
+        .filter((at) => at > Date.now())
+      return back.length ? Math.min(...back) : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Put a task back as it was, without spending one of its tries: nothing was wrong with the work. */
+  private rest(project: Project, task: Task, agent: Agent, until: number) {
+    this.runners.delete(agent.id)
+    this.resting.set(task.id, until)
+    this.deps.store.updateTask(task.id, { status: task.status === 'rework' ? 'rework' : 'ready', attempts: task.attempts, review: task.review })
+    this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null, lastError: null })
+    this.log(project.id, agent.id, task.id, 'note', `"${task.title}" waits: every model that may do it has used up its allowance`)
+    if ((this.restNotice.get(project.id) ?? 0) < Date.now()) {
+      this.restNotice.set(project.id, until)
+      const at = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      this.deps.store.addMessage({
+        projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', status: 'read',
+        content: `Waiting for free models. Every model I may use has reached its free limit for now. Nothing is lost: I try again at ${at} and keep trying while the app is open. To go on sooner, add another free engine in Settings, then stop and resume this run.`
+      })
+    }
+    this.deps.notify()
+  }
+
   /** Tasks out of tries, waiting for the Conductor; and the ones it already helped once. */
   private stuck = new Set<string>()
   private recovered = new Set<string>()
@@ -727,7 +770,7 @@ export class Orchestrator {
         error: stillFailed.length ? `${stillFailed.length} task(s) need attention` : ended === 'paused' ? 'Remaining tasks belong to paused workers' : null
       })
       if (!stillFailed.length && ended !== 'paused' && this.deps.store.settings().autoExtractLessons) this.extractLessons(project)
-      const preview = this.deps.previewUrl?.(project.id) ?? null
+      const preview = await this.rendered(project)
       // R21: the background checks report here, in the chat, instead of asking the owner to open a page.
       const checks = await this.backgroundChecks(project)
       this.deps.store.addMessage({
@@ -741,7 +784,8 @@ export class Orchestrator {
           failed,
           done: allTasks.filter((t) => t.status === 'done'),
           skipped: plan.skipped,
-          where: preview ? `open ${preview}` : 'the result is in the project folder',
+          where: this.whereToSee(project, preview),
+          needs: this.needsFromOwner(project.id, job.createdAt),
           forecast: this.forecastVsActual(forecast, allTasks),
           repair: repair?.summary ?? null,
           checks
@@ -780,7 +824,7 @@ export class Orchestrator {
         // Visual QA joins the same fold, but only when there is a rendered app to look at
         // and the command checks have nothing left to report. One failing check is enough
         // to know the project is not finished.
-        const url = this.deps.previewUrl?.(project.id)
+        const url = await this.rendered(project)
         if ((outcome.ran && !outcome.ok) || !url || !this.deps.browser) return outcome
         try {
           const visual = await visualQa(this.deps.browser, url, '')
@@ -1071,6 +1115,7 @@ export class Orchestrator {
         (t) =>
           (t.status === 'ready' || t.status === 'todo' || t.status === 'rework') &&
           t.attempts < tries(t) &&
+          (this.resting.get(t.id) ?? 0) < Date.now() &&
           // brief cooldown so a failing engine is not retried in a tight loop
           (t.status !== 'rework' || Date.now() - t.updatedAt > 4000)
       )
@@ -1093,7 +1138,7 @@ export class Orchestrator {
       const active = tasks.filter((t) => ['running', 'review', 'approval'].includes(t.status))
 
       // A rework still in its cooldown is not finished: without this a lone conflict rework ended the run instead of retrying.
-      const cooling = tasks.some((t) => t.status === 'rework' && t.attempts < tries(t))
+      const cooling = tasks.some((t) => (t.status === 'rework' && t.attempts < tries(t)) || (t.status === 'ready' && (this.resting.get(t.id) ?? 0) >= Date.now()))
       if (!pending.length && !active.length && !cooling && inflight.size === 0) break
 
       for (const task of pending) {
@@ -1158,6 +1203,8 @@ export class Orchestrator {
         if (writes && !workspace && claims.some((c) => c.isolated || pathsOverlap(c.scope, scope))) continue
         // Non-writing roles still read the whole tree; they never block a writer.
         const claim = writes ? { taskId: task.id, scope, isolated: Boolean(workspace) } : null
+        this.sharing.delete(task.id)
+        if (claim && !claim.isolated && claims.length) for (const id of [task.id, ...claims.map((c) => c.taskId)]) this.sharing.add(id)
         if (claim) claims.push(claim)
         const depTasks = task.dependsOn.map((d) => this.deps.store.task(d)).filter((t): t is Task => Boolean(t))
         const context = depTasks.map((d) => `- ${d.title}: ${d.output ? d.output.slice(0, 600) : '(delivered)'}`).join('\n')
@@ -1219,6 +1266,7 @@ export class Orchestrator {
   }
 
   private noteRepeat(taskId: string) {
+    if ((this.resting.get(taskId) ?? 0) > Date.now()) return // it waits for a model; the work did not fail again
     const task = this.deps.store.task(taskId)
     const signature = task?.status === 'rework' ? failureSignature(task.review) : null
     if (!task || !signature) { this.repeats.delete(taskId); return }
@@ -1341,6 +1389,8 @@ export class Orchestrator {
       // goes one cost/capability tier up instead of to the same model again.
       const trigger = escalationReason(task.attempts, task.reviewConfidence)
       const failedModel = (task.model ?? '').trim() || agent.model.trim()
+      // Without this the task would run on a model known to be spent, or on an engine's own, perhaps billed, default.
+      const back = routeInput.models.length < this.deps.models().length ? this.allowanceBack(routeInput) : null
       try {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
@@ -1350,7 +1400,9 @@ export class Orchestrator {
           // After two failed attempts, stop hoping a cheap model will do: route for strength.
           chain = routeModels({ ...routeInput, difficulty: task.attempts >= 2 ? 'high' : task.difficulty })
         }
+        if (!chain.length && back) return this.rest(project, task, agent, back)
       } catch (err) {
+        if (back) return this.rest(project, task, agent, back)
         // Fail fast: burning three retries on a model that cannot code helps nobody.
         // 'failed' (not 'blocked'): promotable would re-promote a dependency-free
         // blocked task and spin the queue forever.
@@ -1585,9 +1637,15 @@ export class Orchestrator {
         if (!result.reasoningOnly) whole = mergeAnswer(whole, result.text)
       }
 
+      const usedUp = !result.ok && allowanceSpent(result.error ?? '')
+      if (usedUp && chain[ci]) {
+        const key = `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`
+        this.spent.set(key, Date.now())
+        this.unusable.set(key, Date.now())
+      }
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
-      if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
+      if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
@@ -1605,6 +1663,7 @@ export class Orchestrator {
 
     this.runners.delete(agent.id)
 
+    if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) return this.rest(project, task, agent, Date.now() + UNUSABLE_FOR_MS)
     if (!result.ok) {
       const error = this.safe(result.error ?? 'Session failed')
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
@@ -1673,7 +1732,7 @@ export class Orchestrator {
     }
 
     const after = await this.evidenceDigest(cwd)
-    const evidence = this.checkEvidence(task, before, after, text, written)
+    const evidence = this.checkEvidence(task, before, after, text, written, !this.sharing.has(task.id))
     const outgoing = parseMessageBlocks(text).map((m) => ({ ...m, from: agent.name }))
     this.relayMail(project, outgoing, task.id)
     for (const mail of outgoing) { try { this.mailbox(project).deliver(mail) } catch { /* the Mail tab still has it */ } }
@@ -1692,7 +1751,8 @@ export class Orchestrator {
       sender: agent.id,
       recipient: 'orchestrator',
       type: 'handover',
-      content: `Delivered "${task.title}".\nEvidence: ${evidence.summary}\n\n${text.slice(-1200)}`,
+      // The owner's to-dos go first: the answer is cut to its end, and the final report reads them here.
+      content: `Delivered "${task.title}".\nEvidence: ${evidence.summary}\n${ownerNeeds(text).map((need) => `OWNER MUST: ${need}\n`).join('')}\n${text.slice(-1200)}`,
       status: 'unread'
     })
 
@@ -1788,8 +1848,9 @@ export class Orchestrator {
 
     // Visual QA: frontend deliverables are judged on the rendered app, not the diff.
     let visual: VisualQaResult | null = null
-    if (agent.role === 'frontend') {
-      const url = this.deps.previewUrl?.(project.id)
+    const rendersPages = agent.role === 'frontend' || evidence.changed.some((file) => /\.(html|css|jsx|tsx|vue|svelte|astro)$/i.test(file))
+    if (rendersPages) {
+      const url = await this.rendered(project)
       if (url && this.deps.browser) {
         try {
           visual = await visualQa(this.deps.browser, url, '')
@@ -1826,7 +1887,7 @@ export class Orchestrator {
     // so frontend deliverables also get their rendered DOM audited. Evidence for
     // the reviewer, not a gate: an audit pass is not conformance.
     let a11y = ''
-    if (agent.role === 'frontend' && this.deps.a11yAudit) {
+    if (rendersPages && this.deps.a11yAudit) {
       try {
         const report: A11yReport = await this.deps.a11yAudit(project.id)
         a11y = a11yDigest(report)
@@ -1846,6 +1907,26 @@ export class Orchestrator {
       summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
     })
     this.deps.notify()
+  }
+
+  private whereToSee(project: Project, preview: string | null): string {
+    if (preview) return `open ${preview}`
+    return profileProject(project.path).runCommand ? 'press Start in the preview panel (it runs the project\'s own server)' : 'the result is in the project folder'
+  }
+
+  private needsFromOwner(projectId: string, since: number): string[] {
+    const handovers = this.deps.store.messages(projectId).filter((m) => m.type === 'handover' && m.createdAt >= since)
+    return ownerNeeds(handovers.map((m) => m.content).join('\n'))
+  }
+
+  /** The address of the rendered project, opening it first when it only needs its files served. */
+  private async rendered(project: Project): Promise<string | null> {
+    try {
+      await this.deps.openStatic?.(project)
+    } catch (error) {
+      this.log(project.id, null, null, 'error', `The site could not be opened: ${(error as Error).message}`)
+    }
+    return this.deps.previewUrl?.(project.id) ?? null
   }
 
   /** Ask the planner to write a specific follow-up for the retry; null when it cannot. */
@@ -1938,6 +2019,8 @@ export class Orchestrator {
 5. Never include secrets. Never propose destructive operations.
 6. Do not expand the task. Deliver the file named in the acceptance criteria and what it directly needs, then stop.
 7. After the blocks, state what each file is for and anything the next worker needs.`
+    const job = this.deps.store.jobs(project.id).sort((a, b) => b.createdAt - a.createdAt)[0]
+    const told = job ? this.needsFromOwner(project.id, job.createdAt) : []
     const mailPath = (name: string) => `.ventriee/mail/${name.replace(/[^A-Za-z0-9_-]/g, '_')}.md`
     const talking = cli && writes
       ? `Teammates may be working at the same time as you. Your mailbox is ${mailPath(agent.name)}: read it before you start and again between steps, and act on what it says. To tell a teammate something they need (a changed contract, a file you own, a question), append one line to their mailbox, for example ${mailPath(team[0]?.name ?? 'Kai')}, in exactly this form:
@@ -1988,7 +2071,18 @@ ${inbox.length ? inbox.map((m) => `- from ${m.sender}: ${m.content.slice(0, 600)
 
 ${securityBlock}${threeDBlock ? `${threeDBlock}\n\n` : ''}## Rules
 ${rules}
-`
+${writes ? `
+## Nothing may pretend to work
+- A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
+- With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
+- When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending. A server that could not deliver answers with an error, never with success and a note, so the page can take that other way.
+- What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
+OWNER MUST: <what to get, where it goes, and what does not work until then>
+${told.length ? `The owner has already been told the following. Do not say any of it again in other words:\n${told.map((need) => `- ${need}`).join('\n')}\n` : ''}
+## Nothing internal in what gets published
+- Reviews, findings and notes for the owner or a teammate go in your final answer, never in a file among the site's own files, where visitors could open them. Write such a file only when the task names it.
+- When the task asks you to check and you find nothing to fix, change nothing and say what you checked.
+` : ''}`
   }
 
   /**
@@ -2083,7 +2177,8 @@ ${rules}
     before: { files: Map<string, number>; git: string },
     after: { files: Map<string, number>; git: string },
     output: string,
-    written: string[] = []
+    written: string[] = [],
+    alone = false
   ): { passed: boolean; summary: string; changed: string[]; removed: string[] } {
     // Files the studio wrote from this task's own answer are this task's, whatever folder they are in.
     const own = new Set(written.map((w) => w.replace(/\\/g, '/')))
@@ -2096,13 +2191,16 @@ ${rules}
     const writes = this.writesCode(task.role, task.projectId)
     // With concurrent writers on disjoint scopes, the workspace changes during this
     // task's window include other workers' files. Count only files this role owns,
-    // plus root-level shared files (package.json, tsconfig, lockfiles).
+    // plus root-level shared files (package.json, tsconfig, lockfiles) and folders no role
+    // owns: a site's rooms/ or about/ once counted as "no files changed" and was built twice.
+    // With nobody else writing, every change is this task's.
     const scope = scopeFor(task.role)
     const inScope = (file: string) => {
-      if (scope.includes(STAR) || own.has(file.replace(/\\/g, '/'))) return true
+      if (alone || scope.includes(STAR) || own.has(file.replace(/\\/g, '/'))) return true
       const sepIdx = file.search(/[\\/]/)
       if (sepIdx < 0) return true
-      return scope.includes(file.slice(0, sepIdx))
+      const folder = file.slice(0, sepIdx)
+      return scope.includes(folder) || !OWNED_FOLDERS.has(folder)
     }
     const changed = writes ? changedAll.filter(inScope) : changedAll
     const removed = writes ? removedAll.filter(inScope) : removedAll
@@ -2118,6 +2216,7 @@ ${rules}
       }
     }
     if (!changed.length && !removed.length && before.git === after.git) {
+      if (onlyChecks(task)) return { passed: true, summary: `Checked, nothing changed (report of ${output.length} chars)`, changed, removed }
       return { passed: false, summary: 'No files changed in the workspace', changed, removed }
     }
     const shown = changed.slice(0, 5).join(', ')
@@ -2255,7 +2354,10 @@ Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ')
 
 ${this.briefBlock(project.id)}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
 Judge only what this task was asked to deliver, but fail it when its part differs from what the owner
-specified above (a renamed route, field, file or status, another number). Read those files and check them against the
+specified above (a renamed route, field, file or status, another number), or when something only
+pretends to work: a form that says "sent" or "we will confirm" without sending or saving anything
+(also when a key the owner has not supplied yet is missing: follow what the server answers and what the page then says),
+a button that does nothing, a note to the owner on a page visitors see. Read those files and check them against the
 acceptance criteria. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
 task's failure, so do not fail it for one. If the task itself is incomplete or wrong, fail
@@ -2307,6 +2409,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // would claim an independent review that did not happen, so say so.
       const broken = result.ok ? null : failureScope(result.error ?? '')
       if (broken && reviewer.charter) this.unusable.set(broken === 'provider' ? reviewer.engine : `${reviewer.engine}::${reviewer.model}`, Date.now())
+      if (reviewer.charter && allowanceSpent(result.error ?? '')) this.spent.set(`${reviewer.engine}::${reviewer.model}`, Date.now())
       const reason = !result.ok ? 'the reviewer session failed' : `${reviewer.name} returned no JSON verdict`
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note.slice(0, 900) })
@@ -2424,6 +2527,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     this.repeats.delete(taskId)
     this.recovered.delete(taskId)
     this.deps.store.updateTask(taskId, { status: 'ready', attempts: 0, review: 'Retry requested by owner' })
+    this.resting.delete(taskId)
     this.deps.store.updateAgent(task.agentId ?? '', { status: 'idle' })
     // A retry after the job closed needs a fresh job to drive the queue, or the
     // ready task never runs (run #28). Run the existing queue directly: re-planning
@@ -2629,6 +2733,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     for (const task of left) {
       this.repeats.delete(task.id)
       this.recovered.delete(task.id)
+      this.resting.delete(task.id)
       if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
     }
     const last = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)[0]
@@ -2636,6 +2741,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       id: newId('job'), projectId, instruction: last?.instruction ?? 'Resume unfinished work', status: 'running',
       planSource: last?.planSource ?? 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null
     }
+    this.restNotice.delete(projectId)
     this.deps.store.insertJob(job)
     this.stopping.delete(projectId)
     this.log(projectId, null, null, 'plan', `Resumed: ${left.length} unfinished task(s), finished work kept`)
@@ -2706,7 +2812,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       status: this.stopping.has(project.id) ? 'stopped' : failed.length ? 'failed' : 'done',
       error: failed.length ? `${failed.length} task(s) need attention` : null
     })
-    const preview = this.deps.previewUrl?.(project.id) ?? null
+    const preview = await this.rendered(project)
     // R21: the run reports here, in the chat, not on a separate screen.
     this.deps.store.addMessage({
       projectId: project.id,
@@ -2719,7 +2825,8 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         failed,
         done: tasks.filter((t) => t.status === 'done'),
         skipped: plan.skipped,
-        where: preview ? `open ${preview}` : 'the result is in the project folder',
+        where: this.whereToSee(project, preview),
+        needs: this.needsFromOwner(project.id, job.createdAt),
         forecast: plan.forecast ? this.forecastVsActual(plan.forecast, tasks) : null,
         repair: repair?.summary ?? null,
         checks: await this.backgroundChecks(project)

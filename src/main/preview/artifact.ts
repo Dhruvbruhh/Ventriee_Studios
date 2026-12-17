@@ -74,10 +74,12 @@ function classify(root: string): BaseProfile {
   if (has('express') || has('fastify') || has('koa') || has('hono') || has('@nestjs/core')) {
     return { kind: 'node', label: 'Node service', devCommand, entry: null, runCommand: devCommand, notes: 'Service preview shows live logs. Open the URL from the log line in the browser for the UI.' }
   }
-  if (devCommand && (pkg?.dependencies || pkg?.devDependencies)) {
+  if (devCommand) {
     return { kind: 'node', label: pkg?.name ?? 'Node project', devCommand, entry: null, runCommand: devCommand, notes: 'Runs the package script and streams its output here.' }
   }
-  if (existsSync(join(root, 'index.html'))) return { kind: 'static', label: 'Static site', devCommand: null, entry: 'index.html', runCommand: null, notes: 'Served from the project folder; refresh picks up file changes.' }
+  // Built output first: in a project with a build step the source pages may be unfinished templates.
+  const site = ['', 'dist', 'build', 'out', '_site', 'public', 'site', 'www', 'src'].map((dir) => (dir ? `${dir}/index.html` : 'index.html')).find((page) => existsSync(join(root, page)))
+  if (site) return { kind: 'static', label: 'Static site', devCommand: null, entry: site, runCommand: null, notes: 'Served from the project folder; refresh picks up file changes.' }
 
   const py = entries.find((e) => e.endsWith('.py')) ?? pickByExt(root, ['.py'])
   if (py) {

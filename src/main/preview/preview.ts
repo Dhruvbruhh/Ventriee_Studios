@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { extname, join, normalize, relative, resolve } from 'node:path'
+import { dirname, extname, join, normalize, relative, resolve } from 'node:path'
 import { profileProject, type ArtifactProfile } from './artifact'
 import { isInside } from '../core/paths'
 import type { PreviewState, Project } from '../../shared/types'
@@ -18,6 +18,19 @@ interface Running {
   command: string
   url: string | null
   server: Server | null
+}
+
+/**
+ * Headers of a local page with the "never show me inside another page" rules removed. A well
+ * secured site sends them, and the preview panel would stay blank. Everything else is kept.
+ */
+export function framable(headers: Record<string, string[]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [name, values] of Object.entries(headers)) {
+    if (/^x-frame-options$/i.test(name)) continue
+    out[name] = /^content-security-policy$/i.test(name) ? values.map((v) => v.split(';').filter((rule) => !/^\s*frame-ancestors\b/i.test(rule)).join(';')) : values
+  }
+  return out
 }
 
 export class PreviewService {
@@ -56,6 +69,8 @@ export class PreviewService {
   rescan(project: Project) {
     this.profiles.delete(project.id)
     const profile = this.profile(project.id, project.path)
+    // The project grew a server: plain files would show the pages, but every form on them would fail.
+    if (this.running.get(project.id)?.server && profile.kind !== 'static') this.stop(project.id)
     const prev = this.state.get(project.id)
     const next: PreviewState = {
       ...fromProfile(project.id, profile),
@@ -153,6 +168,15 @@ export class PreviewService {
     this.onChange()
   }
 
+  /**
+   * Serve a finished static site without a click, so it can be checked and linked. Only files are
+   * served: anything that has to run the project's code still waits for the owner's first Start.
+   */
+  async openStatic(project: Project): Promise<void> {
+    this.rescan(project)
+    if (this.profile(project.id, project.path).kind === 'static') await this.start(project)
+  }
+
   /** Start the artifact: dev server for web/node, one-shot run for scripts, viewer for files. */
   async start(project: Project): Promise<PreviewState> {
     const profile = this.profile(project.id, project.path)
@@ -179,8 +203,12 @@ export class PreviewService {
           res.end('Bad request')
           return
         }
-        const target = resolve(project.path, `.${normalize(relativePath === '/' ? '/index.html' : relativePath)}`)
-        if (!isInside(project.path, target) || !existsSync(target) || !statSync(target).isFile()) {
+        // Read on every request: the site moves from src/ to dist/ when its first build runs.
+        const site = resolve(project.path, dirname(this.profile(project.id, project.path).entry ?? 'index.html'))
+        const asked = resolve(site, `.${normalize(relativePath)}`)
+        // Hosts serve /rooms from rooms.html or rooms/index.html, so the preview does too.
+        const target = /(^|[\\/])\.(?!well-known)/.test(relativePath) ? null : [asked, join(asked, 'index.html'), `${asked}.html`].find((file) => isInside(site, file) && existsSync(file) && statSync(file).isFile())
+        if (!target) {
           res.writeHead(404, { 'content-type': 'text/plain' })
           res.end('Not found')
           return
@@ -240,14 +268,19 @@ export class PreviewService {
     this.state.set(project.id, next)
     this.onChange()
 
+    // Many small servers never print their address, so a plain Node one gets a port to be found on.
+    const port = profile.kind === 'node' ? await freePort() : null
+    if (this.running.has(project.id)) return this.get(project.id, project.path)
     const child = shellRun(profile.runCommand, project.path, {
       ...process.env,
+      ...(port ? { PORT: String(port) } : {}),
       BROWSER: 'none',
       CI: '0',
       FORCE_COLOR: '0'
     })
     const entry: Running = { child, command: profile.runCommand, url: null, server: null }
     this.running.set(project.id, entry)
+    if (port) void this.findServer(project.id, entry, `http://127.0.0.1:${port}`)
 
     const push = (chunk: Buffer) => {
       const current = this.state.get(project.id)
@@ -456,6 +489,20 @@ export class PreviewService {
       return { ok: true, data: buffer.toString('base64'), mime }
     } catch (error) {
       return { ok: false, error: (error as Error).message }
+    }
+  }
+
+  /** Ready as soon as the server answers on the port it was given, unless its log named an address first. */
+  private async findServer(projectId: string, entry: Running, url: string) {
+    for (let tries = 0; tries < 60; tries++) {
+      await new Promise((done) => setTimeout(done, 500).unref?.())
+      if (this.running.get(projectId) !== entry || entry.url) return
+      const answered = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then(() => true, () => false)
+      const current = this.state.get(projectId)
+      if (!answered || !current || entry.url || this.running.get(projectId) !== entry) continue
+      entry.url = url
+      this.publish(projectId, { ...current, url, status: 'ready' })
+      return
     }
   }
 
