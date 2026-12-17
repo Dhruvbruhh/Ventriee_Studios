@@ -14,6 +14,8 @@ export interface PlannedTask {
   difficulty?: Difficulty
   /** Specialist skill ids for this task; unknown ids are dropped at run time. */
   skills?: string[]
+  /** Someone who did not do it must check it before anything builds on it. */
+  verify?: boolean
 }
 
 export interface Plan {
@@ -512,7 +514,10 @@ export function dropTasks(plan: Plan, out: PlannedTask[]) {
 }
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
-export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = []): Plan | null {
+/**
+ * `tailorable` are catalogue roles nobody fills yet: the plan may describe its own version of them.
+ */
+export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = [], tailorable: string[] = []): Plan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
   const candidate = fenced?.[1] ?? raw
   const start = candidate.indexOf('{')
@@ -531,6 +536,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
         phase?: string
         difficulty?: string
         skills?: unknown
+        verify?: unknown
         dependsOn?: string[] | string
         dependsOnKeys?: string[] | string
       }>
@@ -538,7 +544,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
     if (!Array.isArray(parsed.tasks) || parsed.tasks.length === 0) return null
     // R13: the team is decided from the brief. New specialists are validated first
     // so a task can be scheduled on one that does not exist yet.
-    const team = checkTeam(parsed.team, validRoles, skillIds)
+    const team = checkTeam(parsed.team, validRoles.filter((r) => !tailorable.includes(r)), skillIds)
     const roles = [...validRoles, ...team.map((t) => t.role)]
     const tasks: PlannedTask[] = []
     /** Model-provided key/title -> our generated key, so dependencies survive renaming. */
@@ -564,6 +570,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
         phase: (String(t.phase ?? 'build').toLowerCase() as Phase) ?? 'build',
         dependsOnKeys: dependsRaw.map((d) => String(d)),
         ...(['low', 'medium', 'high'].includes(String(t.difficulty).toLowerCase()) ? { difficulty: String(t.difficulty).toLowerCase() as Difficulty } : {}),
+        ...((typeof t.verify === 'boolean' ? t.verify : String(t.difficulty).toLowerCase() === 'high') ? { verify: true } : {}),
         ...(Array.isArray(t.skills) ? { skills: t.skills.filter((s): s is string => typeof s === 'string').slice(0, 3) } : {})
       })
     })
@@ -660,26 +667,31 @@ export interface PlanningPromptInput {
 
 /** The planner prompt. Pure, so the promptfoo evals (evals/planner) test the exact text the studio sends. */
 export function planningPromptText(input: PlanningPromptInput): string {
-  return `You are planning work for a real software project. Respond with JSON only, no prose.
+  return `You are the Conductor of a real software project: you design the agents and their work. There is no fixed team. Respond with JSON only, no prose.
 
 Project: ${input.name}
 Workspace: ${input.path}
 Brief from the owner: ${input.instruction}
 
-Available roles (use these exact role keys): ${input.roles}
+Known roles (role key and title): ${input.roles}
 
 Rules:
-- Schedule the smallest team that can actually deliver this brief. Skip roles that add nothing.
+- Think in this order and write it down in "analysis": how complex is the brief, which separate capabilities does it need, how many agents is that. Never add an agent to have more of them.
+- When one general agent can do the whole brief, plan one task with role "assistant" and leave "team" out.
+- Otherwise design one agent in "team" for each capability you listed, and give every task to the agent made for it. A plan with two or more tasks never uses "assistant". Each agent gets a role key that names its job (for example "orders-api"), a title, a one-line objective, and instructions written for this project: what it always does, what it never does, the facts it needs. At most 8. When a known role is the capability you need, use its key, and still describe it in "team" for this project.
+- tier: how strong a model the agent needs. writesCode: false for agents that only research or check; they cannot change files, so their answer is their deliverable. tries: 1 or 2 when repeating is pointless, otherwise leave it out.
+- dependsOn lists only tasks whose files or answer this task cannot start without. Everything else runs at the same time: when the brief already fixes an interface, both sides of it start together. Two tasks that run at the same time never change the same file.
+- Agents also see the owner's brief, but each description still names the exact files, routes, fields and names from the brief that are its part. Never rename, drop or reinvent anything the owner specified.
+- verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.
-- Frontend and backend may run in parallel only after the architecture/contract task completes.
-- Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is 1 to 3 tasks: the change, then one review, and no qa, fixer or deployment task. Larger work ends with review, then QA. Add deployment only when the brief implies shipping.
-${input.website ? '- Client website profile: use this order: researcher, then architect (stack recommendation, folder structure, contract), then designer, then database (when there is persistent data), then backend and frontend, then integration, then security, then reviewer, qa and fixer, then seo, then deployment.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
+- When the brief leaves an interface open, one task defines it first and the agents on both sides wait for it.
+- Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is one task for one agent. Larger work ends with one task that runs the finished result end to end and fixes what fails. Plan deployment only when the brief asks for it.
+${input.website ? '- This is a client website. Make sure the plan covers, as far as the brief needs it: facts about the client, structure and content, design direction, the pages, stored data, forms and sign-in security, and search visibility. You decide which agents do that.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
 - 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
 - Do not include a task for the owner. Do not plan tasks that only commit, push or run tests the brief did not ask for.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
-- When the role exists and the brief builds something new: give interface work to "frontend"; add one "security" task after the build when there is sign-in, user data, forms, payments or a public API; add one "seo" task near the end when there are public pages. Skip them for small edits.
-- Build the team for this brief. When a substantial part of it has no matching specialist in the role list (say backend and data for an app, or payments for a store), add one to "team", with instructions written for this project, and schedule that work on its role key. "assistant" is the general helper for small or mixed work, not a match for a specialist job. At most 4, and only when the work is real: every new role costs a model run. A role that already exists is not added twice.
+- When the brief builds something new with sign-in, user data, forms, payments or a public API, plan one security task after the build. Skip it for small edits.
 ${input.hosting ? `\n${input.hosting}\n` : ''}
 Specialists matching this brief (id: what it does):
 ${input.specialists || '(none installed)'}
@@ -688,6 +700,6 @@ Relevant stored memory:
 ${input.memoryBlock}
 ${input.researchBlock ? `\n${input.researchBlock}\n` : ''}
 JSON shape:
-{"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","skills":[],"dependsOn":[]}]}
-Leave "team" out when the existing roles cover the brief.`
+{"analysis":{"complexity":"small, medium or large","capabilities":["..."]},"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","objective":"card payments that cannot be taken twice","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","verify":false,"skills":[],"dependsOn":[]}]}
+Every role in "tasks" is described in "team", except "assistant" in a plan of one task.`
 }

@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useState } from 'react'
 import { guard, useStore } from '../store'
 import { Modal } from '../shell'
@@ -58,7 +59,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="metrics">
-        <div className="metric"><div className="metric-value">{snapshot.agents.length}</div><div className="metric-label">{working ? `Workers, ${working} active` : 'Workers'}</div></div>
+        <div className="metric"><div className="metric-value">{snapshot.agents.filter(onStaff).length}</div><div className="metric-label">{working ? `Workers, ${working} active` : 'Workers'}</div></div>
         <div className="metric">
           <div className="metric-value">{done}<small>/{snapshot.tasks.length}</small></div>
           <div className="metric-label">Tasks done</div>

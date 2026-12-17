@@ -465,6 +465,22 @@ export interface Project {
   updatedAt: number
 }
 
+/** Why the Conductor made this agent and what it may spend. Agents the owner added have none. */
+export interface AgentCharter {
+  origin: 'plan' | 'request' | 'recovery' | 'review' | 'parallel'
+  objective: string
+  /** The task whose agent asked for this one. */
+  requestedBy?: string
+  /** May change files. False runs it read-only. */
+  writes: boolean
+  /** Tries per task before the Conductor steps in. */
+  maxTries: number
+  maxMinutes: number
+}
+
+/** Agents who still work here. The Conductor lets its own go when their work is done; their history stays. */
+export const onStaff = (agent: Agent) => !agent.retiredAt
+
 export interface Agent {
   id: string
   projectId: string
@@ -492,12 +508,16 @@ export interface Agent {
   status: AgentStatus
   currentTaskId: string | null
   lastError: string | null
+  charter?: AgentCharter | null
+  /** When the Conductor let this agent go; null while it is on the team. */
+  retiredAt?: number | null
   createdAt: number
 }
 
 export interface Task {
   id: string
   projectId: string
+  /** The task whose agent asked for this one, or that this one unblocks. */
   parentId: string | null
   title: string
   description: string
@@ -523,6 +543,8 @@ export interface Task {
   reviewConfidence?: number | null
   /** Specialist skill ids the planner picked for this task, added to the worker's own. */
   skills?: string[]
+  /** Someone who did not do this task must check it before it counts as done. */
+  verify?: boolean
   createdAt: number
   updatedAt: number
 }

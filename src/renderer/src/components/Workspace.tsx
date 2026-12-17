@@ -1,3 +1,4 @@
+import { onStaff } from '../../../shared/types'
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconCheck, IconEdit, IconFlow, IconPlus, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
@@ -134,7 +135,7 @@ export function Workspace() {
   }
 
   const linkedClient = project.clientId ? (snapshot.clients ?? []).find((c) => c.id === project.clientId) : null
-  const teamAgents = snapshot.agents.filter((a) => a.projectId === project.id)
+  const teamAgents = snapshot.agents.filter((a) => a.projectId === project.id && onStaff(a))
   const sessions = snapshot.sessionIndex.filter((s) => s.projectId === project.id)
   const currentSessionId = snapshot.conversation?.id
   const agentDot = (status: string) => (status === 'working' ? 'work' : status === 'waiting' ? 'wait' : 'idle')

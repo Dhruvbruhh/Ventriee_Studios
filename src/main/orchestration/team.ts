@@ -11,15 +11,19 @@ export interface TeamMember {
   role: string
   name: string
   title: string
+  /** What this agent is here to achieve, in one line. */
+  objective?: string
   instructions: string
   skills: string[]
   /** Model tier the planner asked for. The router still picks the concrete model. */
   tier: Difficulty
   writesCode: boolean
+  /** Tries per task before the Conductor steps in; absent means the normal three. */
+  tries?: number
 }
 
 /** More than a handful of new specialists in one plan means the plan is padded. */
-export const MAX_NEW_ROLES = 4
+export const MAX_NEW_ROLES = 8
 
 const SLUG = /^[a-z][a-z0-9-]{1,39}$/
 
@@ -61,10 +65,12 @@ export function checkTeam(raw: unknown, knownRoles: string[], skillIds: string[]
       role,
       name,
       title,
+      ...(text(r.objective, 300) ? { objective: text(r.objective, 300) } : {}),
       instructions,
       skills: [...new Set([...MANDATORY_SKILLS, ...picked])],
       tier: tier === 'low' || tier === 'high' ? tier : 'medium',
-      writesCode: r.writesCode !== false
+      writesCode: r.writesCode !== false,
+      ...([1, 2].includes(Number(r.tries)) ? { tries: Number(r.tries) } : {})
     })
     if (out.length >= MAX_NEW_ROLES) break
   }
