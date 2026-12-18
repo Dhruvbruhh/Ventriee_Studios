@@ -209,7 +209,8 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       const args = ['exec', '--json', '--skip-git-repo-check']
       // `codex exec` is read-only unless told otherwise. Writing stops at the task folder: the
       // temp folders this mode normally adds are left out.
-      if (input.writes) args.push('--sandbox', 'workspace-write', '--config', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', '--config', 'sandbox_workspace_write.exclude_slash_tmp=true')
+      // Read-only is named outright, so a sandbox_mode in the owner's Codex config cannot widen a review or a plan.
+      args.push(...(input.writes ? ['--sandbox', 'workspace-write', '--config', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', '--config', 'sandbox_workspace_write.exclude_slash_tmp=true'] : ['--sandbox', 'read-only']))
       // Codex takes its thinking budget as a config override, not a flag.
       // 'none' is OpenAI's own "do not think" value; the flag is the same, so no special case.
       const effort = input.reasoning && input.reasoning !== 'auto' ? input.reasoning : ''

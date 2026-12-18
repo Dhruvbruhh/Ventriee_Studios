@@ -111,7 +111,7 @@ describe('a review task that finds problems', { timeout: 90_000 }, () => {
       }
       if (call.prompt.includes('task 3')) { order.push('qa'); return writes('qa.txt', 'checked\n')(call) }
       if (call.prompt.includes('Fix what')) { order.push('fix'); return writes('app.txt', 'fixed\n')(call) }
-      if (call.prompt.includes('task 2')) { order.push('review'); return { text: 'Reviewed app.txt; the code looks fine and has no open issues.' } }
+      if (call.prompt.includes('task 2')) { order.push('review'); writeFileSync(join(call.cwd, 'review.txt'), 'app.txt: fine\n'); return { text: 'Reviewed app.txt; the code looks fine and has no open issues.' } }
       order.push('code'); return writes('app.txt', 'secret\n')(call)
     }
     const { tasks, reviews } = await play(root, [], 3, 'manual', ['backend', 'reviewer', 'qa'])
@@ -124,6 +124,9 @@ describe('a review task that finds problems', { timeout: 90_000 }, () => {
     expect(tasks.every((t) => t.status === 'done')).toBe(true)
     expect(reviews.find((r) => r.prompt.includes('Task: task 2'))!.prompt).toContain('"fixes"')
     expect(readFileSync(join(root, 'app.txt'), 'utf8')).toBe('fixed\n')
+    // The report the review worker left in the project is committed, so it never blocks a merge.
+    expect(git(root, 'status', '--porcelain', '--', 'review.txt').trim()).toBe('')
+    expect(git(root, 'log', '--format=%s', '--', 'review.txt').trim()).toBe('Ventriee task: task 2')
   })
 })
 

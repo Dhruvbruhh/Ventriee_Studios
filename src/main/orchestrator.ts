@@ -1573,13 +1573,12 @@ export class Orchestrator {
     const outgoing = parseMessageBlocks(text).map((m) => ({ ...m, from: agent.name }))
     this.relayMail(project, outgoing, task.id)
     for (const mail of outgoing) { try { this.mailbox(project).deliver(mail) } catch { /* the Mail tab still has it */ } }
-    if (written.length) {
-      evidence.summary = `${evidence.summary} (studio wrote ${written.slice(0, 5).join(', ')})`
-      // A report written into the project folder would otherwise read as the owner's
-      // uncommitted work, and every isolated code task after it would refuse to merge.
-      if (!workspace && !this.writesCode(agent.role, project.id) && this.deps.worktrees && await this.deps.worktrees.commitFiles(project.path, written, task.title)) {
-        this.log(project.id, agent.id, task.id, 'task', `Committed ${written.length} file(s) "${task.title}" wrote, so later merges are not blocked`)
-      }
+    if (written.length) evidence.summary = `${evidence.summary} (studio wrote ${written.slice(0, 5).join(', ')})`
+    // A report left in the project folder, whether the studio or a CLI worker wrote it, would read as
+    // the owner's uncommitted work, and every isolated code task after it would refuse to merge.
+    const report = [...new Set([...written, ...evidence.changed].map((f) => f.replace(/\\/g, '/')))].filter((f) => !/^(node_modules|\.ventriee)\//.test(f))
+    if (report.length && !workspace && !this.writesCode(agent.role, project.id) && this.deps.worktrees && await this.deps.worktrees.commitFiles(project.path, report, task.title)) {
+      this.log(project.id, agent.id, task.id, 'task', `Committed ${report.length} file(s) "${task.title}" wrote, so later merges are not blocked`)
     }
 
     this.deps.store.updateTask(task.id, {
@@ -2136,9 +2135,10 @@ ${proof.testNote ? `${proof.testNote}\n` : ''}${!evidence.changed.length && proo
 ${analysis ? `This task delivers a review or analysis, not code, and its job is to find problems: problems it finds
 are its result, not its failure. Read the code it reviewed. Pass it when it covers what was asked; fail it only when
 it is missing, off-topic, or claims problems that are not there. Every real problem in the code, whether the report
-names it or misses it, goes in "fixes" as one concrete change (file and what to change), most important first. A
+names it or misses it, goes in "fixes" as one concrete change (file and what to change), most important first: a coder
+fixes exactly that list, so a problem you leave out stays in the code. An empty list says the code needs no change. A
 criterion that the report must find no issues is wrong when there are issues: judge the work, not that wording.
-Answer with a JSON object only: {"verdict":"pass"|"fail","reasoning":"...","blockers":["..."],"fixes":["..."],"confidence":0.0-1.0}` : `Judge only what this task was asked to deliver. Check the change against the
+Answer with a JSON object only: {"verdict":"pass"|"fail","fixes":["..."],"reasoning":"...","blockers":["..."],"confidence":0.0-1.0}` : `Judge only what this task was asked to deliver. Check the change against the
 acceptance criteria, reading the files too if you have tools. Fail it if it removes something that worked and the task did
 not ask to remove, or leaves a secret or an insecure default in the code. Other workers own other parts of this project: a failure elsewhere (a
 broken build caused by files this task did not touch, an unfinished feature) is not this
