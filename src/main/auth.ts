@@ -36,7 +36,10 @@ export class StudioAuth {
     })
     if (!response.ok) {
       if (response.status === 429) throw new Error('Too many requests. Wait a moment and try again.')
-      throw Object.assign(new Error('Authentication failed. Check your details, email confirmation, and connection.'), { status: response.status })
+      // Supabase's error_code (e.g. refresh_token_not_found, session_expired) says why; it holds no secret.
+      let code = ''
+      try { code = String(((await response.json()) as { error_code?: unknown }).error_code ?? '') } catch { /* no body */ }
+      throw Object.assign(new Error('Authentication failed. Check your details, email confirmation, and connection.'), { status: response.status, code })
     }
     return response.status === 204 ? {} : await response.json() as AuthReply
   }
@@ -122,7 +125,9 @@ export class StudioAuth {
       this.sessions.delete(id)
       // Supabase refused the saved session (revoked, rotated, expired refresh): forget it and show plain sign-in.
       // Anything else (offline, 5xx, 429) keeps the tokens for a retry.
-      if ([400, 401, 403].includes((error as { status?: number }).status ?? 0) && epoch === this.epoch) {
+      const { status, code } = error as { status?: number; code?: string }
+      if ([400, 401, 403].includes(status ?? 0) && epoch === this.epoch) {
+        console.warn(`Saved sign-in dropped: Supabase answered HTTP ${status}${code ? ` (${code})` : ''}`)
         this.tokens = null; this.storage.clear(); return null
       }
       throw error

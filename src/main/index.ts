@@ -172,7 +172,7 @@ const rendererUrl = isDev && process.env.ELECTRON_RENDERER_URL ? process.env.ELE
 const rendererOrigin = originOf(rendererUrl)!
 const auth = new StudioAuth(supabaseUrl, supabaseKey, {
   get: () => creds.getKey('cred:supabase:session'),
-  set: (value) => { try { creds.setKey('cred:supabase:session', value) } catch { /* Memory-only session without an OS keychain. */ } },
+  set: (value) => { try { creds.setKey('cred:supabase:session', value) } catch (error) { console.warn(`Sign-in kept in memory only: ${(error as Error).message}`) } },
   clear: () => { store.db.kvDelete('cred:supabase:session') }
 })
 // Cloud data layer runs on the signed-in user's token; RLS enforces access.
