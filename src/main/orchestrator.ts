@@ -1668,7 +1668,7 @@ export class Orchestrator {
         this.recordOutcome(task.id, agent.id, 'rework')
         if (workspace) await this.keepAttempt(project, task, workspace)
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
-          content: `Your work is not accepted because the project's tests fail:\n${tests.detail}\n\nFix the code. If a test itself is wrong (a missing import, data the app never had), fix the test without weakening what it checks. Packages are installed with their install scripts off, so use ones that work without a build step. Then deliver again.`, status: 'unread' })
+          content: `Your work is not accepted because the project's tests fail:\n${tests.detail}\n\nFix the code. If a test itself is wrong (a missing import, data the app never had), fix the test without weakening what it checks. Packages are installed with their install scripts off, so use ones that work without a build step. To add one, list it in package.json; you cannot install it yourself. Then deliver again.`, status: 'unread' })
         return
       }
       testNote = tests.state === 'none' ? 'The project has no tests.' : `Project tests: ${tests.detail}${excuse ? `\n(Allowed to fail for now: ${excuse}. Judge whether they fail for the right reason.)` : ''}`
@@ -1835,7 +1835,8 @@ export class Orchestrator {
 2. Actually create or modify files. Do not describe what you would do.
 3. Verify your own work by running the project's typecheck, build or tests when they exist.
 4. Never print, log or commit secrets. Never run destructive commands (rm -rf, format, force push).
-5. When finished, answer with: what you changed (file paths), how you verified it, and anything the next worker needs.`
+5. Do not count on installing packages yourself (your sandbox may have no network). To use a new package, add it to package.json yourself (dependencies, or devDependencies for test tools) with a version range; the studio installs it, with install scripts off, before the tests run. Pick packages that need no build step.
+6. When finished, answer with: what you changed (file paths), how you verified it, and anything the next worker needs.`
       : `1. You cannot run commands or touch disk. The studio writes your files for you.
 2. Deliver every file as a block in this exact form, and nothing else inside the block:
 === FILE: path/relative/to/workspace ===
