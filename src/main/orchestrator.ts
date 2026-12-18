@@ -1575,6 +1575,11 @@ export class Orchestrator {
     for (const mail of outgoing) { try { this.mailbox(project).deliver(mail) } catch { /* the Mail tab still has it */ } }
     if (written.length) {
       evidence.summary = `${evidence.summary} (studio wrote ${written.slice(0, 5).join(', ')})`
+      // A report written into the project folder would otherwise read as the owner's
+      // uncommitted work, and every isolated code task after it would refuse to merge.
+      if (!workspace && !this.writesCode(agent.role, project.id) && this.deps.worktrees && await this.deps.worktrees.commitFiles(project.path, written, task.title)) {
+        this.log(project.id, agent.id, task.id, 'task', `Committed ${written.length} file(s) "${task.title}" wrote, so later merges are not blocked`)
+      }
     }
 
     this.deps.store.updateTask(task.id, {

@@ -126,6 +126,24 @@ export class WorktreeService {
     }
   }
 
+  /**
+   * Commit the files a task wrote straight into the project (a report or a doc), and only
+   * those, so they do not count as the owner's uncommitted work and block every later merge.
+   * Queued with merges, so the two never touch the index at once.
+   */
+  async commitFiles(root: string, files: string[], title: string): Promise<boolean> {
+    const own = files.map((f) => f.replace(/\\/g, '/')).filter((f) => f && !f.startsWith('..') && !/(^|\/)\.env/.test(f))
+    if (!own.length) return false
+    const key = resolve(root).toLowerCase()
+    const next = (this.merging.get(key) ?? Promise.resolve()).then(async () => {
+      await this.git(root, ['add', '--', ...own])
+      await this.git(root, ['commit', '--quiet', '--no-verify', '-m', `Ventriee task: ${title.slice(0, 160)}`, '--', ...own])
+      return true
+    })
+    this.merging.set(key, next.catch(() => undefined))
+    return next.catch(() => false)
+  }
+
   /** Remove the worktree and, unless its work is being kept for the owner, its branch. */
   async remove(root: string, wt: TaskWorktree) {
     if (existsSync(wt.path)) deleteTree(wt.path)
