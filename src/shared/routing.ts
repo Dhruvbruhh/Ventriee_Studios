@@ -70,6 +70,20 @@ export function deriveProfile(option: ModelOption): ModelProfile {
   }
 }
 
+/**
+ * Default model when the owner picked none: the strongest chat model a provider lists.
+ * Providers such as Groq list speech, TTS and guard models too; the first id was often one of those.
+ */
+export function bestDefaultModel(ids: string[]): string | null {
+  const chat = ids.filter((id) => id && !NON_CHAT.test(id))
+  if (!chat.length) return null
+  const score = (id: string) => {
+    const p = deriveProfile({ provider: '', providerLabel: '', model: id, free: null, configured: true })
+    return p.codingScore + p.reasoningScore + (paramsFromName(id) ?? 0) / 100
+  }
+  return chat.reduce((best, id) => (score(id) > score(best) ? id : best))
+}
+
 function contextWindow(name: string): number {
   const k = name.match(/(\d{2,4})\s*k\b/i)
   if (k) return Number(k[1]) * 1000

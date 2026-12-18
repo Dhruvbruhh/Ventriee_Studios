@@ -42,6 +42,7 @@ import type {
   WorkflowRunEvent
 } from './types'
 import type { Resource } from './resources'
+import type { PrepState } from './types'
 import type { HostAccount } from './hosting'
 import type { SecurityReport } from './security'
 import type { ComplianceReport } from './compliance'
@@ -86,6 +87,13 @@ export const IPC = {
   duplicateAgent: 'agent:duplicate',
   startRun: 'run:start',
   clarifyBrief: 'run:clarify',
+  prepGet: 'prep:get',
+  prepAnalyze: 'prep:analyze',
+  prepChoose: 'prep:choose',
+  prepApprove: 'prep:approve',
+  prepDiscover: 'prep:discover',
+  prepInstall: 'prep:install',
+  prepCheckResources: 'prep:check-resources',
   stopRun: 'run:stop',
   resumeRun: 'run:resume',
   approveTask: 'task:approve',
@@ -354,6 +362,14 @@ export interface VentrieeApi {
   startRun(input: StartRunInput): Promise<{ jobId: string }>
   /** Questions the planner wants answered before planning this brief; [] when clear, off or no engine. */
   clarifyBrief(input: { projectId: string; brief: string }): Promise<Clarification[]>
+  /** Project preparation: spec, stack recommendation, approval, skills.sh discovery, resources. */
+  prepGet(projectId: string): Promise<PrepState | null>
+  prepAnalyze(input: { projectId: string; idea: string; answers?: Record<string, string> }): Promise<PrepState>
+  prepChoose(input: { projectId: string; layer: string; optionId: string }): Promise<PrepState>
+  prepApprove(projectId: string): Promise<PrepState>
+  prepDiscover(projectId: string): Promise<PrepState>
+  prepInstall(input: { projectId: string; refs: string[] }): Promise<PrepState>
+  prepCheckResources(projectId: string): Promise<PrepState>
   /** Run the whole pre-build chain from the owner's last message, no click per step. */
   autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView>
   stopRun(projectId: string): Promise<void>

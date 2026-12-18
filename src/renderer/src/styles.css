@@ -2808,3 +2808,18 @@ body.dragging-size { user-select: none; cursor: inherit; }
 .chat-actions .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .chat-actions .btn.primary { margin-left: 6px; }
 .chat-actions .icon-btn { color: var(--muted); } .chat-actions .icon-btn:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }
+
+/* Project preparation card (PrepareCard.tsx) */
+.prep { display: flex; flex-direction: column; gap: 8px; }
+.prep-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.prep .chip { font-size: 11px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+.prep .chip.faint { color: var(--muted); }
+.prep-questions { display: grid; gap: 6px; }
+.prep-q { display: grid; gap: 3px; }
+.prep-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.prep-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }
+.prep-table td { padding: 6px; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+.prep-table select { width: 100%; min-width: 180px; }
+.prep-skills { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.prep-skill { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 12px; }
+.prep-resources { margin: 0; padding-left: 16px; }

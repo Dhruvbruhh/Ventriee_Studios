@@ -15,7 +15,8 @@ import AIToolApproval from './kokonutui/ai-tool-approval'
 import type { ToolCall } from './kokonutui/ai-tool-approval'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, EngineKind, PromptDoc, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, EngineKind, PrepState, PromptDoc, Task } from '../../../shared/types'
+import { PrepareCard } from './PrepareCard'
 
 /**
  * Simple mode: a chat-first surface for non-technical owners. It drives the
@@ -55,6 +56,10 @@ export function SimpleMode() {
   const clarify = useClarify(project?.id)
   const auto = useAutopilot(project?.id)
   const [stack, setStack] = useState<StackPick>(STACK_PRESETS[0].pick)
+  const [prep, setPrep] = useState<PrepState | null>(null)
+  const idea = snapshot.chat.filter((m) => m.role === 'owner').map((m) => m.content).join('\n')
+  // With a prepared project the stack must be approved first; without one (analysis failed) the preset picker stays.
+  const needsApproval = Boolean(prep && !prep.approvedAt)
 
   // R11: show the cost of the team that will do this work, before the owner
   // presses build. The orchestrator re-forecasts at dispatch, so this is a preview.
@@ -62,9 +67,12 @@ export function SimpleMode() {
   const forecast = useCostForecast(plan ? project?.id : undefined, roles)
 
   const build = () => {
-    if (!project || !plan || busy || clarify.checking || forecast?.refusal) return
-    // The stack pick rides with the clarifications so the planner sees it as part of the brief.
-    const clarifications: Clarification[] = [{ question: 'Which technology stack should this use?', answer: stackToAnswer(stack) }]
+    if (!project || !plan || busy || clarify.checking || forecast?.refusal || needsApproval) return
+    // The stack rides with the clarifications so the planner sees it as part of the brief.
+    const clarifications: Clarification[] = [{
+      question: 'Which technology stack should this use?',
+      answer: prep?.approvedAt ? `Approved architecture (docs/ventriee/architecture.md): ${prep.recommendation.summary}` : stackToAnswer(stack)
+    }]
     void clarify.ask(plan.body, async (fromClarify) => {
       setBusy(true)
       const result = await guard(
@@ -127,10 +135,11 @@ export function SimpleMode() {
             <section className="simple-plan">
               <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
               <div className="simple-plan-body"><RichText text={plan.body} /></div>
-              <StackPicker pick={stack} onChange={setStack} />
+              <PrepareCard projectId={project.id} idea={idea || plan.body} onState={setPrep} />
+              {prep ? null : <StackPicker pick={stack} onChange={setStack} />}
               <ForecastLine forecast={forecast} />
               {clarify.pending ? null : <div className="simple-plan-actions">
-                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal)}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
+                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
                 <span className="faint text-sm">Not quite right? Keep chatting below and press “Update the plan”.</span>
               </div>}
             </section>
