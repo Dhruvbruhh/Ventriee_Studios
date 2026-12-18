@@ -1,6 +1,6 @@
-import { lstatSync, promises as fs } from 'node:fs'
+import { existsSync, lstatSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, posix, relative } from 'node:path'
 import type { HostAccount, HostId } from '../../shared/hosting'
 import { findExecutable, spawnTool } from '../editor/lsp'
 
@@ -49,6 +49,8 @@ const ENV_EXCEPTIONS = ['env.example', 'env.sample', 'env.template']
 export function isPrivateFile(rel: string): boolean {
   const parts = rel.split(/[\\/]/)
   if (parts.some((p) => PRIVATE_DIRS.includes(p))) return true
+  // Team notes (research, architecture, SEO blueprint, security review) live in docs/*.md, not on the site.
+  if (parts[0] === 'docs' && /\.md$/i.test(parts.at(-1) ?? '')) return true
   const base = parts.at(-1) ?? ''
   const lower = base.toLowerCase()
   if (lower.startsWith('.env') && !ENV_EXCEPTIONS.some((e) => lower === `.${e}`)) return true
@@ -72,7 +74,35 @@ export async function stageProject(root: string): Promise<string> {
       return !isPrivateFile(relative(root, src))
     }
   })
+  await portableSite(stage)
   return stage
+}
+
+/**
+ * Point a clean page link (`/rooms`) at the file behind it (`/rooms.html` or `/rooms/`), so the
+ * site also works on a plain static server. Cloudflare and Netlify still serve both forms.
+ * `has(path)` answers whether a site-relative file exists; `page` is this file's site path.
+ */
+export function portableLinks(html: string, page: string, has: (path: string) => boolean): string {
+  return html.replace(/(\shref=)(["'])([^"'#?:]*)([^"']*)\2/gi, (all, attr: string, q: string, path: string, rest: string) => {
+    if (!path || rest.startsWith(':') || path.endsWith('/') || path.startsWith('//') || /\.[a-z0-9]+$/i.test(path)) return all
+    const target = posix.join(path.startsWith('/') ? '' : posix.dirname(page), path).replace(/^\/+/, '')
+    const fixed = has(`${target}.html`) ? `${path}.html` : has(`${target}/index.html`) ? `${path}/` : path
+    return `${attr}${q}${fixed}${rest}${q}`
+  })
+}
+
+// shortcut: root links (/rooms) resolve against the project root, so a site built into dist/ keeps its links; rewrite per output folder if that comes up.
+async function portableSite(root: string): Promise<void> {
+  const has = (rel: string) => existsSync(join(root, rel))
+  for (const rel of await fs.readdir(root, { recursive: true })) {
+    if (!/\.html?$/i.test(rel)) continue
+    const file = join(root, rel)
+    const html = await fs.readFile(file, 'utf8').catch(() => null)
+    if (html === null) continue
+    const next = portableLinks(html, rel.split(/[\\/]/).join('/'), has)
+    if (next !== html) await fs.writeFile(file, next)
+  }
 }
 
 /** The first https://<host>.vercel.app URL in `out`, or null. */

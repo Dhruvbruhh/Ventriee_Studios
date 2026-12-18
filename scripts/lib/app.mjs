@@ -6,6 +6,15 @@ import { join } from 'node:path'
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** Rejects when `p` has not settled in `ms`, so one unanswered CDP call cannot hang a check. */
+export const timed = (p, ms, what) => {
+  let timer
+  return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} gave no answer in ${ms / 1000} s`)), ms) })]).finally(() => clearTimeout(timer))
+}
+
+/** A run is over once every job is done, failed or stopped (a paused job is resting, not over). */
+export const ended = (snap) => snap.jobs?.length ? snap.jobs.every((j) => ['done', 'failed', 'stopped'].includes(j.status)) : snap.tasks.length > 0 && !snap.running
+
 /**
  * A hardcoded port collides with a stale Electron that still holds the socket, and
  * with a second copy of the same check. Ask the OS for a free one instead.
