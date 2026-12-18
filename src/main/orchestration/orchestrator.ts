@@ -88,6 +88,8 @@ export interface OrchestratorDeps {
   mcpConfig?: (filter?: string[]) => string
   /** The project's running preview URL, if any, so browser-capable workers can test it. */
   previewUrl?: (projectId: string) => string | null
+  /** Approved architecture, docs and installed skills for the planner; '' when none approved. */
+  prepBlock?: (projectId: string) => string
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
   openStatic?: (project: Project) => Promise<void>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
@@ -546,7 +548,7 @@ export class Orchestrator {
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
     const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
-    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock, hosting: this.hostingLine(), website })
+    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock: [researchBlock, this.deps.prepBlock?.(project.id) ?? ''].filter(Boolean).join('\n\n'), hosting: this.hostingLine(), website })
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { which } from '../core/exec'
 import { runCli } from './cli'
+import { bestDefaultModel } from '../../shared/routing'
 import type { Credentials } from '../core/credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../../shared/types'
 
@@ -176,7 +177,8 @@ export function providerModel(engine: EngineKind, endpoint: string, key: string 
     found = fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(12_000) }).then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json() as { data?: Array<{ id?: string }>; models?: Array<{ name?: string }> }
-      const first = body.data?.[0]?.id ?? body.models?.[0]?.name?.replace(/^models\//, '')
+      const ids = [...(body.data ?? []).map((m) => m.id ?? ''), ...(body.models ?? []).map((m) => (m.name ?? '').replace(/^models\//, ''))]
+      const first = bestDefaultModel(ids)
       if (!first) throw new Error('it lists no models')
       return first
     }).catch((error) => { listedFirst.delete(cacheKey); throw new Error(`No model chosen, and ${base}/models gave none (${(error as Error).message}). Pick a model in Settings.`) })

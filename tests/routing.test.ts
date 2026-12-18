@@ -163,3 +163,12 @@ describe('model-size floor (W45)', () => {
     expect(deriveProfile(cli).codingScore).toBeGreaterThanOrEqual(70)
   })
 })
+
+describe('bestDefaultModel', () => {
+  it('skips speech, TTS and guard models a provider lists first', async () => {
+    const { bestDefaultModel } = await import('../src/shared/routing')
+    const ids = ['whisper-large-v3', 'playai-tts', 'meta-llama/llama-guard-4-12b', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile']
+    expect(bestDefaultModel(ids)).toBe('llama-3.3-70b-versatile')
+    expect(bestDefaultModel(['whisper-large-v3'])).toBeNull()
+  })
+})
