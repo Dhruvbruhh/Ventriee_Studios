@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -58,9 +58,26 @@ export async function installMissing(root: string, exec: CheckExec = execCapture
     : existsSync(join(root, 'yarn.lock')) ? ['yarn', ['install', '--ignore-scripts', '--production=false']]
       : ['npm', ['install', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund', ...(existsSync(join(root, 'package-lock.json')) ? [] : ['--no-package-lock'])]]
   const result = await exec(command as string, args as string[], root, 300_000)
-  if (result.ok) return null
+  if (result.ok) { hideDependencies(root); return null }
   const detail = `Could not install ${missing.slice(0, 8).join(', ')}:\n${squeezeOutput(result.out, 1200)}`
   return { state: OFFLINE.test(result.out) ? 'unrun' : 'failed', detail }
+}
+
+/**
+ * Keep installed packages out of `git status` in a project with no rule for them. The
+ * repository's own exclude list is used, which is never committed: the project's files stay as they are.
+ */
+export function hideDependencies(root: string) {
+  try {
+    const info = join(root, '.git', 'info')
+    if (!lstatSync(join(root, '.git')).isDirectory()) return
+    const ignore = existsSync(join(root, '.gitignore')) ? readFileSync(join(root, '.gitignore'), 'utf8') : ''
+    const exclude = join(info, 'exclude')
+    const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
+    if (/^\/?node_modules\/?\s*$/m.test(ignore) || /^\/?node_modules\/?\s*$/m.test(current)) return
+    mkdirSync(info, { recursive: true })
+    appendFileSync(exclude, `${current && !current.endsWith('\n') ? '\n' : ''}/node_modules/\n`)
+  } catch { /* not a Git folder we can write: git status shows it, nothing breaks */ }
 }
 
 export async function runTests(root: string, exec: CheckExec = execCaptureTool, timeoutMs = 300_000): Promise<TestOutcome> {

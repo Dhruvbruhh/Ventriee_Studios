@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { git } from './fixtures/git'
 
 type Call = { engine: string; model: string; prompt: string; cwd: string; writes?: boolean }
-const fake = vi.hoisted(() => ({ run: (_: unknown): unknown => null, calls: [] as unknown[] }))
+const fake = vi.hoisted(() => ({ run: (_: unknown): unknown => null, calls: [] as unknown[], key: '' }))
 vi.mock('../src/main/engines', () => ({
   isCliEngine: (e: string) => e.startsWith('cli-'),
-  modelFor: () => 'm', connectorEnv: () => ({}), resolveKey: () => '', defaultEndpoint: () => '',
+  modelFor: () => 'm', connectorEnv: () => ({}), resolveKey: () => fake.key, defaultEndpoint: () => '',
   detectProviders: async () => [{ engine: 'cli-opencode', available: true }],
   runEngine: async (o: Call) => { fake.calls.push(o); return { text: '', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake', ok: true, ...(fake.run(o) as object) } }
 }))
@@ -17,7 +17,7 @@ import { Credentials } from '../src/main/credentials'
 import { MemoryService } from '../src/main/memory'
 import { Orchestrator } from '../src/main/orchestrator'
 import { Store } from '../src/main/store'
-import { brokenTests, missingPackages, runTests, taskDiff, testCommand } from '../src/main/testGate'
+import { brokenTests, hideDependencies, missingPackages, runTests, taskDiff, testCommand } from '../src/main/testGate'
 import { WorktreeService } from '../src/main/worktrees'
 import { failureScope } from '../src/shared/routing'
 import type { Agent, Job, ModelOption, Task } from '../src/shared/types'
@@ -95,6 +95,24 @@ describe('review', { timeout: 90_000 }, () => {
     const { reviews, tasks } = await play(repo({ 'app.txt': 'old\n' }), [{ ...free('paid'), free: false }])
     expect(reviews.map((r) => r.engine)).toEqual(['cli-opencode'])
     expect(tasks[0].status).toBe('approval')
+  })
+})
+
+describe('a rejected API key', () => {
+  it('stays skipped after a restart, until the owner saves another key', () => {
+    const data = mkdtempSync(join(tmpdir(), 'ventriee-rk-'))
+    const store = withSquad(new Store(join(data, 'ventriee.db')))
+    const start = () => new Orchestrator({ store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
+      models: () => [], providerConfigs: () => [] }) as unknown as { markUnusable: (p: string, prov: string, m: string, e: string) => void; isUnusable: (m: { provider: string; model: string }) => boolean }
+    fake.key = 'gsk_old'
+    start().markUnusable('prj_1', 'api-groq', 'm', 'The provider rejected the API key (HTTP 401): Token is invalid or expired.')
+    expect(store.db.kvGet('rejectedKey:api-groq')).not.toContain('gsk_old')
+    expect(start().isUnusable({ provider: 'api-groq', model: 'other' })).toBe(true)
+    fake.key = 'gsk_new'
+    expect(start().isUnusable({ provider: 'api-groq', model: 'other' })).toBe(false)
+    // A refused connection is not a bad key: it is skipped for a while, not remembered.
+    start().markUnusable('prj_1', 'api-ollama', 'm', 'connect ECONNREFUSED 127.0.0.1:11434')
+    expect(store.db.kvGet('rejectedKey:api-ollama')).toBeNull()
   })
 })
 
@@ -241,6 +259,16 @@ describe('test gate pieces', () => {
     expect(seen[0]).toEqual(expect.arrayContaining(['npm', 'install', '--ignore-scripts', '--include=dev']))
     expect(existsSync(join(d, 'node_modules'))).toBe(false)
     expect(existsSync(join(real, 'kept', 'x'))).toBe(true)
+  })
+
+  it('keeps installed packages out of git status without touching the project\'s files', () => {
+    const root = repo({ 'app.txt': 'x\n' })
+    mkdirSync(join(root, 'node_modules', 'dep'), { recursive: true }); writeFileSync(join(root, 'node_modules', 'dep', 'index.js'), '')
+    expect(git(root, 'status', '--porcelain')).toContain('node_modules')
+    hideDependencies(root); hideDependencies(root)
+    expect(git(root, 'status', '--porcelain').trim()).toBe('')
+    expect(readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8').match(/node_modules/g)).toHaveLength(1)
+    expect(existsSync(join(root, '.gitignore'))).toBe(false)
   })
 
   it('tells a test file that cannot start from one that is waiting for the feature', () => {

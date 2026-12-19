@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { withRules } from './rules'
 import { spendBlock, startOfToday, headroom } from './spend'
 import { execFile } from 'node:child_process'
@@ -281,7 +282,30 @@ export class Orchestrator {
       const at = this.unusable.get(key)
       return at !== undefined && Date.now() - at < UNUSABLE_FOR_MS
     }
-    return fresh(m.provider) || fresh(`${m.provider}::${m.model}`)
+    if (fresh(m.provider) || fresh(`${m.provider}::${m.model}`)) return true
+    // A rejected API key stays rejected across restarts, until the owner saves another key.
+    const dead = this.deps.store.db.kvGet(`rejectedKey:${m.provider}`)
+    return Boolean(dead) && dead === this.keyPrint(m.provider)
+  }
+
+  /** A short fingerprint of the API key a provider uses now; null for a CLI or no key. Never the key itself. */
+  private keyPrint(provider: string): string | null {
+    const config = this.deps.providerConfigs().find((p) => p.id === provider)
+    const engine = (config?.engine ?? provider) as EngineKind
+    if (isCliEngine(engine)) return null
+    const key = resolveKey(this.deps.creds, engine, config?.id ?? null)
+    return key ? createHash('sha256').update(key).digest('hex').slice(0, 16) : null
+  }
+
+  /** Skip a provider or model that failed in a way a retry cannot fix; remember a rejected API key past a restart. */
+  private markUnusable(projectId: string, provider: string, model: string, error: string) {
+    const scope = failureScope(error)
+    if (!scope) return
+    this.unusable.set(scope === 'provider' ? provider : `${provider}::${model}`, Date.now())
+    const print = scope === 'provider' && /rejected the API key|\(HTTP 40[13]\)|token is invalid or expired/i.test(error) ? this.keyPrint(provider) : null
+    if (!print || this.deps.store.db.kvGet(`rejectedKey:${provider}`) === print) return
+    this.deps.store.db.kvSet(`rejectedKey:${provider}`, print)
+    this.log(projectId, null, null, 'error', `The ${provider} key was rejected. Ventriee skips it until you save a new key in Settings → Engines.`)
   }
   /** Whether the project's tests already failed before this run touched it, so a task is not blamed for old failures. */
   private testBaseline = new Map<string, { jobId: string; red: Promise<boolean> }>()
@@ -1477,8 +1501,7 @@ export class Orchestrator {
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
-      const scope = chain[ci] ? failureScope(result.error ?? '') : null
-      if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
+      if (chain[ci]) this.markUnusable(project.id, chain[ci]!.option.provider, chain[ci]!.option.model, result.error ?? '')
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
@@ -2196,9 +2219,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       parsed = parseVerdict(reviewText)
       if (controller.signal.aborted || (result.ok && parsed.verdict !== null)) break
       problem = result.ok ? `${name} gave no verdict` : `${name} failed (${this.safe(result.error ?? 'engine error').slice(0, 200)})`
-      const scope = result.ok ? null : failureScope(result.error ?? '')
-      const provider = by.providerId ?? by.engine
-      if (scope) this.unusable.set(scope === 'provider' ? provider : `${provider}::${by.model}`, Date.now())
+      if (!result.ok) this.markUnusable(project.id, by.providerId ?? by.engine, by.model, result.error ?? '')
     }
     this.runners.delete(reviewer.id)
     this.deps.store.updateAgent(reviewer.id, { status: 'idle', currentTaskId: null })
