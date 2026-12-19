@@ -1428,14 +1428,26 @@ export class Orchestrator {
       }
 
       attemptedModels.push(run.model)
-      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
       // Free tiers refuse a prompt over their per-minute size. The background is the part that can
-      // shrink, and a shorter one on this model beats a weaker model with all of it.
+      // shrink, and a shorter one on this model beats a weaker model with all of it. A size this
+      // model refused before is remembered, so the first try already fits.
+      const budgetKey = `promptBudget:${run.engine}::${run.endpoint}::${run.model}`
+      const fit = (budget: number) => {
+        const room = Math.max(1000, budget - (buildPrompt('').length))
+        if (contextText.length > room) prompt = buildPrompt(`${contextText.slice(0, room)}\n[background shortened to fit this model]`)
+      }
+      const known = isCliEngine(run.engine) ? 0 : Number(this.deps.store.db.kvGet(budgetKey) ?? 0)
+      if (known) fit(known)
+      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
       if (!result.ok && !isCliEngine(run.engine) && /HTTP 413|request too large/i.test(result.error ?? '') && contextText.length > 2000) {
+        // Groq names both numbers ("Limit 8000, Requested 9080"); scale to them, with room to spare.
+        const sizes = /Limit (\d+)[^\d]+Requested (\d+)/i.exec(result.error ?? '')
+        const budget = Math.floor(prompt.length * (sizes ? Math.min(0.9, Number(sizes[1]) / Number(sizes[2])) * 0.85 : 0.5))
+        this.deps.store.db.kvSet(budgetKey, String(budget))
         const retryId = newId('ses')
         this.deps.store.insertSession({ ...session, id: retryId, engine: run.engine, model: run.model, startedAt: Date.now() })
-        this.log(project.id, agent.id, task.id, 'note', `The prompt is too large for ${run.model}; retrying once with a shorter background`)
-        prompt = buildPrompt(`${contextText.slice(0, Math.floor(contextText.length * 0.4))}\n[background shortened to fit this model]`)
+        this.log(project.id, agent.id, task.id, 'note', `The prompt is too large for ${run.model}; retrying once with a shorter background, and later prompts to it will fit from the start`)
+        fit(budget)
         result = await runOnce(retryId, effort, WORKER_MAX_TOKENS)
       }
       // Probes on Deploy: 'none' delivers files in seconds, while low/minimal/absent all

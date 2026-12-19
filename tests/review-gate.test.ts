@@ -188,12 +188,17 @@ describe('moving a task between models', { timeout: 90_000 }, () => {
       if (isReview(call)) return PASS
       if (call.cwd === root) return { text: 'ok' }
       sizes.push(call.prompt.length)
-      return sizes.length === 1 ? { ok: false, error: 'HTTP 413: Request too large for model' } : { text: 'Done.\n=== FILE: app.txt ===\nnew\n=== END FILE ===\nThat is the whole change.' }
+      const n = sizes.length
+      return n === 1 ? { ok: false, error: 'HTTP 413: Request too large for model on tokens per minute (TPM): Limit 8000, Requested 9080' }
+        : { text: `Done.\n=== FILE: app${n}.txt ===\nnew\n=== END FILE ===\nThat is the whole change.` }
     }
-    const { log, tasks } = await play(root, [free('big-70b')], 1, 'automatic')
-    expect(log.some((m) => m.includes('shorter background'))).toBe(true)
-    expect(sizes[1]).toBeLessThan(sizes[0])
-    expect(tasks[0].status).toBe('done')
+    const { log, tasks } = await play(root, [free('big-70b')], 2, 'automatic')
+    expect(log.filter((m) => m.includes('shorter background'))).toHaveLength(1)
+    expect(sizes[1]).toBeLessThan(sizes[0] * 0.8)
+    // The next task's first try already fits: no second refusal.
+    expect(sizes).toHaveLength(3)
+    expect(sizes[2]).toBeLessThan(sizes[0] * 0.8)
+    expect(tasks.map((t) => t.status)).toEqual(['done', 'done'])
   })
 })
 
