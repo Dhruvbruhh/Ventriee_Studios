@@ -1712,6 +1712,11 @@ export class Orchestrator {
           content: `Your work was not merged because ${checks.reason} in the project's own checks. Output:\n${findings}\n\nFix this in the workspace and deliver again.`, status: 'unread' })
         return
       }
+    }
+
+    // Land the worktree's work in the project folder. False means it did not land, and the task's status says why.
+    const land = async (): Promise<boolean> => {
+      if (!workspace) return true
       const merge = await this.deps.worktrees!.integrate(project.path, workspace, task.title)
       this.log(project.id, agent.id, task.id, merge.ok ? 'task' : 'error', `Worktree ${workspace.branch}: ${merge.detail}`)
       if (!merge.ok) {
@@ -1720,17 +1725,22 @@ export class Orchestrator {
           : `Not merged: ${merge.detail}`
         this.deps.store.updateTask(task.id, { status: merge.conflicts.length ? 'rework' : 'failed', review })
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: merge.conflicts.length ? agent.id : 'owner', type: 'request', content: review, status: 'unread' })
-        return
+        return false
       }
-    }
-
-    // New packages go into the project folder too: the reviewer runs the tests there, and later tasks link it.
-    if (workspace && testCommand(project.path) && missingPackages(project.path).length) {
-      const problem = await installMissing(project.path).catch((error: Error) => ({ detail: error.message }))
-      this.log(project.id, agent.id, task.id, problem ? 'error' : 'note', problem ? problem.detail.slice(0, 400) : 'Installed the packages this task added')
+      // New packages go into the project folder too: later tasks link it, and the owner runs it.
+      if (testCommand(project.path) && missingPackages(project.path).length) {
+        const problem = await installMissing(project.path).catch((error: Error) => ({ detail: error.message }))
+        this.log(project.id, agent.id, task.id, problem ? 'error' : 'note', problem ? problem.detail.slice(0, 400) : 'Installed the packages this task added')
+      }
+      return true
     }
 
     const approval = task.phase === 'deploy' && this.deps.store.settings().requireDeployApproval
+    // Isolated work is reviewed in its own worktree and merged only once accepted, so rejected
+    // code never reaches the project. Work the owner approves, or that visual QA judges on the
+    // running preview, is looked at in the project folder, so it lands first.
+    const reviewFirst = Boolean(workspace) && !approval && !this.template(agent.role)?.requiresApproval && agent.role !== 'frontend'
+    if (!reviewFirst && !(await land())) return
     if (approval || this.template(agent.role)?.requiresApproval) {
       this.deps.store.updateTask(task.id, { status: 'approval', review: `Awaiting owner approval. ${evidence.summary}` })
       this.log(project.id, agent.id, task.id, 'approval', approval ? `Deployment staged, waiting for owner approval` : `${agent.name}'s work is waiting for owner approval`)
@@ -1795,7 +1805,9 @@ export class Orchestrator {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
       summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
-    }, { diff, testNote, report: text, unrun: tests.state === 'unrun' })
+    }, { diff, testNote, report: text, unrun: tests.state === 'unrun' }, reviewFirst ? { cwd: workspace!.path, land } : undefined)
+    // Rejected before it landed: the retry continues from this attempt instead of starting over.
+    if (reviewFirst && this.deps.store.task(task.id)?.status === 'rework') await this.keepAttempt(project, task, workspace!)
     this.deps.notify()
   }
 
@@ -2095,8 +2107,12 @@ ${rules}
     taskId: string,
     worker: Agent,
     evidence: { passed: boolean; summary: string; changed: string[]; removed: string[] },
-    proof: { diff: string; testNote: string; report: string; unrun: boolean }
+    proof: { diff: string; testNote: string; report: string; unrun: boolean },
+    /** Review in the task's worktree, and land it (merge) only when the work is accepted or held for the owner. */
+    before?: { cwd: string; land: () => Promise<boolean> }
   ) {
+    const land = before?.land ?? (async () => true)
+    const where = before?.cwd ?? project.path
     const tasks = this.deps.store.tasks(project.id)
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
@@ -2107,6 +2123,7 @@ ${rules}
     if (!reviewer) {
       // This team has no reviewer, so the checks are all there is. The owner must be able to see that.
       const note = `Evidence pass only: no reviewer worker is enabled. ${evidence.summary} ${proof.testNote}`.trim().slice(0, 900)
+      if (!(await land())) return
       if (proof.unrun) { this.askOwner(project, taskId, worker, 'the tests could not be run and no reviewer worker is enabled', note); return }
       this.deps.store.updateTask(taskId, { status: 'done', review: note })
       this.deps.memory.recordTaskOutcome(task, worker, project, true, evidence.summary)
@@ -2116,6 +2133,7 @@ ${rules}
     }
     const candidates = await this.reviewCandidates(reviewer, task)
     if (!candidates.length) {
+      if (!(await land())) return
       this.askOwner(project, taskId, worker, 'no review model is available', evidence.summary)
       return
     }
@@ -2145,7 +2163,7 @@ Flag anything here this task made worse or newly introduced. Items that need a h
 
     // A review or analysis task reports problems instead of fixing them; a coder fixes what it finds.
     const analysis = !this.writesCode(worker.role, project.id)
-    const prompt = `Review the delivered work for this task inside ${project.path}.
+    const prompt = `Review the delivered work for this task inside ${where}.
 
 Task: ${task.title}
 Requirements: ${task.description}
@@ -2180,7 +2198,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       if (index) this.log(project.id, reviewer.id, taskId, 'review', `${problem}; trying ${name} for the review`)
       const sessionId = newId('ses')
       this.deps.store.insertSession({
-        id: sessionId, projectId: project.id, agentId: reviewer.id, taskId, engine: by.engine, model: by.model, cwd: project.path,
+        id: sessionId, projectId: project.id, agentId: reviewer.id, taskId, engine: by.engine, model: by.model, cwd: where,
         reasoning: reviewer.reasoning ?? 'auto', status: 'running', exitCode: null, inputTokens: 0, outputTokens: 0, costUsd: 0,
         externalId: null, command: '', startedAt: Date.now(), endedAt: null
       })
@@ -2190,9 +2208,9 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
           model: by.model,
           endpoint: by.endpoint,
           providerId: by.providerId,
-          system: withRules(reviewer.instructions, project.path),
+          system: withRules(reviewer.instructions, where),
           prompt,
-          cwd: project.path,
+          cwd: where,
           // Free API tiers count this against a small per-minute budget; a verdict is short.
           maxTokens: isCliEngine(by.engine) ? 16000 : 3000,
           // A CLI reviewer reads files and runs the project's checks; 8 minutes cut
@@ -2239,11 +2257,13 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         return
       }
       // Nobody could review this. Calling it done would claim a check that did not happen.
+      if (!(await land())) return
       this.askOwner(project, taskId, worker, `no model could review it. Last try: ${problem}`, evidence.summary)
       return
     }
 
     const passed = parsed.verdict === 'pass'
+    if (passed && !(await land())) return
     if (passed && proof.unrun) {
       this.askOwner(project, taskId, worker, `the review passed, but the tests could not be run. ${proof.testNote.slice(0, 400)}`, parsed.reasoning)
       return

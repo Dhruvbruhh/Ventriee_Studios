@@ -91,3 +91,7 @@ Project `login-e2e-6`, same brief in shorter words, same planner.
 2. A failure sends the work back. It is only allowed while another task still has code to write (tests first), or when the tests already failed before the run.
 3. The reviewer sees the diff, so removed features are visible. If its engine fails, up to three other free models are tried. Paid ones are used only when the owner allows paid escalation.
 4. If nobody can review, or the tests cannot be run, the task waits under "Needs you" instead of being marked done. A team without a reviewer is accepted on its tests and says so.
+5. Work done in its own workspace is reviewed there and merged only once accepted, so rejected code never reaches the project; a rejected try is kept and the retry continues from it. Front-end work (judged on the running preview) and work the owner approves are merged first.
+6. A review task that finds problems is accepted, and its problems become one fix task for the coder; the work that waited on the review waits for the fix too.
+7. Workers list new packages in `package.json` instead of installing them; Ventriee installs them with install scripts off.
+8. A provider whose API key was rejected is skipped until the owner saves another key.

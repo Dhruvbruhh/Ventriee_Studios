@@ -79,6 +79,24 @@ describe('review', { timeout: 90_000 }, () => {
     expect(tasks[0].review).toContain('Looks right')
   })
 
+  it('reviews isolated work in its worktree and merges it only once accepted', async () => {
+    const root = repo({ 'app.txt': 'old\n' })
+    const seen: Array<{ inRoot: boolean; project: string }> = []
+    let reviews = 0
+    fake.run = (c) => {
+      const call = c as Call
+      if (!isReview(call)) return writes('app.txt', 'new\n')(call)
+      seen.push({ inRoot: call.cwd === root, project: readFileSync(join(root, 'app.txt'), 'utf8') })
+      return reviews++ === 0 ? { text: '{"verdict":"fail","reasoning":"Missing a check","blockers":["app.txt"],"confidence":0.9}' } : PASS
+    }
+    const { tasks, log } = await play(root, [])
+    expect(seen).toEqual([{ inRoot: false, project: 'old\n' }, { inRoot: false, project: 'old\n' }])
+    expect(log.some((m) => m.includes('Continuing from the last attempt'))).toBe(true)
+    expect(tasks[0].status).toBe('done')
+    expect(readFileSync(join(root, 'app.txt'), 'utf8')).toBe('new\n')
+    expect(git(root, 'log', '--merges', '--format=%s').trim().split('\n')).toHaveLength(1)
+  })
+
   it('waits for the owner instead of calling unreviewed work done; approving finishes it', async () => {
     const work = writes('app.txt', 'new\n')
     fake.run = (c) => isReview(c as Call) ? DEAD : work(c as Call)
