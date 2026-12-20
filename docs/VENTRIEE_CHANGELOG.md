@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- Changed: this work now sits on `origin/master` (0.3.8), branch `ventriee/directive-on-master`. Master already had its own agent faces (`AgentAvatar` with moods) and dashboard, so the 2026-12-20 avatar and dashboard changes were dropped in favour of master's. The edition line moved from the removed sidebar to Settings > Account. A quota or auth failure now marks the whole provider unusable in master's own failover. `agentBrowser.ts` moved to `src/main/preview/`.
 - Added: Import leads on the Clients board. It reads the Lead Researcher table (`docs/sales/leads.md` in the open project) and adds rows not already on the board (matched by website, else name) as prospects; extra columns go into notes (`src/shared/salesLeads.ts`). Nothing is sent to anyone.
 
 ## 2026-12-20 (third cycle)
@@ -13,7 +14,7 @@
 ## 2026-12-20 (second cycle)
 
 - Added: design kit in frontend/designer worker prompts (`src/shared/designKit.ts`) and 10 vetted asset sources in the resource catalogue (icons, fonts, photos, illustrations, carousel, toasts), each with its licence.
-- Added: shared `AgentAvatar`; pack faces now show on the dashboard, floor, assign dialog, project and settings panels, not only the Inspector.
+- Added: shared `AgentAvatar`; pack faces now show on the dashboard, floor, assign dialog, project and settings panels, not only the Inspector. (Superseded 2026-12-21 by master's own `AgentAvatar`.)
 - Changed: dashboard empty columns say what lands there; the sign-in background no longer runs through the text.
 - Added: visual QA at 820px tablet width and a sideways-scroll check (new `overflow` browser step).
 - Added: planning-chat failover (up to two routed alternatives; the reply names the failed model, the cause and the model that answered).

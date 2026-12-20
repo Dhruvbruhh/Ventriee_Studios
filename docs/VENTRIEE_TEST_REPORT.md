@@ -1,5 +1,18 @@
 # Test report
 
+## 2026-12-21, on origin/master
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npx vitest run` | 192 files / 1313 tests passed, 3 files skipped (`diffrows` passes in a real git checkout) |
+| `electron-vite build` | Pass |
+| Signed-in app on a throwaway profile | Owner signed in. Dashboard, Office and Settings render. |
+| Import leads, live | Sample `docs/sales/leads.md` in a throwaway project: 2 prospects added with notes; a second click adds none |
+| Edition line, live | Settings > Account shows "Basic edition" for the personal workspace; `cloud:entitlements` returned basic, no role |
+
+Seen: two `auth:status` connect timeouts to Supabase in the main log (network, not a code error). Not verified: Agency edition (needs an org account), the two-account RLS pass.
+
 ## 2026-12-21
 
 | Check | Result |
@@ -8,7 +21,7 @@
 | `npm run typecheck` (committed tree only) | Pass |
 | `npx vitest run` (committed tree only, outside git) | 119 files / 632 tests passed; `diffrows` fails only because the scratch copy is not a git repo |
 
-Not verified: the Import leads button in the running app (the Clients board needs a signed-in session).
+Not verified at the time: the Import leads button in the running app. Verified 2026-12-21 (see above).
 
 ## 2026-12-20, third cycle
 
