@@ -1,5 +1,15 @@
 # Test report
 
+## 2026-12-21
+
+| Check | Result |
+|---|---|
+| New tests | `sales-leads` (table parsing, markdown links, extra columns to notes, dedupe against the board and inside the file) |
+| `npm run typecheck` (committed tree only) | Pass |
+| `npx vitest run` (committed tree only, outside git) | 119 files / 632 tests passed; `diffrows` fails only because the scratch copy is not a git repo |
+
+Not verified: the Import leads button in the running app (the Clients board needs a signed-in session).
+
 ## 2026-12-20, third cycle
 
 | Check | Result |
