@@ -271,6 +271,25 @@ export class MemoryService {
     }, taskId)
   }
 
+  /** Owner-approved technical decisions, so no worker re-litigates them. */
+  appendDecision(projectId: string, line: string) {
+    const path = `projects/${projectId}/decisions.md`
+    const current = this.store.memories(projectId).find((m) => m.path === path)
+    // The bootstrap placeholder goes away once a real decision exists.
+    const body = (current?.body.trim() ?? '# Decision log').replace(/\n+_Empty\. Updated as work proceeds\._/, '')
+    const stamp = new Date().toISOString().slice(0, 10)
+    this.save({
+      path,
+      title: current?.title ?? 'Decision log',
+      body: `${body}\n\n- ${stamp} — ${line}`,
+      scope: 'project',
+      projectId,
+      pinned: true,
+      tags: ['decisions'],
+      source: 'owner'
+    })
+  }
+
   appendLesson(agent: Agent, line: string, projectId: string | null, taskId: string | null = null) {
     const path = `agents/${agent.id}/lessons.md`
     const current = this.store.memories().find((m) => m.path === path)

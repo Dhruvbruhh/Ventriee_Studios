@@ -80,7 +80,7 @@ async function pageFacts(evaluate: (code: string) => Promise<string>): Promise<P
 }
 
 /**
- * Screenshot the preview at two viewports and collect console errors.
+ * Screenshot the preview at desktop, tablet and phone widths, check for sideways scroll, and collect console errors.
  * Never throws: any failure becomes a problem line.
  */
 export async function visualQa(browser: VisualQaBrowser, previewUrl: string, page: string): Promise<VisualQaResult> {
@@ -115,9 +115,14 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     }
     shots.push({ name: 'desktop', image: desktop.image })
 
-    const mobile = await step(`viewport 390x844\ngoto ${url}\nwait ${WAIT_MS}\nscreenshot mobile`)
-    if (!mobile.ok) problems.push(`Mobile screenshot failed: ${mobile.error ?? 'unknown'}`)
-    else shots.push({ name: 'mobile', image: mobile.image })
+    // Narrow widths: a screenshot each, then the sideways-scroll check the eye misses.
+    for (const [name, size] of [['tablet', '820x1180'], ['mobile', '390x844']] as const) {
+      const shot = await step(`viewport ${size}\ngoto ${url}\nwait ${WAIT_MS}\nscreenshot ${name}`)
+      if (!shot.ok) { problems.push(`${name[0]!.toUpperCase()}${name.slice(1)} screenshot failed: ${shot.error ?? 'unknown'}`); continue }
+      shots.push({ name, image: shot.image })
+      const wide = await step('overflow')
+      if (wide.ok && wide.output.startsWith('Overflow')) problems.push(`${name} (${size}): ${wide.output}`)
+    }
 
     // A blank page renders as a screenshot but is still broken.
     const body = await step(`text body`)
@@ -166,6 +171,6 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     shots,
     summary: problems.length
       ? `${problems.length} visual problem(s): ${problems[0].slice(0, 120)}`
-      : `Rendered at desktop and 390px mobile widths, no console errors (${shots.length} screenshots)`
+      : `Rendered at desktop, 820px tablet and 390px mobile widths, no console errors or sideways scroll (${shots.length} screenshots)`
   }
 }

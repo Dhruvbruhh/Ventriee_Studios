@@ -210,6 +210,7 @@ describe('failover handoff', { timeout: 20_000 }, () => {
     const store = new Store(join(userData, 'ventriee.db'))
     const project = store.createProject({ name: 'p', path: workspace, description: '' })
     store.saveSettings({
+      allowPaidModels: true,
       modelProfiles: { 'prov1::alpha': { codingScore: 100 }, 'prov1::beta': { codingScore: 60 }, 'prov2::gamma': { codingScore: 10 } }
     })
     const base = `http://127.0.0.1:${port}/v1`

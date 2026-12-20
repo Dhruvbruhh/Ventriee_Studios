@@ -8,7 +8,7 @@ Full detail: `docs/SECURITY_ARCHITECTURE.md` and `docs/SECURITY_REVIEW.md`. Summ
 - Skills and plugins: skills are statically scanned and their scripts never run; plugins are declarative only.
 - Browser automation: separate sandboxed partition; actions on non-local sites ask first.
 - Cloud: Supabase RLS on org roles owner / admin / project_manager / employee; append-only audit log; owner cannot be demoted. Tested on Postgres.
-- Editions: the public app is open source, so no client-side gate is a security boundary. Company resources are protected by private repo access and RLS. See the decision record in `VENTRIEE_TARGET_ARCHITECTURE.md`.
+- Editions: Basic is the personal workspace; Agency is an organization workspace. The desktop shows the edition and the role the server reports (`shared/edition.ts`), but it is display only: the app is open source, so no client-side gate is a security boundary. Supabase RLS enforces every rule, and `tests/edition.test.ts` keeps the display in step with the policies. The company pack is protected by private repo access.
 - Failover never bypasses provider auth or billing; it only tries models the owner configured.
 
 Open: signed-in two-account RLS pass not yet done.

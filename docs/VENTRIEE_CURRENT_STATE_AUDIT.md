@@ -33,18 +33,18 @@ Classes: A working, B incomplete, C UI only, D mocked, E partially integrated, F
 | Multi-provider adapters (OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Mistral, Groq, xAI, Ollama, LM Studio, custom) | A | `src/main/engines.ts`; provider tests | Together/Fireworks only via custom OpenAI-compatible endpoint | Low |
 | Model registry / capability profiles | A | `src/shared/routing.ts`, Ollama `/api/show` sizes; `tests/routing.test.ts` | Pricing not tracked per model (free flag only) | Medium |
 | Intelligent routing + fallback chain | A | `routeModels`, `tests/routing-fallback.test.ts` | - | - |
-| Failover with failure cause + handoff | B before this cycle, A now | Before: next model restarted with the same prompt, no cause, tried same dead provider. Now `src/shared/failover.ts`, `tests/failover.test.ts`, handoff case in `tests/routing-fallback.test.ts` | Planning chat still uses one model with no failover | Medium |
-| Chat-first discovery, intent, clarify, PRD-like spec | A | `intent.ts`, `clarify.ts`, `shared/projectSpec.ts`, `PrepareCard.tsx`; `tests/prepare*.test.ts` | Spec is deterministic + chat; no single editable PRD document with all PRD sections | Medium |
+| Failover with failure cause + handoff | A | Agents: `src/shared/failover.ts`, `tests/failover.test.ts`, `tests/routing-fallback.test.ts`. Planning chat: `planning.ts`, `tests/planning-failover.test.ts` | - | - |
+| Chat-first discovery, intent, clarify, spec, PRD | A | `intent.ts`, `clarify.ts`, `shared/projectSpec.ts`, `shared/prd.ts` (docs/ventriee/prd.md on approval, owner-editable, read by the planner); `tests/prepare*.test.ts`, `tests/prd.test.ts` | No in-app PRD editor (edit in the Code tab) | Low |
 | Approval before execution | A | Simple mode gates build on approval; deploy tasks pause in `approval` | - | - |
 | Multi-agent orchestration, dependencies, retries, rework, planner review | A | `orchestrator.ts`, `plannerReview.ts`; acceptance scripts | - | - |
 | Agent-to-agent messages | A | `mailbox.ts`, messages table | - | - |
 | Dynamic specialists | A (uncommitted) | `orchestrator.ts` `specialist()` | Commit pending by its author | - |
 | Office floor visualisation | A | `OfficeFloor.tsx` reads real agent/task state | - | - |
 | Multiple sessions / resume after restart | A | SQLite state; `resumeRun` | - | - |
-| Persistent memory | A | `memory.ts`, `memories` table, project intelligence index | Memory types (preference/project/task/decision) not separated as the directive describes | Medium |
+| Persistent memory | A | `memory.ts`: owner profile and preferences (global), org standards (org), project overview, architecture, decisions, design system, progress, known issues, agent identity, working memory and lessons. Correction: the first audit missed these categories. Decision log now filled on approval; `tests/memory-decisions.test.ts` | Known-issues file is not written automatically | Low |
 | Token/cost tracking | A | sessions table, `spend.ts`, AnalyticsPanel | Context-window monitoring per call not surfaced | Low |
 | Live preview | A | `preview.ts` runs the real dev server | - | - |
-| Visual QA loop | A | `visualQa.ts`, `tests/visualQa.test.ts` | Tablet width not checked (desktop + mobile only) | Low |
+| Visual QA loop | A | `visualQa.ts`: desktop, 820px tablet, 390px phone, console errors, sideways scroll (new `overflow` browser step); `tests/visualQa.test.ts` | - | - |
 | Browser automation | A for workflows, E for agents | `browserAutomation.ts`; agents only via Playwright MCP (off by default) | Native agent browser tool | Medium |
 | Terminal, files, git, checkpoints, worktrees | A | `terminal.ts`, `git.ts`, `checkpoint.ts`, `worktrees.ts` | - | - |
 | MCP client, marketplace, secrets | A | `mcp*.ts`; SSE servers cannot be tested | - | Low |
@@ -53,7 +53,7 @@ Classes: A working, B incomplete, C UI only, D mocked, E partially integrated, F
 | Workflows engine | A | `workflows.ts`, `scripts/workflow-check.mjs` | - | - |
 | Auth (desktop) | A | every IPC except auth calls runs `auth.requireSession` (`index.ts:406`) | - | - |
 | Cloud RBAC + tenant isolation | A on Postgres, not exercised signed-in | RLS tests (`tests/migrations.test.ts`, `tests/rls-hardening.test.ts`) | Live owner-vs-employee manual pass (FINAL_AUDIT open #2) | High |
-| Editions (Basic vs Agency) | F in code, decided as policy | Public MIT app + private company plugin pack (project decision 2026-11-27) | No edition indicator, no entitlement check tying company pack/resources to org membership | High |
+| Editions (Basic vs Agency) | A (display), enforced by RLS | Personal workspace = Basic, organization workspace = Agency with the server-reported role (`shared/edition.ts`, `cloud:entitlements` IPC, sidebar). `tests/edition.test.ts` reads the RLS migration and checks each role. Company pack stays gated by private repo access | Not exercised signed in | Medium |
 | Sales agents | B | ClientsPanel CRM kanban | Lead research / proposal agents | Low (directive defers) |
 | Voice assistant | A, real mic unverified | `VoiceAssistant.tsx` | Real-room measurement | Low |
 | Mocked functionality | None found | grep for mock/fake/stub in `src/` hits only comments, art and a template description | - | - |
@@ -95,13 +95,7 @@ Everything in the A rows. In particular: honest outcome reports, approval gates,
 
 ## 14. Recommended sequence
 
-1. Failover handoff (done this cycle).
-2. Signed-in two-account RLS pass (needs the owner's accounts).
-3. Entitlement layer: company pack and presets unlocked by verified org membership from Supabase, not by a local flag.
-4. Editable PRD document generated from the approved spec.
-5. Typed memory categories.
-6. Planning-chat failover.
-7. Split `orchestrator.ts` along existing seams (routing/attempt loop, planning, QA).
+See `VENTRIEE_IMPLEMENTATION_ROADMAP.md` for live status. Done 2026-12-20: failover (agents and chat), PRD, decision log, tablet and overflow QA, edition display, design kit. Open: signed-in two-account RLS pass, native agent browser tool, `orchestrator.ts` split, sales agents, office art.
 
 ## 15. Readiness
 

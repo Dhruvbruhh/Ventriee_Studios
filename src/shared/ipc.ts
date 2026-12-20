@@ -210,6 +210,7 @@ export const IPC = {
   mcpToolCalls: 'mcp:tool-calls',
   cloudOrgs: 'cloud:orgs',
   cloudWorkspace: 'cloud:workspace',
+  cloudEntitlements: 'cloud:entitlements',
   remoteStatus: 'remote:status',
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
@@ -553,6 +554,8 @@ export interface VentrieeApi {
   mcpToolCalls(sessionId: string): Promise<McpToolCall[]>
   /** Proof-of-use for the cloud data layer: the orgs the signed-in user belongs to. */
   cloudOrgs(): Promise<Array<{ id: string; name: string; owner_id: string; created_at: string }>>
+  /** Edition and role for the active workspace, from the server (display only; RLS enforces). */
+  cloudEntitlements(): Promise<import('./edition').Entitlements>
   /** Switch this window between the personal workspace (null) and an org. */
   cloudSetWorkspace(orgId: string | null): Promise<{ userId: string; sessionId: string; email: string; expiresAt: number; activeOrgId: string | null }>
   /** This desktop's remote-control registration, enabled state, and recent commands. */

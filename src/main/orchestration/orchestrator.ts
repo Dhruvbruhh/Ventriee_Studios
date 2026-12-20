@@ -29,6 +29,7 @@ import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentReques
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { classifyFailure, handoff } from '../../shared/failover'
+import { designKitBlock } from '../../shared/designKit'
 import { approvalTransition } from './approval'
 import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
@@ -1656,7 +1657,9 @@ export class Orchestrator {
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
-      const scope = chain[ci] ? failureScope(result.error ?? '') : null
+      // An empty account or a rejected key fails every model on that provider.
+      const kind = classifyFailure(result.error).kind
+      const scope = chain[ci] ? failureScope(result.error ?? '') ?? (kind === 'quota' || kind === 'auth' ? 'provider' : null) : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed because ${classifyFailure(result.error).label} (${this.safe(result.error ?? 'engine error')}); handing off to the next routed model`)
     }
@@ -2073,6 +2076,7 @@ ${REQUEST_HELP}
 ## Available skills
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
 
+${designKitBlock(agent.role)}
 ## Context for this task
 ${memoryBlock || '(nothing stored is relevant to this task)'}
 

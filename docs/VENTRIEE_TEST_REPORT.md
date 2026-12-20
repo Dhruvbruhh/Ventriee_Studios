@@ -1,5 +1,17 @@
 # Test report
 
+## 2026-12-20, second cycle
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npx vitest run` | 120 files / 646 tests passed, 3 files skipped |
+| `npm run build` | Pass |
+| App boot on a throwaway profile (signed out) | Boots, no console errors; sign-in screen checked by screenshot |
+| New tests | `designKit`, `agent-avatar`, `planning-failover` (real HTTP server), `prd`, `memory-decisions` (restart via a fresh store), `edition` (reads the RLS migration), tablet and overflow cases in `visualQa`, `overflow` step parse |
+
+Not verified: every signed-in screen (dashboard avatars, edition badge, PRD flow in the UI), because all IPC needs a real Supabase sign-in and Claude does not enter passwords. Live model providers were not called.
+
 ## 2026-12-20
 
 | Check | Result |
