@@ -32,7 +32,7 @@ Chosen design:
   - The private company plugin pack (agents, skills, MCP presets), gated by private GitHub repo access.
   - Company cloud data (projects, tasks, clients, commands), gated by Supabase RLS on `memberships` roles owner / admin / project_manager / employee. Already enforced and tested on Postgres.
   - Company credentials are never shipped in the app or the pack; each member uses their own keys or a server-side proxy (future).
-- Planned entitlement layer: the desktop reads the signed-in user's memberships from Supabase and shows the edition and which company resources are available. Server-side RLS stays the enforcement point; the desktop only reflects it.
+- Entitlement layer (built 2026-12-20): the Personal workspace is Basic; an organization workspace is Agency. The desktop asks Supabase for the user's role in the active org and shows the edition and role (`shared/edition.ts`, sidebar). Server-side RLS stays the enforcement point; the desktop only reflects it.
 - Role-to-resource mapping (sales, designer, frontend, backend, QA, PM) is expressed as project-level membership in the cloud schema, not as local flags.
 
 ## Model layer

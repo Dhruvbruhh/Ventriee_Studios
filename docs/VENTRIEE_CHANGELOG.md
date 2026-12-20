@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20 (second cycle)
+
+- Added: design kit in frontend/designer worker prompts (`src/shared/designKit.ts`) and 10 vetted asset sources in the resource catalogue (icons, fonts, photos, illustrations, carousel, toasts), each with its licence.
+- Added: shared `AgentAvatar`; pack faces now show on the dashboard, floor, assign dialog, project and settings panels, not only the Inspector.
+- Changed: dashboard empty columns say what lands there; the sign-in background no longer runs through the text.
+- Added: visual QA at 820px tablet width and a sideways-scroll check (new `overflow` browser step).
+- Added: planning-chat failover (up to two routed alternatives; the reply names the failed model, the cause and the model that answered).
+- Added: draft PRD at docs/ventriee/prd.md on architecture approval; never overwritten; the planner reads the edited file.
+- Added: the approved stack is written to the pinned project decision log.
+- Added: edition and role display (Basic = personal workspace, Agency = organization workspace with the server-reported role); `entitlementsFor` mirrors the RLS policies and is tested against the migration.
+
 ## 2026-12-20
 
 - Added: model failover with cause and handoff (`src/shared/failover.ts`). A failed model's error is classified; quota and auth failures skip the rest of that provider; the next model is told why the last one stopped and which files it finished; finished files are kept.

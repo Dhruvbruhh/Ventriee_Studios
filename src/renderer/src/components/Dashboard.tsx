@@ -2,13 +2,14 @@ import type { CSSProperties } from 'react'
 import { guard, useStore } from '../store'
 import { IconCoins, IconExternal, IconPlus, IconPulse, IconSettings, IconSpark, IconTasks, IconUsers } from '../icons'
 import type { Agent, Snapshot, Task, TaskStatus } from '../../../shared/types'
+import { AgentAvatar } from './AgentAvatar'
 
 /** Pipeline lanes, in the order work moves through them. */
-const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[] }> = [
-  { id: 'queued', label: 'Queued', tone: 'idle', statuses: ['todo', 'ready', 'blocked'] },
-  { id: 'active', label: 'In progress', tone: 'accent', statuses: ['running', 'review', 'rework'] },
-  { id: 'needs', label: 'Needs you', tone: 'warn', statuses: ['approval', 'failed'] },
-  { id: 'done', label: 'Done', tone: 'ok', statuses: ['done'] }
+const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[]; empty: string }> = [
+  { id: 'queued', label: 'Queued', tone: 'idle', statuses: ['todo', 'ready', 'blocked'], empty: 'No work waiting.' },
+  { id: 'active', label: 'In progress', tone: 'accent', statuses: ['running', 'review', 'rework'], empty: 'No one is working right now.' },
+  { id: 'needs', label: 'Needs you', tone: 'warn', statuses: ['approval', 'failed'], empty: 'All clear. Approvals and failures show up here.' },
+  { id: 'done', label: 'Done', tone: 'ok', statuses: ['done'], empty: 'Finished tasks land here.' }
 ]
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -104,7 +105,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
           <div className="dash-lane-body">
             {lane.tasks.slice(0, 5).map((t) => <TaskCard key={t.id} task={t} snapshot={snapshot} />)}
             {lane.tasks.length > 5 ? <button className="dash-more" onClick={() => openWorker(null)}>+{lane.tasks.length - 5} more in the office</button> : null}
-            {!lane.tasks.length ? <p className="dash-lane-empty">Nothing here</p> : null}
+            {!lane.tasks.length ? <p className="dash-lane-empty">{lane.empty}</p> : null}
           </div>
         </div>)}
       </section>
@@ -116,7 +117,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
             {[...snapshot.agents].sort((a, b) => Number(b.status === 'working') - Number(a.status === 'working')).slice(0, 8).map((a) => {
               const task = tasks.find((t) => t.id === a.currentTaskId)
               return <button key={a.id} className="dash-row" onClick={() => openWorker(a.id)}>
-                <span className="avatar" style={who(a)}>{a.name.slice(0, 2).toUpperCase()}<span className={`status-pip ${a.status}`} /></span>
+                <AgentAvatar agent={a} pip />
                 <span className="dash-row-main"><b>{a.name}</b><small>{task ? task.title : a.title}</small></span>
                 <span className="dash-row-meta mono">{a.model || a.engine}</span>
               </button>
@@ -145,7 +146,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
             {snapshot.sessions.slice(0, 7).map((s) => {
               const agent = snapshot.agents.find((a) => a.id === s.agentId)
               return <div key={s.id} className="dash-row static">
-                <span className="avatar tiny" style={who(agent)}>{(agent?.name ?? '?').slice(0, 2).toUpperCase()}</span>
+                <AgentAvatar agent={agent} tiny />
                 <span className="dash-row-main"><b>{agent?.name ?? s.agentId.slice(0, 6)}</b><small className="mono">{s.model || s.engine}</small></span>
                 <span className="dash-row-end">
                   <span className={`badge ${s.status === 'done' ? 'ok' : s.status === 'failed' ? 'err' : s.status === 'running' ? 'accent' : ''}`}>{s.status}</span>
@@ -174,7 +175,7 @@ function TaskCard({ task, snapshot }: { task: Task; snapshot: Snapshot }) {
   return <button className="dash-task" onClick={() => openWorker(task.agentId)} title={task.description || task.title}>
     <span className="dash-task-title">{task.title}</span>
     <span className="dash-task-meta">
-      {agent ? <span className="avatar tiny" style={who(agent)}>{agent.name.slice(0, 2).toUpperCase()}</span> : null}
+      {agent ? <AgentAvatar agent={agent} tiny /> : null}
       <span className="truncate">{agent?.name ?? task.role}</span>
       <span className={`task-status ${task.status}`}>{task.status}</span>
     </span>

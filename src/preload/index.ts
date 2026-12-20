@@ -280,6 +280,7 @@ const api: VentrieeApi = {
   },
   cloudOrgs: () => ipcRenderer.invoke(IPC.cloudOrgs),
   cloudSetWorkspace: (orgId) => ipcRenderer.invoke(IPC.cloudWorkspace, orgId),
+  cloudEntitlements: () => ipcRenderer.invoke(IPC.cloudEntitlements),
   remoteStatus: () => ipcRenderer.invoke(IPC.remoteStatus),
   remoteSetEnabled: (on) => ipcRenderer.invoke(IPC.remoteSetEnabled, on),
   cloudSyncStatus: () => ipcRenderer.invoke(IPC.cloudSyncStatus),

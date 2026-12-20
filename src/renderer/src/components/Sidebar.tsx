@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { guard, useStore, type Panel } from '../store'
 import { AccountButton } from '../auth'
+import { roleLabel, type Entitlements } from '../../../shared/edition'
 import { IconChartBar, IconFlow, IconGlobe, IconCloud, IconStore, IconChevron, IconClock, IconFolder, IconGrid, IconHelp, IconMemory, IconPlus, IconPulse, IconSettings, IconShield, IconSkill, IconWindow, IconBriefcase, IconBooks, IconUsers } from '../icons'
 
 function NavItem({ icon, label, active, onClick }: { icon: ReactNode; label: string; active?: boolean; onClick: () => void }) {
@@ -15,8 +16,23 @@ const switchProject = async (projectId: string) => {
 }
 
 /** Left column: what to do, every project with its planning sessions, and the account. */
+/** Edition for the active workspace, re-read on focus and every 30 s (the workspace picker can change it). */
+function useEntitlements(): Entitlements | null {
+  const [value, setValue] = useState<Entitlements | null>(null)
+  useEffect(() => {
+    let alive = true
+    const refresh = () => void window.ventriee.cloudEntitlements().then((e) => { if (alive) setValue(e) }, () => {})
+    refresh()
+    const timer = setInterval(refresh, 30_000)
+    window.addEventListener('focus', refresh)
+    return () => { alive = false; clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
+  return value
+}
+
 export function Sidebar({ onNewProject }: { onNewProject: () => void }) {
   const snapshot = useStore((s) => s.snapshot)!
+  const edition = useEntitlements()
   const panel = useStore((s) => s.panel)
   const workspace = useStore((s) => s.workspace)
   const setPanel = useStore((s) => s.setPanel)
@@ -96,7 +112,7 @@ export function Sidebar({ onNewProject }: { onNewProject: () => void }) {
       </div>
       <div className="side-account">
         <span className="side-account-mark" aria-hidden>V</span>
-        <span className="side-account-text"><b>Your studio</b><small>{snapshot.running ? 'Team is working' : 'Signed in'}</small></span>
+        <span className="side-account-text" title={edition?.edition === 'agency' ? 'Agency edition: shared company workspace. Your role decides what you can change; the server enforces it.' : 'Basic edition: your personal workspace and your own keys.'}><b>{edition?.orgName ?? 'Your studio'}</b><small>{snapshot.running ? 'Team is working' : edition?.edition === 'agency' ? `Agency · ${roleLabel(edition.role)}` : edition ? 'Basic · Personal' : 'Signed in'}</small></span>
         <AccountButton />
       </div>
     </div>

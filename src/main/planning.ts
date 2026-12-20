@@ -15,6 +15,9 @@ import type {
 import { redact } from './redact'
 import { ensureSections } from './brief'
 import { classifyIntent, protocolFor } from './intent'
+import { classifyFailure } from '../shared/failover'
+
+type Choice = { engine: EngineKind; model: string; endpoint: string }
 
 /**
  * Planner chat is deliberately separate from worker execution: nothing here
@@ -80,7 +83,9 @@ export class PlanningService {
     private creds: Credentials,
     private memory: MemoryService,
     private notify: () => void,
-    private emitChunk: (payload: { projectId: string; messageId: string; chunk: string }) => void
+    private emitChunk: (payload: { projectId: string; messageId: string; chunk: string }) => void,
+    /** Other models to try, best first, when the picked one fails. Optional so tests can omit it. */
+    private alternatives: (failed: Choice) => Choice[] = () => []
   ) {}
 
   private secrets(): string[] {
@@ -159,11 +164,19 @@ export class PlanningService {
     }
 
     let text2 = ''
-    const result = await runEngine(
+    // The owner's pick first; on a hard failure up to two routed alternatives, said out loud in the reply.
+    const tried: Array<{ choice: Choice; why: string }> = []
+    const queue: Choice[] = [choice]
+    let used = choice
+    let result!: Awaited<ReturnType<typeof runEngine>>
+    while (queue.length) {
+      used = queue.shift()!
+      text2 = ''
+      result = await runEngine(
       {
-        engine: choice.engine,
-        model: choice.model,
-        endpoint: choice.endpoint || defaultEndpoint(choice.engine),
+        engine: used.engine,
+        model: used.model,
+        endpoint: used.endpoint || defaultEndpoint(used.engine),
         system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
         prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
         images,
@@ -178,13 +191,26 @@ export class PlanningService {
         }
       },
       this.creds
-    )
+      )
+      if (result.ok || tried.length >= 2) break
+      const failure = classifyFailure(result.error)
+      tried.push({ choice: used, why: failure.label })
+      if (!queue.length) {
+        // An empty account or a rejected key fails every model behind the same endpoint.
+        const sameAccount = (c: Choice) => (failure.kind === 'quota' || failure.kind === 'auth') && c.engine === used.engine && c.endpoint === used.endpoint
+        const seen = (c: Choice) => [choice, ...tried.map((t) => t.choice)].some((x) => x.engine === c.engine && x.model === c.model)
+        queue.push(...this.alternatives(used).filter((c) => !seen(c) && !sameAccount(c)).slice(0, 2))
+      }
+    }
+    const note = tried.length && result.ok
+      ? `_${tried.map((t) => `${modelFor(t.choice.engine, t.choice.model)} failed because ${t.why}`).join('; ')}; answered by ${modelFor(used.engine, used.model)}._\n\n`
+      : ''
 
-    const final = redact(result.ok ? result.text || text2 : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
+    const final = redact(result.ok ? note + (result.text || text2) : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
     this.store.updateChatMessage(assistant.id, {
       content: final,
       status: result.ok ? 'done' : 'error',
-      model: modelFor(choice.engine, choice.model)
+      model: modelFor(used.engine, used.model)
     })
     this.store.touchConversation(conversation.id)
     this.notify()

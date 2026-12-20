@@ -51,3 +51,11 @@ describe('isLocalHost', () => {
     expect(isLocalHost('example.com')).toBe(false)
   })
 })
+
+describe('overflow step', () => {
+  it('parses with no argument', () => {
+    const { steps, errors } = parseSteps('viewport 390x844\noverflow', '')
+    expect(errors).toEqual([])
+    expect(steps.map((s) => s.action)).toEqual(['viewport', 'overflow'])
+  })
+})

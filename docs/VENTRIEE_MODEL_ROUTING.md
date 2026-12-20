@@ -17,6 +17,6 @@ When a model hard-fails:
 
 Never bypassed: provider auth, billing or subscription limits. A model is only tried if the owner configured it.
 
-Not covered yet: the planning chat uses the picked model only, with no failover.
+Planning chat (added 2026-12-20, `src/main/planning.ts`): the owner's picked model runs first. On a hard failure, up to two alternatives from the same router (planner-grade) are tried, skipping models behind the same account on quota or auth failures. The reply starts with a one-line note naming the model that failed, why, and the model that answered, and the message records the model that answered. Test: `tests/planning-failover.test.ts`.
 
 Tests: `tests/failover.test.ts` (classification, file carry, prompt), `tests/routing-fallback.test.ts` (end-to-end: quota failure skips same-provider model, next provider gets the handoff prompt and delivers).

@@ -5,6 +5,7 @@ import { guard, useStore } from '../store'
 import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { useClarify } from './Clarify'
+import { AgentAvatar } from './AgentAvatar'
 import type { Assignment, Clarification, PromptDoc } from '../../../shared/types'
 
 export function AssignDialog({
@@ -139,7 +140,7 @@ export function AssignDialog({
                 <button className="assign-check" onClick={() => toggle(agent.id)} aria-pressed={on} aria-label={`${on ? 'Deselect' : 'Select'} ${agent.name}`}>
                   <span className={`check-box${on ? ' on' : ''}`}>{on ? <IconCheck width={12} height={12} aria-hidden /> : null}</span>
                 </button>
-                <span className="avatar tiny" style={{ ['--who' as string]: agent.color }}>{agent.name.slice(0, 1)}</span>
+                <AgentAvatar agent={agent} tiny />
                 <button className="assign-who" onClick={() => toggle(agent.id)}>
                   <span className="assign-name">{agent.name}</span>
                   <span className="assign-title">{agent.title}</span>

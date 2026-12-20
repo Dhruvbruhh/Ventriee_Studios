@@ -49,6 +49,11 @@ export class SupabaseCloudClient implements CloudClient {
   listOrganizations() { return this.rest<Organization[]>('organizations?select=*&order=created_at.asc') }
   createOrganization(name: string) { return this.insert<Organization>('organizations', { name }) }
   listMemberships(orgId: string) { return this.rest<Membership[]>(`memberships?select=*&org_id=eq.${enc(orgId)}`) }
+  /** The caller's own role in one org, as RLS reports it; null when not a member. */
+  async myRole(orgId: string, userId: string): Promise<string | null> {
+    const rows = await this.rest<Membership[]>(`memberships?select=role&org_id=eq.${enc(orgId)}&user_id=eq.${enc(userId)}`)
+    return rows[0]?.role ?? null
+  }
 
   listProjects(opts?: { orgId?: string | null }) {
     const filter = opts && 'orgId' in opts ? `&org_id=${opts.orgId === null ? 'is.null' : `eq.${enc(opts.orgId!)}`}` : ''

@@ -14,6 +14,7 @@ import { ModelPicker, resolveModel } from '../components/ModelPicker'
 import { AddProviderDialog } from '../components/AddProviderDialog'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
+import { AgentAvatar } from '../components/AgentAvatar'
 import { CloudSyncSection } from '../components/CloudSync'
 import { installUpdate, useUpdateState } from '../components/UpdateNotice'
 import type { CredentialInfo } from '../../../shared/ipc'
@@ -312,7 +313,7 @@ function Workers() {
       <div className="agents-list">
         {snapshot.agents.map((a) => (
           <button key={a.id} className={`agent-pick${a.id === selected ? ' on' : ''}`} onClick={() => setSelected(a.id)}>
-            <span className="avatar" style={{ ['--who' as string]: a.color }}>{a.name.slice(0, 2).toUpperCase()}</span>
+            <AgentAvatar agent={a} />
             <span className="agent-pick-name">{a.name}</span>
             <span className="badge agent-pick-role">{a.role.slice(0, 4)}</span>
           </button>

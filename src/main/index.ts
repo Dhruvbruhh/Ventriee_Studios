@@ -69,6 +69,8 @@ import { watch, type FSWatcher } from 'node:fs'
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { WEBHOOK_PORT } from '../shared/types'
+import { routeModels } from '../shared/routing'
+import { entitlementsFor } from '../shared/edition'
 import { NotebookService } from './notebook'
 import type { GithubAction, CodeAskInput, CodeChangeInput, CodeCompleteInput, DebugBreakpoint, DebugEvent, DebugStartInput } from '../shared/workspace'
 import type {
@@ -827,6 +829,16 @@ function registerIpc() {
     return result
   })
   handle(IPC.cloudOrgs, () => cloud.listOrganizations())
+  handle(IPC.cloudEntitlements, async (event) => {
+    const session = auth.requireSession(event.sender.id)
+    if (!session.activeOrgId) return entitlementsFor(null)
+    // Role comes from the server under RLS; a network failure shows Basic, never a guessed role.
+    const [role, orgs] = await Promise.all([
+      cloud.myRole(session.activeOrgId, session.userId).catch(() => null),
+      cloud.listOrganizations().catch(() => [])
+    ])
+    return entitlementsFor({ role, orgName: orgs.find((o) => o.id === session.activeOrgId)?.name ?? null })
+  })
   handle(IPC.cloudWorkspace, (event, orgId: string | null) => {
     const session = auth.setWorkspace(event.sender.id, orgId === null ? null : String(orgId))
     cloudSync.setSession(session)
@@ -1803,6 +1815,19 @@ function bootstrapData() {
     debouncedNotify,
     (payload) => {
       sendToProject(payload.projectId, IPC.chatChunk, payload)
+    },
+    // Chat failover candidates: the same ranked router the agents use, as planner-grade work.
+    () => {
+      const s = store.settings()
+      try {
+        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
+          .map((c) => {
+            const cfg = store.providers().find((p) => p.id === c.option.provider)
+            return { engine: (cfg?.engine ?? c.option.provider) as EngineKind, model: c.option.model, endpoint: cfg?.baseUrl ?? '' }
+          })
+      } catch {
+        return []
+      }
     }
   )
 

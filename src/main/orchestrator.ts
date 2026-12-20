@@ -24,6 +24,7 @@ import { outcomeReport } from './outcome'
 import { heuristicPlan, normalizeRole, orderTasks, parsePlanAnswer, pickSpecialists, type Plan } from './planner'
 import { promotable } from './queue'
 import { classifyFailure, handoff } from '../shared/failover'
+import { designKitBlock } from '../shared/designKit'
 import { approvalTransition } from './approval'
 import { routeModel, routeModels, type RouteChoice } from './routing'
 import { newId } from './store'
@@ -1274,6 +1275,7 @@ ${team.length ? talking : '(you are working alone)'}
 ## Available skills
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
 
+${designKitBlock(agent.role)}
 ## Owner/project memory and relevant code
 ${memoryBlock || '(none)'}
 
