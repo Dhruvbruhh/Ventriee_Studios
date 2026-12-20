@@ -54,7 +54,7 @@ Classes: A working, B incomplete, C UI only, D mocked, E partially integrated, F
 | Auth (desktop) | A | every IPC except auth calls runs `auth.requireSession` (`index.ts:406`) | - | - |
 | Cloud RBAC + tenant isolation | A on Postgres, not exercised signed-in | RLS tests (`tests/migrations.test.ts`, `tests/rls-hardening.test.ts`) | Live owner-vs-employee manual pass (FINAL_AUDIT open #2) | High |
 | Editions (Basic vs Agency) | A (display), enforced by RLS | Personal workspace = Basic, organization workspace = Agency with the server-reported role (`shared/edition.ts`, `cloud:entitlements` IPC, sidebar). `tests/edition.test.ts` reads the RLS migration and checks each role. Company pack stays gated by private repo access | Not exercised signed in | Medium |
-| Sales agents | B | ClientsPanel CRM kanban; `docs/agent-packs/sales.json` (lead researcher, website auditor, proposal writer, outreach drafter; draft-only, owner approval); `tests/sales-pack.test.ts` | Leads are files, not CRM records; no web research tool beyond what the engine has | Low |
+| Sales agents | B | ClientsPanel CRM kanban; `docs/agent-packs/sales.json` (lead researcher, website auditor, proposal writer, outreach drafter; draft-only, owner approval); `tests/sales-pack.test.ts`; Import leads button turns `docs/sales/leads.md` rows into prospects (`tests/sales-leads.test.ts`) | Import is manual, one way (board edits do not flow back to the file); no web research tool beyond what the engine has | Low |
 | Voice assistant | A, real mic unverified | `VoiceAssistant.tsx` | Real-room measurement | Low |
 | Mocked functionality | None found | grep for mock/fake/stub in `src/` hits only comments, art and a template description | - | - |
 
@@ -95,7 +95,7 @@ Everything in the A rows. In particular: honest outcome reports, approval gates,
 
 ## 14. Recommended sequence
 
-See `VENTRIEE_IMPLEMENTATION_ROADMAP.md` for live status. Done 2026-12-20: failover (agents and chat), PRD, decision log, tablet and overflow QA, edition display, design kit. Also done: built-in agent browser checks, known-issues log, sales agent pack. Open: signed-in two-account RLS pass, `orchestrator.ts` split, sales-to-CRM sync, office art.
+See `VENTRIEE_IMPLEMENTATION_ROADMAP.md` for live status. Done 2026-12-20: failover (agents and chat), PRD, decision log, tablet and overflow QA, edition display, design kit. Also done: built-in agent browser checks, known-issues log, sales agent pack. Done 2026-12-21: leads import into the Clients board. Open: signed-in two-account RLS pass, `orchestrator.ts` split, office art.
 
 ## 15. Readiness
 

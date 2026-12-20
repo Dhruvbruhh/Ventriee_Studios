@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21
+
+- Added: Import leads on the Clients board. It reads the Lead Researcher table (`docs/sales/leads.md` in the open project) and adds rows not already on the board (matched by website, else name) as prospects; extra columns go into notes (`src/shared/salesLeads.ts`). Nothing is sent to anyone.
+
 ## 2026-12-20 (third cycle)
 
 - Added: built-in browser checks for agents on any engine. A frontend, designer or QA worker can end its answer with a BROWSER block; Ventriee runs it against the project preview in the sandboxed browser, logs each step, sends the task back on a failed step and passes the result to the reviewer (`src/main/agentBrowser.ts`).

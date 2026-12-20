@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Modal } from '../shell'
 import { guard, useStore } from '../store'
 import type { Client } from '../../../shared/types'
+import { LEADS_FILE, newLeads, parseLeads } from '../../../shared/salesLeads'
 
 type Status = Client['status']
 const COLUMNS: { id: Status; label: string }[] = [
@@ -63,6 +64,17 @@ export function ClientsPanel({ onClose }: { onClose: () => void }) {
     setEditing(null)
   }
 
+  // Pulls the Lead Researcher's table (docs/sales/leads.md in the open project) onto the board as prospects.
+  const projectId = snapshot?.activeProjectId ?? null
+  const importLeads = async () => {
+    if (!projectId) return
+    const file = await guard(() => window.ventriee.filesRead(projectId, LEADS_FILE))
+    if (!file) return
+    const fresh = newLeads(parseLeads(file.text), clients)
+    for (const lead of fresh) await guard(() => window.ventriee.clientCreate(lead))
+    useStore.getState().notify(fresh.length ? `Added ${fresh.length} lead${fresh.length === 1 ? '' : 's'} as prospects` : `No new leads in ${LEADS_FILE}`)
+  }
+
   const moveClient = async (client: Client, status: Status) => {
     await guard(() => window.ventriee.clientUpdate(client.id, { status }))
   }
@@ -71,6 +83,7 @@ export function ClientsPanel({ onClose }: { onClose: () => void }) {
     <Modal title="Clients" subtitle="Track prospects through the agency pipeline." onClose={onClose}>
       <div className="crm-toolbar">
         <button className="btn primary" onClick={() => setEditing('new')}>+ Add client</button>
+        <button className="btn ghost" onClick={importLeads} disabled={!projectId} title={projectId ? `Add new rows from ${LEADS_FILE} in the open project` : 'Open a project first'}>Import leads</button>
       </div>
       <div className="crm-board">
         {COLUMNS.map((col) => (
