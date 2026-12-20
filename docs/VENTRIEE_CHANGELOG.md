@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 (third cycle)
+
+- Added: built-in browser checks for agents on any engine. A frontend, designer or QA worker can end its answer with a BROWSER block; Ventriee runs it against the project preview in the sandboxed browser, logs each step, sends the task back on a failed step and passes the result to the reviewer (`src/main/agentBrowser.ts`).
+- Added: tasks that hit the retry limit are written to the pinned known-issues file.
+- Added: importable sales agent pack (`docs/agent-packs/sales.json`): lead researcher, website auditor, proposal writer, outreach drafter. Draft-only, owner approval required.
+
 ## 2026-12-20 (second cycle)
 
 - Added: design kit in frontend/designer worker prompts (`src/shared/designKit.ts`) and 10 vetted asset sources in the resource catalogue (icons, fonts, photos, illustrations, carousel, toasts), each with its licence.

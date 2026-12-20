@@ -42,6 +42,7 @@ import { scanComplianceProject } from '../checks/complianceScan'
 import { securityDigest, type SecurityReport } from '../../shared/security'
 import { complianceDigest, isJurisdiction } from '../../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/visualQa'
+import { agentBrowserHelp, runAgentBrowser } from '../preview/agentBrowser'
 import { a11yDigest, type A11yReport } from '../../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
@@ -1128,6 +1129,7 @@ export class Orchestrator {
         this.deps.store.updateTask(task.id, { status: 'failed', review: `Retry limit reached. ${task.review}` })
         this.log(project.id, task.agentId, task.id, 'error', `"${task.title}" hit the retry limit and needs the owner`)
         this.stuck.add(task.id)
+        this.deps.memory.appendKnownIssue(project.id, `"${task.title}" failed after 3 attempts: ${task.review.replace(/\s+/g, ' ').slice(0, 300)}`)
       }
       for (const { id } of tasks) {
         if (!this.stuck.has(id) || inflight.has(id)) continue
@@ -1505,6 +1507,9 @@ export class Orchestrator {
     const url = this.deps.previewUrl?.(project.id)
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
       prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
+
+    } else if (url && this.deps.browser && ['frontend', 'designer', 'qa'].includes(agent.role)) {
+      prompt += agentBrowserHelp(url)
     }
 
     const effort = agent.reasoning ?? 'auto'
@@ -1859,6 +1864,35 @@ export class Orchestrator {
       return
     }
 
+    // The worker's own browser checks (BROWSER block): a failed step sends the task back with the result.
+    let browserDigest = ''
+    const checkUrl = this.deps.previewUrl?.(project.id)
+    if (checkUrl && this.deps.browser) {
+      try {
+        const checked = await runAgentBrowser(this.deps.browser, checkUrl, text)
+        if (checked) {
+          browserDigest = checked.digest
+          this.log(project.id, agent.id, task.id, 'review', `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}`)
+          if (!checked.ok && task.attempts < 3) {
+            this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${checked.digest}` })
+            this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+            this.deps.store.addMessage({
+              projectId: project.id,
+              taskId: task.id,
+              sender: 'orchestrator',
+              recipient: agent.id,
+              type: 'request',
+              content: `Your browser check failed on the running app:\n${checked.digest}\n\nFix the cause in the workspace (or the check, if it was wrong) and deliver again.`,
+              status: 'unread'
+            })
+            return
+          }
+        }
+      } catch (error) {
+        this.log(project.id, agent.id, task.id, 'error', `Browser check skipped: ${(error as Error).message}`)
+      }
+    }
+
     // Visual QA: frontend deliverables are judged on the rendered app, not the diff.
     let visual: VisualQaResult | null = null
     const rendersPages = agent.role === 'frontend' || evidence.changed.some((file) => /\.(html|css|jsx|tsx|vue|svelte|astro)$/i.test(file))
@@ -1917,7 +1951,7 @@ export class Orchestrator {
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : ''].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }
