@@ -3,7 +3,6 @@ import { useStore } from './store'
 import { IconClose } from './icons'
 import { guard } from './store'
 import { notice } from './fx'
-import { useLiquidGlass } from './lib/useLiquidGlass'
 import type { Project } from '../../shared/types'
 
 export function Modal({
@@ -36,11 +35,8 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // A dialog gets its own area: it floats above live app content the shell canvas cannot sample.
-  const glass = useLiquidGlass<HTMLDivElement>({ overlay: true })
-
   return (
-    <div ref={glass.ref} className="scrim glass-area" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}${nav ? ' with-nav' : ''}`} data-glass>
         <div className="modal-head">
           <div className="grow">

@@ -36,7 +36,6 @@ import { ResizeHandle, sizeVar, useDragSize } from './components/Resize'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Toolchains } from './components/Toolchains'
 import { impact } from './fx'
-import { useLiquidGlass } from './lib/useLiquidGlass'
 const CodeWorkspace = lazy(() => import('./editor/CodeWorkspace'))
 
 export function App() {
@@ -142,11 +141,6 @@ export function App() {
     if (hasProjects) setNewProject(false)
   }, [hasProjects])
 
-  // One shell area draws one backdrop for the sidebar, topbar, cards and the advisor drawer. A dialog
-  // is left out: its scrim veil would sit over this canvas, so the dialog draws its own overlay area.
-  // Called before the early returns below so the hook order never changes between renders.
-  const shellGlass = useLiquidGlass<HTMLDivElement>({ selector: '[data-glass]:not(.modal)' })
-
   if (!ready || !snapshot) {
     return (
       <div className="app">
@@ -164,7 +158,7 @@ export function App() {
   const sessionTitle = snapshot.conversation?.title || (sessionNumber ? `Session ${sessionNumber}` : 'Chat')
 
   return (
-    <div ref={shellGlass.ref} className={`shell glass-area${sidebar ? '' : ' no-sidebar'}`} style={sizeVar('--shell-side-w', sidebar ? sideW : null)}>
+    <div className={`shell${sidebar ? '' : ' no-sidebar'}`} style={sizeVar('--shell-side-w', sidebar ? sideW : null)}>
     {sidebar ? <Sidebar onNewProject={() => setNewProject(true)} /> : null}
     {sidebar ? <ResizeHandle axis="x" label="Resize the sidebar" size={sideW} dragging={sideDragging} onPointerDown={sideDown} onNudge={sideNudge} onReset={sideReset} /> : null}
     <div className={`app${showAdvisor ? ' advisor-open' : ''}`}>
