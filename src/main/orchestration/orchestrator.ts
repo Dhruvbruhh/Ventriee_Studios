@@ -28,6 +28,7 @@ import { reasoningFor, type TeamMember } from './team'
 import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
+import { classifyFailure, handoff } from '../../shared/failover'
 import { approvalTransition } from './approval'
 import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
@@ -1565,11 +1566,18 @@ export class Orchestrator {
     let result!: Awaited<ReturnType<typeof runOnce>>
     let whole = ''
     const attemptedModels: string[] = []
+    // Files a failed model already finished, kept and handed to the next one.
+    let carry = ''
+    let ask = prompt
     const attempts = Math.max(chain.length, 1)
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
       if (ci > 0) {
         if (this.isUnusable(chain[ci]!.option)) continue
+        // The next model gets the cause and the files the failed one finished.
+        const h = handoff(prompt, { model: run.model, error: result.error, partial: whole })
+        ask = h.prompt
+        carry = h.carry
         Object.assign(run, runFromChoice(chain[ci]!))
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
@@ -1578,7 +1586,7 @@ export class Orchestrator {
       }
 
       attemptedModels.push(run.model)
-      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
+      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS, ask)
       // Probes on Deploy: 'none' delivers files in seconds, while low/minimal/absent all
       // burn the whole budget thinking. Some models keep thinking even with it off (a
       // probe of Deploy's GLM 5.3 flash: 50 of 53 tokens were reasoning), so the one
@@ -1604,14 +1612,14 @@ export class Orchestrator {
           content: `${agent.name}'s first attempt produced only reasoning. Retried with thinking off and a ${WORKER_RETRY_TOKENS}-token output limit.${effort === 'none' ? ' This model thinks even when told not to; a model without built-in thinking avoids the extra session.' : ' Set "Off" on this worker in Settings to avoid the extra session.'}`,
           status: 'read'
         })
-        result = await runOnce(retryId, 'none', WORKER_RETRY_TOKENS)
+        result = await runOnce(retryId, 'none', WORKER_RETRY_TOKENS, ask)
       }
       // A reply cut off at the cap is half a deliverable. Repeating the prompt just hits
       // the same wall, and a bigger budget only moves it: run #20 retried a designer at
       // 16000 then 32000 and both were cut off. So ask for the remainder instead and
       // stitch the parts together, keeping every finished file. CLI engines run their own
       // loop and their own budget.
-      whole = result.text
+      whole = carry ? `${carry}\n\n${result.text}` : result.text
       for (
         let part = 0;
         result.ok && result.truncated && !result.reasoningOnly && !isCliEngine(run.engine) && part < WORKER_CONTINUATIONS;
@@ -1635,7 +1643,7 @@ export class Orchestrator {
           content: `${agent.name}'s reply was cut off at the ${capUsed}-token output limit. Asked it to continue from where it stopped, keeping the ${whole.length} characters already produced.`,
           status: 'read'
         })
-        result = await runOnce(retryId, effort, WORKER_RETRY_TOKENS, continuePrompt(prompt, whole))
+        result = await runOnce(retryId, effort, WORKER_RETRY_TOKENS, continuePrompt(ask, whole))
         if (!result.reasoningOnly) whole = mergeAnswer(whole, result.text)
       }
 
@@ -1650,7 +1658,7 @@ export class Orchestrator {
       if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
-      this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
+      this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed because ${classifyFailure(result.error).label} (${this.safe(result.error ?? 'engine error')}); handing off to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
     // A continued answer is only whole when its parts are joined: the last reply is
