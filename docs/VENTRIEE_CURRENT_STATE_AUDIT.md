@@ -41,11 +41,11 @@ Classes: A working, B incomplete, C UI only, D mocked, E partially integrated, F
 | Dynamic specialists | A (uncommitted) | `orchestrator.ts` `specialist()` | Commit pending by its author | - |
 | Office floor visualisation | A | `OfficeFloor.tsx` reads real agent/task state | - | - |
 | Multiple sessions / resume after restart | A | SQLite state; `resumeRun` | - | - |
-| Persistent memory | A | `memory.ts`: owner profile and preferences (global), org standards (org), project overview, architecture, decisions, design system, progress, known issues, agent identity, working memory and lessons. Correction: the first audit missed these categories. Decision log now filled on approval; `tests/memory-decisions.test.ts` | Known-issues file is not written automatically | Low |
+| Persistent memory | A | `memory.ts`: owner profile and preferences (global), org standards (org), project overview, architecture, decisions, design system, progress, known issues, agent identity, working memory and lessons. Correction: the first audit missed these categories. Decision log filled on approval; known-issues log filled when a task hits the retry limit; `tests/memory-decisions.test.ts` | - | - |
 | Token/cost tracking | A | sessions table, `spend.ts`, AnalyticsPanel | Context-window monitoring per call not surfaced | Low |
 | Live preview | A | `preview.ts` runs the real dev server | - | - |
 | Visual QA loop | A | `visualQa.ts`: desktop, 820px tablet, 390px phone, console errors, sideways scroll (new `overflow` browser step); `tests/visualQa.test.ts` | - | - |
-| Browser automation | A for workflows, E for agents | `browserAutomation.ts`; agents only via Playwright MCP (off by default) | Native agent browser tool | Medium |
+| Browser automation | A | `browserAutomation.ts` for workflows and visual QA. Agents: Playwright MCP (Claude CLI) or the built-in BROWSER block for any engine (`agentBrowser.ts`, pinned to the preview origin, max 25 steps); `tests/agent-browser*.test.ts` | Agents cannot browse outside the preview (by design) | - |
 | Terminal, files, git, checkpoints, worktrees | A | `terminal.ts`, `git.ts`, `checkpoint.ts`, `worktrees.ts` | - | - |
 | MCP client, marketplace, secrets | A | `mcp*.ts`; SSE servers cannot be tested | - | Low |
 | Skills (install, scan, editor, skills.sh discovery) | A | `skills.ts`, `skillsec.ts`, `skillsDiscovery.ts` | Skill versioning is commit provenance only | Low |
@@ -54,7 +54,7 @@ Classes: A working, B incomplete, C UI only, D mocked, E partially integrated, F
 | Auth (desktop) | A | every IPC except auth calls runs `auth.requireSession` (`index.ts:406`) | - | - |
 | Cloud RBAC + tenant isolation | A on Postgres, not exercised signed-in | RLS tests (`tests/migrations.test.ts`, `tests/rls-hardening.test.ts`) | Live owner-vs-employee manual pass (FINAL_AUDIT open #2) | High |
 | Editions (Basic vs Agency) | A (display), enforced by RLS | Personal workspace = Basic, organization workspace = Agency with the server-reported role (`shared/edition.ts`, `cloud:entitlements` IPC, sidebar). `tests/edition.test.ts` reads the RLS migration and checks each role. Company pack stays gated by private repo access | Not exercised signed in | Medium |
-| Sales agents | B | ClientsPanel CRM kanban | Lead research / proposal agents | Low (directive defers) |
+| Sales agents | B | ClientsPanel CRM kanban; `docs/agent-packs/sales.json` (lead researcher, website auditor, proposal writer, outreach drafter; draft-only, owner approval); `tests/sales-pack.test.ts` | Leads are files, not CRM records; no web research tool beyond what the engine has | Low |
 | Voice assistant | A, real mic unverified | `VoiceAssistant.tsx` | Real-room measurement | Low |
 | Mocked functionality | None found | grep for mock/fake/stub in `src/` hits only comments, art and a template description | - | - |
 
@@ -95,7 +95,7 @@ Everything in the A rows. In particular: honest outcome reports, approval gates,
 
 ## 14. Recommended sequence
 
-See `VENTRIEE_IMPLEMENTATION_ROADMAP.md` for live status. Done 2026-12-20: failover (agents and chat), PRD, decision log, tablet and overflow QA, edition display, design kit. Open: signed-in two-account RLS pass, native agent browser tool, `orchestrator.ts` split, sales agents, office art.
+See `VENTRIEE_IMPLEMENTATION_ROADMAP.md` for live status. Done 2026-12-20: failover (agents and chat), PRD, decision log, tablet and overflow QA, edition display, design kit. Also done: built-in agent browser checks, known-issues log, sales agent pack. Open: signed-in two-account RLS pass, `orchestrator.ts` split, sales-to-CRM sync, office art.
 
 ## 15. Readiness
 

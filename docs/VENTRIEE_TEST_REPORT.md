@@ -1,5 +1,17 @@
 # Test report
 
+## 2026-12-20, third cycle
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npx vitest run` | 123 files / 655 tests passed, 3 files skipped |
+| `npm run build` | Pass |
+| App boot on a throwaway profile | Boots, no console errors |
+| New tests | `agent-browser` (block parsing, origin pinning, refusal, run digest), `agent-browser-orchestrator` (real HTTP model, failing check sends the task back with the step result), `sales-pack`, known-issues case in `memory-decisions` |
+
+Not verified: the agent browser check against a real Electron browser window with a live model (tests use a scripted browser).
+
 ## 2026-12-20, second cycle
 
 | Check | Result |

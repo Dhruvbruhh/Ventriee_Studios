@@ -33,6 +33,7 @@ import { IntelligenceEngine } from './intelligence'
 import { scanProject } from './securityScan'
 import { securityDigest } from '../shared/security'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
+import { agentBrowserHelp, runAgentBrowser } from './agentBrowser'
 import type {
   Clarification,
   Agent,
@@ -613,6 +614,7 @@ JSON shape:
       for (const task of exhausted) {
         this.deps.store.updateTask(task.id, { status: 'failed', review: `Retry limit reached. ${task.review}` })
         this.log(project.id, task.agentId, task.id, 'error', `"${task.title}" hit the retry limit and needs the owner`)
+        this.deps.memory.appendKnownIssue(project.id, `"${task.title}" failed after 3 attempts: ${task.review.replace(/\s+/g, ' ').slice(0, 300)}`)
       }
       const active = tasks.filter((t) => ['running', 'review', 'approval'].includes(t.status))
 
@@ -827,6 +829,9 @@ JSON shape:
     const url = this.deps.previewUrl?.(project.id)
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
       prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
+
+    } else if (url && this.deps.browser && ['frontend', 'designer', 'qa'].includes(agent.role)) {
+      prompt += agentBrowserHelp(url)
     }
 
     const effort = agent.reasoning ?? 'auto'
@@ -1127,6 +1132,35 @@ JSON shape:
       return
     }
 
+    // The worker's own browser checks (BROWSER block): a failed step sends the task back with the result.
+    let browserDigest = ''
+    const checkUrl = this.deps.previewUrl?.(project.id)
+    if (checkUrl && this.deps.browser) {
+      try {
+        const checked = await runAgentBrowser(this.deps.browser, checkUrl, text)
+        if (checked) {
+          browserDigest = checked.digest
+          this.log(project.id, agent.id, task.id, 'review', `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}`)
+          if (!checked.ok && task.attempts < 3) {
+            this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${checked.digest}` })
+            this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+            this.deps.store.addMessage({
+              projectId: project.id,
+              taskId: task.id,
+              sender: 'orchestrator',
+              recipient: agent.id,
+              type: 'request',
+              content: `Your browser check failed on the running app:\n${checked.digest}\n\nFix the cause in the workspace (or the check, if it was wrong) and deliver again.`,
+              status: 'unread'
+            })
+            return
+          }
+        }
+      } catch (error) {
+        this.log(project.id, agent.id, task.id, 'error', `Browser check skipped: ${(error as Error).message}`)
+      }
+    }
+
     // Visual QA: frontend deliverables are judged on the rendered app, not the diff.
     let visual: VisualQaResult | null = null
     if (agent.role === 'frontend') {
@@ -1167,7 +1201,7 @@ JSON shape:
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary
+      summary: (visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary) + (browserDigest ? ` Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : '')
     })
     this.deps.notify()
   }

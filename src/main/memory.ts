@@ -212,20 +212,29 @@ export class MemoryService {
 
   /** Owner-approved technical decisions, so no worker re-litigates them. */
   appendDecision(projectId: string, line: string) {
-    const path = `projects/${projectId}/decisions.md`
+    this.appendProjectLog(projectId, 'decisions.md', 'Decision log', 'decisions', 'owner', line)
+  }
+
+  /** A task the team gave up on, so later plans and the owner see what is still broken. */
+  appendKnownIssue(projectId: string, line: string) {
+    this.appendProjectLog(projectId, 'known-issues.md', 'Known issues', 'known-issues', 'orchestrator', line)
+  }
+
+  private appendProjectLog(projectId: string, file: string, title: string, tag: string, source: string, line: string) {
+    const path = `projects/${projectId}/${file}`
     const current = this.store.memories(projectId).find((m) => m.path === path)
-    // The bootstrap placeholder goes away once a real decision exists.
-    const body = (current?.body.trim() ?? '# Decision log').replace(/\n+_Empty\. Updated as work proceeds\._/, '')
+    // The bootstrap placeholder goes away once a real entry exists.
+    const body = (current?.body.trim() ?? `# ${title}`).replace(/\n+_Empty\. Updated as work proceeds\._/, '')
     const stamp = new Date().toISOString().slice(0, 10)
     this.save({
       path,
-      title: current?.title ?? 'Decision log',
+      title: current?.title ?? title,
       body: `${body}\n\n- ${stamp} — ${line}`,
       scope: 'project',
       projectId,
       pinned: true,
-      tags: ['decisions'],
-      source: 'owner'
+      tags: [tag],
+      source
     })
   }
 

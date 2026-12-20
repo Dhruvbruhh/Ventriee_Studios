@@ -25,3 +25,19 @@ describe('decision log', () => {
     expect(memory.retrieve(project.id, 'what payment provider did we pick').some((d) => d.path.endsWith('decisions.md'))).toBe(true)
   })
 })
+
+describe('known issues log', () => {
+  it('records failed tasks in the pinned known-issues file', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'ventriee-ki-'))
+    const store = new Store(join(userData, 'ventriee.db'))
+    const project = store.createProject({ name: 'Gym', path: mkdtempSync(join(tmpdir(), 'ventriee-kiw-')), description: '' })
+    const memory = new MemoryService(store, userData)
+    memory.bootstrap(project)
+    memory.appendKnownIssue(project.id, '"Checkout page" failed after 3 attempts: Stripe key missing')
+    const doc = store.memories(project.id).find((m) => m.path === `projects/${project.id}/known-issues.md`)!
+    expect(doc.pinned).toBe(true)
+    expect(doc.body).not.toContain('_Empty.')
+    expect(doc.body).toContain('Stripe key missing')
+    expect(doc.tags).toContain('known-issues')
+  })
+})
