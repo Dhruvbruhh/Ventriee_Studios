@@ -1,5 +1,18 @@
 # Test report
 
+## 2026-12-21, live end-to-end builds
+
+`scripts/checks/website-live.mjs` (real app, local stand-in sign-in, free models only, one owner brief for a hotel site):
+
+| Run | Result |
+|---|---|
+| 1 (before fixes) | 6/6 tasks done in 44 min, project build passed, 0 security findings, no console errors. Accessibility skipped (preview still starting), compliance: no privacy policy (medium). Checked by hand in a browser: booking total correct (3 x 8500 = 25500), reversed dates refused, no sideways scroll at 375 px. One generated-site bug: "Breakfast included." shown twice in the summary. |
+| 2 (after fixes) | 6/6 tasks done in 58 min, 0 security findings, no console errors. `privacy.html` delivered, compliance medium findings 0. Accessibility audit ran: 0 findings over 28 elements. |
+
+Not proved live: run 2 produced a static site whose preview was ready at once, so the new wait for a starting preview is covered by `tests/preview-ready.test.ts` only. Compliance still lists a low "no retention period" item although the page says messages are not kept after the stay; the wording check is narrow.
+
+Unit suite: 194 files / 1317 tests pass, typecheck clean. The three recommended skills installed for real into a throwaway folder.
+
 ## 2026-12-21, on origin/master
 
 | Check | Result |

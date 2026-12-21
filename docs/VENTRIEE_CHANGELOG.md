@@ -2,6 +2,10 @@
 
 ## 2026-12-21
 
+- Changed: roster and hiring moved out of `orchestrator.ts` into `roster.ts` (pure move).
+- Added: Recommended skills in the Skills panel (ponytail, anthropics frontend-design, Vercel React best practices), installed through the vetted installer. Removed the old Featured skills list: all three links were dead.
+- Fixed: the end-of-run accessibility audit waits up to 45 s for a preview that is still starting instead of skipping it.
+- Added: the frontend agent ships a linked privacy policy whenever a form collects personal data.
 - Changed: this work now sits on `origin/master` (0.3.8), branch `ventriee/directive-on-master`. Master already had its own agent faces (`AgentAvatar` with moods) and dashboard, so the 2026-12-20 avatar and dashboard changes were dropped in favour of master's. The edition line moved from the removed sidebar to Settings > Account. A quota or auth failure now marks the whole provider unusable in master's own failover. `agentBrowser.ts` moved to `src/main/preview/`.
 - Added: Import leads on the Clients board. It reads the Lead Researcher table (`docs/sales/leads.md` in the open project) and adds rows not already on the board (matched by website, else name) as prospects; extra columns go into notes (`src/shared/salesLeads.ts`). Nothing is sent to anyone.
 
