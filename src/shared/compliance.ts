@@ -138,7 +138,8 @@ const EMBED_HOST = /(?:^|\.)(youtube\.com|youtu\.be|vimeo\.com|google\.com\/maps
 
 /** Registered-mark symbol: a factual claim about a registration, unlike TM. */
 const REGISTERED = /[A-Za-z0-9][®]/
-const RETENTION = /\b(?:retain|retention|kept for|keep (?:your|it|data)|how long we keep|delete your (?:data|account)|data deletion|right to erasure)\b/i
+// Also plain-language wording: "How long it is kept", "we do not keep messages", "the site keeps no copy", "ask us to delete".
+const RETENTION = /\b(?:retain\w*|retention|kept (?:for|until)|keep (?:your|it|data)|how long (?:we keep|(?:it|data|this|they) (?:is|are) kept)|(?:do not|don't|never|will not|won't) (?:keep|store|retain)|keeps? no (?:copy|copies|data|records?)|(?:not|no longer) kept|delete your (?:data|account)|(?:ask|request) (?:us )?to delete|data deletion|deletion requests?|right to erasure)\b/i
 /** A way for a US consumer to opt out of sale, sharing or targeted advertising. */
 const OPT_OUT = /\bdo not sell\b|\bdo not share\b|\bopt[- ]out\b|your privacy choices|global privacy control|\bgpc\b|targeted advertising/i
 const IMG_TAG = /<img\b[^>]*>/gi
