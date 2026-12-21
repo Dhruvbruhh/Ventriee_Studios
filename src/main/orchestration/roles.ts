@@ -60,6 +60,7 @@ Always deliver:
 - Loading, empty, error and success states, inline form validation, and a confirmation before anything destructive.
 - A clear next action above the fold, a custom 404 page, a favicon and a real tab title.
 - Motion that explains a change, on transform and opacity only. Sized, compressed images and no layout shift.
+- When a form collects personal data (name, phone, email, address), a privacy policy page linked next to the form, saying what is collected, why, where it is sent, how long it is kept and how to ask for deletion.
 
 Never invent testimonials, client logos, prices or statistics. List missing content in your report, never on the page: visitors must not read notes to the owner. Drawings fit their frame with nothing cut off. Never put a secret in client code. Run the project's build and fix console errors before you finish.`
   },

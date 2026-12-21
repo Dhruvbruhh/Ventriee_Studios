@@ -92,6 +92,8 @@ export interface OrchestratorDeps {
   mcpConfig?: (filter?: string[]) => string
   /** The project's running preview URL, if any, so browser-capable workers can test it. */
   previewUrl?: (projectId: string) => string | null
+  /** Waits up to `ms` for a preview that is starting to become ready; the URL, or null. Resolves at once when nothing is starting. */
+  previewReady?: (projectId: string, ms: number) => Promise<string | null>
   /** Approved architecture, docs and installed skills for the planner; '' when none approved. */
   prepBlock?: (projectId: string) => string
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
@@ -1832,6 +1834,13 @@ export class Orchestrator {
       await this.deps.openStatic?.(project)
     } catch (error) {
       this.log(project.id, null, null, 'error', `The site could not be opened: ${(error as Error).message}`)
+    }
+    if (this.deps.previewUrl?.(project.id) == null && this.deps.previewReady) {
+      try {
+        await this.deps.previewReady(project.id, 45_000)
+      } catch {
+        // A preview that never becomes ready is not fatal.
+      }
     }
     return this.deps.previewUrl?.(project.id) ?? null
   }

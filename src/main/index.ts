@@ -2067,6 +2067,18 @@ function bootstrapData() {
     openStatic: (p) => preview.openStatic(p),
     prepBlock: (id) => prepare.planningBlock(id),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
+    previewReady: (id, ms) => new Promise((resolve) => {
+      const started = Date.now()
+      const tick = () => {
+        const p = store.project(id)
+        if (!p) { resolve(null); return }
+        const s = preview.stateForProject(p)
+        if (s?.status === 'ready' || s?.status === 'external') { resolve(s?.url ?? null); return }
+        if (s?.status !== 'starting' || Date.now() - started >= ms) { resolve(null); return }
+        setTimeout(tick, 500)
+      }
+      tick()
+    }),
     browser,
     a11yAudit: (id) => {
       const p = store.project(id)
