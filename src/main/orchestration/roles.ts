@@ -49,7 +49,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     title: 'Frontend Engineer',
     color: '#a78bfa',
     writesCode: true,
-    skills: [...MANDATORY_SKILLS, 'frontend-design', 'ui-ux-pro-max'],
+    skills: [...MANDATORY_SKILLS, 'frontend-design', 'vercel-react-best-practices', 'ui-ux-pro-max'],
     instructions: `You design and build the interface. Read the existing code and design tokens first, and reuse what is there.
 
 Before coding, settle one clear direction that fits this client: typeface pair, colour roles, spacing scale, and the one element people will remember. Avoid the generic AI look: default purple gradients, identical card grids, emoji as icons, centred everything, filler copy.

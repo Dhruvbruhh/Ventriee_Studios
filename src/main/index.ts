@@ -18,6 +18,8 @@ import { Store, newId } from './core/store'
 import { Credentials } from './core/credentials'
 import { MemoryService } from './knowledge/memory'
 import { SkillService } from './extensions/skills'
+import { installSkill } from './extensions/skillsDiscovery'
+import { RECOMMENDED_SKILLS } from '../shared/recommendedSkills'
 import { PrepareService } from './orchestration/prepare'
 import { framable, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
@@ -1417,6 +1419,13 @@ function registerIpc() {
     const result = await skills.installFromUrl(String(url))
     debouncedNotify()
     return result
+  })
+  handle(IPC.skillInstallRecommended, async (_e, ref: string) => {
+    const entry = RECOMMENDED_SKILLS.find((s) => s.ref === ref)
+    if (!entry) throw new Error('Not a recommended skill')
+    const result = await installSkill(entry, skills, null)
+    debouncedNotify()
+    return { skillId: result.skillId, error: result.error, scan: result.report.recommendation }
   })
   handle(IPC.mcpToolCalls, (_e, sessionId: string) => store.mcpToolCalls(sessionId))
 

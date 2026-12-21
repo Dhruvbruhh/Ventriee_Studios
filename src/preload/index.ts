@@ -207,6 +207,7 @@ const api: VentrieeApi = {
   skillRead: (id) => ipcRenderer.invoke(IPC.skillRead, id),
   skillWrite: (id, content) => ipcRenderer.invoke(IPC.skillWrite, id, content),
   skillInstallUrl: (url) => ipcRenderer.invoke(IPC.skillInstallUrl, url),
+  skillInstallRecommended: (ref) => ipcRenderer.invoke(IPC.skillInstallRecommended, ref),
   mcpToolCalls: (sessionId) => ipcRenderer.invoke(IPC.mcpToolCalls, sessionId),
   onWorkflowEvent: subscribe(IPC.workflowEvent),
   browserRun: (script) => ipcRenderer.invoke(IPC.browserRun, script),

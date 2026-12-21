@@ -207,6 +207,7 @@ export const IPC = {
   skillRead: 'skill:read',
   skillWrite: 'skill:write',
   skillInstallUrl: 'skill:install-url',
+  skillInstallRecommended: 'skill:install-recommended',
   mcpToolCalls: 'mcp:tool-calls',
   cloudOrgs: 'cloud:orgs',
   cloudWorkspace: 'cloud:workspace',
@@ -551,6 +552,8 @@ export interface VentrieeApi {
   skillWrite(id: string, content: string): Promise<void>
   /** Clone a skill from a Git URL, scan it, and install it. */
   skillInstallUrl(url: string): Promise<SkillImportResult>
+  /** Install a curated recommended skill by ref; `skillId` is null when it failed (see `error`). */
+  skillInstallRecommended(ref: string): Promise<{ skillId: string | null; error?: string; scan?: string }>
   mcpToolCalls(sessionId: string): Promise<McpToolCall[]>
   /** Proof-of-use for the cloud data layer: the orgs the signed-in user belongs to. */
   cloudOrgs(): Promise<Array<{ id: string; name: string; owner_id: string; created_at: string }>>
