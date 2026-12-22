@@ -11,6 +11,7 @@ import type { Credentials } from '../core/credentials'
 import { runEngine, isCliEngine, defaultEndpoint, detectProviders, connectorEnv } from '../engines/engines'
 import { REVIEW_SYSTEM, buildReviewAsk, parseFollowUp, reviewNotes } from './plannerReview'
 import { deliverFiles } from './deliver'
+import { Roster } from './roster'
 import { Mailbox, parseMessageBlocks } from './mailbox'
 import type { CheckpointService } from '../core/checkpoint'
 import type { TaskWorktree, WorktreeService } from './worktrees'
@@ -28,6 +29,8 @@ import { reasoningFor, type TeamMember } from './team'
 import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
+import { classifyFailure, handoff } from '../../shared/failover'
+import { designKitBlock } from '../../shared/designKit'
 import { approvalTransition } from './approval'
 import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
@@ -40,6 +43,7 @@ import { scanComplianceProject } from '../checks/complianceScan'
 import { securityDigest, type SecurityReport } from '../../shared/security'
 import { complianceDigest, isJurisdiction } from '../../shared/compliance'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/visualQa'
+import { agentBrowserHelp, runAgentBrowser } from '../preview/agentBrowser'
 import { a11yDigest, type A11yReport } from '../../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
@@ -88,6 +92,8 @@ export interface OrchestratorDeps {
   mcpConfig?: (filter?: string[]) => string
   /** The project's running preview URL, if any, so browser-capable workers can test it. */
   previewUrl?: (projectId: string) => string | null
+  /** Waits up to `ms` for a preview that is starting to become ready; the URL, or null. Resolves at once when nothing is starting. */
+  previewReady?: (projectId: string, ms: number) => Promise<string | null>
   /** Approved architecture, docs and installed skills for the planner; '' when none approved. */
   prepBlock?: (projectId: string) => string
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
@@ -358,7 +364,15 @@ export class Orchestrator {
     })
   }
 
-  constructor(private deps: OrchestratorDeps) {}
+  private roster: Roster
+
+  constructor(private deps: OrchestratorDeps) {
+    this.roster = new Roster(
+      this.deps,
+      (projectId, agentId, taskId, type, message) => this.log(projectId, agentId, taskId, type, message),
+      (agent) => this.busy(agent)
+    )
+  }
 
   private secrets(): string[] {
     const now = Date.now()
@@ -376,176 +390,27 @@ export class Orchestrator {
 
   /** A new project starts with the orchestrator only; everyone else is hired when a task needs them. */
   ensureRoster(project: Project): Agent[] {
-    const existing = this.deps.store.agents(project.id)
-    if (existing.length) return existing
-    const orchestrator = this.hire(project, 'orchestrator', existing)
-    return orchestrator ? [orchestrator] : []
+    return this.roster.ensureRoster(project)
   }
 
-  /** A role's catalogue template (built-in or the owner's own), enabled or not. */
-  private template(role: string) {
-    return this.deps.store.agentCatalogue().templates.find((t) => t.role === role)
+  /** Thin seams for callers and tests that drive hiring directly; the logic lives in Roster. */
+  hire(project: Project, role: string, roster: Agent[]): Agent | null {
+    return this.roster.hire(project, role, roster)
   }
 
-  private writesCode(role: string, projectId: string): boolean {
-    return this.template(role)?.writesCode ?? this.hiredWrites(role, projectId)
+  plannableRoles(roster: Agent[], website = false): string[] {
+    return this.roster.plannableRoles(roster, website)
   }
 
-  /**
-   * Whether a role the plan hired (no catalogue template) writes code. Kept per
-   * project in the key-value store, so the answer survives a restart. A role the
-   * app knows nothing about is assumed to write code: that is the safe default,
-   * because a writer's work is checked for evidence before it counts as done.
-   */
-  private hiredWrites(role: string, projectId: string): boolean {
-    const raw = this.deps.store.db.kvGet(`hiredWrites:${projectId}`)
-    if (!raw) return true
-    try {
-      return (JSON.parse(raw) as Record<string, boolean>)[role] !== false
-    } catch {
-      return true
-    }
-  }
-
-  private rememberHired(projectId: string, member: TeamMember) {
-    const raw = this.deps.store.db.kvGet(`hiredWrites:${projectId}`)
-    let all: Record<string, boolean> = {}
-    try { all = raw ? (JSON.parse(raw) as Record<string, boolean>) : {} } catch { all = {} }
-    all[member.role] = member.writesCode
-    this.deps.store.db.kvSet(`hiredWrites:${projectId}`, JSON.stringify(all))
-  }
-
-  /** Roles the planner may schedule: enabled workers plus any enabled catalogue template the owner has not switched off in this project. */
-  private plannableRoles(roster: Agent[], website = false): string[] {
-    const disabled = new Set(roster.filter((a) => !a.enabled && !a.retiredAt).map((a) => a.role))
-    // Someone who already worked here knows the project: a retired agent can be called back.
-    const enabled = new Set(roster.filter((a) => a.enabled || a.retiredAt).map((a) => a.role))
-    const hireable = this.deps.store.agentCatalogue().templates.filter((t) => t.enabled).map((t) => t.role).filter((role) => (website || !WEBSITE_ROLES.has(role)) && (!disabled.has(role) || enabled.has(role)))
-    return [...new Set([...enabled, ...hireable])]
-  }
-
-  /** Catalogue roles nobody fills here yet: a plan may write its own version of them for the project. */
-  private tailorable(roster: Agent[]): string[] {
-    return this.deps.store.agentCatalogue().templates.map((t) => t.role).filter((role) => role !== 'assistant' && role !== 'orchestrator' && !roster.some((a) => a.role === role))
-  }
-
-  /** Create a worker for a template role, on the engine and model the owner configured in Settings. */
-  private hire(project: Project, role: string, roster: Agent[]): Agent | null {
-    const tpl = this.template(role)
-    if (!tpl?.enabled) return null
-    const settings = this.deps.store.settings()
-    const agent: Agent = {
-      id: newId('agt'),
-      projectId: project.id,
-      role: tpl.role,
-      name: tpl.name,
-      title: tpl.title,
-      engine: tpl.engine || settings.orchestratorEngine,
-      model: tpl.engine ? tpl.model : settings.orchestratorModel,
-      endpoint: '',
-      instructions: tpl.instructions,
-      autonomy: tpl.requiresApproval ? 'ask' : 'scoped',
-      reasoning: 'auto',
-      skills: [...new Set([...tpl.skills, ...MANDATORY_SKILLS])],
-      mcpServers: tpl.mcpServers,
-      concurrency: 1,
-      budgetUsd: tpl.budgetUsd,
-      color: tpl.color,
-      desk: roster.reduce((max, a) => Math.max(max, a.desk + 1), 0),
-      enabled: true,
-      status: 'idle',
-      currentTaskId: null,
-      lastError: null,
-      createdAt: Date.now()
-    }
-    this.deps.store.insertAgent(agent)
-    this.deps.memory.bootstrapAgent(agent, project)
-    this.log(project.id, agent.id, null, 'plan', `Hired ${agent.name} (${agent.title}) for this run`)
-    return agent
-  }
-
-  /**
-   * The worker for a role: one already here, one who was here before, or a new one made from
-   * the Conductor's own description or the catalogue. None when the owner switched the role off.
-   */
-  private agentFor(project: Project, role: string, roster: Agent[], team: TeamMember[], why: Pick<AgentCharter, 'origin' | 'requestedBy'>): Agent | undefined {
-    const own = roster.filter((a) => a.role === role)
-    const here = own.find((a) => a.enabled)
-    if (here) return here
-    const gone = own.find((a) => a.retiredAt)
-    if (gone) return this.rehire(gone)
-    if (own.length) return undefined
-    const member = team.find((m) => m.role === role)
-    const agent = member ? this.hireMember(project, member, roster, why) : this.hire(project, role, roster)
-    if (agent) roster.push(agent)
-    return agent ?? undefined
-  }
-
-  private rehire(agent: Agent): Agent {
-    this.deps.store.updateAgent(agent.id, { enabled: true, status: 'idle', lastError: null })
-    this.log(agent.projectId, agent.id, null, 'plan', `${agent.name} (${agent.title}) is back, there is new work for them`)
-    return Object.assign(agent, { enabled: true, status: 'idle' as const, lastError: null, retiredAt: null })
-  }
-
-  /** Let go of agents the Conductor made whose work is done. `all` also ends the reviewer, at the end of a run. */
-  private retireDone(project: Project, all = false) {
-    const open = this.deps.store.tasks(project.id).filter((t) => t.status !== 'done')
-    for (const agent of this.deps.store.agents(project.id)) {
-      if (!agent.charter || !agent.enabled || this.busy(agent) || agent.status === 'waiting') continue
-      if (agent.charter.origin === 'review' ? !all || open.length : open.some((t) => t.agentId === agent.id)) continue
-      this.deps.store.updateAgent(agent.id, { enabled: false, status: 'idle', currentTaskId: null, retiredAt: Date.now() })
-      this.log(project.id, agent.id, null, 'plan', `${agent.name} (${agent.title}) finished and left the team`)
-    }
-  }
-
-  /**
-   * Make an agent for this job. The owner's catalogue stays untouched: the worker exists in
-   * this project only, so a one-off need does not turn into a permanent agent the owner
-   * never asked for.
-   */
-  private hireMember(project: Project, member: TeamMember, roster: Agent[], why: Pick<AgentCharter, 'origin' | 'requestedBy'>): Agent | null {
-    // A known role made for this project keeps the owner's standards, engine and budget for it.
-    const tpl = this.template(member.role)
-    if (tpl && !tpl.enabled) return null
-    const settings = this.deps.store.settings()
-    this.rememberHired(project.id, member)
-    const agent: Agent = {
-      id: newId('agt'),
-      projectId: project.id,
-      role: member.role,
-      name: member.name,
-      title: member.title,
-      engine: tpl?.engine || settings.orchestratorEngine,
-      // Hybrid routing picks only for agents without a model of their own.
-      model: tpl?.engine ? tpl.model : settings.routingMode === 'hybrid' ? '' : settings.orchestratorModel,
-      endpoint: '',
-      instructions: tpl ? `${member.instructions}\n\nStandards for this role:\n${tpl.instructions}` : member.instructions,
-      autonomy: tpl?.requiresApproval ? 'ask' : 'scoped',
-      reasoning: reasoningFor(member.tier),
-      skills: [...new Set([...member.skills, ...(tpl?.skills ?? [])])],
-      mcpServers: tpl?.mcpServers ?? [],
-      concurrency: 1,
-      budgetUsd: tpl?.budgetUsd ?? TIER_LIMITS[member.tier].budgetUsd,
-      color: '#94a3b8',
-      desk: roster.reduce((max, a) => Math.max(max, a.desk + 1), 0),
-      enabled: true,
-      status: 'idle',
-      currentTaskId: null,
-      lastError: null,
-      charter: { ...why, objective: member.objective ?? member.title, writes: this.writesCode(member.role, project.id), maxTries: member.tries ?? MAX_TRIES, maxMinutes: TIER_LIMITS[member.tier].maxMinutes },
-      createdAt: Date.now()
-    }
-    this.deps.store.insertAgent(agent)
-    this.deps.memory.bootstrapAgent(agent, project)
-    this.log(project.id, agent.id, null, 'plan', `Made ${agent.name} (${agent.title}): ${agent.charter!.objective}`)
-    return agent
+  writesCode(role: string, projectId: string): boolean {
+    return this.roster.writesCode(role, projectId)
   }
 
   // ------------------------------------------------------------------ planning
   private planningPrompt(project: Project, instruction: string, roster: Agent[], memoryBlock: string, researchBlock = '') {
     const website = this.profiles.get(project.id) === 'website'
-    const roles = this.plannableRoles(roster, website).filter((role) => role !== 'orchestrator')
-      .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
+    const roles = this.roster.plannableRoles(roster, website).filter((role) => role !== 'orchestrator')
+      .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.roster.template(role)?.title ?? role})`).join(', ')
     const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
     return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock: [researchBlock, this.deps.prepBlock?.(project.id) ?? ''].filter(Boolean).join('\n\n'), hosting: this.hostingLine(), website })
@@ -554,7 +419,7 @@ export class Orchestrator {
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
     const orchestrator = roster.find((a) => a.role === 'orchestrator' && a.enabled)
     const website = this.profiles.get(project.id) === 'website'
-    const validRoles = this.plannableRoles(roster, website)
+    const validRoles = this.roster.plannableRoles(roster, website)
     const settings = this.deps.store.settings()
     const fallback = settings.plannerFallback
     const noPlan = (reason: string): Plan => {
@@ -604,7 +469,7 @@ export class Orchestrator {
         this.deps.creds
       )
       if (result.ok) {
-        const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(roster))
+        const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.roster.tailorable(roster))
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
           if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
@@ -804,7 +669,7 @@ export class Orchestrator {
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       }
-      this.retireDone(project, true)
+      this.roster.retireDone(project, true)
       this.deps.notify()
     }
   }
@@ -819,7 +684,7 @@ export class Orchestrator {
     const settings = this.deps.store.settings()
     if (settings.selfRepair === false) return null
     // A team made for the job may have left already, so a fix can go to anyone who can be called.
-    const roster = () => this.plannableRoles(this.deps.store.agents(project.id)).filter((r) => r !== 'orchestrator' && this.writesCode(r, project.id))
+    const roster = () => this.roster.plannableRoles(this.deps.store.agents(project.id)).filter((r) => r !== 'orchestrator' && this.writesCode(r, project.id))
     const ports: RepairPorts = {
       check: async () => {
         const outcome = await runChecks(project.path, undefined, 300_000, 'repair')
@@ -907,7 +772,7 @@ export class Orchestrator {
     const why = { origin: added?.origin ?? 'plan' as const, ...(added ? { requestedBy: added.parent } : {}) }
     const keyToId = new Map<string, string>()
     for (const planned of ordered) {
-      const agent = this.agentFor(project, planned.role, roster, plan.team ?? [], why)
+      const agent = this.roster.agentFor(project, planned.role, roster, plan.team ?? [], why)
       const id = newId('tsk')
       keyToId.set(planned.key, id)
       added?.ids.push(id)
@@ -981,18 +846,18 @@ export class Orchestrator {
       return { approve: false, reason, plan: null, team: [], role: '', instruction: '' }
     }
     const agents = this.deps.store.agents(project.id)
-    const roles = this.plannableRoles(agents, this.profiles.get(project.id) === 'website').filter((r) => r !== 'orchestrator' && r !== 'reviewer')
+    const roles = this.roster.plannableRoles(agents, this.profiles.get(project.id) === 'website').filter((r) => r !== 'orchestrator' && r !== 'reviewer')
     const line = (role: string) => {
       const own = agents.filter((a) => a.role === role)
       const doing = own.some((a) => a.status === 'working') ? 'working' : own.some((a) => a.enabled) ? 'free' : own.length ? 'left, can come back' : 'not started'
-      return `- ${role} (${own[0]?.title ?? this.template(role)?.title ?? role}): ${doing}${this.writesCode(role, project.id) ? '' : ', read-only'}`
+      return `- ${role} (${own[0]?.title ?? this.roster.template(role)?.title ?? role}): ${doing}${this.writesCode(role, project.id) ? '' : ', read-only'}`
     }
     const answer = await this.consult(project, decisionPrompt({
       brief: this.ownerBrief(project.id) || project.description, team: roles.map(line).join('\n'), tasks: tasks.slice(-30).map((t) => `- [${t.status}] ${t.title} (${t.role})`).join('\n'),
       task, report: this.safe(report), requests, room
     }))
     if (!answer) return null
-    const decision = parseDecision(answer, roles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(agents))
+    const decision = parseDecision(answer, roles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.roster.tailorable(agents))
     if (decision?.plan) dropTasks(decision.plan, decision.plan.tasks.slice(room))
     const broke = decision?.plan?.tasks.length ? this.forecast(decision.plan.tasks, project.id).refusal : null
     return broke ? { ...decision!, approve: false, plan: null, reason: broke } : decision
@@ -1060,7 +925,7 @@ export class Orchestrator {
     const writes = this.writesCode(task.role, project.id)
     const fits = (role: string) => (decision.team.find((m) => m.role === role)?.writesCode ?? this.writesCode(role, project.id)) === writes
     const next = decision.role && decision.role !== task.role && fits(decision.role)
-      ? this.agentFor(project, decision.role, roster, decision.team, { origin: 'recovery', requestedBy: task.id }) : undefined
+      ? this.roster.agentFor(project, decision.role, roster, decision.team, { origin: 'recovery', requestedBy: task.id }) : undefined
     this.repeats.delete(taskId)
     this.deps.store.updateTask(taskId, {
       ...(next ? { role: next.role, agentId: next.id } : {}), attempts: 0, status: ids.length ? 'blocked' : 'ready', dependsOn: [...task.dependsOn, ...ids],
@@ -1126,6 +991,7 @@ export class Orchestrator {
         this.deps.store.updateTask(task.id, { status: 'failed', review: `Retry limit reached. ${task.review}` })
         this.log(project.id, task.agentId, task.id, 'error', `"${task.title}" hit the retry limit and needs the owner`)
         this.stuck.add(task.id)
+        this.deps.memory.appendKnownIssue(project.id, `"${task.title}" failed after 3 attempts: ${task.review.replace(/\s+/g, ' ').slice(0, 300)}`)
       }
       for (const { id } of tasks) {
         if (!this.stuck.has(id) || inflight.has(id)) continue
@@ -1136,7 +1002,7 @@ export class Orchestrator {
           .catch((error) => this.log(project.id, null, id, 'error', `The Conductor could not help: ${(error as Error).message}`))
           .finally(() => { inflight.delete(id); this.deps.notify() }))
       }
-      this.retireDone(project)
+      this.roster.retireDone(project)
       const active = tasks.filter((t) => ['running', 'review', 'approval'].includes(t.status))
 
       // A rework still in its cooldown is not finished: without this a lone conflict rework ended the run instead of retrying.
@@ -1147,7 +1013,7 @@ export class Orchestrator {
         if (inflight.size >= maxSessions) break
         if (inflight.has(task.id)) continue
         let agent = task.agentId ? this.deps.store.agent(task.agentId) : null
-        if (agent?.retiredAt) agent = this.rehire(agent)
+        if (agent?.retiredAt) agent = this.roster.rehire(agent)
         if (!agent || !agent.enabled) {
           this.deps.store.updateTask(task.id, {
             status: 'failed',
@@ -1256,7 +1122,7 @@ export class Orchestrator {
     const idle = same.find((a) => !this.busy(a))
     if (idle || same.length >= most) return idle ?? null
     const gone = all.find((a) => a.role === agent.role && a.retiredAt)
-    if (gone) return this.rehire(gone)
+    if (gone) return this.roster.rehire(gone)
     const copy: Agent = {
       ...agent, id: newId('agt'), name: `${agent.name.replace(/ \d+$/, '')} ${same.length + 1}`, desk: Math.max(...all.map((a) => a.desk)) + 1,
       status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now(),
@@ -1346,7 +1212,7 @@ export class Orchestrator {
       task: taskText,
       skills: this.deps.store.skills(),
       mandatory: MANDATORY_SKILLS,
-      bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
+      bound: [...(agent.skills.length ? agent.skills : this.roster.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
       limit: MAX_TASK_SKILLS
     })
     const skills = matched.picked
@@ -1503,6 +1369,9 @@ export class Orchestrator {
     const url = this.deps.previewUrl?.(project.id)
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
       prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
+
+    } else if (url && this.deps.browser && ['frontend', 'designer', 'qa'].includes(agent.role)) {
+      prompt += agentBrowserHelp(url)
     }
 
     const effort = agent.reasoning ?? 'auto'
@@ -1565,11 +1434,18 @@ export class Orchestrator {
     let result!: Awaited<ReturnType<typeof runOnce>>
     let whole = ''
     const attemptedModels: string[] = []
+    // Files a failed model already finished, kept and handed to the next one.
+    let carry = ''
+    let ask = prompt
     const attempts = Math.max(chain.length, 1)
     for (let ci = 0; ci < attempts; ci++) {
       let attemptSessionId = sessionId
       if (ci > 0) {
         if (this.isUnusable(chain[ci]!.option)) continue
+        // The next model gets the cause and the files the failed one finished.
+        const h = handoff(prompt, { model: run.model, error: result.error, partial: whole })
+        ask = h.prompt
+        carry = h.carry
         Object.assign(run, runFromChoice(chain[ci]!))
         attemptSessionId = newId('ses')
         this.deps.store.insertSession({ ...session, id: attemptSessionId, engine: run.engine, model: run.model, startedAt: Date.now() })
@@ -1578,7 +1454,7 @@ export class Orchestrator {
       }
 
       attemptedModels.push(run.model)
-      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS)
+      result = await runOnce(attemptSessionId, effort, WORKER_MAX_TOKENS, ask)
       // Probes on Deploy: 'none' delivers files in seconds, while low/minimal/absent all
       // burn the whole budget thinking. Some models keep thinking even with it off (a
       // probe of Deploy's GLM 5.3 flash: 50 of 53 tokens were reasoning), so the one
@@ -1604,14 +1480,14 @@ export class Orchestrator {
           content: `${agent.name}'s first attempt produced only reasoning. Retried with thinking off and a ${WORKER_RETRY_TOKENS}-token output limit.${effort === 'none' ? ' This model thinks even when told not to; a model without built-in thinking avoids the extra session.' : ' Set "Off" on this worker in Settings to avoid the extra session.'}`,
           status: 'read'
         })
-        result = await runOnce(retryId, 'none', WORKER_RETRY_TOKENS)
+        result = await runOnce(retryId, 'none', WORKER_RETRY_TOKENS, ask)
       }
       // A reply cut off at the cap is half a deliverable. Repeating the prompt just hits
       // the same wall, and a bigger budget only moves it: run #20 retried a designer at
       // 16000 then 32000 and both were cut off. So ask for the remainder instead and
       // stitch the parts together, keeping every finished file. CLI engines run their own
       // loop and their own budget.
-      whole = result.text
+      whole = carry ? `${carry}\n\n${result.text}` : result.text
       for (
         let part = 0;
         result.ok && result.truncated && !result.reasoningOnly && !isCliEngine(run.engine) && part < WORKER_CONTINUATIONS;
@@ -1635,7 +1511,7 @@ export class Orchestrator {
           content: `${agent.name}'s reply was cut off at the ${capUsed}-token output limit. Asked it to continue from where it stopped, keeping the ${whole.length} characters already produced.`,
           status: 'read'
         })
-        result = await runOnce(retryId, effort, WORKER_RETRY_TOKENS, continuePrompt(prompt, whole))
+        result = await runOnce(retryId, effort, WORKER_RETRY_TOKENS, continuePrompt(ask, whole))
         if (!result.reasoningOnly) whole = mergeAnswer(whole, result.text)
       }
 
@@ -1648,9 +1524,11 @@ export class Orchestrator {
       // A clean run, or no fallback left: stop here and let the handling below decide.
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
-      const scope = chain[ci] ? failureScope(result.error ?? '') : null
+      // An empty account or a rejected key fails every model on that provider.
+      const kind = classifyFailure(result.error).kind
+      const scope = chain[ci] ? failureScope(result.error ?? '') ?? (kind === 'quota' || kind === 'auth' ? 'provider' : null) : null
       if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
-      this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
+      this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed because ${classifyFailure(result.error).label} (${this.safe(result.error ?? 'engine error')}); handing off to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
     // A continued answer is only whole when its parts are joined: the last reply is
@@ -1842,10 +1720,39 @@ export class Orchestrator {
     }
 
     const approval = task.phase === 'deploy' && this.deps.store.settings().requireDeployApproval
-    if (approval || this.template(agent.role)?.requiresApproval) {
+    if (approval || this.roster.template(agent.role)?.requiresApproval) {
       this.deps.store.updateTask(task.id, { status: 'approval', review: `Awaiting owner approval. ${evidence.summary}` })
       this.log(project.id, agent.id, task.id, 'approval', approval ? `Deployment staged, waiting for owner approval` : `${agent.name}'s work is waiting for owner approval`)
       return
+    }
+
+    // The worker's own browser checks (BROWSER block): a failed step sends the task back with the result.
+    let browserDigest = ''
+    const checkUrl = this.deps.previewUrl?.(project.id)
+    if (checkUrl && this.deps.browser) {
+      try {
+        const checked = await runAgentBrowser(this.deps.browser, checkUrl, text)
+        if (checked) {
+          browserDigest = checked.digest
+          this.log(project.id, agent.id, task.id, 'review', `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}`)
+          if (!checked.ok && task.attempts < 3) {
+            this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${checked.digest}` })
+            this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+            this.deps.store.addMessage({
+              projectId: project.id,
+              taskId: task.id,
+              sender: 'orchestrator',
+              recipient: agent.id,
+              type: 'request',
+              content: `Your browser check failed on the running app:\n${checked.digest}\n\nFix the cause in the workspace (or the check, if it was wrong) and deliver again.`,
+              status: 'unread'
+            })
+            return
+          }
+        }
+      } catch (error) {
+        this.log(project.id, agent.id, task.id, 'error', `Browser check skipped: ${(error as Error).message}`)
+      }
     }
 
     // Visual QA: frontend deliverables are judged on the rendered app, not the diff.
@@ -1906,7 +1813,7 @@ export class Orchestrator {
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote].filter(Boolean).join(' ')
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : ''].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }
@@ -1927,6 +1834,13 @@ export class Orchestrator {
       await this.deps.openStatic?.(project)
     } catch (error) {
       this.log(project.id, null, null, 'error', `The site could not be opened: ${(error as Error).message}`)
+    }
+    if (this.deps.previewUrl?.(project.id) == null && this.deps.previewReady) {
+      try {
+        await this.deps.previewReady(project.id, 45_000)
+      } catch {
+        // A preview that never becomes ready is not fatal.
+      }
     }
     return this.deps.previewUrl?.(project.id) ?? null
   }
@@ -2065,6 +1979,7 @@ ${REQUEST_HELP}
 ## Available skills
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
 
+${designKitBlock(agent.role)}
 ## Context for this task
 ${memoryBlock || '(nothing stored is relevant to this task)'}
 
@@ -2240,7 +2155,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     const own = roster.find((a) => a.role === 'reviewer' && a.enabled && !a.charter)
     if (own) return own
     if (!task.verify || !this.writesCode(task.role, project.id)) return null
-    const found = this.agentFor(project, 'reviewer', roster, this.template('reviewer') ? [] : [REVIEWER], { origin: 'review', requestedBy: task.id })
+    const found = this.roster.agentFor(project, 'reviewer', roster, this.roster.template('reviewer') ? [] : [REVIEWER], { origin: 'review', requestedBy: task.id })
     if (!found?.charter) return found ?? null
     const settings = this.deps.store.settings()
     const reviewer = this.busy(found) ? this.freeColleague(project, found, Math.max(1, settings.maxConcurrentSessions)) ?? found : found
@@ -2716,7 +2631,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // ready, zero sessions, job closed clean).
       .finally(() => {
         this.stopping.delete(project.id)
-        this.retireDone(project, true)
+        this.roster.retireDone(project, true)
         this.deps.notify()
       })
   }
@@ -2798,7 +2713,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       for (const agent of this.deps.store.agents(project.id)) {
         if (agent.status === 'working') this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null })
       }
-      this.retireDone(project, true)
+      this.roster.retireDone(project, true)
       this.deps.notify()
     }
   }

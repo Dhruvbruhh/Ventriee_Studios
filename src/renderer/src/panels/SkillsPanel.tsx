@@ -4,12 +4,7 @@ import { Modal, Switch } from '../shell'
 import AISchedule from '../components/kokonutui/ai-schedule'
 import { IconClock, IconEdit, IconExternal, IconPlus, IconRefresh, IconSearch, IconTrash } from '../icons'
 import type { SkillScanReport } from '../../../shared/types'
-
-const FEATURED_SKILLS = [
-  { name: 'ponytail', description: 'Lazy senior developer — minimal complete changes', url: 'https://github.com/anthropics/claude-code/tree/main/.claude/skills/ponytail' },
-  { name: 'antislop', description: 'Avoid clichéd and repetitive AI output', url: 'https://github.com/doomguy/antislop-sampler' },
-  { name: 'impeccable', description: 'Impeccable code quality and style standards', url: 'https://github.com/doomguy/impeccable' }
-]
+import { RECOMMENDED_SKILLS, type RecommendedSkill } from '../../../shared/recommendedSkills'
 
 function ScanBadge({ scan }: { scan?: SkillScanReport | null }) {
   if (!scan) return <span className="badge">scanning…</span>
@@ -84,6 +79,13 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const installRecommended = async (entry: RecommendedSkill) => {
+    const result = await guard(() => window.ventriee.skillInstallRecommended(entry.ref))
+    if (!result) return
+    if (result.error) useStore.getState().notify(result.error, 'error')
+    else useStore.getState().notify(`${entry.skill} installed`)
+  }
+
   return (
     <Modal
       title="Skills"
@@ -123,20 +125,19 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </div>
-          <div className="section-label">Featured skills</div>
-          <div className="item-list">
-            {FEATURED_SKILLS.map((s) => {
-              const installed = snapshot.skills.some((sk) => sk.name === s.name)
+          <div className="section-label">Recommended</div>
+          <div className="item-list space-below">
+            {RECOMMENDED_SKILLS.map((entry) => {
+              const installed = skills.some((sk) => sk.id === entry.skill)
               return (
-                <div key={s.name} className="item-row">
+                <div key={entry.ref} className="item-row">
                   <div className="item-main">
-                    <div className="item-title"><b>{s.name}</b>{installed ? <span className="badge ok">Installed</span> : null}</div>
-                    <p className="item-desc">{s.description}</p>
+                    <div className="item-title"><b>{entry.skill}</b>{installed ? <span className="badge ok">Installed</span> : null}</div>
+                    <p className="item-desc">{entry.why}</p>
                   </div>
                   <div className="item-actions">
-                    <a className="btn" href={s.url} target="_blank" rel="noreferrer"><IconExternal /> View</a>
                     {!installed && (
-                      <button className="btn primary" onClick={() => void installFromUrl(s.url)}>
+                      <button className="btn primary" onClick={() => void installRecommended(entry)}>
                         <IconPlus /> Install
                       </button>
                     )}

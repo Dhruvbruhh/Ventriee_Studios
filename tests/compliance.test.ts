@@ -80,6 +80,21 @@ describe('scanCompliance: privacy, consent and payments', () => {
     expect(stated.some((f) => f.id === 'privacy:no-retention')).toBe(false)
   })
 
+  it('accepts plain-language retention wording from a real generated policy', () => {
+    const collect = file('contact.html', '<form><input type="email" /></form>')
+    for (const policy of [
+      'How long it is kept. The website keeps no copy at all.',
+      'We do not keep booking messages once the stay is over.',
+      'You can ask us to delete a booking message at any time.',
+      'Booking details are not kept after checkout.'
+    ]) {
+      const found = scanCompliance([collect, file('privacy.html', `<h1>Privacy policy</h1><p>${policy}</p>`)])
+      expect(found.some((f) => f.id === 'privacy:no-retention'), policy).toBe(false)
+    }
+    const vague = scanCompliance([collect, file('privacy.html', '<h1>Privacy policy</h1><p>We store your email to answer you and keep the site fast.</p>')])
+    expect(vague.some((f) => f.id === 'privacy:no-retention')).toBe(true)
+  })
+
   it('flags a tracker with no consent gate, and accepts it once a banner exists', () => {
     const tracker = file('lib/analytics.ts', "gtag('config', 'G-XXXX')")
     expect(scanCompliance([tracker]).map((f) => f.id)).toContain('consent:tracking')

@@ -20,6 +20,7 @@ import { Toolchains } from '../components/Toolchains'
 import { CloudSyncSection } from '../components/CloudSync'
 import { installUpdate, useUpdateState } from '../components/UpdateNotice'
 import { AccountButton } from '../auth'
+import { roleLabel, type Entitlements } from '../../../shared/edition'
 import type { CredentialInfo } from '../../../shared/ipc'
 
 type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'hosting' | 'appearance' | 'github' | 'account'
@@ -87,12 +88,16 @@ function PaneHead({ title, children }: { title: string; children?: ReactNode }) 
 function AccountSection() {
   const [email, setEmail] = useState('')
   useEffect(() => { void window.ventriee.authStatus().then((s) => setEmail(s?.email ?? '')).catch(() => {}) }, [])
+  // Display only: the server (RLS) decides what this account can do.
+  const [edition, setEdition] = useState<Entitlements | null>(null)
+  useEffect(() => { void window.ventriee.cloudEntitlements().then(setEdition).catch(() => {}) }, [])
   return <>
     <PaneHead title="Account">Your Ventriee sign-in. Project files stay on this device; Supabase manages sign-in.</PaneHead>
     <div className="kv-row">
       <div className="kv-row-main">
         <div className="kv-row-title">{email || 'Signed in'}</div>
         <div className="kv-row-sub">This studio is connected to your Ventriee account. Sign out to leave the studio on this device.</div>
+        {edition ? <div className="kv-row-sub">{edition.edition === 'agency' ? `Agency edition: ${edition.orgName ?? 'company workspace'}, role ${roleLabel(edition.role)}. The server enforces what this role can change.` : 'Basic edition: your personal workspace and your own keys.'}</div> : null}
       </div>
       <AccountButton />
     </div>

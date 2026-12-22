@@ -223,6 +223,17 @@ export class BrowserAutomation {
         if (!text.toLowerCase().includes(s.text.toLowerCase())) throw new Error(`Expected ${s.selector} to contain "${s.text}", found "${text.trim().slice(0, 200)}"`)
         return { output: `${s.selector} contains "${s.text}"` }
       }
+      case 'overflow': {
+        // Sideways scroll on a phone or tablet is a layout bug: name the widest offenders.
+        const out = await this.js<string>(`(() => {
+          const vw = document.documentElement.clientWidth, sw = document.documentElement.scrollWidth
+          if (sw <= vw + 1) return 'No horizontal overflow'
+          const wide = [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().right > vw + 1)
+            .slice(0, 5).map((el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList[0] ? '.' + el.classList[0] : ''))
+          return 'Overflow: page is ' + sw + 'px wide in a ' + vw + 'px viewport' + (wide.length ? ' (' + wide.join(', ') + ')' : '')
+        })()`)
+        return { output: out }
+      }
       case 'inspect': {
         const items = await this.js<string[]>(`(() => {
           const pick = (el) => el.id ? '#' + CSS.escape(el.id) : el.getAttribute('name') ? el.tagName.toLowerCase() + '[name="' + el.getAttribute('name') + '"]' : el.getAttribute('aria-label') ? el.tagName.toLowerCase() + '[aria-label="' + el.getAttribute('aria-label') + '"]' : el.tagName.toLowerCase()

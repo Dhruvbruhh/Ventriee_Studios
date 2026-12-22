@@ -207,9 +207,11 @@ export const IPC = {
   skillRead: 'skill:read',
   skillWrite: 'skill:write',
   skillInstallUrl: 'skill:install-url',
+  skillInstallRecommended: 'skill:install-recommended',
   mcpToolCalls: 'mcp:tool-calls',
   cloudOrgs: 'cloud:orgs',
   cloudWorkspace: 'cloud:workspace',
+  cloudEntitlements: 'cloud:entitlements',
   remoteStatus: 'remote:status',
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
@@ -550,9 +552,13 @@ export interface VentrieeApi {
   skillWrite(id: string, content: string): Promise<void>
   /** Clone a skill from a Git URL, scan it, and install it. */
   skillInstallUrl(url: string): Promise<SkillImportResult>
+  /** Install a curated recommended skill by ref; `skillId` is null when it failed (see `error`). */
+  skillInstallRecommended(ref: string): Promise<{ skillId: string | null; error?: string; scan?: string }>
   mcpToolCalls(sessionId: string): Promise<McpToolCall[]>
   /** Proof-of-use for the cloud data layer: the orgs the signed-in user belongs to. */
   cloudOrgs(): Promise<Array<{ id: string; name: string; owner_id: string; created_at: string }>>
+  /** Edition and role for the active workspace, from the server (display only; RLS enforces). */
+  cloudEntitlements(): Promise<import('./edition').Entitlements>
   /** Switch this window between the personal workspace (null) and an org. */
   cloudSetWorkspace(orgId: string | null): Promise<{ userId: string; sessionId: string; email: string; expiresAt: number; activeOrgId: string | null }>
   /** This desktop's remote-control registration, enabled state, and recent commands. */

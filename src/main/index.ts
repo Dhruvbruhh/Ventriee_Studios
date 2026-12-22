@@ -18,6 +18,8 @@ import { Store, newId } from './core/store'
 import { Credentials } from './core/credentials'
 import { MemoryService } from './knowledge/memory'
 import { SkillService } from './extensions/skills'
+import { installSkill } from './extensions/skillsDiscovery'
+import { RECOMMENDED_SKILLS } from '../shared/recommendedSkills'
 import { PrepareService } from './orchestration/prepare'
 import { framable, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
@@ -80,6 +82,8 @@ import { createRateLimiter } from './cloud/webhookRateLimit'
 import { WEBHOOK_PORT } from '../shared/types'
 import { NotebookService } from './editor/notebook'
 import { hostStatus, deployPreview } from './cloud/hosting'
+import { routeModels } from '../shared/routing'
+import { entitlementsFor } from '../shared/edition'
 import type { GithubAction, CodeAskInput, CodeChangeInput, CodeCompleteInput, DebugBreakpoint, DebugEvent, DebugStartInput } from '../shared/workspace'
 import type {
   Agent,
@@ -847,6 +851,16 @@ function registerIpc() {
     return result
   })
   handle(IPC.cloudOrgs, () => cloud.listOrganizations())
+  handle(IPC.cloudEntitlements, async (event) => {
+    const session = auth.requireSession(event.sender.id)
+    if (!session.activeOrgId) return entitlementsFor(null)
+    // Role comes from the server under RLS; a network failure shows Basic, never a guessed role.
+    const [role, orgs] = await Promise.all([
+      cloud.myRole(session.activeOrgId, session.userId).catch(() => null),
+      cloud.listOrganizations().catch(() => [])
+    ])
+    return entitlementsFor({ role, orgName: orgs.find((o) => o.id === session.activeOrgId)?.name ?? null })
+  })
   handle(IPC.cloudWorkspace, (event, orgId: string | null) => {
     const session = auth.setWorkspace(event.sender.id, orgId === null ? null : String(orgId))
     cloudSync.setSession(session)
@@ -1405,6 +1419,13 @@ function registerIpc() {
     const result = await skills.installFromUrl(String(url))
     debouncedNotify()
     return result
+  })
+  handle(IPC.skillInstallRecommended, async (_e, ref: string) => {
+    const entry = RECOMMENDED_SKILLS.find((s) => s.ref === ref)
+    if (!entry) throw new Error('Not a recommended skill')
+    const result = await installSkill(entry, skills, null)
+    debouncedNotify()
+    return { skillId: result.skillId, error: result.error, scan: result.report.recommendation }
   })
   handle(IPC.mcpToolCalls, (_e, sessionId: string) => store.mcpToolCalls(sessionId))
 
@@ -2008,6 +2029,19 @@ function bootstrapData() {
     debouncedNotify,
     (payload) => {
       sendToProject(payload.projectId, IPC.chatChunk, payload)
+    },
+    // Chat failover candidates: the same ranked router the agents use, as planner-grade work.
+    () => {
+      const s = store.settings()
+      try {
+        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
+          .map((c) => {
+            const cfg = store.providers().find((p) => p.id === c.option.provider)
+            return { engine: (cfg?.engine ?? c.option.provider) as EngineKind, model: c.option.model, endpoint: cfg?.baseUrl ?? '' }
+          })
+      } catch {
+        return []
+      }
     }
   )
 
@@ -2033,6 +2067,18 @@ function bootstrapData() {
     openStatic: (p) => preview.openStatic(p),
     prepBlock: (id) => prepare.planningBlock(id),
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
+    previewReady: (id, ms) => new Promise((resolve) => {
+      const started = Date.now()
+      const tick = () => {
+        const p = store.project(id)
+        if (!p) { resolve(null); return }
+        const s = preview.stateForProject(p)
+        if (s?.status === 'ready' || s?.status === 'external') { resolve(s?.url ?? null); return }
+        if (s?.status !== 'starting' || Date.now() - started >= ms) { resolve(null); return }
+        setTimeout(tick, 500)
+      }
+      tick()
+    }),
     browser,
     a11yAudit: (id) => {
       const p = store.project(id)
