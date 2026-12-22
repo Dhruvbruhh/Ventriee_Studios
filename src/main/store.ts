@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   companyPack: '',
   clarifyBrief: true,
   researchUrls: true,
+  browserHeadless: true,
   routingMode: 'automatic',
   costPreference: 'balanced',
   modelProfiles: {},

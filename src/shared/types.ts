@@ -662,6 +662,8 @@ export interface AppSettings {
   clarifyBrief: boolean
   /** Fetch reference URLs from the brief and give the planner the page text. */
   researchUrls: boolean
+  /** Agent and verification browser checks run in hidden windows; the owner's own scripts stay visible. */
+  browserHeadless: boolean
   /** Who picks models: the owner, the orchestrator, or both. */
   routingMode: RoutingMode
   costPreference: CostPreference
@@ -872,4 +874,60 @@ export interface IndexSyncResult {
 export interface CompiledContext {
   files: RetrievedFile[]
   text: string
+}
+
+// ---------- project preparation (idea -> spec -> stack -> skills -> resources) ----------
+export interface SkillCandidate {
+  ref: string
+  owner: string
+  repo: string
+  skill: string
+  installs: number
+  url: string
+  query: string
+}
+
+export interface VettedCandidate extends SkillCandidate {
+  ok: boolean
+  score: number
+  notes: string[]
+}
+
+export interface SkillProvenance {
+  ref: string
+  source: string
+  commit: string
+  license: string
+  installedAt: number
+  scan: 'SAFE' | 'CAUTION' | 'DO NOT INSTALL'
+  executable: boolean
+  projectPath: string | null
+}
+
+export interface PrepResource {
+  title: string
+  url: string
+  layer: string
+  kind: 'official-docs' | 'skill'
+  relevance: string
+  status: 'unchecked' | 'ok' | 'unreachable'
+  checkedAt: number | null
+}
+
+export interface PrepState {
+  projectId: string
+  stage: 'analyzed' | 'approved' | 'ready'
+  spec: import('./projectSpec').ProjectSpec
+  answers: Record<string, string>
+  overrides: Partial<Record<import('./stackAdvisor').Layer, string>>
+  recommendation: import('./stackAdvisor').PlainRecommendation
+  approvedAt: number | null
+  skills: {
+    queries: string[]
+    candidates: VettedCandidate[]
+    installed: Array<SkillProvenance & { skillId: string }>
+    errors: string[]
+  }
+  resources: PrepResource[]
+  updatedAt: number
 }

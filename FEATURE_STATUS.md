@@ -1,6 +1,6 @@
 # Ventriee Studios — Feature Status
 
-Last updated: 2026-11-26
+Last updated: 2026-12-22
 
 ## Legend
 - ✅ Implemented & wired
@@ -65,6 +65,11 @@ Last updated: 2026-11-26
 | Conversation export | ✅ | "Export transcript" saves the active session as Markdown (`## You` / `## Assistant (model)` turns); `chatExport` IPC + `shared/transcript.ts`. Empty sessions refuse to export |
 | Branching | ✅ | "Branch from here" on any message creates a new session holding the turns up to it; the original is untouched. Sidebar shows "(from Session N)". `chatBranch` IPC + `Store.branchConversation` |
 | Intent-aware replies | ✅ | Planning chat classifies each owner message (prototype / feature / fix / question, `src/main/intent.ts`) with one cheap model call and a local heuristic fallback, then steers the reply: 3–5 focused questions with defaults in one message when the idea is open, a "Here's what I'll do" card (goal / scope / out of scope / done means) before any build talk, reproduction-first for fixes, plain answers for questions. Gated on the `clarifyBrief` setting |
+| Project preparation (idea to approved architecture) | ✅ | `src/shared/projectSpec.ts` turns the idea into a structured spec (category, platforms, capabilities, audience, scale, security, performance, essential questions with defaults). `src/shared/stackAdvisor.ts` scores a curated catalogue per layer (frontend, mobile, desktop, 3D, backend, database, auth, payments, realtime, AI, storage, jobs, data, hosting, monitoring, testing) against the spec and shows pick, alternatives, why, cost, lock-in. Owner swaps any layer, then approves; `docs/ventriee/architecture.md` + `spec.json` are written into the project and the planner receives the approved stack. PrepareCard in Simple mode (build gated on approval) and in the developer Plan sidebar |
+| skills.sh discovery and install | ✅ | `src/main/skillsDiscovery.ts`: pinned `skills@1.11.0 find` per stack layer, parsed and vetted (GitHub owner/repo only, install floor, vendor trust, name relevance). Install only on owner selection: shallow clone, static security scan (`skillsec`), copy to registry and project `.agents/skills/` (OpenCode reads it), provenance (commit, license, scan) in kv. Skill scripts never run |
+| Resource registry | ✅ | Official docs per approved layer plus installed skill pages, reachability checked (cached 7 days across projects); reachable docs go to the planner |
+| Dynamic specialist workers | ✅ | Planner may add `specialist` to a task; `persistPlan` hires a separate agent cloned from the base role with its own title, focus and skills; reused by title, capped at 4 per project. The deterministic fallback planner adds the approved stack's specialists too |
+| Resume a saved graph | ✅ | `resumeRun`: interrupted/failed tasks back to ready (blocked if deps unfinished), done tasks kept; "Resume unfinished steps" in Simple mode |
 | Technology-stack pick | ✅ | Simple mode: a "Build it with" card between the plan and "Approve & build" offers three presets (Next.js app; React + Express API; static website) with every field editable (`src/shared/stacks.ts`). The pick rides into the brief as a clarification answer on assign; nothing builds until the owner approves |
 
 ## Phase 4 — Agent Management
@@ -81,6 +86,11 @@ Last updated: 2026-11-26
 | Agent inspector | ✅ | Inspector.tsx |
 | Multi-agent orchestration | ✅ | orchestrator.ts pipeline |
 | Outcome report | ✅ | When a run finishes, the owner gets one dense message: the verdict (complete / failed with the unfinished task titles / paused), what was built (done task titles, capped), where to see it (the live preview URL when one is running, otherwise the project folder), and what was skipped (`src/main/outcome.ts`) |
+| Independent verification | ✅ | When a run ends with done work, `src/main/verify.ts` runs tool checks the agents cannot mark themselves: security scan, static accessibility (alt text, labels, lang, title), performance (images over 500 KB, render-blocking scripts, images without size), the project's own lint/typecheck and `npm test`. Writes `docs/ventriee/verification.md` and adds one line to the outcome report. No tokens used |
+| Niche design research | ✅ | `src/shared/designResearch.ts` maps the idea to its Awwwards category (slugs checked against the live site), a godly.website search and app galleries for mobile. Designers study 3 to 5 references, record one pattern from each, and write `docs/ventriee/design-system.md` (tokens, type, spacing, motion, components); frontend workers must follow it. API-engine workers get the URLs only |
+| Static-site detection | ✅ | "Plain HTML, one page, no backend" ideas stay static: no inferred accounts, tenants, API or database. New `plain-html` frontend option with static hosting |
+| Headless agent browser | ✅ | Settings → Headless agent browser (on by default): agent checks and the verification `browser` check (phone/tablet/desktop renders, sideways scroll, console errors) run in a hidden Electron window; the owner's own scripts stay visible. Hidden runs never click or type on non-local sites |
+| Moli research browser (optional) | ✅ | When [Moli](https://github.com/lexmount/moli) is installed (PATH, or the Windows installer's `%LOCALAPPDATA%\Moli\bin`), reference-URL research is rendered to Markdown by it (`src/main/moli.ts`), and designers get the niche's current Awwwards sites as a short name + link list (about 150 tokens instead of a 30 KB page), so engines without web access see real references. Plain fetch otherwise. Settings shows the version or the install command; the app never installs it |
 | Human approval gate | ✅ | Deploy-phase tasks pause in `approval` status; approve/reject from Inspector, Rail or SimpleMode (reason optional on reject); stale Inspector taps are a no-op |
 | Planner reviews failed attempts | ✅ | When a task is reworked or a QA/evidence check fails, the planner model (Settings → Planning) reviews the evidence and writes specific fixer notes ("Planner follow-up: …") that lead the next attempt; null on any planner error, so the loop never blocks on the reviewer (`src/main/plannerReview.ts`) |
 | Checkpoint / undo | ✅ | checkpoints service |

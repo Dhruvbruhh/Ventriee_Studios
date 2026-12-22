@@ -44,6 +44,7 @@ import type {
   WorkflowRunEvent
 } from './types'
 import type { Resource } from './resources'
+import type { PrepState } from './types'
 import type { SecurityReport } from './security'
 import type { AgentCatalogue, AgentTemplate, Department } from './agents'
 import type { Catalog, LspEvent, LspStatus } from './catalog'
@@ -82,6 +83,14 @@ export const IPC = {
   duplicateAgent: 'agent:duplicate',
   startRun: 'run:start',
   clarifyBrief: 'run:clarify',
+  prepGet: 'prep:get',
+  prepAnalyze: 'prep:analyze',
+  prepChoose: 'prep:choose',
+  prepApprove: 'prep:approve',
+  prepDiscover: 'prep:discover',
+  prepInstall: 'prep:install',
+  prepCheckResources: 'prep:check-resources',
+  resumeRun: 'run:resume',
   stopRun: 'run:stop',
   approveTask: 'task:approve',
   rejectTask: 'task:reject',
@@ -155,6 +164,7 @@ export const IPC = {
   workflowEvent: 'workflow:event',
   browserRun: 'browser:run',
   browserLogs: 'browser:logs',
+  moliStatus: 'moli:status',
   browserClose: 'browser:close',
   browserEvent: 'browser:event',
   mcpSearch: 'mcp:search',
@@ -340,6 +350,16 @@ export interface VentrieeApi {
   startRun(input: StartRunInput): Promise<{ jobId: string }>
   /** Questions the planner wants answered before planning this brief; [] when clear, off or no engine. */
   clarifyBrief(input: { projectId: string; brief: string }): Promise<Clarification[]>
+  /** Project preparation: spec, stack recommendation, approval, skills.sh discovery, resources. */
+  prepGet(projectId: string): Promise<PrepState | null>
+  prepAnalyze(input: { projectId: string; idea: string; answers?: Record<string, string> }): Promise<PrepState>
+  prepChoose(input: { projectId: string; layer: string; optionId: string }): Promise<PrepState>
+  prepApprove(projectId: string): Promise<PrepState>
+  prepDiscover(projectId: string): Promise<PrepState>
+  prepInstall(input: { projectId: string; refs: string[] }): Promise<PrepState>
+  prepCheckResources(projectId: string): Promise<PrepState>
+  /** Re-queue tasks interrupted by a restart or failure and run the saved graph again. */
+  resumeRun(projectId: string): Promise<{ jobId: string | null; requeued: number }>
   stopRun(projectId: string): Promise<void>
   approveTask(taskId: string): Promise<void>
   rejectTask(taskId: string, reason: string): Promise<void>
@@ -457,6 +477,8 @@ export interface VentrieeApi {
   browserRun(script: string): Promise<BrowserRunResult>
   browserLogs(): Promise<{ console: BrowserLog[]; network: BrowserLog[]; url: string }>
   browserClose(): Promise<void>
+  /** Optional Moli headless browser for agent research: installed version (null when missing) and how to install it. */
+  moliStatus(fresh?: boolean): Promise<{ version: string | null; install: string; repo: string }>
   onBrowserEvent(cb: (r: BrowserStepResult) => void): () => void
   /** Search the official MCP registry. */
   mcpSearch(query: string, cursor?: string): Promise<{ servers: RegistryServer[]; nextCursor: string }>

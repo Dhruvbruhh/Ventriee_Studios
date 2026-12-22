@@ -103,6 +103,21 @@ orchestrator.assign(prompt, agentIds)
 
 Workers are isolated child processes. Each gets a restricted working directory (the project root). No cross-project file access.
 
+## Project preparation (idea to approved architecture)
+
+```
+idea (chat) -> analyzeIdea (shared/projectSpec)       deterministic, no tokens
+            -> recommendStack (shared/stackAdvisor)    pick + alternatives per layer
+            -> owner approves (PrepareCard)            docs/ventriee/architecture.md, spec.json
+            -> discoverSkills (main/skillsDiscovery)   npx skills@1.11.0 find, vetted
+            -> installSkill on owner selection         clone, skillsec scan, .agents/skills/
+            -> checkResources                          docs registry, cached
+            -> planner prompt gets prepBlock           stack, docs, skills, specialists
+            -> persistPlan hires specialists           separate agents, capped at 4
+```
+
+State: kv `prep:<projectId>` (PrepareService, `src/main/prepare.ts`). IPC: `prep:*`, `run:resume`.
+
 ## Multi-tenancy note (from AGENTS.md)
 
 This app is single-user (desktop). There is no multi-tenant workspace isolation needed at the application level. The `workspace_id` concept from the ventrieeleads backend does NOT apply here.

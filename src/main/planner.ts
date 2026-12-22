@@ -13,6 +13,8 @@ export interface PlannedTask {
   difficulty?: Difficulty
   /** Specialist skill ids for this task; unknown ids are dropped at run time. */
   skills?: string[]
+  /** A dedicated worker the planner asked for; hired from the base `role` template. */
+  specialist?: { title: string; focus: string }
 }
 
 export interface Plan {
@@ -461,6 +463,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
         phase?: string
         difficulty?: string
         skills?: unknown
+        specialist?: { title?: unknown; focus?: unknown }
         dependsOn?: string[] | string
         dependsOnKeys?: string[] | string
       }>
@@ -488,7 +491,10 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
         phase: (String(t.phase ?? 'build').toLowerCase() as Phase) ?? 'build',
         dependsOnKeys: dependsRaw.map((d) => String(d)),
         ...(['low', 'medium', 'high'].includes(String(t.difficulty).toLowerCase()) ? { difficulty: String(t.difficulty).toLowerCase() as Difficulty } : {}),
-        ...(Array.isArray(t.skills) ? { skills: t.skills.filter((s): s is string => typeof s === 'string').slice(0, 3) } : {})
+        ...(Array.isArray(t.skills) ? { skills: t.skills.filter((s): s is string => typeof s === 'string').slice(0, 3) } : {}),
+        ...(t.specialist && typeof t.specialist.title === 'string' && t.specialist.title.trim()
+          ? { specialist: { title: t.specialist.title.trim().slice(0, 60), focus: String(t.specialist.focus ?? t.specialist.title).trim().slice(0, 300) } }
+          : {})
       })
     })
     if (!tasks.length) return null
@@ -517,6 +523,32 @@ export function parsePlanAnswer(raw: string, validRoles: string[]): Plan | null 
   } catch {
     return null
   }
+}
+
+/**
+ * Deterministic plans get the approved stack's specialists too: one build task each,
+ * after the architecture task, which the first integration (or review) step waits on.
+ */
+export function withSpecialists(plan: Plan, specialists: Array<{ title: string; base: string; focus: string }>, validRoles: string[]): Plan {
+  if (!specialists.length) return plan
+  const tasks = plan.tasks.map((t) => ({ ...t, dependsOnKeys: [...t.dependsOnKeys] }))
+  const arch = tasks.find((t) => t.phase === 'architecture')?.key
+  const added = specialists.slice(0, 4).map((s, i): PlannedTask => ({
+    key: `specialist${i + 1}`,
+    title: `${s.title}: build ${s.focus}`,
+    description: `As the project's ${s.title}, implement ${s.focus} exactly as docs/ventriee/architecture.md specifies, with tests.`,
+    acceptance: `Code for ${s.focus} exists, builds, and its tests pass; commands and output recorded in the task report.`,
+    role: normalizeRole(s.base, validRoles),
+    phase: 'build',
+    dependsOnKeys: arch ? [arch] : [],
+    difficulty: 'high',
+    specialist: { title: s.title, focus: s.focus }
+  }))
+  const gate = tasks.find((t) => t.phase === 'integration') ?? tasks.find((t) => t.phase === 'review')
+  if (gate) gate.dependsOnKeys.push(...added.map((t) => t.key))
+  const at = gate ? tasks.indexOf(gate) : tasks.length
+  tasks.splice(at, 0, ...added)
+  return { ...plan, tasks }
 }
 
 /** Topological order with a stable tie-break so the UI never flickers. */

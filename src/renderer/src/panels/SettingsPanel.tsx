@@ -1021,6 +1021,36 @@ function RunPolicy() {
         </div>
         <Switch on={settings.researchUrls} onClick={() => void update({ researchUrls: !settings.researchUrls })} label="Reference URL research" />
       </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Headless agent browser</div>
+          <div className="kv-row-sub">Agents check the running app in a hidden browser, so no window pops up during a run. Turn off to watch every check. Headless runs only act on local addresses.</div>
+        </div>
+        <Switch on={settings.browserHeadless} onClick={() => void update({ browserHeadless: !settings.browserHeadless })} label="Headless agent browser" />
+      </div>
+      <MoliRow />
+    </div>
+  )
+}
+
+/** Optional Moli: detected on PATH, never installed by the app (the owner runs the installer). */
+function MoliRow() {
+  const [status, setStatus] = useState<{ version: string | null; install: string; repo: string } | null>(null)
+  const check = async (fresh: boolean) => { const s = await guard(() => window.ventriee.moliStatus(fresh)); if (s) setStatus(s) }
+  useEffect(() => { void check(false) }, [])
+  if (!status) return null
+  return (
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">Moli research browser {status.version ? `(${status.version})` : '(not installed)'}</div>
+        <div className="kv-row-sub">
+          {status.version
+            ? 'Agents use Moli to render JavaScript pages to Markdown for reference-URL and design research. Plain fetch is the fallback.'
+            : <>Optional lightweight headless browser for agent research. To install it, run this in a terminal, then press Recheck: <code>{status.install}</code></>}
+        </div>
+      </div>
+      <button className="btn tiny" onClick={() => void window.ventriee.openExternal(status.repo)}>About</button>
+      <button className="btn tiny" onClick={() => void check(true)}>Recheck</button>
     </div>
   )
 }

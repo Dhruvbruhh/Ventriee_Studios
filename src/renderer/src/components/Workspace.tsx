@@ -4,6 +4,7 @@ import { IconCheck, IconChevron, IconCopy, IconEdit, IconFlow, IconRefresh, Icon
 import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { AssignDialog, RecentAssignments } from './AssignDialog'
+import { PrepareCard } from './PrepareCard'
 import { BackgroundSection, EnvironmentSection } from './PlanSide'
 import { RichText } from './RichText'
 import { useAttachments, useVoice } from './Attachments'
@@ -179,6 +180,7 @@ export function Workspace() {
           planner={planner}
           disabled={!active}
         />
+        {active ? <PrepareCard key={project.id} projectId={project.id} idea={chat.filter((m) => m.role === 'owner').map((m) => m.content).join('\n') || active.body} /> : null}
         <RecentAssignments assignments={snapshot.assignments} />
         <BackgroundSection />
       </aside>

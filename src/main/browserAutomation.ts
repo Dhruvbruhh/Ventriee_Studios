@@ -16,6 +16,8 @@ export class BrowserAutomation {
   private networkLog: BrowserLog[] = []
   private hooked = false
   private busy = false
+  /** Set per run: hidden windows, local addresses only. */
+  private headless = false
 
   constructor(private shotDir: () => string, private downloadDir: () => string, private onEvent: (r: BrowserStepResult) => void) {}
 
@@ -59,7 +61,7 @@ export class BrowserAutomation {
     }
     const win = new BrowserWindow({
       width: 1280, height: 820, title: 'Ventriee browser', autoHideMenuBar: true, show: false,
-      webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
+      webPreferences: { partition: PARTITION, backgroundThrottling: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
     })
     // target=_blank / window.open become a new tab instead of navigating the current one.
     win.webContents.setWindowOpenHandler(({ url }) => {
@@ -73,7 +75,8 @@ export class BrowserAutomation {
       if (i !== -1) this.tabs.splice(i, 1)
       if (this.active >= this.tabs.length) this.active = Math.max(0, this.tabs.length - 1)
       // Keep exactly one window on screen until the studio closes the browser.
-      if (this.activeWin() && !this.activeWin()!.isVisible()) this.activeWin()!.show()
+      const next = this.activeWin()
+      if (next) this.reveal(next)
     })
     this.tabs.push(win)
     this.active = this.tabs.length - 1
@@ -86,7 +89,7 @@ export class BrowserAutomation {
     const prev = this.activeWin()
     this.active = this.tabs.length // window() appends and selects the new tab
     const win = this.window()
-    if (prev) prev.show() // the caller decides visibility; a link click should not steal focus
+    if (prev) this.reveal(prev) // the caller decides visibility; a link click should not steal focus
     this.active = prevActive
     if (url) void win.loadURL(url).catch(() => { /* step results report failures, not the open handler */ })
     return win
@@ -94,7 +97,11 @@ export class BrowserAutomation {
 
   private show(win: BrowserWindow) {
     this.active = Math.max(0, this.tabs.indexOf(win))
-    if (!win.isVisible()) win.show()
+    this.reveal(win)
+  }
+
+  private reveal(win: BrowserWindow) {
+    if (this.headless) { if (win.isVisible()) win.hide() } else if (!win.isVisible()) win.show()
   }
 
   private js<T>(code: string): Promise<T> {
@@ -103,6 +110,8 @@ export class BrowserAutomation {
 
   private async approve(host: string, approved: Set<string>, action: string) {
     if (isLocalHost(host) || approved.has(host)) return
+    // A hidden run has nobody to answer the dialog.
+    if (this.headless) throw new Error(`Headless runs only ${action} on local addresses, not ${host}`)
     const win = this.window()
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning', buttons: ['Allow on this site', 'Stop'], defaultId: 1, cancelId: 1,
@@ -201,7 +210,7 @@ export class BrowserAutomation {
           this.tabs.splice(i, 1)
           this.active = Math.min(i, this.tabs.length - 1)
           const survivor = this.activeWin()
-          if (survivor && !survivor.isVisible()) survivor.show()
+          if (survivor) this.reveal(survivor)
           win?.destroy() // the 'closed' handler finds no tab entry, so it is a no-op
           return { output: `Closed tab ${n}` }
         }
@@ -240,7 +249,7 @@ export class BrowserAutomation {
   }
 
   /** Run a script; each step reports through onEvent as it finishes. */
-  async run(script: string, input = ''): Promise<BrowserRunResult> {
+  async run(script: string, input = '', opts: { headless?: boolean } = {}): Promise<BrowserRunResult> {
     const { steps, errors } = parseSteps(script, input)
     if (errors.length) return { ok: false, results: [], error: errors.join('\n') }
     if (!steps.length) return { ok: false, results: [], error: 'No steps to run' }
@@ -248,8 +257,9 @@ export class BrowserAutomation {
     this.busy = true
     const approved = new Set<string>()
     const results: BrowserStepResult[] = []
+    this.headless = !!opts.headless
     try {
-      this.window().show()
+      this.reveal(this.window())
       for (const s of steps) {
         const started = Date.now()
         try {
