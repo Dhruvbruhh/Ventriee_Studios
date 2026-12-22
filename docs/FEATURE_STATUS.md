@@ -184,7 +184,7 @@ Last updated: 2026-12-22
 | Steps | ✅ | goto, click, type, press, wait, waitfor, scroll, screenshot, text, viewport (responsive checks), expect … contains (expected vs actual), inspect (DOM: interactive elements + selectors) |
 | Console / network / downloads | ✅ | Console and network logs per session; downloads saved to Downloads/Ventriee browser |
 | Approval for sensitive actions | ✅ | Clicking, typing or pressing keys on a non-local site asks first (once per site per run) |
-| Agents | 🟡 | Workflows' Browser step; Claude Code workers can also use the pre-seeded Playwright MCP server (off by default) |
+| Agents | ✅ | Any worker (API or CLI) in a frontend, designer or QA role gets the running app's address and can end its answer with a `=== BROWSER ===` script; Ventriee runs it in the sandboxed browser, pinned to the preview origin (no other sites, no tabs), and a failed step sends the task back with the result (`checks/agentBrowser.ts`, `tests/agent-browser.test.ts`). Also the Workflows Browser step, and the Playwright MCP server for Claude Code workers (off by default). |
 | Tabs | ✅ | `tab new` / `tab <n>` / `tab close` steps; target=_blank links open a new tab in the same window instead of navigating in place |
 
 ## Phase 11 — Cloud Agents
