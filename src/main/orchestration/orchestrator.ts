@@ -95,6 +95,8 @@ export interface OrchestratorDeps {
   previewUrl?: (projectId: string) => string | null
   /** Approved architecture, docs and installed skills for the planner; '' when none approved. */
   prepBlock?: (projectId: string) => string
+  /** Record a tool the Conductor suggests for the IDE itself, as a proposal the owner reviews. */
+  proposeTool?: (url: string, reason: string) => void
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
   openStatic?: (project: Project) => Promise<void>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
@@ -619,6 +621,12 @@ export class Orchestrator {
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
           if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
+          for (const s of parsed.ideSuggestions ?? []) {
+            try {
+              this.deps.proposeTool?.(s.url, s.reason)
+              this.log(project.id, orchestrator.id, null, 'plan', `Suggested for the IDE (review it under Resources, Proposals): ${s.url}`)
+            } catch { /* a bad suggestion never blocks the plan */ }
+          }
           return { ...parsed, summary: parsed.summary }
         }
         this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)

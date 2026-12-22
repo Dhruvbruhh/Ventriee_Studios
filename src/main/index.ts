@@ -73,6 +73,7 @@ import { RemoteJobs, E2BProvider } from './cloud/remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orchestration/workflows'
 import { BrowserAutomation } from './preview/browserAutomation'
 import { moliVersion, MOLI_INSTALL } from './preview/moli'
+import { ResourceRegistry } from './knowledge/resourceRegistry'
 import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
 import { createServer } from 'node:http'
@@ -147,6 +148,8 @@ let errors: ErrorLog | null = null
 let memory: MemoryService
 let skills: SkillService
 let prepare: PrepareService
+let registry: ResourceRegistry
+let registryTimer: NodeJS.Timeout | null = null
 let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
@@ -698,6 +701,11 @@ function registerIpc() {
   })
   handle(IPC.browserRun, (_e, script: string) => browser.run(String(script ?? '')))
   handle(IPC.browserLogs, () => browser.logs())
+  handle(IPC.registryView, (_e, query: string) => registry.view(typeof query === 'string' ? query.slice(0, 200) : ''))
+  handle(IPC.registryRefresh, () => registry.refreshNow())
+  handle(IPC.registryPropose, (_e, url: string, reason: string) => registry.propose(String(url).trim(), String(reason ?? ''), 'owner'))
+  handle(IPC.registryEvaluate, (_e, id: string) => registry.evaluate(String(id)))
+  handle(IPC.registryDecide, async (_e, id: string, approve: boolean) => { const r = await registry.decide(String(id), approve === true); if (r.installed) debouncedNotify(); return r })
   handle(IPC.moliStatus, async (_e, fresh?: boolean) => ({ version: await moliVersion(!!fresh), install: process.platform === 'win32' ? MOLI_INSTALL.windows : MOLI_INSTALL.unix, repo: MOLI_INSTALL.repo }))
   handle(IPC.browserClose, () => browser.close())
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
@@ -2021,6 +2029,11 @@ function bootstrapData() {
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
   prepare = new PrepareService(store, skills)
+  registry = new ResourceRegistry(store.db, skills)
+  // Hourly; the registry itself decides when discovery (daily) or a recheck batch is due.
+  const registryTick = () => { if (store.settings().resourceIntel) void registry.tick().catch((e) => console.warn('[registry]', (e as Error).message)) }
+  setTimeout(registryTick, 3 * 60_000)
+  registryTimer = setInterval(registryTick, 60 * 60_000)
   skills.onChange = debouncedNotify
   plugins = new PluginService(store, skills, userData, app.getVersion(), {
     // Plugin-supplied MCP env/header values get the same encrypted-at-rest
@@ -2084,7 +2097,13 @@ function bootstrapData() {
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     openStatic: (p) => preview.openStatic(p),
-    prepBlock: (id) => prepare.planningBlock(id),
+    prepBlock: (id) => {
+      const p = store.project(id)
+      const spec = prepare.get(id)?.spec
+      const query = [p?.name, p?.description, spec?.category, ...(spec?.capabilities ?? [])].filter(Boolean).join(' ')
+      return [prepare.planningBlock(id), registry.planningBlock(query)].filter(Boolean).join('\n\n')
+    },
+    proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser: agentBrowser,
     a11yAudit: (id) => {
@@ -2202,6 +2221,7 @@ app.on('before-quit', () => {
   notebooks.closeAll()
   tests?.stopAll()
   if (scheduler) clearInterval(scheduler)
+  if (registryTimer) clearInterval(registryTimer)
   tray?.destroy()
   for (const project of store?.projects?.() ?? []) {
     orchestrator?.stopRun(project.id)

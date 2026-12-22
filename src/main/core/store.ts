@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   clarifyBrief: true,
   researchUrls: true,
   browserHeadless: true,
+  resourceIntel: true,
   codeGraph: true,
   projectDocs: true,
   routingMode: 'automatic',

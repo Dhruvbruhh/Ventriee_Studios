@@ -25,6 +25,8 @@ export interface Plan {
   skipped: string[]
   /** Specialists the planner hired for this brief, beyond the ones the project already had. */
   team?: TeamMember[]
+  /** Tools the Conductor thinks the IDE itself lacks. They become proposals the owner reviews; nothing is installed. */
+  ideSuggestions?: Array<{ url: string; reason: string }>
 }
 
 export type ProjectCategory =
@@ -526,6 +528,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
   try {
     const parsed = JSON.parse(candidate.slice(start, end + 1)) as {
       summary?: string
+      ideSuggestions?: unknown
       /** R13: specialists this brief needs that the project does not have yet. */
       team?: unknown
       tasks?: Array<{
@@ -591,12 +594,17 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
         })
         .filter((v): v is string => Boolean(v) && v !== task.key)
     }
+    const ideSuggestions = (Array.isArray(parsed.ideSuggestions) ? parsed.ideSuggestions : [])
+      .filter((x): x is { url: string; reason?: unknown } => typeof x?.url === 'string' && /^https:\/\/[^\s]+$/.test(x.url))
+      .slice(0, 2)
+      .map((x) => ({ url: x.url.slice(0, 300), reason: String(x.reason ?? '').slice(0, 200) }))
     return {
       summary: String(parsed.summary ?? 'Planned by orchestrator').slice(0, 600),
       tasks,
       source: 'model',
       skipped: [],
-      ...(team.length ? { team } : {})
+      ...(team.length ? { team } : {}),
+      ...(ideSuggestions.length ? { ideSuggestions } : {})
     }
   } catch {
     return null
@@ -696,6 +704,7 @@ ${input.website ? '- This is a client website. Make sure the plan covers, as far
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
 - skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
 - When the brief builds something new with sign-in, user data, forms, payments or a public API, plan one security task after the build. Skip it for small edits.
+- ideSuggestions: optional, at most 2 {"url":"https://...","reason":"..."} for a real tool, skill or MCP server the IDE itself lacks that this brief needed. The owner reviews them. Usually [].
 ${input.hosting ? `\n${input.hosting}\n` : ''}
 Specialists matching this brief (id: what it does):
 ${input.specialists || '(none installed)'}

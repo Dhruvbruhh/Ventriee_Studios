@@ -166,6 +166,11 @@ export const IPC = {
   browserRun: 'browser:run',
   browserLogs: 'browser:logs',
   moliStatus: 'moli:status',
+  registryView: 'registry:view',
+  registryRefresh: 'registry:refresh',
+  registryPropose: 'registry:propose',
+  registryEvaluate: 'registry:evaluate',
+  registryDecide: 'registry:decide',
   browserClose: 'browser:close',
   browserEvent: 'browser:event',
   mcpSearch: 'mcp:search',
@@ -487,6 +492,14 @@ export interface VentrieeApi {
   browserClose(): Promise<void>
   /** Optional Moli headless browser for agent research: installed version (null when missing) and how to install it. */
   moliStatus(fresh?: boolean): Promise<{ version: string | null; install: string; repo: string }>
+  /** Resources discovered online, ranked for the query, plus proposals for the IDE itself. */
+  registryView(query: string): Promise<import('./resourceIntel').RegistryView>
+  /** Run discovery and a recheck batch now (takes about a minute and a half). */
+  registryRefresh(): Promise<void>
+  registryPropose(url: string, reason: string): Promise<import('./resourceIntel').Proposal>
+  /** Read-only check in a temp clone: licence, install scripts, dependencies, static scan. Runs no code. */
+  registryEvaluate(proposalId: string): Promise<import('./resourceIntel').Evaluation>
+  registryDecide(proposalId: string, approve: boolean): Promise<{ proposal: import('./resourceIntel').Proposal; installed: string | null }>
   onBrowserEvent(cb: (r: BrowserStepResult) => void): () => void
   /** Search the official MCP registry. */
   mcpSearch(query: string, cursor?: string): Promise<{ servers: RegistryServer[]; nextCursor: string }>

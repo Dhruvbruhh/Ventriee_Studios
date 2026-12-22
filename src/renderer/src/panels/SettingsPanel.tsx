@@ -1200,6 +1200,13 @@ function RunPolicy() {
         <Switch on={settings.browserHeadless} onClick={() => void update({ browserHeadless: !settings.browserHeadless })} label="Headless agent browser" />
       </div>
       <MoliRow />
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Resource discovery</div>
+          <div className="kv-row-sub">Reads GitHub, free-for-dev, Hugging Face and skills.sh once a day and rechecks links, releases and licences every hour, so planners see current tools. Nothing is installed without your approval (Resources, Proposals).</div>
+        </div>
+        <Switch on={settings.resourceIntel !== false} onClick={() => void update({ resourceIntel: settings.resourceIntel === false })} label="Resource discovery" />
+      </div>
     </div>
   )
 }
