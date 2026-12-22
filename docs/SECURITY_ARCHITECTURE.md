@@ -1,9 +1,9 @@
 # Security Architecture
 
-This document describes the security model of Ventriee Studios as of the
+This document describes the security model of Ventriee as of the
 W8 Security & RBAC pass (26 Nov 2026). It complements the audits in
-`docs/audits/AUDIT.md` (general studio audit, 2026-11-06) and
-`docs/audits/ECOSYSTEM-AUDIT-2026-11-26.md` (ecosystem vision audit, whose §20
+`docs/archive/audits/AUDIT.md` (general studio audit, 2026-11-06) and
+`docs/archive/audits/ECOSYSTEM-AUDIT-2026-11-26.md` (ecosystem vision audit, whose §20
 "Security & permission system" is the mandate for this pass). Where a limit is
 known, it is stated as a residual risk rather than hidden.
 
@@ -33,11 +33,11 @@ known, it is stated as a residual risk rather than hidden.
 
 Third-party surfaces: Supabase (auth + data), SSH/E2B hosts, model providers.
 Model/provider API keys live in the OS keychain via `Credentials` and are
-redacted from logs/UI by `src/main/redact.ts` (see AUDIT.md).
+redacted from logs/UI by `src/main/core/redact.ts` (see AUDIT.md).
 
 ## Authentication model
 
-- `StudioAuth` (`src/main/auth.ts`) runs entirely in main. Passwords and
+- `StudioAuth` (`src/main/cloud/auth.ts`) runs entirely in main. Passwords and
   refresh tokens never enter logs, snapshots, or the renderer.
 - Tokens persist in the OS keychain (`cred:supabase:session`) and are restored
   only after Supabase verifies the access token (`GET /auth/v1/user`) and the

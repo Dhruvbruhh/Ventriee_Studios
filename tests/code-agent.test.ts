@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { replacementFrom } from '../src/main/code-agent'
+import { replacementFrom } from '../src/main/engines/code-agent'
 
 describe('code agent reply parsing', () => {
   it('takes the last fenced block as the replacement, keeping inner indentation', () => {
@@ -16,7 +16,7 @@ describe('code agent reply parsing', () => {
 
 describe('inline completion cleanup', () => {
   it('drops fences, the echoed current line and anything past 40 lines', async () => {
-    const { cleanCompletion } = await import('../src/main/code-agent')
+    const { cleanCompletion } = await import('../src/main/engines/code-agent')
     expect(cleanCompletion('```ts\n  return a + b\n```', 'function add(a, b) {\n')).toBe('  return a + b')
     expect(cleanCompletion('const total = items.length', 'const total = ')).toBe('items.length')
     expect(cleanCompletion(Array.from({ length: 60 }, (_, i) => `l${i}`).join('\n'), '').split('\n')).toHaveLength(40)

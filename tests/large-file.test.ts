@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FileService } from '../src/main/files'
+import { FileService } from '../src/main/editor/files'
 
 describe('large files', () => {
   it('opens files over the edit limit for reading, and refuses binary ones', () => {

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { GitService, parseLineChanges } from '../src/main/git'
+import { GitService, parseLineChanges } from '../src/main/editor/git'
 import { findConflicts, resolveConflict } from '../src/renderer/src/editor/conflicts'
 
 describe('git in the editor', { timeout: 30_000 }, () => {

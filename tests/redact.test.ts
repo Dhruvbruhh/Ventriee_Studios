@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redact, trimChunk, MAX_OUTPUT_CHUNK } from '../src/main/redact'
+import { redact, trimChunk, MAX_OUTPUT_CHUNK } from '../src/main/core/redact'
 
 describe('redact', () => {
   it('removes a stored credential value verbatim', () => {

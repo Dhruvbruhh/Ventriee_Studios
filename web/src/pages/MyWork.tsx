@@ -58,7 +58,9 @@ export function MyWork() {
               <thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Deadline</th></tr></thead>
               <tbody>
                 {open.map((t) => (
-                  <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => setOpenTask(t)}>
+                  <tr key={t.id} style={{ cursor: 'pointer' }} tabIndex={0} role="button"
+                    onClick={() => setOpenTask(t)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenTask(t) } }}>
                     <td style={{ fontWeight: 600 }}>{t.title}</td>
                     <td className="muted">{projectName.get(t.project_id) ?? '—'}</td>
                     <td><Badge tone="accent">{isTaskStatus(t.status) ? STATUS_LABELS[t.status] : t.status}</Badge></td>
@@ -67,7 +69,7 @@ export function MyWork() {
                       : <span className="faint">—</span>}</td>
                   </tr>
                 ))}
-                {open.length === 0 && <tr><td colSpan={4}><span className="faint">No open tasks — nicely done.</span></td></tr>}
+                {open.length === 0 && <tr><td colSpan={4}><span className="faint">No open tasks · nicely done.</span></td></tr>}
               </tbody>
             </table>
           </div>
@@ -79,7 +81,9 @@ export function MyWork() {
                 <table>
                   <tbody>
                     {done.slice(0, 10).map((t) => (
-                      <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => setOpenTask(t)}>
+                      <tr key={t.id} style={{ cursor: 'pointer' }} tabIndex={0} role="button"
+                    onClick={() => setOpenTask(t)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenTask(t) } }}>
                         <td style={{ fontWeight: 600 }}>{t.title}</td>
                         <td className="muted">{projectName.get(t.project_id) ?? '—'}</td>
                         <td><Badge tone={t.status === 'completed' ? 'ok' : 'default'}>{isTaskStatus(t.status) ? STATUS_LABELS[t.status] : t.status}</Badge></td>

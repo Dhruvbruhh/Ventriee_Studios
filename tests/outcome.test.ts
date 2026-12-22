@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeReport } from '../src/main/outcome'
+import { onlyChecks, outcomeReport, ownerNeeds } from '../src/main/orchestration/outcome'
 
 const t = (title: string, status = 'done') => ({ title, status })
 
@@ -16,6 +16,20 @@ describe('outcome report (W49)', () => {
     expect(text).toContain('What was built (2): Login page; Dashboard')
     expect(text).toContain('See it: open http://localhost:4173')
     expect(text).not.toContain('Skipped')
+  })
+
+  it('tells the owner what only they can supply, once each', () => {
+    const needs = ownerNeeds('OWNER MUST: <what to get>\n- **OWNER MUST:** Add the mailbox password to .env\nOWNER MUST: Add the mailbox password to .env\nThe OWNER MUST: not be matched here')
+    expect(needs).toEqual(['Add the mailbox password to .env'])
+    expect(outcomeReport({ ended: 'done', failed: [], done: [t('Form')], skipped: [], where: '', needs })).toContain('Needs you before it fully works:\n- Add the mailbox')
+  })
+
+  it('knows a task that checks from one that must change something', () => {
+    const task = (title: string, description = '') => onlyChecks({ title, description })
+    expect(task('Verify the finished site end to end and fix failures')).toBe(true)
+    expect(task('Booking form security', 'Review the built site without changing files.')).toBe(true)
+    expect(task('Build the reviews page', 'Show guest reviews and check the dates')).toBe(false)
+    expect(task('Checkout page')).toBe(false)
   })
 
   it('lists failures first with their titles', () => {
@@ -49,5 +63,49 @@ describe('outcome report (W49)', () => {
     const text = outcomeReport({ ended: 'stopped', failed: [], done: [t('Setup')], skipped: [], where: '' })
     expect(text).toContain('Run stopped before every task was done.')
     expect(text).not.toContain('Run complete')
+  })
+
+  it('appends the forecast-versus-actual cost line so the estimate is checkable (R11)', () => {
+    const text = outcomeReport({
+      ended: 'done',
+      failed: [],
+      done: [t('Setup')],
+      skipped: [],
+      where: '',
+      forecast: 'Cost: forecast ~$0.40, actual $0.53.'
+    })
+    expect(text).toContain('Cost: forecast ~$0.40, actual $0.53.')
+  })
+
+  it('omits the cost line when the run has no forecast', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', forecast: null })
+    expect(text).not.toContain('Cost:')
+  })
+
+  it('appends what the post-delivery check-and-repair pass found (R18)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      repair: 'Self-repair: npm run test was fixed in 1 round, and the project\'s checks now pass.'
+    })
+    expect(text).toContain('was fixed in 1 round')
+  })
+
+  it('omits the repair line when the pass did not run', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', repair: null })
+    expect(text).not.toContain('Self-repair')
+  })
+
+  it('appends the background checks so they report in the chat (R21)', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '',
+      checks: 'Background checks (read-only, not a release gate):\n- Security: 0 finding(s) (0 critical, 0 high) across 4 files.'
+    })
+    expect(text).toContain('Background checks (read-only, not a release gate):')
+    expect(text).toContain('Security: 0 finding(s)')
+  })
+
+  it('omits the background block when no check ran', () => {
+    const text = outcomeReport({ ended: 'done', failed: [], done: [t('Setup')], skipped: [], where: '', checks: null })
+    expect(text).not.toContain('Background checks')
   })
 })

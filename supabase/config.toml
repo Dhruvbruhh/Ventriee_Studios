@@ -1,0 +1,14 @@
+project_id = "ventriee"
+
+# Called by visitors' browsers on client sites, which have no JWT. The function
+# checks the page's Origin against the company's website instead.
+[functions.track-visit]
+verify_jwt = false
+
+# These trust the JWT's role or user, so the gateway must check its signature.
+[functions.notify]
+verify_jwt = true
+[functions.check-uptime]
+verify_jwt = true
+[functions.invite-member]
+verify_jwt = true

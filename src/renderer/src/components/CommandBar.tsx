@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAutoGrow } from '../shell'
 import { guard, useStore } from '../store'
-import { useAttachments, useVoice } from './Attachments'
+import { useAttachments } from './Attachments'
 import { useClarify } from './Clarify'
 import { IconSend, IconStop } from '../icons'
 
@@ -20,20 +21,15 @@ export function CommandBar() {
   const ref = useRef<HTMLTextAreaElement>(null)
 
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const unfinished = snapshot.tasks.filter((t) => t.status !== 'done' && t.status !== 'approval').length
   const running = snapshot.running
   const attach = useAttachments(project?.id)
-  const mic = useVoice((text) => { const d = useStore.getState().draft; setDraft(d ? `${d} ${text}` : text) })
   const configured = snapshot.providers.filter((p) => p.available).length
   const [shortcuts, setShortcuts] = useState<Array<{ id: string; title: string; prompt: string }>>([])
   // Refetched when settings change, which is what installing or removing a plugin does.
   useEffect(() => { void window.ventriee.pluginList().then((list) => setShortcuts(list.flatMap((p) => p.commands.map((c) => ({ ...c, id: `${p.id}:${c.id}` }))))).catch(() => {}) }, [snapshot.settings])
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 140)
 
   const clarify = useClarify(project?.id)
   const submit = () => {
@@ -79,7 +75,7 @@ export function CommandBar() {
             aria-label="Owner instruction"
             {...attach.handlers}
           />
-          {attach.button}{mic}
+          {attach.button}
           {shortcuts.length ? <select className="select" value="" onChange={(e) => { const c = shortcuts.find((x) => x.id === e.target.value); if (c) setDraft(c.prompt) }} aria-label="Plugin shortcuts" title="Prompt shortcuts from your plugins">
             <option value="" disabled>Shortcuts</option>
             {shortcuts.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
@@ -93,15 +89,22 @@ export function CommandBar() {
               <IconStop /> Stop
             </button>
           ) : (
+            <>
+            {project && !draft.trim() && unfinished ? (
+              <button className="btn" onClick={() => void guard(() => window.ventriee.resumeRun(project.id), 'Run resumed')} title="Carry on with the unfinished tasks. Finished work is kept.">
+                Resume {unfinished} {unfinished === 1 ? 'task' : 'tasks'}
+              </button>
+            ) : null}
             <button className="send-btn" data-fx="send" onClick={submit} disabled={!project || !draft.trim() || busy || clarify.checking || clarify.pending}>
               <IconSend /> {clarify.checking ? 'Checking…' : 'Run'}
             </button>
+            </>
           )}
         </div>
         <div className="command-foot">
           <span><span className="kbd">Enter</span> send · <span className="kbd">Shift</span>+<span className="kbd">Enter</span> newline</span>
           <span>·</span>
-          <span><span className="kbd">Ctrl</span>+<span className="kbd">K</span> focus</span>
+          <span><span className="kbd">Ctrl</span>+<span className="kbd">K</span> search</span>
           <span className="ml-auto">
             {running
               ? 'Orchestrator is dispatching. Stop halts every live session.'

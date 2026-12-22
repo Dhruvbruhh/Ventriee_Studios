@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { SkillService } from '../src/main/skills'
-import { PrepareService } from '../src/main/prepare'
+import { Store } from '../src/main/core/store'
+import { SkillService } from '../src/main/extensions/skills'
+import { PrepareService } from '../src/main/orchestration/prepare'
 
 /**
  * Live end-to-end check against the real skills.sh CLI and GitHub (network, no LLM).

@@ -6,6 +6,7 @@ export interface CodeChangeResult { answer: string; model: string; changes: Arra
 export interface CodeAskResult { answer: string; replacement: string | null; model: string }
 export interface SearchHit { path: string; line: number; column: number; preview: string }
 export interface SearchResult { hits: SearchHit[]; filesSearched: number; truncated: boolean }
+export interface SearchOptions { matchCase?: boolean; wholeWord?: boolean; regex?: boolean; include?: string; exclude?: string }
 export interface TextFile { path: string; text: string; version: string; bom: boolean }
 export interface ProjectTypes { sources: Array<{ path: string; text: string }>; libs: Array<{ path: string; text: string }>; compilerOptions: Record<string, unknown>; truncated: boolean }
 export interface DebugFrame { name: string; path: string; line: number; column: number; internal: boolean }

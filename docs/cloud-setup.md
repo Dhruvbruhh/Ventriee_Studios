@@ -2,10 +2,10 @@
 
 How to apply the multi-tenant schema to a Supabase project. This is a one-time
 step the project owner runs; the desktop app already signs in with Supabase Auth
-(see [supabase-authentication.md](./supabase-authentication.md)).
+(see [supabase-authentication.md](supabase-authentication.md)).
 
 The schema and access model are described in
-[DATABASE_ARCHITECTURE.md](./DATABASE_ARCHITECTURE.md). The migrations live in
+[DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md). The migrations live in
 [`supabase/migrations/`](../supabase/migrations/) and must be applied in filename
 order:
 
@@ -142,10 +142,8 @@ must be signed in, or hold the service key (for server-side jobs).
 supabase functions deploy notify
 ```
 
-Requires the push-tokens schema (migration `0008_push_tokens.sql`, applied by
-`supabase db push`) and a mobile build registered with EAS so devices can get
-push tokens (see `mobile/src/notifications.ts` — set `extra.eas.projectId` in
-`mobile/app.json` and configure APNs/FCM in EAS). Test it:
+Requires the push-tokens schema (migration `0008_push_tokens.sql`). The phone app that
+registered devices was removed, so today this sends to nobody (`"sent":0`). Test it:
 
 ```bash
 curl -X POST "https://your-project.supabase.co/functions/v1/notify" \
@@ -155,13 +153,42 @@ curl -X POST "https://your-project.supabase.co/functions/v1/notify" \
 # expect {"ok":true,"sent":1} — 0 when that user has no registered device
 ```
 
+### Task pushes (migration 0014)
+
+The database sends pushes itself: assigning a task pushes the assignee, and
+moving a task to `in_review` or `completed` pushes its creator. Triggers call
+`notify` through `pg_net`, reading two Vault secrets set once in the SQL editor:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co', 'project_url');
+select vault.create_secret('<service role key>', 'service_role_key');
+```
+
+Without them pushes are skipped silently; a task write never fails because of
+a notification. No phone registers today, because the phone app was removed.
+```
+
 
 ## Notes
 
 - **No destructive migrations here.** This migration only creates objects; it does
   not touch the local SQLite database the desktop app uses for projects today.
-- **Realtime** (for the web/mobile clients) can be enabled per table in
+- **Realtime** (for the website) can be enabled per table in
   **Database → Replication** when those clients are built; it is not required for
   this foundation.
 - Keep service-role/secret keys out of the app and out of `.env`. The build
   rejects administrator keys.
+
+## Client-site monitoring
+
+Uptime checks and visitor counts for the web dashboard. Uses the same two Vault secrets
+as the task pushes above.
+
+```bash
+supabase functions deploy track-visit check-uptime
+supabase db push
+```
+
+`supabase/config.toml` turns JWT checks off for `track-visit` only (visitors have no
+account) and keeps them on for the others. Then open a client in the dashboard, copy its
+snippet and paste it into that site's `<head>`.

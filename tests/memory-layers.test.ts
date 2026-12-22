@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { MIN_OUTCOME_SAMPLES, routeModel } from '../src/main/routing'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { MIN_OUTCOME_SAMPLES, routeModel } from '../src/main/orchestration/routing'
 import type { ModelOption, ModelOutcomeStat, Task } from '../src/shared/types'
 
 function setup() {
@@ -12,6 +12,26 @@ function setup() {
   const store = new Store(join(userData, 'ventriee.db'))
   return { store, memory: new MemoryService(store, userData), userData }
 }
+
+describe('shipped notes', () => {
+  const old = '# Preferences\n\n- Dark, graphite UI with restrained accent color.\n- Dense but calm layouts; no decorative clutter.\n- Evidence over claims: a task is done when tests or artifacts prove it.\n'
+  const body = (store: Store) => store.memories().find((m) => m.path === 'global/preferences.md')!.body
+
+  it('replaces the old shipped taste, and keeps anything the owner wrote', () => {
+    for (const [stored, graphite] of [[old, false], [`${old}- Client sites use our blue.\n`, true]] as const) {
+      const { store, memory } = setup()
+      memory.save({ path: 'global/preferences.md', title: 'Owner preferences', body: stored, scope: 'global', pinned: true })
+      memory.bootstrap(null)
+      expect(body(store).includes('graphite')).toBe(graphite)
+    }
+  })
+
+  it('never ships a look of its own', () => {
+    const { store, memory } = setup()
+    memory.bootstrap(null)
+    expect(store.memories().map((m) => m.body).join()).not.toMatch(/graphite|dark/i)
+  })
+})
 
 describe('organization memory layer', () => {
   it('shows org docs only to projects in that org', () => {

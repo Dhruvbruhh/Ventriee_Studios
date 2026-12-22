@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readSse, runEngine } from '../src/main/engines'
-import type { Credentials } from '../src/main/credentials'
+import { readSse, runEngine } from '../src/main/engines/engines'
+import type { Credentials } from '../src/main/core/credentials'
 
 describe('SSE framing', () => {
   it('passes a deadline and caller cancellation to API fetch', async () => {

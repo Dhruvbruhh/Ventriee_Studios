@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { StudioAuth } from '../src/main/auth'
+import { StudioAuth } from '../src/main/cloud/auth'
 import { cleanSupabaseUrl, isPublicSupabaseKey, originOf, RENDERER_ORIGIN, studioCsp } from '../src/shared/auth-config'
 const url = 'https://test-project.supabase.co'
 const user = { id: 'user-uuid', email: 'test@example.com' }
@@ -34,6 +34,15 @@ describe('Supabase main-process authentication', () => {
     const service = auth()
     expect((await service.restore(1))?.email).toBe(user.email)
     expect(request).toHaveBeenCalledTimes(1)
+  })
+  it('forgets a saved session Supabase rejects, but keeps it when offline', async () => {
+    stored = JSON.stringify({ access_token: jwt(), refresh_token: 'refresh' })
+    request.mockImplementation(async () => { throw new TypeError('fetch failed') })
+    await expect(auth().restore(1)).rejects.toThrow()
+    expect(stored).toContain('refresh')
+    request.mockImplementation(async () => new Response('{}', { status: 401 }))
+    expect(await auth().restore(1)).toBeNull()
+    expect(stored).toBeNull()
   })
   it('refreshes expiring sessions and stores the rotated refresh token', async () => {
     stored = JSON.stringify({ access_token: jwt(1), refresh_token: 'old-refresh' })
@@ -128,7 +137,7 @@ describe('public desktop configuration', () => {
 })
 describe('password reset', () => {
   it('reads a code or the token from a pasted reset link', async () => {
-    const { recoveryBody } = await import('../src/main/auth')
+    const { recoveryBody } = await import('../src/main/cloud/auth')
     expect(recoveryBody('123456', 'a@b.co')).toEqual({ type: 'recovery', email: 'a@b.co', token: '123456' })
     expect(recoveryBody(`${url}/auth/v1/verify?token=abc123&type=recovery&redirect_to=http://localhost:3000`, '')).toEqual({ type: 'recovery', token_hash: 'abc123' })
     expect(() => recoveryBody(`${url}/auth/v1/verify?type=recovery`, '')).toThrow('no reset token')

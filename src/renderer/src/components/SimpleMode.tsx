@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
 import { RichText } from './RichText'
+import { plannerModel } from './ModelPicker'
 import { Preview } from './Preview'
-import { NewProjectDialog } from '../shell'
-import { useAttachments, useVoice } from './Attachments'
+import { PutOnline } from './PutOnline'
+import { ForecastLine, NewProjectDialog, useAutoGrow, useCostForecast } from '../shell'
+import { useAttachments } from './Attachments'
 import { useClarify } from './Clarify'
+import { useAutopilot, type AutopilotPick } from './useAutopilot'
+import { AutopilotStatus } from './AutopilotStatus'
+import AILoadingState from './kokonutui/ai-loading'
+import type { AgentStep } from './kokonutui/ai-loading'
+import AIToolApproval from './kokonutui/ai-tool-approval'
+import type { ToolCall } from './kokonutui/ai-tool-approval'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, PrepState, PromptDoc, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, EngineKind, PrepState, PromptDoc, Task } from '../../../shared/types'
 import { PrepareCard } from './PrepareCard'
 
 /**
@@ -15,7 +23,7 @@ import { PrepareCard } from './PrepareCard'
  * SAME orchestrator as the developer IDE (chatSend → promptCreate → assignPrompt
  * → tasks), just presented in plain language, and never forks the pipeline.
  */
-export type SimplePhase = 'chat' | 'plan' | 'building' | 'done'
+type SimplePhase = 'chat' | 'plan' | 'building' | 'done'
 
 /** Which step of the chat → plan → build → done flow the project is in. Pure, for testing. */
 export function simplePhase(args: { tasks: Task[]; prompts: PromptDoc[]; running: boolean }): SimplePhase {
@@ -31,7 +39,7 @@ export function SimpleMode() {
   const [newProject, setNewProject] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const planner = { engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint }
+  const planner = plannerModel(settings)
   const configured = snapshot.providers.filter((p) => p.available).length
   const phase = simplePhase({ tasks: snapshot.tasks, prompts: snapshot.prompts, running: snapshot.running })
   const plan = snapshot.prompts.length ? snapshot.prompts[snapshot.prompts.length - 1] : null
@@ -46,13 +54,20 @@ export function SimpleMode() {
   }
 
   const clarify = useClarify(project?.id)
+  const auto = useAutopilot(project?.id)
   const [stack, setStack] = useState<StackPick>(STACK_PRESETS[0].pick)
   const [prep, setPrep] = useState<PrepState | null>(null)
   const idea = snapshot.chat.filter((m) => m.role === 'owner').map((m) => m.content).join('\n')
   // With a prepared project the stack must be approved first; without one (analysis failed) the preset picker stays.
   const needsApproval = Boolean(prep && !prep.approvedAt)
+
+  // R11: show the cost of the team that will do this work, before the owner
+  // presses build. The orchestrator re-forecasts at dispatch, so this is a preview.
+  const roles = snapshot.agents.filter((a) => a.enabled && a.role !== 'orchestrator').map((a) => a.role)
+  const forecast = useCostForecast(plan ? project?.id : undefined, roles)
+
   const build = () => {
-    if (!project || !plan || busy || clarify.checking || needsApproval) return
+    if (!project || !plan || busy || clarify.checking || forecast?.refusal || needsApproval) return
     // The stack rides with the clarifications so the planner sees it as part of the brief.
     const clarifications: Clarification[] = [{
       question: 'Which technology stack should this use?',
@@ -111,18 +126,20 @@ export function SimpleMode() {
           </div>
         </div>
       ) : phase === 'building' || phase === 'done' ? (
-        <BuildView tasks={snapshot.tasks} running={snapshot.running} done={phase === 'done'} onStartOver={startOver} />
+        <BuildView projectId={project.id} tasks={snapshot.tasks} running={snapshot.running} done={phase === 'done'} onStartOver={startOver} />
       ) : (
         <div className="simple-stage">
           <ChatThread chat={snapshot.chat} />
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
           {plan ? (
             <section className="simple-plan">
               <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
               <div className="simple-plan-body"><RichText text={plan.body} /></div>
               <PrepareCard projectId={project.id} idea={idea || plan.body} onState={setPrep} />
               {prep ? null : <StackPicker pick={stack} onChange={setStack} />}
+              <ForecastLine forecast={forecast} />
               {clarify.pending ? null : <div className="simple-plan-actions">
-                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : 'Approve & build'}</button>
+                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
                 <span className="faint text-sm">Not quite right? Keep chatting below and press “Update the plan”.</span>
               </div>}
             </section>
@@ -134,6 +151,8 @@ export function SimpleMode() {
             hasPlan={Boolean(plan)}
             onPlan={createPlan}
             noEngine={configured === 0}
+            autopilot={auto.run}
+            planner={planner}
           />
         </div>
       )}
@@ -176,8 +195,10 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
   )
 }
 
-function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
+function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner }: {
   busy: boolean; canPlan: boolean; hasPlan: boolean; onPlan: () => void; noEngine: boolean
+  autopilot: (text: string, pick: AutopilotPick) => Promise<unknown>
+  planner: { engine: EngineKind; model: string; endpoint: string }
 }) {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
@@ -187,24 +208,26 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
   const [sending, setSending] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const attach = useAttachments(project?.id)
-  const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }, [draft])
+  useAutoGrow(ref, draft, 180)
 
   const send = async () => {
     if (!project || !draft.trim() || sending) return
     setSending(true)
-    const result = await guard(() => window.ventriee.chatSend({
-      projectId: project.id, text: draft.trim(), images: attach.paths,
+    const text = draft.trim()
+    const sent = await guard(() => window.ventriee.chatSend({
+      projectId: project.id, text, images: attach.paths,
       engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint
     }))
+    if (!sent) {
+      setSending(false)
+      return
+    }
+    setDraft(''); attach.clear()
+    // Autopilot carries the same message straight through to a running build. The reply
+    // is already in the chat, so the run reports in a line instead of asking for a click.
+    if (settings.autopilot !== false) await autopilot(text, planner)
     setSending(false)
-    if (result) { setDraft(''); attach.clear() }
   }
 
   return (
@@ -226,7 +249,7 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
           {noEngine ? <span className="faint text-sm">No engine is set up yet — switch to Developer mode to add one.</span>
             : <span className="chat-hint"><span className="kbd">Enter</span> send</span>}
           <div className="ml-auto flex gap-8">
-            {attach.button}{mic}
+            {attach.button}
             <button className="btn" onClick={onPlan} disabled={!canPlan || busy} title="Turn this conversation into a plan to approve">
               <IconSpark width={12} height={12} /> {busy ? 'Thinking…' : hasPlan ? 'Update the plan' : 'Create the plan'}
             </button>
@@ -240,8 +263,8 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine }: {
   )
 }
 
-function BuildView({ tasks, running, done, onStartOver }: {
-  tasks: Task[]; running: boolean; done: boolean; onStartOver: () => void
+function BuildView({ projectId, tasks, running, done, onStartOver }: {
+  projectId: string; tasks: Task[]; running: boolean; done: boolean; onStartOver: () => void
 }) {
   const total = tasks.length
   const doneCount = tasks.filter((t) => t.status === 'done').length
@@ -250,11 +273,24 @@ function BuildView({ tasks, running, done, onStartOver }: {
   const current = tasks.find((t) => t.status === 'running') ?? null
   const finishedWithIssues = done === false && !running && failed.length > 0
 
+  const steps: AgentStep[] = tasks.map((t) => ({
+    id: t.id,
+    label: t.title,
+    status: t.status === 'done' ? 'done' : t.status === 'failed' || t.status === 'rework' ? 'error' : t.status === 'running' ? 'running' : 'pending'
+  }))
+  const approvalCalls: ToolCall[] = approvals.map((t) => ({
+    id: t.id,
+    tool: 'approval',
+    title: t.title,
+    input: t.review ?? t.title,
+    state: 'approval-requested'
+  }))
+
   return (
     <div className="simple-stage build">
       <section className="simple-progress">
         <div className="simple-progress-head">
-          {done ? <h1>All done 🎉</h1>
+          {done ? <h1>All done</h1>
             : finishedWithIssues ? <h1>Finished — a few steps need a look</h1>
             : <h1>Building your project…</h1>}
           <div className="simple-counts">
@@ -264,42 +300,30 @@ function BuildView({ tasks, running, done, onStartOver }: {
             <span className="faint">of {total}</span>
           </div>
           <div className="simple-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={total} aria-label="Build progress">
-            <span style={{ width: total ? `${(doneCount / total) * 100}%` : '0%' }} />
+            <span style={{ transform: `scaleX(${total ? doneCount / total : 0})` }} />
           </div>
         </div>
 
-        {approvals.length ? (
+        {approvalCalls.length ? (
           <div className="simple-approvals">
             <div className="section-label">Waiting for your OK</div>
-            {approvals.map((t) => (
-              <div key={t.id} className="simple-approval">
-                <div className="simple-approval-main">
-                  <div className="simple-approval-title">{t.title}</div>
-                  {t.review ? <div className="faint text-sm clamp-3">{t.review}</div> : null}
-                </div>
-                <button className="btn primary" onClick={() => void guard(() => window.ventriee.approveTask(t.id), 'Approved')}>
-                  <IconCheck width={12} height={12} /> Approve
-                </button>
-              </div>
-            ))}
+            <AIToolApproval
+              calls={approvalCalls}
+              onRespond={(id: string, approved: boolean) => { if (approved) void guard(() => window.ventriee.approveTask(id), 'Approved') }}
+            />
           </div>
         ) : null}
 
-        <ol className="simple-steps" aria-label="Steps">
-          {tasks.map((t) => (
-            <li key={t.id} className={`simple-step ${t.status}`}>
-              <span className="simple-step-dot" />
-              <span className="simple-step-title">{t.title}</span>
-              <span className="simple-step-status">{STATUS_WORD[t.status] ?? t.status}</span>
-            </li>
-          ))}
-        </ol>
+        {tasks.length ? <AILoadingState steps={steps} /> : null}
 
         {(done || finishedWithIssues) ? (
-          <div className="simple-progress-actions">
-            {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Resume unfinished steps</button> : null}
-            <button className="btn" onClick={onStartOver}>Build something else</button>
-          </div>
+          <>
+            <PutOnline projectId={projectId} />
+            <div className="simple-progress-actions">
+              {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Resume unfinished steps</button> : null}
+              <button className="btn" onClick={onStartOver}>Build something else</button>
+            </div>
+          </>
         ) : null}
       </section>
 
@@ -308,13 +332,8 @@ function BuildView({ tasks, running, done, onStartOver }: {
   )
 }
 
-const STATUS_WORD: Partial<Record<Task['status'], string>> = {
-  todo: 'queued', ready: 'queued', running: 'working', review: 'checking',
-  rework: 'redoing', blocked: 'waiting', approval: 'needs you', done: 'done', failed: 'failed'
-}
-
 /** Technology-stack picker (W47): presets first, every field stays editable. */
-export function StackPicker({ pick, onChange }: { pick: StackPick; onChange: (next: StackPick) => void }) {
+function StackPicker({ pick, onChange }: { pick: StackPick; onChange: (next: StackPick) => void }) {
   const [open, setOpen] = useState(false)
   const activeId = STACK_PRESETS.find((p) => JSON.stringify(normalizeStack(p.pick)) === JSON.stringify(normalizeStack(pick)))?.id
   const set = (field: keyof StackPick) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...pick, [field]: e.target.value })

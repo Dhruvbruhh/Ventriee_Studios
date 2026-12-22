@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
 import { IconExternal, IconPlay, IconRefresh, IconStop, IconTerminal } from '../icons'
+import { PutOnline } from './PutOnline'
 import type { ArtifactKind, PreviewState } from '../../../shared/types'
 
 type Viewport = 'fit' | 'desktop' | 'tablet' | 'mobile'
@@ -28,7 +29,7 @@ export function Preview() {
   const [artifact, setArtifact] = useState<{ url: string; mime: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const isServer = state.kind === 'web' || state.kind === 'static'
+  const isServer = state.kind === 'web' || state.kind === 'static' || state.kind === 'node'
   const isService = state.kind === 'node'
   const live = state.status === 'ready' && Boolean(state.url)
 
@@ -100,6 +101,7 @@ export function Preview() {
           <span className="preview-kind">{KIND_LABEL[state.kind]}</span>
         )}
         <div className="preview-tools">
+          {project ? <PutOnline projectId={project.id} compact /> : null}
           {isServer && live ? (
             <>
               <select

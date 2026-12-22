@@ -75,10 +75,6 @@ export function ClientsPanel({ onClose }: { onClose: () => void }) {
     useStore.getState().notify(fresh.length ? `Added ${fresh.length} lead${fresh.length === 1 ? '' : 's'} as prospects` : `No new leads in ${LEADS_FILE}`)
   }
 
-  const moveClient = async (client: Client, status: Status) => {
-    await guard(() => window.ventriee.clientUpdate(client.id, { status }))
-  }
-
   return (
     <Modal title="Clients" subtitle="Track prospects through the agency pipeline." onClose={onClose}>
       <div className="crm-toolbar">
@@ -92,7 +88,6 @@ export function ClientsPanel({ onClose }: { onClose: () => void }) {
             {clients.filter((c) => c.status === col.id).map((c) => (
               <ClientCard key={c.id} client={c} onEdit={setEditing} />
             ))}
-            {clients.filter((c) => c.status !== col.id).length > 0 ? null : null}
           </div>
         ))}
       </div>

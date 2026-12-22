@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator, isSpecialist } from '../src/main/orchestrator'
-import { SkillService } from '../src/main/skills'
-import { PrepareService, suggestSpecialists } from '../src/main/prepare'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
+import { SkillService } from '../src/main/extensions/skills'
+import { PrepareService } from '../src/main/orchestration/prepare'
 import { bestDefaultModel } from '../src/shared/routing'
 import type { EngineKind, ModelOption } from '../src/shared/types'
 
@@ -64,7 +64,6 @@ describe.skipIf(!live)('live build', { timeout: 30 * 60_000 }, () => {
       models: () => models,
       providerConfigs: () => [],
       prepBlock: (id) => prep.planningBlock(id),
-      prepSpecialists: (id) => { const s = prep.get(id); return s?.approvedAt ? suggestSpecialists(s) : [] }
     })
     const started = Date.now()
     await o.startRun(project.id, IDEA)
@@ -75,7 +74,7 @@ describe.skipIf(!live)('live build', { timeout: 30 * 60_000 }, () => {
     const agents = store.agents(project.id)
     const sessions = store.sessions().filter((s) => agents.some((a) => a.id === s.agentId))
     console.log('JOB', job.status, job.planSource, job.error ?? '', `${Math.round((Date.now() - started) / 1000)}s`)
-    console.log('AGENTS', agents.map((a) => `${a.title}${isSpecialist(a) ? ' (specialist)' : ''} [${a.engine} ${a.model}]`).join('; '))
+    console.log('AGENTS', agents.map((a) => `${a.title} [${a.engine} ${a.model}]`).join('; '))
     console.log('TASKS\n' + tasks.map((t) => `- ${t.status.padEnd(8)} ${t.role.padEnd(11)} ${t.title} (attempts ${t.attempts}) ${t.status === 'done' ? '' : t.review.slice(0, 160)}`).join('\n'))
     console.log('TOKENS', sessions.reduce((n, s) => n + (s.inputTokens ?? 0) + (s.outputTokens ?? 0), 0))
     const written = files(dir).map((f) => relative(dir, f))

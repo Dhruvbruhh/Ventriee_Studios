@@ -1,10 +1,10 @@
-# Ventriee Studios user manual
+# Ventriee user manual
 
-Ventriee Studios is a desktop studio where you plan software in chat, turn the plan into a prompt, hand it to a team of AI workers, watch them work in the Office, and edit the result yourself in a built-in code editor. Your project files stay on your computer.
+Ventriee is a desktop studio where you plan software in chat, turn the plan into a prompt, hand it to a team of AI workers, watch them work in the Office, and edit the result yourself in a built-in code editor. Your project files stay on your computer.
 
 ## 1. First start
 
-1. Install and open Ventriee Studios (Windows 10/11, 64-bit). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway** if you trust the source.
+1. Install and open Ventriee (Windows 10/11, 64-bit). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway** if you trust the source.
 2. **Create an account** with your email and a password, confirm the email Supabase sends you, then **Sign in**.
 3. **New project**: give it a name, pick a folder, and choose what to start from (empty folder, static website, React + Vite, Node API or Python API). Starter files are only written into an empty folder.
 
@@ -58,13 +58,47 @@ Leave it unset to enhance with your planner model instead. **Use planner** switc
 
 **Every worker uses the ponytail skill**: the smallest change that fully solves the task.
 
-## 5. Runs: cost and undo
+## 5. The setup guide
+
+The first time you open Ventriee, a setup guide walks you through three steps:
+
+1. **Groq key**: Groq is your conductor, so this comes first. Paste a key from the Groq console (free plan available); the guide checks it against Groq before you can continue.
+2. **Builder**: a coding tool that writes the code. OpenCode is free and the easiest start; Claude Code, Codex, Gemini and Ollama also work.
+3. **Hosting**: connect the accounts you want the prototype deployed to.
+
+Closing the guide before saving a Groq key brings it back on the next launch. You can reopen it any time from **Settings → Engines → Open setup guide**.
+
+## 6. The Groq conductor
+
+When a Groq key is saved and **Plan with Groq** is on (Settings → Run policy), Groq is your conductor: it reads the brief, picks the team, and breaks the work into tasks using an open model (`openai/gpt-oss-120b`).
+
+What is sent to Groq for planning: the brief, the available agent roles, matching specialist skills, stored memory about the project, researched URLs (when enabled), and which hosting accounts you have connected. Your key stays in your computer's credential store and is sent only to Groq, to sign in to its API.
+
+If Groq fails (bad key, rate limit, or offline), the run falls back to your planner's own engine, and then to the deterministic fallback planner. When a run is planned without Groq because it failed, the run's chat says so and tells you what to do.
+
+## 7. Built-in agents and specialists
+
+Alongside the general **Assistant**, Ventriee ships three built-in specialists:
+
+- **Frontend**: designs and builds the interface, with responsive, accessible, stateful UI.
+- **Security**: finds and fixes security holes in the project only: secrets, access control, sign-in, input validation, headers and dependencies.
+- **SEO**: makes public pages easy for search engines and AI assistants to find, understand and cite.
+
+All three are editable on the **Agents** page and can be replaced by a team pack. For a brief, they are hired automatically when their work applies. The planner also creates *other* specialists a brief needs, which exist only in that project until you edit or remove them (Agents).
+
+## 8. Connecting hosting and putting it online
+
+**Settings → Hosting** signs in to your own Vercel, Supabase or Convex accounts through each vendor's command-line tool.
+
+**Put it online** copies the project to a temporary folder with private files removed (`.env` files, keys, `node_modules`, database files, Git history), deploys that copy to a **Vercel preview URL in your own account**, cleans up the temporary copy, and shows you the live link. If a deploy fails, you get a plain reason and the button stops being busy, so you can fix it and try again.
+
+## 9. Runs: cost and undo
 
 The **Runs** button in the top bar lists every run with sessions, tokens, time and cost by model and by worker. Cost appears only when the engine reports it; subscription CLIs usually do not.
 
 Before each run, Ventriee saves a **checkpoint** of the project folder in its own data folder (not in your Git history). **Review undo** shows exactly what the run changed, and **Undo this run** puts those files back and removes files it created. Dependency folders such as `node_modules` are not snapshotted.
 
-## 6. Code: your own editor
+## 10. Code: your own editor
 
 The **Code** tab is a VS Code-style editor:
 
@@ -75,21 +109,21 @@ The **Code** tab is a VS Code-style editor:
 - **Agents**: files each worker changed, with a diff and **restore from last commit** (Git projects only).
 - **Ask agent**: select code (or nothing, for the whole file) and ask a question, or **Propose edit** to get a change shown as a diff. **Accept into editor** applies it as one undoable edit; nothing is saved until you save. The code you send goes to your planner model's provider.
 
-## 7. Terminals
+## 11. Terminals
 
 Office has two terminals on the left, and Code has one in its bottom panel. They are real PowerShell sessions started in your project folder, running with your own permissions, so they can do anything you could. They keep running when you switch tabs and close on sign-out.
 
-## 8. Side chat
+## 12. Side chat
 
 The spark button in the top bar opens a side chat for anything: what to do next, ideas, how something works. It knows your project's state but cannot start work or change files.
 
-## 9. MCP tools
+## 13. MCP tools
 
 **Settings → MCP tools** adds MCP servers (for example a browser, database or GitHub server) that Claude Code workers can use. Example: name `filesystem`, command `npx`, arguments `-y @modelcontextprotocol/server-filesystem .`. Codex and Gemini CLI read MCP servers from their own config files (`~/.codex/config.toml`, `~/.gemini/settings.json`). An MCP server runs as a program on your computer, so add only ones you trust.
 
-## 10. Updates
+## 14. Updates
 
-The installed app checks for a new version a few seconds after it starts and every six hours, and downloads it in the background. When it is ready you get a Windows notification and a **Restart to update** button in the top bar. Click it, or just keep working: the update installs the next time you close the app. After installing, the app reopens on its own within about 20 seconds.
+The installed app checks for a new version a few seconds after it starts and every half hour, and downloads it in the background. When it is ready you get a Windows notification and a round arrow in the top bar, beside the window buttons, that opens into **Update** when you point at it. Click it, or just keep working: the update installs the next time you close the app. After installing, the app reopens on its own within about 20 seconds.
 
 - Your projects, chats, settings and sign-in are kept: they live in your data folder, which updates never touch.
 - If a new version changes how studio data is stored, it first saves a copy next to it (`ventriee.db.v<N>.bak`, the last three are kept).
@@ -98,8 +132,8 @@ The installed app checks for a new version a few seconds after it starts and eve
 - **Settings → Data → Updates** shows your version and a **Check now** button.
 - The portable `.exe` cannot replace itself: it tells you when a new version exists and links to the download.
 
-## 11. Good to know
+## 15. Good to know
 
 - Workers and terminals act on your real files. Use Git or the run checkpoints, and back up valuable projects.
-- Projects and history live in `%APPDATA%\Ventriee Studios` on this PC. They are not synced to the cloud; sign-in is the only online account feature.
+- Projects and history live in `%APPDATA%\ventriee-studios` on this PC. They are not synced to the cloud; sign-in is the only online account feature.
 - A worker that fails shows why in the Office and in Runs. Retry, change its model, or split the task.

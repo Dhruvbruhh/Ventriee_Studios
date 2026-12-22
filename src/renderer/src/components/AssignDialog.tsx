@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { IconCheck } from '../icons'
-import { Modal } from '../shell'
+import { ForecastLine, Modal, useCostForecast } from '../shell'
 import { guard, useStore } from '../store'
+import { AgentAvatar } from './AgentAvatar'
 import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
 import { useClarify } from './Clarify'
-import { AgentAvatar } from './AgentAvatar'
+import AIHandoff from './kokonutui/ai-handoff'
+import type { HandoffAgent } from './kokonutui/ai-handoff'
 import type { Assignment, Clarification, PromptDoc } from '../../../shared/types'
 
 export function AssignDialog({
@@ -47,8 +49,17 @@ export function AssignDialog({
   }
 
   const clarify = useClarify(project?.id)
+
+  // R11: the forecast needs to name roles, and in orchestrator mode the plan
+  // does not exist yet, so the selected team (or the whole team) is the best
+  // honest set. In manual mode it is exactly the workers that will run.
+  const roles = mode === 'manual' || selected.length
+    ? selected.map((id) => agents.find((a) => a.id === id)?.role ?? '')
+    : workers.map((a) => a.role)
+  const forecast = useCostForecast(project?.id, roles)
+
   const go = () => {
-    if (!project || (mode === 'manual' && !selected.length) || clarify.checking) return
+    if (!project || (mode === 'manual' && !selected.length) || clarify.checking || forecast?.refusal) return
     if (mode === 'orchestrator') void clarify.ask(prompt.body, assign)
     else void assign([])
   }
@@ -84,13 +95,25 @@ export function AssignDialog({
         actions={
           <>
             <button className="btn" onClick={onClose}>Cancel</button>
-            <button className="btn primary" onClick={go} disabled={busy || clarify.checking || clarify.pending || (mode === 'manual' && !selected.length)}>
-              {busy ? 'Starting…' : clarify.checking ? 'Checking the brief…' : mode === 'manual' ? `Assign in order (${selected.length})` : selected.length ? `Assign to ${selected.length} worker${selected.length === 1 ? '' : 's'}` : 'Let the orchestrator build the team'}
+            <button className="btn primary" onClick={go} disabled={busy || clarify.checking || clarify.pending || Boolean(forecast?.refusal) || (mode === 'manual' && !selected.length)}>
+              {busy ? 'Starting…' : clarify.checking ? 'Checking the brief…' : forecast?.refusal ? 'Over budget' : mode === 'manual' ? `Assign in order (${selected.length})` : selected.length ? `Assign to ${selected.length} worker${selected.length === 1 ? '' : 's'}` : 'Let the orchestrator build the team'}
             </button>
           </>
         }
       >
         {clarify.panel}
+        {workers.length ? (
+          <div className="space-above">
+            <AIHandoff
+              agents={workers.map((a): HandoffAgent => ({ name: a.name, initials: a.name.slice(0, 1), tone: 'bg-zinc-100 text-zinc-700 dark:bg-white/10 dark:text-zinc-200' }))}
+              team="Workers"
+              shared={[prompt.title || 'Prompt']}
+              status="waiting"
+              position={workers.length}
+              waitHint={`${workers.length} worker${workers.length === 1 ? '' : 's'} ready`}
+            />
+          </div>
+        ) : null}
         <div className="assign-modes" role="radiogroup" aria-label="Assignment mode">
           <button
             className={`assign-mode${mode === 'orchestrator' ? ' on' : ''}`}
@@ -192,6 +215,7 @@ export function AssignDialog({
           The choice is saved to each worker, so it runs on that model for this task and every task after it.
           Every session records the model it actually used.
         </p>
+        <ForecastLine forecast={forecast} />
       </Modal>
 
       {adding ? <AddProviderDialog onClose={() => setAdding(false)} /> : null}

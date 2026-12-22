@@ -6,6 +6,11 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { listWorkspaces, signOut as apiSignOut } from '../lib/api'
 import type { Workspace } from '../lib/types'
+import { DEMO_ORG_ID, isDemo } from '../lib/demoConfig'
+import { pickWorkspace } from '../lib/org'
+import { Button } from '../components/ui'
+
+const LAST_WORKSPACE = 'ventriee.workspace'
 
 interface SessionValue {
   user: User
@@ -23,7 +28,7 @@ export function SessionProvider({ user, onSignedOut, children }: {
   user: User; onSignedOut: () => void; children: ReactNode
 }) {
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null)
-  const [orgId, setOrgId] = useState<string | null>(null)
+  const [orgId, setOrgId] = useState<string | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -31,8 +36,11 @@ export function SessionProvider({ user, onSignedOut, children }: {
     try {
       const list = await listWorkspaces(user.id)
       setWorkspaces(list)
-      // Keep the current selection if it still exists, else fall back to personal.
-      setOrgId((prev) => (list.some((w) => w.orgId === prev) ? prev : null))
+      // In the demo preview, land on the Ventriee org so the surfaces show data.
+      setOrgId((prev) => {
+        if (isDemo() && list.some((w) => w.orgId === DEMO_ORG_ID)) return DEMO_ORG_ID
+        return pickWorkspace(list, prev, localStorage.getItem(LAST_WORKSPACE))
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load workspaces')
     }
@@ -41,7 +49,15 @@ export function SessionProvider({ user, onSignedOut, children }: {
   useEffect(() => { void load() }, [load])
 
   if (error) {
-    return <div className="auth-wrap"><div className="state error"><h3>Could not load your workspaces</h3><p>{error}</p></div></div>
+    return (
+      <div className="auth-wrap">
+        <div className="state error">
+          <h3>Could not load your workspaces</h3>
+          <p>{error}</p>
+          <div style={{ marginTop: 14 }}><Button onClick={() => void load()}>Try again</Button></div>
+        </div>
+      </div>
+    )
   }
   if (!workspaces) {
     return <div className="auth-wrap"><div className="spinner" /></div>
@@ -53,7 +69,10 @@ export function SessionProvider({ user, onSignedOut, children }: {
     user,
     workspaces,
     workspace,
-    setWorkspaceByOrg: setOrgId,
+    setWorkspaceByOrg: (id) => {
+      localStorage.setItem(LAST_WORKSPACE, id ?? '')
+      setOrgId(id)
+    },
     reloadWorkspaces: load,
     signOut: async () => { await apiSignOut(); onSignedOut() },
   }

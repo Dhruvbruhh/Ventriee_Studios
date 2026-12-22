@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { visualQa } from '../src/main/visualQa'
+import { visualQa } from '../src/main/checks/visualQa'
 import type { BrowserRunResult } from '../src/shared/types'
 
 /** Minimal fake of the sandboxed browser automation: screenshots for screenshot steps, text for text steps. */
@@ -65,5 +65,50 @@ describe('visualQa', () => {
     const result = await visualQa(browser as never, 'http://localhost:5173', '')
     expect(result.ran).toBe(true)
     expect(result.ok).toBe(false)
+  })
+
+  it('reports a broken 3D canvas as a problem, not just a screenshot', async () => {
+    const browser = {
+      ...fakeBrowser(),
+      evaluate: async () => JSON.stringify([{ selector: '#scene', width: 0, height: 0, bufferWidth: 0, bufferHeight: 0, context: 'webgl2' }])
+    }
+    const result = await visualQa(browser as never, 'http://localhost:5173', '')
+    expect(result.ok).toBe(false)
+    expect(result.problems.some((p) => p.includes('#scene is rendered with no size'))).toBe(true)
+  })
+
+  it('walks the linked pages and reports what a phone visitor would hit', async () => {
+    const pages: Record<string, object> = {
+      '/': { links: ['http://localhost:5173/', 'http://localhost:5173/rooms.html', 'http://localhost:5173/gone.html'], overflow: 0, broken: [], deadForm: true, edge: 'Shade and palms' },
+      '/rooms.html': { links: [], overflow: 40, broken: ['a.jpg'], deadForm: false, edge: 'Shade and palms' }
+    }
+    let at = '/'
+    const visited: string[] = []
+    const browser = {
+      ...fakeBrowser(),
+      run: async (script: string) => {
+        const url = /goto (\S+)/.exec(script)?.[1]
+        if (url) { at = new URL(url).pathname; visited.push(at) }
+        if (at === '/gone.html') { at = '/'; return { ok: false, results: [], error: 'answered HTTP 404' } }
+        return fakeBrowser().run(script)
+      },
+      evaluate: async (code: string) => (code.includes('deadForm') ? JSON.stringify(pages[at]) : '[]')
+    }
+    const { problems } = await visualQa(browser as never, 'http://localhost:5173', '')
+    expect(problems).toHaveLength(5)
+    expect(problems.filter((p) => p.includes('touches the edge'))).toEqual([expect.stringContaining('text on the home page')])
+    expect(problems[1]).toContain('The form on the home page sends nothing')
+    expect(problems.join('\n')).toMatch(/rooms\.html scrolls sideways by 40px[\s\S]*Broken image\(s\) on \/rooms\.html, 1[\s\S]*gone\.html does not open/)
+    expect(visited.filter((p) => p === '/rooms.html')).toHaveLength(1)
+  })
+
+  it('passes a sized canvas, and skips the check when the browser cannot evaluate', async () => {
+    const browser = {
+      ...fakeBrowser(),
+      evaluate: async () => JSON.stringify([{ selector: '#scene', width: 900, height: 600, bufferWidth: 900, bufferHeight: 600, context: 'webgl2' }])
+    }
+    expect((await visualQa(browser as never, 'http://localhost:5173', '')).ok).toBe(true)
+    // fakeBrowser has no evaluate at all: the canvas check must not invent a pass or a failure.
+    expect((await visualQa(fakeBrowser() as never, 'http://localhost:5173', '')).ok).toBe(true)
   })
 })

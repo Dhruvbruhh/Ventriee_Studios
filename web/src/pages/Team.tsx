@@ -37,6 +37,11 @@ export function Team() {
         {canManage && <Button variant="primary" onClick={() => setAdding(true)}>+ Invite member</Button>}
       </div>
 
+      {members.length === 0 ? (
+        <div className="card">
+          <EmptyState title="No members yet" hint="Invite someone to this workspace." />
+        </div>
+      ) : (
       <div className="card" style={{ overflow: 'hidden' }}>
         <table>
           <thead><tr><th>Member</th><th>Role</th><th>Joined</th>{canManage && <th></th>}</tr></thead>
@@ -49,7 +54,7 @@ export function Team() {
                   <td style={{ fontWeight: 600 }}>{personLabel(m.user_id, profiles, user.id)}{isSelf && <span className="faint" style={{ fontWeight: 400 }}> (you)</span>}</td>
                   <td>
                     {canManage && !isOwner ? (
-                      <select style={{ width: 'auto' }} value={m.role}
+                      <select aria-label={`Role for ${personLabel(m.user_id, profiles, user.id)}`} style={{ width: 'auto' }} value={m.role}
                         onChange={async (e) => { await updateMemberRole(m.id, e.target.value as MembershipRole); state.reload() }}>
                         {[...new Set<MembershipRole>([m.role, ...ASSIGNABLE_ROLES])].map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                       </select>
@@ -67,6 +72,7 @@ export function Team() {
           </tbody>
         </table>
       </div>
+      )}
 
       {adding && <InviteMemberModal orgId={orgId} orgName={workspace.name} onClose={() => setAdding(false)} onInvited={() => { setAdding(false); state.reload() }} />}
     </div>

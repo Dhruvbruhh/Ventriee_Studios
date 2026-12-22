@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
 import type { Task } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
 
@@ -48,27 +48,28 @@ function orchestrator(): Orchestrator {
     creds: new Credentials(store.db),
     emit: new EventEmitter(),
     notify: () => {},
-    isProjectOpen: () => false,
     models: () => [],
     providerConfigs: () => []
   })
 }
 
-const check = (o: Orchestrator, task: Task, beforeFiles: Record<string, number>, afterFiles: Record<string, number>, output: string, written: string[] = []) =>
+const check = (o: Orchestrator, task: Task, beforeFiles: Record<string, number>, afterFiles: Record<string, number>, output: string, written: string[] = [], alone = false) =>
   (o as unknown as {
     checkEvidence: (
       task: Task,
       before: { files: Map<string, number>; git: string },
       after: { files: Map<string, number>; git: string },
       output: string,
-      written?: string[]
+      written?: string[],
+      alone?: boolean
     ) => { passed: boolean; changed: string[]; removed: string[] }
   }).checkEvidence(
     task,
     { files: new Map(Object.entries(beforeFiles)), git: '' },
     { files: new Map(Object.entries(afterFiles)), git: '' },
     output,
-    written
+    written,
+    alone
   )
 
 describe('evidence scoping', () => {
@@ -91,6 +92,13 @@ describe('evidence scoping', () => {
     const r = check(o, makeTask('frontend'), {}, { 'docs/qa-report.md': 3, 'server/other.ts': 3 }, 'wrote the report with every finding listed. summary summary summary summary', ['docs/qa-report.md'])
     expect(r.passed).toBe(true)
     expect(r.changed).toEqual(['docs/qa-report.md'])
+  })
+
+  it('counts page folders no role owns, and everything when nobody else was writing', () => {
+    const files = { 'rooms/index.html': 1, 'assets/booking.js': 1 }
+    const said = 'built the rooms page and the booking script, checked both. summary summary'
+    expect(check(orchestrator(), makeTask('frontend'), {}, files, said).changed).toEqual(['rooms/index.html'])
+    expect(check(orchestrator(), makeTask('frontend'), {}, files, said, [], true).changed).toEqual(['rooms/index.html', 'assets/booking.js'])
   })
 
   it('counts root-level shared files for any writer', () => {

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
 
 describe('decision log', () => {
   it('records decisions pinned, drops the placeholder and survives a restart', () => {

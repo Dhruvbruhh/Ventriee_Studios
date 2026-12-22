@@ -1,11 +1,11 @@
-# Ventriee Studios — Quick start for coworkers
+# Ventriee — Quick start for coworkers
 
-Ventriee Studios runs on **your machine**. Your projects, agents, memory and API keys stay local.
+Ventriee runs on **your machine**. Your projects, agents, memory and API keys stay local.
 Nothing is shared with anyone else unless you push your project to git.
 
 ## 1. Install
 
-- **Windows:** run `Ventriee Studios-<version>-setup.exe`. Your data lives in
+- **Windows:** run `Ventriee-<version>-setup.exe`. Your data lives in
   `%APPDATA%\ventriee-studios`.
 - **Linux:** extract `ventriee-studios-<version>-linux-x64.tar.gz` and run `./ventriee-studios`.
 

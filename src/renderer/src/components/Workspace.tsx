@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { onStaff } from '../../../shared/types'
+import { useEffect, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconChevron, IconCopy, IconEdit, IconFlow, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
-import { ModelPicker, resolveModel, type ResolvedModel } from './ModelPicker'
+import { IconCheck, IconEdit, IconFlow, IconPlus, IconRefresh, IconSend, IconSpark, IconTrash } from '../icons'
+import { ModelPicker, plannerModel, resolveModel, type ResolvedModel } from './ModelPicker'
 import { AddProviderDialog } from './AddProviderDialog'
-import { AssignDialog, RecentAssignments } from './AssignDialog'
-import { PrepareCard } from './PrepareCard'
-import { BackgroundSection, EnvironmentSection } from './PlanSide'
+import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
-import { useAttachments, useVoice } from './Attachments'
-import type { ChatMessage, ChatTemplate, PromptDoc } from '../../../shared/types'
+import { Preview } from './Preview'
+import './studio.css'
+import { useAttachments } from './Attachments'
+import { AIAutocomplete } from './kokonutui/ai-autocomplete'
+import { FileText, LoaderCircle } from 'lucide-react'
+import AITextLoading from './kokonutui/ai-text-loading'
+import { useAutopilot } from './useAutopilot'
+import { AutopilotStatus } from './AutopilotStatus'
+import type { ChatMessage, ChatTemplate } from '../../../shared/types'
 
 /** Six stages, in order. Two of them leave this screen; the rest happen here. */
 type Stage = 1 | 2 | 3 | 4 | 5 | 6
@@ -21,26 +27,16 @@ export function Workspace() {
   const prompts = snapshot.prompts
   const chatStream = useStore((s) => s.chatStream)
   const [adding, setAdding] = useState(false)
-  const [assigning, setAssigning] = useState(false)
   const [sending, setSending] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   // Owner message being edited: sending replaces it and every turn after it.
   const [editingId, setEditingId] = useState<string | null>(null)
+  const auto = useAutopilot(project?.id)
+  const autopilot = settings.autopilot !== false
 
-  const latest = prompts.length ? prompts[prompts.length - 1] : null
-  const active = prompts.find((p) => p.id === selectedId) ?? latest
+  const active = prompts.length ? prompts[prompts.length - 1] : null
 
-  useEffect(() => {
-    if (selectedId && !prompts.some((p) => p.id === selectedId)) setSelectedId(null)
-  }, [prompts, selectedId])
-
-  const planner: ResolvedModel = {
-    engine: settings.plannerEngine,
-    model: settings.plannerModel,
-    endpoint: settings.plannerEndpoint,
-    providerId: null
-  }
+  const planner = plannerModel(settings)
 
   const stage: Stage = snapshot.tasks.length
     ? snapshot.tasks.some((t) => t.status === 'done')
@@ -67,10 +63,11 @@ export function Workspace() {
   const send = async (text: string, images: string[] = [], replaceFrom = editingId ?? undefined) => {
     if (!project || !text.trim() || sending) return
     setSending(true)
+    const sent = text.trim()
     const result = await guard(() =>
       window.ventriee.chatSend({
         projectId: project.id,
-        text: text.trim(),
+        text: sent,
         images,
         engine: planner.engine,
         model: planner.model,
@@ -78,17 +75,23 @@ export function Workspace() {
         replaceFrom
       })
     )
-    setSending(false)
-    if (result && replaceFrom === (editingId ?? undefined)) {
+    if (!result) {
+      setSending(false)
+      return
+    }
+    if (replaceFrom === (editingId ?? undefined)) {
       useStore.getState().setChatDraft('')
       setEditingId(null)
     }
+    // A regenerated turn is a correction, not a new build, so it never starts a run.
+    if (!replaceFrom && settings.autopilot !== false) await auto.run(sent, planner)
+    setSending(false)
   }
 
   const startEdit = (m: ChatMessage) => {
     setEditingId(m.id)
     useStore.getState().setChatDraft(m.content)
-    document.getElementById('owner-input')?.focus()
+    document.getElementById('owner-input')?.querySelector('textarea')?.focus()
   }
   const cancelEdit = () => {
     setEditingId(null)
@@ -107,7 +110,7 @@ export function Workspace() {
   const createPrompt = async () => {
     if (!project || creating) return
     setCreating(true)
-    const doc = await guard(
+    await guard(
       () =>
         window.ventriee.promptCreate({
           projectId: project.id,
@@ -118,12 +121,11 @@ export function Workspace() {
       'Prompt generated'
     )
     setCreating(false)
-    if (doc) setSelectedId(doc.id)
   }
 
   if (!project) {
     return (
-      <div className="plan">
+      <div className="studio">
         <div className="plan-empty">
           <h2>No project open</h2>
           <p className="dim">Create or pick a project, then describe what you want to build.</p>
@@ -133,78 +135,118 @@ export function Workspace() {
   }
 
   const linkedClient = project.clientId ? (snapshot.clients ?? []).find((c) => c.id === project.clientId) : null
+  const teamAgents = snapshot.agents.filter((a) => a.projectId === project.id && onStaff(a))
+  const sessions = snapshot.sessionIndex.filter((s) => s.projectId === project.id)
+  const currentSessionId = snapshot.conversation?.id
+  const agentDot = (status: string) => (status === 'working' ? 'work' : status === 'waiting' ? 'wait' : 'idle')
 
   return (
-    <div className="plan">
-      <div className="plan-main">
-        <StageStrip
-          stage={stage}
-          onGoOffice={() => useStore.getState().setWorkspace('office')}
-          onGoReview={() => {
-            useStore.getState().setWorkspace('office')
-            useStore.getState().setRailTab('plan')
-          }}
-        />
-        {/* Sessions are listed in the sidebar; this row only explains how to reach another one. */}
-        <div className="session-tabs">
-          {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
-          {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}
-          <button className="session-export" onClick={() => void guard(async () => { const p = await window.ventriee.chatExport(project.id); if (p) useStore.getState().notify('Transcript exported') })} title="Save this session as a Markdown transcript">
-            Export transcript
-          </button>
+    <div className={`studio${autopilot ? ' solo' : ''}`}>
+      <aside className="studio-team">
+        <div className="studio-col">
+          <h3 className="studio-heading">Team</h3>
+          {teamAgents.length ? (
+            <div className="team-list">
+              {teamAgents.map((a) => (
+                <div key={a.id} className="team-row">
+                  <span className={`team-dot ${agentDot(a.status)}`} aria-hidden />
+                  <div className="team-meta">
+                    <span className="team-name">{a.name}</span>
+                    <span className="team-role">{a.role}</span>
+                    {a.status === 'working' ? (() => { const t = snapshot.tasks.find((x) => x.agentId === a.id && x.status === 'running'); return t ? <span className="team-task">{t.title}</span> : null })() : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <p className="col-empty">No agents on this project yet.</p>}
         </div>
-        <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
-        <ChatComposer
-          editing={Boolean(editingId)}
-          onCancelEdit={cancelEdit}
-          sending={sending}
-          send={send}
-          planner={planner}
-          templates={snapshot.chatTemplates}
-          onPick={savePlanner}
-          onAddProvider={() => setAdding(true)}
-          canCreate={chat.some((m) => m.role === 'owner' && m.content.trim())}
-          creating={creating}
-          createPrompt={createPrompt}
-        />
+        <div className="studio-col">
+          <div className="studio-heading-row">
+            <h3 className="studio-heading">Sessions</h3>
+            <button className="icon-btn sm" onClick={() => void guard(() => window.ventriee.chatSessionNew(project.id))} title="New session" aria-label="New session"><IconPlus width={12} height={12} /></button>
+          </div>
+          {sessions.length ? (
+            <div className="sess-list">
+              {sessions.map((s, i) => (
+                <button
+                  key={s.id}
+                  className={`sess-row${s.id === currentSessionId ? ' on' : ''}`}
+                  onClick={() => void guard(() => window.ventriee.chatSessionSelect(project.id, s.id))}
+                >
+                  {s.title || `Session ${i + 1}`}
+                </button>
+              ))}
+            </div>
+          ) : <p className="col-empty">No sessions yet. Start one to begin.</p>}
+        </div>
+      </aside>
+
+      <div className="studio-center">
+        <div className="plan-main">
+          <StageStrip
+            stage={stage}
+            autopilot={settings.autopilot !== false}
+            onGoOffice={() => useStore.getState().setWorkspace('office')}
+            onGoReview={() => {
+              useStore.getState().setWorkspace('office')
+              useStore.getState().setRailTab('plan')
+            }}
+          />
+          {/* Sessions are switched from the top-bar project switcher; this row only explains how to reach another one. */}
+          <div className="session-tabs">
+            {linkedClient ? <span className="client-badge"><span className="client-badge-dot" />Client: {linkedClient.name}{linkedClient.niche ? ` · ${linkedClient.niche}` : ''}</span> : null}
+            {snapshot.conversations.length > 1 ? <span className="session-hint">Type @Session 2 to bring another session into this one</span> : null}
+            <button className="session-export" onClick={() => void guard(async () => { const p = await window.ventriee.chatExport(project.id); if (p) useStore.getState().notify('Transcript exported') })} title="Save this session as a Markdown transcript">
+              Export transcript
+            </button>
+          </div>
+          <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
+          <ChatComposer
+            editing={Boolean(editingId)}
+            onCancelEdit={cancelEdit}
+            sending={sending}
+            send={send}
+            planner={planner}
+            templates={snapshot.chatTemplates}
+            onPick={savePlanner}
+            onAddProvider={() => setAdding(true)}
+            canCreate={chat.some((m) => m.role === 'owner' && m.content.trim())}
+            creating={creating}
+            createPrompt={createPrompt}
+          />
+        </div>
+
+        {/* Autopilot turns one message into a build, so the planning column would only be noise.
+            Its three sections live on their own page instead (Components/BuildPanel). */}
+        {autopilot ? null : (
+          <aside className="plan-side">
+            <BuildPanel />
+          </aside>
+        )}
       </div>
 
-      <aside className="plan-side" data-glass>
-        <EnvironmentSection />
-        <PromptPanel
-          prompts={prompts}
-          active={active}
-          onSelect={setSelectedId}
-          onAssign={() => setAssigning(true)}
-          onAddProvider={() => setAdding(true)}
-          planner={planner}
-          disabled={!active}
-        />
-        {active ? <PrepareCard key={project.id} projectId={project.id} idea={chat.filter((m) => m.role === 'owner').map((m) => m.content).join('\n') || active.body} /> : null}
-        <RecentAssignments assignments={snapshot.assignments} />
-        <BackgroundSection />
+      <aside className="studio-preview">
+        <Preview />
       </aside>
 
       {adding ? <AddProviderDialog onClose={() => setAdding(false)} /> : null}
-      {assigning && active ? (
-        <AssignDialog
-          prompt={active}
-          onClose={() => setAssigning(false)}
-          onAssigned={(result) => {
-            setAssigning(false)
-            useStore.getState().notify(`Assigned. ${result.taskCount || 'Planning'} ${result.taskCount === 1 ? 'task' : 'tasks'} queued.`)
-            useStore.getState().setWorkspace('office')
-            useStore.getState().setRailTab('plan')
-          }}
-        />
-      ) : null}
     </div>
   )
 }
 
 const STAGES = ['Chat', 'Prompt', 'Enhance', 'Assign', 'Execute', 'Review']
 
-function StageStrip({ stage, onGoOffice, onGoReview }: { stage: Stage; onGoOffice: () => void; onGoReview: () => void }) {
+export function StageStrip({ stage, autopilot = false, onGoOffice, onGoReview }: { stage: Stage; autopilot?: boolean; onGoOffice: () => void; onGoReview: () => void }) {
+  // Autopilot runs all six stages from one message, so a six-step bar would be a lie:
+  // one plain line says where the work is instead.
+  if (autopilot) {
+    return (
+      <p className="stage-line" role="status" aria-label="Progress">
+        <span className="stage-dot" aria-hidden /> Step {stage} of 6: {STAGES[stage - 1]}
+      </p>
+    )
+  }
   return (
     <ol className="stages" aria-label="Workflow">
       {STAGES.map((label, i) => {
@@ -326,8 +368,8 @@ function TemplatePicker({ templates, draft, onInsert }: {
 
   return (
     <div className="tpl" ref={box}>
-      <button className="btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Insert a saved template, or save the current draft as one">
-        Templates <IconChevron width={11} height={11} />
+      <button className={`icon-btn${open ? ' active' : ''}`} onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Templates" title="Insert a saved template, or save the current draft as one">
+        <FileText />
       </button>
       {open ? (
         <div className="tpl-pop" role="menu" aria-label="Chat templates">
@@ -373,17 +415,8 @@ function ChatComposer({
 }) {
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
-  const ref = useRef<HTMLTextAreaElement>(null)
   const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
-  const mic = useVoice((text) => { const d = useStore.getState().chatDraft; setDraft(d ? `${d} ${text}` : text) })
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 190)}px`
-  }, [draft])
 
   return (
     <div className="chat-composer">
@@ -393,224 +426,55 @@ function ChatComposer({
           <button className="btn ghost" onClick={onCancelEdit}>Cancel</button>
         </div>
       ) : null}
-      <div className="chat-box" data-glass>
-        <textarea
+      <div className="chat-box">
+        <div
           id="owner-input"
-          ref={ref}
-          value={draft}
-          rows={1}
-          placeholder="Describe the idea, or answer the question above…"
-          onChange={(e) => setDraft(e.target.value)}
+          {...attach.handlers}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              submit()
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.target instanceof HTMLTextAreaElement && e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
               e.preventDefault()
               submit()
             }
           }}
-          aria-label="Message the planner"
-          {...attach.handlers}
-        />
+        >
+          <AIAutocomplete
+            value={draft}
+            onValueChange={setDraft}
+            placeholder="Describe the idea, or answer the question above…"
+            label="Message the planner"
+            className="max-h-[190px] overflow-y-auto"
+            suggest={(text) => {
+              const q = text.trim().toLowerCase()
+              if (!q.startsWith('/')) return null
+              const t = templates.find((tm) => tm.name.toLowerCase().includes(q.slice(1)))
+              return t ? t.content : null
+            }}
+          />
+        </div>
         {attach.strip}
         <div className="chat-box-foot">
           <ModelPicker value={planner} onPick={(o) => onPick(resolveModel(o, useStore.getState().snapshot!.providerConfigs))} onAddProvider={onAddProvider} compact />
           <span className="chat-hint"><span className="kbd">Enter</span> send · <span className="kbd">Shift</span>+<span className="kbd">Enter</span> newline</span>
-          <div className="ml-auto flex gap-8">
+          <div className="ml-auto chat-actions">
             <TemplatePicker
               templates={templates}
               draft={draft}
               onInsert={(content) => setDraft(draft ? `${draft}\n\n${content}` : content)}
             />
-            {attach.button}{mic}
-            <button className="btn" onClick={createPrompt} disabled={!canCreate || creating} title="Turn the conversation into a structured development prompt">
-              <IconSpark width={12} height={12} /> {creating ? 'Writing…' : 'Create prompt'}
+            {attach.button}
+            <button className="icon-btn" onClick={createPrompt} disabled={!canCreate || creating} aria-label={creating ? 'Writing the prompt' : 'Create prompt'} title="Create prompt: turn the conversation into a structured development prompt">
+              {creating ? <LoaderCircle className="animate-spin" /> : <IconSpark />}
             </button>
-            <button className="btn primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
-              <IconSend width={12} height={12} /> {sending ? 'Thinking…' : editing ? 'Resend' : 'Send'}
+            <button className="btn tiny primary" data-fx="send" onClick={submit} disabled={!draft.trim() || sending}>
+              {sending ? (
+                <AITextLoading texts={['Thinking…']} label="Working" className="!text-xs !font-medium !text-white" />
+              ) : (
+                <><IconSend width={12} height={12} /> {editing ? 'Resend' : 'Send'}</>
+              )}
             </button>
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-function PromptPanel({
-  prompts,
-  active,
-  onSelect,
-  onAssign,
-  onAddProvider,
-  planner,
-  disabled
-}: {
-  prompts: PromptDoc[]
-  active: PromptDoc | null
-  onSelect: (id: string | null) => void
-  onAssign: () => void
-  onAddProvider: () => void
-  planner: ResolvedModel
-  disabled: boolean
-}) {
-  const [body, setBody] = useState(active?.body ?? '')
-  const [compare, setCompare] = useState(false)
-  const [busy, setBusy] = useState<'enhance' | 'save' | null>(null)
-
-  useEffect(() => {
-    setBody(active?.body ?? '')
-    setCompare(false)
-  }, [active?.id, active?.body])
-
-  const original = useMemo(() => {
-    if (!active) return null
-    if (!active.parentId) return active
-    return prompts.find((p) => p.id === active.parentId) ?? null
-  }, [active, prompts])
-
-  if (!active) {
-    return (
-      <div className="prompt-panel empty">
-        <div className="section-label">Development prompt</div>
-        <p className="faint text-sm lh-relaxed">
-          Nothing generated yet. Talk through the idea, then press <strong>Create prompt</strong>. The prompt
-          is built from this project's conversation and stays editable.
-        </p>
-      </div>
-    )
-  }
-
-  const dirty = body !== active.body
-
-  const enhance = async () => {
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    setBusy('enhance')
-    const doc = await guard(
-      () =>
-        window.ventriee.promptEnhance({
-          projectId,
-          promptId: active.id,
-          engine: planner.engine,
-          model: planner.model,
-          endpoint: planner.endpoint
-        }),
-      'Enhanced version ready to compare'
-    )
-    setBusy(null)
-    if (doc) onSelect(doc.id)
-  }
-
-  const save = async () => {
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    setBusy('save')
-    const doc = await guard(
-      () => window.ventriee.promptSave({ projectId, promptId: active.id, body, source: 'edited' }),
-      'Saved as a new revision'
-    )
-    setBusy(null)
-    if (doc) onSelect(doc.id)
-  }
-
-  const restore = async () => {
-    if (!original) return
-    const projectId = useStore.getState().snapshot!.activeProjectId!
-    const doc = await guard(
-      () =>
-        window.ventriee.promptSave({
-          projectId,
-          promptId: active.id,
-          body: original.body,
-          source: 'restored'
-        }),
-      'Original text restored as a new revision'
-    )
-    if (doc) onSelect(doc.id)
-  }
-
-  return (
-    <div className="prompt-panel">
-      <div className="prompt-head">
-        <div>
-          <div className="section-label m-0">Development prompt</div>
-          <div className="prompt-title">{active.title || 'Untitled prompt'}</div>
-        </div>
-        <span className={`badge${active.source === 'enhanced' ? ' ok' : active.source === 'generated' ? ' accent' : ''}`}>
-          v{active.version} {active.source}
-        </span>
-      </div>
-
-      {prompts.length > 1 ? (
-        <div className="prompt-versions" role="tablist" aria-label="Prompt versions">
-          {prompts.map((p) => (
-            <button
-              key={p.id}
-              className={`ver${p.id === active.id ? ' on' : ''}`}
-              onClick={() => onSelect(p.id)}
-              role="tab"
-              aria-selected={p.id === active.id}
-              title={`${p.source} · ${new Date(p.createdAt).toLocaleTimeString()}`}
-            >
-              v{p.version}
-            </button>
-          ))}
-          {original && active.parentId ? (
-            <button className={`ver ver-compare${compare ? ' on' : ''}`} onClick={() => setCompare((v) => !v)}>
-              {compare ? 'Editing' : 'Compare'}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {compare && original ? (
-        <div className="compare">
-          <div className="compare-col">
-            <div className="compare-label">Original · v{original.version}</div>
-            <div className="compare-body">{original.body}</div>
-          </div>
-          <div className="compare-col">
-            <div className="compare-label">Enhanced · v{active.version}</div>
-            <div className="compare-body">{active.body}</div>
-          </div>
-        </div>
-      ) : (
-        <textarea
-          className="prompt-editor"
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          spellCheck={false}
-          aria-label="Prompt editor"
-        />
-      )}
-
-      <div className="prompt-actions">
-        <button className="btn" onClick={enhance} disabled={busy !== null}>
-          <IconSpark width={12} height={12} /> {busy === 'enhance' ? 'Enhancing…' : 'Enhance'}
-        </button>
-        <button className="btn" onClick={() => void navigator.clipboard.writeText(body)} title="Copy the prompt">
-          <IconCopy width={12} height={12} /> Copy
-        </button>
-        {dirty ? (
-          <button className="btn" onClick={save} disabled={busy !== null}>
-            {busy === 'save' ? 'Saving…' : 'Save edit'}
-          </button>
-        ) : null}
-        {original && active.parentId ? (
-          <button className="btn" onClick={restore} title="Restore the parent revision as a new version">
-            <IconRefresh width={12} height={12} /> Restore
-          </button>
-        ) : null}
-        <button className="btn primary ml-auto" onClick={onAssign} disabled={!active.body.trim() || dirty}>
-          <IconCheck width={12} height={12} /> Assign
-        </button>
-      </div>
-      {dirty ? <p className="hint">Unsaved edit. Save it as a revision before assigning, or the approved text stays unchanged.</p> : null}
-      {!dirty && active.body.trim() ? <p className="hint">Nothing is overwritten: every edit, enhancement and restore is a new version.</p> : null}
-      <button className="ghost-link self-start space-above" onClick={onAddProvider}>
-        Change which model writes prompts
-      </button>
     </div>
   )
 }

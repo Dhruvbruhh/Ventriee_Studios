@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { promotable } from '../src/main/queue'
+import { promotable } from '../src/main/orchestration/queue'
 import type { Task } from '../src/shared/types'
 
 const task = (id: string, status: Task['status'], dependsOn: string[] = []): Task =>

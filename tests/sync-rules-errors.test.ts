@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { StudioAuth } from '../src/main/auth'
-import { ErrorLog, issueUrl } from '../src/main/errorlog'
-import { projectRules, withRules } from '../src/main/rules'
+import { StudioAuth } from '../src/main/cloud/auth'
+import { ErrorLog, issueUrl } from '../src/main/core/errorlog'
+import { projectRules, withRules } from '../src/main/core/rules'
 
 describe('project rules for agents', () => {
   it('reads AGENTS.md, CLAUDE.md, .cursorrules and Copilot instructions into the system prompt', () => {
@@ -40,7 +40,7 @@ describe('local error log', () => {
   it('prefills a GitHub issue the owner reviews before posting', () => {
     const url = new URL(issueUrl('o/r', '1.2.3', 'win32 x64', 'boom'))
     expect(url.pathname).toBe('/o/r/issues/new')
-    expect(url.searchParams.get('body')).toContain('Ventriee Studios 1.2.3 on win32 x64')
+    expect(url.searchParams.get('body')).toContain('Ventriee 1.2.3 on win32 x64')
     expect(url.searchParams.get('body')).toContain('boom')
   })
 })

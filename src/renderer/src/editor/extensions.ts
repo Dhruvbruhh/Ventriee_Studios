@@ -10,7 +10,7 @@ type ThemeData = ExtensionContributions['themes'][number]
 const hex = (c: unknown) => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : null)
 
 /** A VS Code color theme as a Monaco theme. Rules match TextMate scopes and, by their first segment, Monaco's own token names. */
-export function toMonacoTheme(theme: ThemeData): monaco.editor.IStandaloneThemeData {
+function toMonacoTheme(theme: ThemeData): monaco.editor.IStandaloneThemeData {
   const rules: monaco.editor.ITokenThemeRule[] = []
   const seen = new Set<string>()
   for (const entry of theme.tokenColors as Array<{ scope?: string | string[]; settings?: { foreground?: string; background?: string; fontStyle?: string } }>) {
@@ -32,7 +32,7 @@ const regex = (v: unknown) => { try { return typeof v === 'string' ? new RegExp(
 const pairs = (list: unknown) => Array.isArray(list) ? list.map((p) => (Array.isArray(p) ? { open: p[0], close: p[1] } : p as { open: string; close: string })) : undefined
 
 /** A VS Code language-configuration.json as Monaco's language configuration. */
-export function toLanguageConfiguration(c: Record<string, unknown>): monaco.languages.LanguageConfiguration {
+function toLanguageConfiguration(c: Record<string, unknown>): monaco.languages.LanguageConfiguration {
   const comments = c.comments as { lineComment?: string; blockComment?: [string, string] } | undefined
   const indentation = c.indentationRules as Record<string, unknown> | undefined
   const folding = c.folding as { markers?: { start: unknown; end: unknown } } | undefined
@@ -56,7 +56,7 @@ let applied: monaco.IDisposable[] = []
 export let extensionThemes: Array<{ id: string; label: string }> = []
 export let extensionIconThemes: Array<{ id: string; label: string }> = []
 
-export async function applyContributions(c: ExtensionContributions) {
+async function applyContributions(c: ExtensionContributions) {
   for (const d of applied) d.dispose()
   applied = []
   extensionThemes = c.themes.map((t) => ({ id: t.id, label: t.label }))
@@ -100,7 +100,7 @@ export async function applyContributions(c: ExtensionContributions) {
   }
 }
 
-export const themeName = (id: string) => (id === 'ventriee' ? 'ventriee' : `ext-${id.replace(/[^\w-]/g, '-')}`)
+const themeName = (id: string) => (id === 'ventriee' ? 'ventriee' : `ext-${id.replace(/[^\w-]/g, '-')}`)
 
 /** Loads installed extensions into Monaco, then applies the chosen editor theme (the built-in one when it is gone). */
 export async function loadExtensions(theme: string) {

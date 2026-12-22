@@ -22,7 +22,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'getting-started',
     title: 'Getting started',
-    summary: 'Ventriee Studios is a local-first studio: plan in chat, hand the brief to a team of AI workers, watch them in the Office, and edit the result in a built-in code editor. Your files stay on your computer.',
+    summary: 'Ventriee is a local-first studio: plan in chat, hand the brief to a team of AI workers, watch them in the Office, and edit the result in a built-in code editor. Your files stay on your computer.',
     sections: [
       { heading: 'What is it', points: [
         'A desktop app (Windows) for planning and building software with AI agents.',
@@ -366,35 +366,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
-    id: 'voice',
-    title: 'Voice assistant',
-    summary: 'Talk to Ventriee hands-free. Opens with Ctrl+Alt+V, Esc cuts it off, and it speaks answers back.',
-    sections: [
-      { heading: 'What is it', points: [
-        'A spoken interface to the studio: ask questions and get replies by voice.',
-        'The assistant speaks when the agent team starts or stops.',
-      ] },
-      { heading: 'When to use', points: [
-        'While working in other apps, or when your hands are busy with code.',
-      ] },
-      { heading: 'How to configure', points: [
-        'Open with Ctrl+Alt+V or the audio pill; the mic is live while the panel is open.',
-        'Pick the voice and TTS settings in Settings → Voice.',
-        'Choose who answers: the planner engine (cloud) or a local Ollama model.',
-      ] },
-      { heading: 'Which agents use it', points: [
-        'The planner engine (or the local model you pick) composes the answer.',
-      ] },
-      { heading: 'What can go wrong', points: [
-        'If the mic is denied the assistant cannot hear you.',
-        'While it speaks, only a clearly louder voice interrupts.',
-      ] },
-    ],
-  },
-  {
     id: 'settings',
     title: 'Settings',
-    summary: 'The Studio settings modal holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub, Voice and Appearance.',
+    summary: 'The Studio settings modal holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub and Appearance.',
     sections: [
       { heading: 'What is it', points: [
         'One place to connect engines, manage keys, set run policy, and tune the app.',
@@ -403,7 +377,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ] },
       { heading: 'When to use', points: [
         'Before first work: connect at least one engine.',
-        'Whenever you change providers, models, voice, appearance, or check for updates (Settings → Data).',
+        'Whenever you change providers, models, appearance, or check for updates (Settings → Data).',
       ] },
       { heading: 'How to configure', points: [
         'Open Settings from the bottom of the sidebar and navigate the sections.',
@@ -430,7 +404,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ] },
       { heading: 'When to use', points: [
         'Choosing what to run everywhere, or tuning cost against quality.',
-        'Setting up a free local model for prompt enhancement or voice answers.',
+        'Setting up a free local model for prompt enhancement.',
       ] },
       { heading: 'How to configure', points: [
         'Settings → Subscriptions or Engines to add providers; press Check to verify one answers.',
@@ -438,12 +412,157 @@ export const HELP_TOPICS: HelpTopic[] = [
         'For local models, install Ollama, pull a model (e.g. ollama pull qwen3:4b), and pick it in settings.',
       ] },
       { heading: 'Which agents use it', points: [
-        'Every agent: the planner, workers, enhance, and the voice assistant all resolve to a model.',
+        'Every agent: the planner, workers, enhance all resolve to a model.',
       ] },
       { heading: 'What can go wrong', points: [
         'A CLI that is not signed in fails at runtime; API use is billed by the provider.',
         'Cheap models may underperform on hard tasks: raise the routing quality or set manual models.',
         'Local models need Ollama running; a model needs roughly its download size in free RAM/VRAM.',
+      ] },
+    ],
+  },
+  {
+    id: 'setup-guide',
+    title: 'Setup guide',
+    summary: 'A first-run walkthrough in three steps: the Groq key, a coding tool, and hosting. You can reopen it any time from Settings → Engines.',
+    sections: [
+      { heading: 'What is it', points: [
+        'On first launch a modal leads you through: 1. Groq key (required, checked against Groq), 2. Builder (a coding tool), 3. Hosting.',
+        'Closing it before a Groq key is saved brings it back on the next launch.',
+      ] },
+      { heading: 'When to use', points: [
+        'First run, or any time you want the steps again: Settings → Engines → Open setup guide.',
+      ] },
+      { heading: 'How to configure', points: [
+        'The Groq key is stored in your OS keychain; the guide checks it by calling Groq.',
+        'The Builder step detects the coding tools installed; OpenCode is the free, easiest start.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'The Groq key enables the Groq conductor. The builder is the tool your workers write code with.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'If Groq cannot be reached the key is saved but unchecked; you can continue.',
+        'A refused key blocks the next step until you paste a valid one.',
+      ] },
+    ],
+  },
+  {
+    id: 'groq-conductor',
+    title: 'Groq conductor',
+    summary: 'When a Groq key is saved and Plan with Groq is on, Groq reads the brief, picks the team and hands out tasks. Your planner engine takes over if Groq fails.',
+    sections: [
+      { heading: 'What is it', points: [
+        'Groq plans runs on an open model (openai/gpt-oss-120b) when its key is saved and Plan with Groq is on (Settings → Run policy).',
+        'What is sent to Groq: the brief, available roles, matching specialist skills, stored memory, researched URLs, and the hosting accounts you connected.',
+        'Your key stays in the OS keychain and is sent only to Groq, to sign in to its API.',
+      ] },
+      { heading: 'When to use', points: [
+        'As the default first attempt at planning, because Groq has a free tier and is fast.',
+      ] },
+      { heading: 'How to configure', points: [
+        'Add a Groq key in Settings → Engines, or in the setup guide step 1.',
+        'Toggle Plan with Groq in Settings → Run policy. Local planners never use Groq.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'The planning step and the clarifying questions before it use Groq when enabled.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'If Groq fails (bad key, rate limit, offline) the run falls back to your planner engine, then to the deterministic fallback planner.',
+        'The run chat says why Groq was not used and what to do; it never shows the key or the raw response.',
+      ] },
+    ],
+  },
+  {
+    id: 'built-in-specialists',
+    title: 'Built-in specialists',
+    summary: 'Frontend, Security and SEO agents ship with the app, editable on the Agents page and replaceable by a team pack. The planner creates other specialists a brief needs.',
+    sections: [
+      { heading: 'What is it', points: [
+        'Frontend designs and builds the interface: responsive, accessible, with real loading/error/empty states.',
+        'Security finds and fixes holes in this project only: secrets, access, sign-in, input validation, headers, dependencies.',
+        'SEO makes public pages findable by search engines and AI assistants: structure, metadata, structured data, sitemap.',
+      ] },
+      { heading: 'When to use', points: [
+        'They are hired automatically when a brief needs them; you can also edit or disable them on the Agents page.',
+      ] },
+      { heading: 'How to configure', points: [
+        'Agents page: edit instructions, skills, model, or switch them off. A team pack can replace them.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'Frontend, Security and SEO are roles any plan may schedule; disabled roles are left out of the plan.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'A disabled specialist is never scheduled, so that work is skipped rather than handed to the general agent.',
+      ] },
+    ],
+  },
+  {
+    id: 'per-brief-agents',
+    title: 'Agents created per brief',
+    summary: 'A brief can hire additional specialists beyond the built-in ones. They exist only in that project until you edit or remove them.',
+    sections: [
+      { heading: 'What is it', points: [
+        'When a brief needs work no existing role covers, the planner adds a specialist to the team for that run.',
+        'The hired agent exists only in that project, not in your global catalogue.',
+      ] },
+      { heading: 'When to use', points: [
+        'Automatic: when the plan names a specialist the project does not have yet.',
+      ] },
+      { heading: 'How to configure', points: [
+        'Edit or remove these agents in Agents. A role you disabled is never hired.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'The planner hires them; they run tasks like any other worker.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'Each hired specialist costs a model run, so the planner caps how many it adds.',
+      ] },
+    ],
+  },
+  {
+    id: 'hosting',
+    title: 'Hosting',
+    summary: 'Settings → Hosting signs in to your own Vercel, Supabase and Convex accounts through each vendor CLI, so the prototype deploys into your account.',
+    sections: [
+      { heading: 'What is it', points: [
+        'Connects your own hosting accounts via each vendor CLI: Vercel, Supabase, Convex.',
+        'Connected accounts are shared with the planner so it knows what it may rely on.',
+      ] },
+      { heading: 'When to use', points: [
+        'Before you use Put it online, and when a brief needs a database or sign-in (Supabase or Convex).',
+      ] },
+      { heading: 'How to configure', points: [
+        'Settings → Hosting: sign in to each vendor through its own command-line tool.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'The planner sees which accounts are connected and prefers them for database or sign-in work.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'A vendor CLI that is not signed in fails at deploy time; the message points you back to Settings → Hosting.',
+      ] },
+    ],
+  },
+  {
+    id: 'put-it-online',
+    title: 'Put it online',
+    summary: 'One button deploys the finished prototype to a Vercel preview URL in your own account, from a temporary copy with private files removed.',
+    sections: [
+      { heading: 'What is it', points: [
+        'Put it online stages a copy of the project without private files (.env, keys, node_modules, database files, Git history).',
+        'It deploys that copy to a Vercel preview URL in your account and shows you the live link.',
+      ] },
+      { heading: 'When to use', points: [
+        'When a run is done and you want a shareable preview URL.',
+      ] },
+      { heading: 'How to configure', points: [
+        'Connect Vercel in Settings → Hosting first; the button appears once Vercel is connected.',
+      ] },
+      { heading: 'Which agents use it', points: [
+        'None: this is a one-click deploy from the studio.',
+      ] },
+      { heading: 'What can go wrong', points: [
+        'Deploy failures show a plain reason and the button stops being busy, so you can fix and retry.',
+        'The temporary copy is removed whether the deploy succeeds or not.',
       ] },
     ],
   },

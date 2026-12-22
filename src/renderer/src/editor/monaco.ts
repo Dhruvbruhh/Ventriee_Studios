@@ -25,7 +25,7 @@ monaco.editor.setTheme('ventriee')
 emmetHTML(monaco, ['html', 'php', 'handlebars', 'razor'])
 emmetCSS(monaco, ['css', 'scss', 'less'])
 emmetJSX(monaco, ['javascript', 'typescript'])
-export interface SupportedLanguage { id: string; filenames?: string[]; extensions?: string[]; aliases?: string[] }
+interface SupportedLanguage { id: string; filenames?: string[]; extensions?: string[]; aliases?: string[] }
 export function editorLanguages(): SupportedLanguage[] { return monaco.languages.getLanguages() }
 export function languageFor(path: string) {
   const name = path.split('/').at(-1)!.toLowerCase()

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { listTasks } from '../src/main/tasks'
+import { listTasks } from '../src/main/editor/tasks'
 import { matchProblems } from '../src/shared/problems'
 
 describe('tasks', () => {

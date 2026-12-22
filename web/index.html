@@ -1,9 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ventriee — Agency Dashboard</title>
+    <title>Ventriee · say what you want, it builds it</title>
+    <meta name="description" content="Say what you want in chat and Ventriee builds it: apps, games, scripts, websites, research and documents. Groq plans it, AI agents do the work, and free engines run on your own computer. Open source." />
+    <link rel="canonical" href="https://app.ventriee.in/" />
+    <meta name="theme-color" content="#09070f" />
+    <link rel="icon" href="/logo.png" type="image/png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ventriee" />
+    <meta property="og:title" content="Ventriee · say what you want, it builds it" />
+    <meta property="og:description" content="Apps, games, scripts, websites, research and documents. Groq plans it and AI agents build it on your own computer. Open source under MIT." />
+    <meta property="og:url" content="https://app.ventriee.in/" />
+    <meta property="og:image" content="https://app.ventriee.in/logo.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Ventriee · say what you want, it builds it" />
+    <meta name="twitter:description" content="Apps, games, scripts, websites, research and documents, built by AI agents on your own computer." />
+    <meta name="twitter:image" content="https://app.ventriee.in/logo.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Ventriee",
+        "url": "https://app.ventriee.in/",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "description": "Say what you want in chat and Ventriee builds it: apps, games, scripts, websites, research and documents. Groq plans it, AI agents do the work, and free engines run on your own computer. Open source.",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "downloadUrl": "https://github.com/Dhruvbruhh/Ventriee_Studios/releases",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+
+    <script>
+      // The dashboard and workspace are private; keep crawlers out of them.
+      (function () {
+        var first = location.hostname.split('.')[0];
+        var forced = new URLSearchParams(location.search).get('surface');
+        if (first === 'dashboard' || first === 'workspace' || forced === 'dashboard' || forced === 'workspace') {
+          var meta = document.createElement('meta');
+          meta.name = 'robots';
+          meta.content = 'noindex, nofollow';
+          document.head.appendChild(meta);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

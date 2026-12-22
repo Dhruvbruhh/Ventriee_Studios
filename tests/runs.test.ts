@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeRuns } from '../src/main/runs'
+import { summarizeRuns } from '../src/main/orchestration/runs'
 import type { Agent, Job, SessionRecord } from '../src/shared/types'
 
 const job = (id: string, createdAt: number, status = 'done'): Job => ({ id, projectId: 'p', instruction: id, status, planSource: 'model', createdAt, updatedAt: createdAt + 50, error: null } as Job)

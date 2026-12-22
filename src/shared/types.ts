@@ -13,6 +13,7 @@ export type EngineKind =
   | 'api-mistral'
   | 'api-xai'
   | 'api-groq'
+  | 'api-nvidia'
   | 'api-deploy'
   | 'api-inception'
   | 'api-ollama'
@@ -35,6 +36,7 @@ export const ENGINE_LABELS: Record<EngineKind, string> = {
   'api-mistral': 'Mistral API',
   'api-xai': 'xAI (Grok)',
   'api-groq': 'Groq',
+  'api-nvidia': 'NVIDIA NIM',
   'api-deploy': 'Deploy (DeepSeek V4.1)',
   'api-inception': 'Inception (Mercury)',
   'api-ollama': 'Ollama HTTP',
@@ -53,6 +55,7 @@ export const ENGINE_ENDPOINTS: Partial<Record<EngineKind, string>> = {
   'api-mistral': 'https://api.mistral.ai/v1',
   'api-xai': 'https://api.x.ai/v1',
   'api-groq': 'https://api.groq.com/openai/v1',
+  'api-nvidia': 'https://integrate.api.nvidia.com/v1',
   'api-deploy': 'https://api-sf1-cdn.deploy.com/api/v1',
   'api-inception': 'https://api.inceptionlabs.ai/v1',
   'api-ollama': 'http://127.0.0.1:11434/v1',
@@ -139,28 +142,6 @@ export interface RegistryServer {
   publishedAt: string
   status: string
   installs: RegistryInstall[]
-}
-
-export interface VoiceSettings {
-  /** cloud: the planner engine; local: the Ollama model below. */
-  source: 'cloud' | 'local'
-  localModel: string
-  localEndpoint: string
-  /** An OpenAI-compatible /audio/transcriptions server on this computer (whisper.cpp, faster-whisper); '' uses the built-in transcriber. */
-  sttEndpoint: string
-  sttModel: string
-  tts: 'system' | 'openai'
-  ttsModel: string
-  /** System voice name, or an OpenAI voice id such as "alloy". */
-  voiceName: string
-  rate: number
-  volume: number
-  /** Language hint for speech recognition; auto lets Whisper detect Hindi, English or a mix. */
-  language: 'auto' | 'en' | 'hi'
-  /** Let the owner talk over the assistant to cut it off. */
-  bargeIn: boolean
-  /** Silence that ends a turn. */
-  endSilenceMs: number
 }
 
 export type WorkflowNodeKind = 'trigger' | 'ai' | 'agent' | 'shell' | 'http' | 'condition' | 'notify' | 'wait' | 'workflow' | 'browser' | 'approval' | 'switch' | 'loop' | 'parallel'
@@ -423,6 +404,31 @@ export interface AssignPromptInput {
   clarifications?: Clarification[]
 }
 
+/** What an autopilot pass did, so the chat can show one calm line and the UI can offer a resume. */
+export interface AutopilotView {
+  /** `skipped` means the message was a question, so nothing was planned. */
+  reason: 'done' | 'questions' | 'error' | 'skipped'
+  line: string
+  /** Questions the brief cannot answer; answering them resumes the run. */
+  questions: Clarification[]
+  /** The staged brief, kept so a resume plans the same text. */
+  brief: string
+  taskCount?: number
+}
+
+/** Pre-dispatch cost forecast, shaped for the plan card. */
+export interface CostForecastView {
+  /** Sum of the priced roles; null when nothing has been measured, never 0 as a stand-in. */
+  estimatedUsd: number | null
+  samples: number
+  /** Roles with no recorded cost; their part is unknown, not free. */
+  unknownRoles: string[]
+  /** One or two sentences to show as-is. */
+  text: string
+  /** Why the run would be refused at dispatch, or null when it fits. */
+  refusal: string | null
+}
+
 /** A planner question and the owner's answer (the model's suggested default until edited). */
 export interface Clarification {
   question: string
@@ -453,9 +459,27 @@ export interface Project {
   orgId?: string | null
   /** Environment variables applied to new terminal sessions for this project. */
   envVars?: Record<string, string>
+  /** Where the owner sells or operates, used to separate the compliance rules that do not apply. */
+  jurisdiction?: string | null
   createdAt: number
   updatedAt: number
 }
+
+/** Why the Conductor made this agent and what it may spend. Agents the owner added have none. */
+export interface AgentCharter {
+  origin: 'plan' | 'request' | 'recovery' | 'review' | 'parallel'
+  objective: string
+  /** The task whose agent asked for this one. */
+  requestedBy?: string
+  /** May change files. False runs it read-only. */
+  writes: boolean
+  /** Tries per task before the Conductor steps in. */
+  maxTries: number
+  maxMinutes: number
+}
+
+/** Agents who still work here. The Conductor lets its own go when their work is done; their history stays. */
+export const onStaff = (agent: Agent) => !agent.retiredAt
 
 export interface Agent {
   id: string
@@ -466,6 +490,8 @@ export interface Agent {
   engine: EngineKind
   model: string
   endpoint: string
+  /** The provider row that resolved this agent's engine/model, for per-provider key resolution. */
+  providerId?: string | null
   instructions: string
   autonomy: Autonomy
   /** How much the model may think per turn. Recorded on the session so a run can be explained. */
@@ -482,12 +508,16 @@ export interface Agent {
   status: AgentStatus
   currentTaskId: string | null
   lastError: string | null
+  charter?: AgentCharter | null
+  /** When the Conductor let this agent go; null while it is on the team. */
+  retiredAt?: number | null
   createdAt: number
 }
 
 export interface Task {
   id: string
   projectId: string
+  /** The task whose agent asked for this one, or that this one unblocks. */
   parentId: string | null
   title: string
   description: string
@@ -509,8 +539,12 @@ export interface Task {
   changedFiles?: Array<{ path: string; removed: boolean }>
   /** Planner's estimate; null when the plan did not say. */
   difficulty?: Difficulty | null
+  /** The last reviewer's own certainty (0-1), when it stated one. R19 uses a low value to escalate the retry. */
+  reviewConfidence?: number | null
   /** Specialist skill ids the planner picked for this task, added to the worker's own. */
   skills?: string[]
+  /** Someone who did not do this task must check it before it counts as done. */
+  verify?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -607,6 +641,8 @@ export interface SkillScanReport {
   recommendation: 'SAFE' | 'CAUTION' | 'DO NOT INSTALL'
   executable: boolean
   findings: Array<{ id: string; severity: string; title: string; location: string; detail: string }>
+  /** Which scanner produced the verdict: NVIDIA SkillSpector merged with the built-in rules, or the built-in rules alone. */
+  engine?: 'skillspector' | 'builtin'
 }
 
 export interface SkillRecord {
@@ -664,9 +700,17 @@ export interface AppSettings {
   researchUrls: boolean
   /** Agent and verification browser checks run in hidden windows; the owner's own scripts stay visible. */
   browserHeadless: boolean
+  /** Give planners and workers a graphify code map of the project (needs `pip install graphifyy`). */
+  codeGraph: boolean
+  /** Write docs/01-Product-Vision.md ... 12-Client-Questions.md from the brief when a real build starts. */
+  projectDocs: boolean
   /** Who picks models: the owner, the orchestrator, or both. */
   routingMode: RoutingMode
   costPreference: CostPreference
+  /** Let automatic routing and fallbacks use models billed by use. Off: only free models and the owner's own plans. */
+  allowPaidModels: boolean
+  /** Let automatic routing use free models that may learn from the code they are sent. */
+  allowTrainingModels: boolean
   /** Owner overrides for a model's capability profile, keyed by `${provider}::${model}`. Only the fields present override the derived defaults. */
   modelProfiles: Record<string, Partial<ModelProfile>>
   /** Engine used for planning chat, prompt generation and enhancement. */
@@ -677,6 +721,16 @@ export interface AppSettings {
   runMode: 'sequential' | 'hybrid' | 'parallel'
   /** MCP servers offered to Claude Code workers (passed with --mcp-config). */
   mcpServers: McpServer[]
+  /** Improve every task prompt before dispatch (verbatim requirement plus a capped rewrite). */
+  promptImprove: boolean
+  /** Tokens allowed for the rewrite part of a task prompt. */
+  promptImproveBudget: number
+  /** After a run finishes, run the project's own checks and repair what fails. */
+  selfRepair: boolean
+  /** How many repair rounds are allowed before the rest is reported to the owner. */
+  selfRepairRounds: number
+  /** Tokens allowed for one task's whole context package: task, memory, skills and code. */
+  contextBudget: number
   /** Model that runs Enhance (often a local Ollama model). Empty model means "use the planner". */
   optimizerEngine: EngineKind
   optimizerModel: string
@@ -687,12 +741,18 @@ export interface AppSettings {
   /** Monaco theme: 'ventriee' or an installed extension theme id. */
   editorTheme: string
   vimMode: boolean
-  /** Save edited files a second after typing stops. */
-  autoSave: boolean
+  /** Editor display settings; defaults match the built-in workspace. */
+  editorFontSize?: number
+  editorTabSize?: number
+  editorWordWrap?: boolean
+  editorMinimap?: boolean
+  /** Auto-save mode: 'off' or 'afterDelay' (a second after typing stops). */
+  autoSave: 'off' | 'afterDelay'
   /** Format with the project's Prettier (or the language's formatter) before each save. */
   formatOnSave: boolean
   /** Anime impact effects (Sakuga VFX) on sends, confirms, finished tasks and notices. */
-  effects: boolean
+  /** Off unless the owner opts in; renamed from `effects` so the old default-on value no longer applies. */
+  clickEffects: boolean
   /** Owner keyboard shortcuts: a Monaco/studio command id and a key chord like "ctrl+shift+k"; '-' before the id removes a default. */
   keybindings: Array<{ key: string; command: string }>
   /** Opt-in: keep a local log of crashes and errors for "Report a problem". */
@@ -708,10 +768,11 @@ export interface AppSettings {
   /** Set true once the first-run engine onboarding has been dismissed. */
   onboardingSeen?: boolean
   /** A built-in theme, or `plugin:<plugin id>:<theme id>`. */
-  theme: 'dark' | 'light' | 'system' | `plugin:${string}`
+  theme: 'dark' | 'light' | 'system' | 'midnight' | `plugin:${string}`
   /** Custom accent colour as a #rrggbb hex; '' keeps the theme's own accent. */
   accent: string
-  voice: VoiceSettings
+  /** Background scene: a preset id ('gradient', 'solid', 'ocean', 'sunset') or `image:<src>`. */
+  background: string
   /** API keys for outbound services injected into agent environment. */
   connectors: {
     resendKey: string
@@ -721,11 +782,16 @@ export interface AppSettings {
     firecrawlKey: string
     stripeKey: string
     e2bKey: string
+    jevKey: string
   }
   /** Chat-first surface for non-technical owners; false (default) keeps the full developer IDE. */
   simpleMode?: boolean
+  /** Run the whole pre-build chain from one message; undefined means on. */
+  autopilot?: boolean
   /** Mirror projects and tasks to the cloud workspace while signed in; undefined means on. */
   cloudSync?: boolean
+  /** Plan with Groq whenever its key is saved; undefined means on. */
+  groqConductor?: boolean
 }
 
 export type ArtifactKind =
@@ -844,17 +910,6 @@ export interface CreateAgentInput {
   budgetUsd: number
 }
 
-export interface ChatRequest {
-  engine: EngineKind
-  model: string
-  endpoint: string
-  system: string
-  prompt: string
-  maxTokens?: number
-  signal?: AbortSignal
-  onDelta?: (text: string) => void
-}
-
 /** A file the Project Intelligence Engine judged relevant to a task. */
 export interface RetrievedFile {
   path: string
@@ -870,10 +925,62 @@ export interface IndexSyncResult {
   total: number
 }
 
-/** The bounded context package a worker receives: memory docs plus relevant code. */
-export interface CompiledContext {
-  files: RetrievedFile[]
-  text: string
+/** A worker's bounded context package lives in src/main/orchestration/context.ts (ContextPackage). */
+
+// ---------- project preparation (idea -> spec -> stack -> skills -> resources) ----------
+export interface SkillCandidate {
+  ref: string
+  owner: string
+  repo: string
+  skill: string
+  installs: number
+  url: string
+  query: string
+}
+
+export interface VettedCandidate extends SkillCandidate {
+  ok: boolean
+  score: number
+  notes: string[]
+}
+
+export interface SkillProvenance {
+  ref: string
+  source: string
+  commit: string
+  license: string
+  installedAt: number
+  scan: 'SAFE' | 'CAUTION' | 'DO NOT INSTALL'
+  executable: boolean
+  projectPath: string | null
+}
+
+export interface PrepResource {
+  title: string
+  url: string
+  layer: string
+  kind: 'official-docs' | 'skill'
+  relevance: string
+  status: 'unchecked' | 'ok' | 'unreachable'
+  checkedAt: number | null
+}
+
+export interface PrepState {
+  projectId: string
+  stage: 'analyzed' | 'approved' | 'ready'
+  spec: import('./projectSpec').ProjectSpec
+  answers: Record<string, string>
+  overrides: Partial<Record<import('./stackAdvisor').Layer, string>>
+  recommendation: import('./stackAdvisor').PlainRecommendation
+  approvedAt: number | null
+  skills: {
+    queries: string[]
+    candidates: VettedCandidate[]
+    installed: Array<SkillProvenance & { skillId: string }>
+    errors: string[]
+  }
+  resources: PrepResource[]
+  updatedAt: number
 }
 
 // ---------- project preparation (idea -> spec -> stack -> skills -> resources) ----------

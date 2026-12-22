@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectInteractivePrompt } from '../src/main/prompt'
+import { detectInteractivePrompt } from '../src/main/orchestration/prompt'
 
 describe('detectInteractivePrompt', () => {
   it('catches a y/n confirmation', () => {

@@ -1,4 +1,4 @@
-# Working with Ventriee Studios
+# Working with Ventriee
 
 Practical notes. What to type, what you get, how to recover when something goes wrong.
 
@@ -187,8 +187,8 @@ Settings → Data: where the database, memory and skills live; open or reveal an
 npm run typecheck           # strict, both projects
 npm test                    # planner unit tests
 npm run smoke               # boots the built app, fails on renderer console errors
-node scripts/preview-check.mjs   # preview adapters
-node scripts/acceptance.mjs      # full multi-agent acceptance run
+node scripts/checks/preview-check.mjs   # preview adapters
+node scripts/checks/acceptance.mjs      # full multi-agent acceptance run
 ```
 
 All of them use a temporary profile, so your real projects, memory and keys are untouched.

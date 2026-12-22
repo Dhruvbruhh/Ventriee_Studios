@@ -1,16 +1,11 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator, isSpecialist } from '../src/main/orchestrator'
-import { SkillService } from '../src/main/skills'
-import { PrepareService } from '../src/main/prepare'
-import { discoverSkills, findSkillDir, installSkill, parseFindOutput, safeQuery, vetCandidate } from '../src/main/skillsDiscovery'
-import { parsePlanAnswer } from '../src/main/planner'
+import { Store } from '../src/main/core/store'
+import { SkillService } from '../src/main/extensions/skills'
+import { PrepareService } from '../src/main/orchestration/prepare'
+import { discoverSkills, findSkillDir, installSkill, parseFindOutput, safeQuery, vetCandidate } from '../src/main/extensions/skillsDiscovery'
 import { withSquad } from './fixtures/squad'
 
 // Real output of `npx skills@1.11.0 find nextjs` (trimmed), including a look-alike host.
@@ -175,74 +170,6 @@ describe('prepare pipeline', { timeout: 30_000 }, () => {
   })
 })
 
-describe('dynamic specialists and resume', { timeout: 30_000 }, () => {
-  function orchestrator() {
-    const { store, userData, project } = setup()
-    const o = new Orchestrator({
-      store,
-      memory: new MemoryService(store, userData),
-      creds: new Credentials(store.db),
-      emit: new EventEmitter(),
-      notify: () => {},
-      isProjectOpen: () => false,
-      models: () => [],
-      providerConfigs: () => []
-    })
-    return { o, store, project }
-  }
-
-  it('parses a specialist request from the plan', () => {
-    const plan = parsePlanAnswer('{"summary":"s","tasks":[{"title":"Stripe billing","role":"backend","specialist":{"title":"Payments engineer","focus":"subscriptions and webhooks"}},{"title":"UI","role":"frontend"}]}', ['backend', 'frontend'])
-    expect(plan?.tasks[0].specialist).toEqual({ title: 'Payments engineer', focus: 'subscriptions and webhooks' })
-    expect(plan?.tasks[1].specialist).toBeUndefined()
-  })
-
-  it('hires a distinct specialist, reuses it, keeps generic tasks on the generic worker, and caps the count', () => {
-    const { o, store, project } = orchestrator()
-    const roster = o.ensureRoster(project)
-    const tasks = [
-      { key: 't1', title: 'API', description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: [] },
-      { key: 't2', title: 'Billing', description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: ['t1'], specialist: { title: 'Payments engineer', focus: 'billing' } },
-      { key: 't3', title: 'Webhooks', description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: ['t2'], specialist: { title: 'payments engineer', focus: 'webhooks' } },
-      ...['A', 'B', 'C', 'D', 'E'].map((n, i) => ({ key: `s${i}`, title: `S${n}`, description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: [], specialist: { title: `Spec ${n}`, focus: n } }))
-    ]
-    ;(o as unknown as { persistPlan: (p: unknown, plan: unknown, r: unknown) => number }).persistPlan(project, { summary: '', tasks, source: 'model', skipped: [] }, roster)
-    const agents = store.agents(project.id)
-    const specialists = agents.filter(isSpecialist)
-    expect(specialists.length).toBe(4)
-    const byTitle = (t: string) => store.tasks(project.id).find((x) => x.title === t)!
-    const pay = agents.find((a) => a.title === 'Payments engineer')!
-    expect(byTitle('Billing').agentId).toBe(pay.id)
-    expect(byTitle('Webhooks').agentId).toBe(pay.id)
-    expect(isSpecialist(agents.find((a) => a.id === byTitle('API').agentId)!)).toBe(false)
-    expect(pay.instructions).toContain('Your focus: billing')
-  })
-
-  it('resumeRun requeues interrupted tasks and respects dependencies', () => {
-    const { o, store, project } = orchestrator()
-    const roster = o.ensureRoster(project)
-    const tasks = [
-      { key: 't1', title: 'One', description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: [] },
-      { key: 't2', title: 'Two', description: '', acceptance: '', role: 'backend', phase: 'build', dependsOnKeys: ['t1'] }
-    ]
-    ;(o as unknown as { persistPlan: (p: unknown, plan: unknown, r: unknown) => number }).persistPlan(project, { summary: '', tasks, source: 'model', skipped: [] }, roster)
-    for (const t of store.tasks(project.id)) store.updateTask(t.id, { status: 'rework', attempts: 3, review: 'Interrupted. The app restarted mid-task; retry when ready.' })
-    // Stop immediately so no worker actually launches in the test.
-    ;(o as unknown as { stopping: Set<string> }).stopping.add(project.id)
-    const realDrive = (o as unknown as { driveQueue: unknown }).driveQueue
-    let drove = 0
-    ;(o as unknown as { driveQueue: () => string }).driveQueue = () => { drove += 1; return 'job_x' }
-    const r = o.resumeRun(project.id)
-    expect(r).toEqual({ jobId: 'job_x', requeued: 2 })
-    expect(drove).toBe(1)
-    const byTitle = (t: string) => store.tasks(project.id).find((x) => x.title === t)!
-    expect(byTitle('One').status).toBe('ready')
-    expect(byTitle('One').attempts).toBe(0)
-    expect(byTitle('Two').status).toBe('blocked')
-    expect(realDrive).toBeTypeOf('function')
-  })
-})
-
 describe('skill relevance', () => {
   it('ranks a matching skill above an unrelated vendor skill', () => {
     const base = { repo: 'r', url: '', query: 'stripe' }
@@ -250,22 +177,5 @@ describe('skill relevance', () => {
     const off = vetCandidate({ ...base, ref: 'stripe/r@create-payment-credential', owner: 'stripe', skill: 'create-payment-credential', installs: 90000 })
     expect(match.score).toBeGreaterThan(off.score)
     expect(off.notes.join()).toMatch(/does not mention/)
-  })
-})
-
-describe('fallback planner specialists', () => {
-  it('adds one specialist task each after architecture, gating integration', async () => {
-    const { heuristicPlan, withSpecialists, orderTasks } = await import('../src/main/planner')
-    const roles = ['researcher', 'architect', 'designer', 'frontend', 'backend', 'integration', 'reviewer', 'qa', 'fixer']
-    const plan = withSpecialists(heuristicPlan('gym management saas with payments and an AI coach'), [
-      { title: 'Payments engineer', base: 'backend', focus: 'checkout and webhooks' },
-      { title: 'AI engineer', base: 'backend', focus: 'the AI coach' }
-    ], roles)
-    const sp = plan.tasks.filter((t) => t.specialist)
-    expect(sp.map((t) => t.specialist?.title)).toEqual(['Payments engineer', 'AI engineer'])
-    expect(sp.every((t) => t.dependsOnKeys.includes('architecture') && t.role === 'backend')).toBe(true)
-    expect(plan.tasks.find((t) => t.key === 'integration')?.dependsOnKeys).toEqual(expect.arrayContaining(['specialist1', 'specialist2']))
-    const order = orderTasks(plan.tasks).map((t) => t.key)
-    expect(order.indexOf('specialist1')).toBeLessThan(order.indexOf('integration'))
   })
 })

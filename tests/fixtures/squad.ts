@@ -1,4 +1,4 @@
-import type { Store } from '../../src/main/store'
+import type { Store } from '../../src/main/core/store'
 import { DEFAULT_DEPARTMENTS, DEPARTMENT_OF, parseManifest, MANIFEST_FORMAT } from '../../src/shared/agents'
 
 /** The classic specialist roles, as a team pack would add them: tests of squad behaviour load these, since the plain app ships only a planner and one agent. */

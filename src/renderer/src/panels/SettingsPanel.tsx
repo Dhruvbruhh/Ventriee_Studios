@@ -1,25 +1,28 @@
+import { onStaff } from '../../../shared/types'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
 import { ENGINE_LABELS, type Agent, type AppSettings, type EngineKind, type Difficulty, type ModelProfile } from '../../../shared/types'
 import { ACCENT_PRESETS } from '../../../shared/accent'
+import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
+import { HOSTS, type HostAccount, type HostId } from '../../../shared/hosting'
 // CLI adapters spawn a process per request; mirrors isCliEngine in main.
 const isCliEngine = (engine: EngineKind) => engine.startsWith('cli-')
-import { IconClose, IconCheck, IconCpu, IconDatabase, IconGithub, IconKey, IconMic, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
-import { pickVoice } from '../voice/speaker'
-import type { McpInspectResult, VoiceSettings } from '../../../shared/types'
+import { IconClose, IconCheck, IconCpu, IconDatabase, IconExternal, IconGithub, IconKey, IconPalette, IconPlug, IconPlus, IconRefresh, IconSliders, IconTrash, IconUsers } from '../icons'
+import type { McpInspectResult } from '../../../shared/types'
+import { AgentAvatar } from '../components/AgentAvatar'
+import { reloadFaces } from '../office/faces'
 import { ModelPicker, resolveModel } from '../components/ModelPicker'
-import { AddProviderDialog } from '../components/AddProviderDialog'
 import { TerminalView } from '../components/Terminal'
 import { Toolchains } from '../components/Toolchains'
-import { AgentAvatar } from '../components/AgentAvatar'
 import { CloudSyncSection } from '../components/CloudSync'
 import { installUpdate, useUpdateState } from '../components/UpdateNotice'
+import { AccountButton } from '../auth'
 import type { CredentialInfo } from '../../../shared/ipc'
 
-type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'voice' | 'appearance' | 'github'
+type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'hosting' | 'appearance' | 'github' | 'account'
 
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
@@ -32,6 +35,7 @@ const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; ins
 const ENGINE_ORDER = Object.keys(ENGINE_LABELS) as EngineKind[]
 
 const TABS: Array<[Tab, string, ReactNode]> = [
+  ['account', 'Account', <IconUsers key="i" />],
   ['subscriptions', 'Subscriptions', <IconKey key="i" />],
   ['engines', 'Engines', <IconCpu key="i" />],
   ['workers', 'Workers', <IconUsers key="i" />],
@@ -39,8 +43,8 @@ const TABS: Array<[Tab, string, ReactNode]> = [
   ['tools', 'MCP tools', <IconPlug key="i" />],
   ['data', 'Data', <IconDatabase key="i" />],
   ['connectors', 'Connectors', <IconPlug key="i" />],
+  ['hosting', 'Hosting', <IconExternal key="i" />],
   ['github', 'GitHub', <IconGithub key="i" />],
-  ['voice', 'Voice', <IconMic key="i" />],
   ['appearance', 'Appearance', <IconPalette key="i" />]
 ]
 
@@ -61,6 +65,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </div>
       }
     >
+      {tab === 'account' ? <AccountSection /> : null}
       {tab === 'subscriptions' ? <Subscriptions /> : null}
       {tab === 'engines' ? <Engines /> : null}
       {tab === 'workers' ? <Workers /> : null}
@@ -68,7 +73,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {tab === 'tools' ? <McpTools /> : null}
       {tab === 'data' ? <DataTab /> : null}
       {tab === 'connectors' ? <ConnectorsTab /> : null}
-      {tab === 'voice' ? <VoiceTab /> : null}
+      {tab === 'hosting' ? <HostingTab /> : null}
       {tab === 'github' ? <GithubTab /> : null}
       {tab === 'appearance' ? <AppearanceTab /> : null}
     </Modal>
@@ -77,6 +82,21 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
 function PaneHead({ title, children }: { title: string; children?: ReactNode }) {
   return <header className="pane-head"><h3>{title}</h3>{children ? <p>{children}</p> : null}</header>
+}
+
+function AccountSection() {
+  const [email, setEmail] = useState('')
+  useEffect(() => { void window.ventriee.authStatus().then((s) => setEmail(s?.email ?? '')).catch(() => {}) }, [])
+  return <>
+    <PaneHead title="Account">Your Ventriee sign-in. Project files stay on this device; Supabase manages sign-in.</PaneHead>
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">{email || 'Signed in'}</div>
+        <div className="kv-row-sub">This studio is connected to your Ventriee account. Sign out to leave the studio on this device.</div>
+      </div>
+      <AccountButton />
+    </div>
+  </>
 }
 
 function McpTools() {
@@ -185,6 +205,53 @@ function Subscriptions() {
   </>
 }
 
+export function HostingTab() {
+  const snapshot = useStore((s) => s.snapshot)!
+  const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const [hosts, setHosts] = useState<HostAccount[] | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [login, setLogin] = useState<HostId | null>(null)
+
+  const check = async () => {
+    setChecking(true)
+    const h = await guard(() => window.ventriee.hostStatus(true))
+    if (h) setHosts(h)
+    setChecking(false)
+  }
+  useEffect(() => { void check() }, [])
+
+  const sub = login ? HOSTS.find((h) => h.id === login)! : null
+  return <>
+    <PaneHead title="Hosting">
+      Your prototypes live in your own accounts. Each one signs in through the vendor's own tool in a terminal below; Ventriee never sees your password or token.
+    </PaneHead>
+    <div className="sub-grid">
+    {HOSTS.map((h) => {
+      const st = hosts?.find((x) => x.id === h.id)
+      const state = !st ? { label: 'Checking…', cls: '' } : st.connected ? { label: 'Connected', cls: 'ok' } : { label: 'Not connected', cls: 'warn' }
+      return <article key={h.id} className="sub-card">
+        <div className="sub-card-head">
+          <span className="sub-mark" aria-hidden>{h.name.slice(0, 1)}</span>
+          <span className="sub-name"><b>{h.name}</b><small>{h.use}</small></span>
+          <span className={`badge ${state.cls}`}>{state.label}</span>
+        </div>
+        <div className="sub-actions">
+          <button className="btn tiny" disabled={!project || login !== null} onClick={() => setLogin(h.id)}>Sign in</button>
+        </div>
+      </article>
+    })}
+    </div>
+    <div className="sub-actions">
+      <button className="btn tiny" onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>
+    </div>
+    {!project ? <p className="hint">Open a project first: the sign-in terminal starts in its folder.</p> : null}
+    {login && sub && project ? <div className="subscription-terminal">
+      <p className="hint"><b>Signing in to {sub.name}.</b> {sub.hint}{' '}<button className="ghost-link" onClick={() => setLogin(null)}>Close terminal</button></p>
+      <TerminalView key={`hosting-${login}`} projectId={project.id} slot={`hosting-${login}`} label={`${sub.name} sign-in`} command={sub.login} closeOnUnmount onExit={() => void check()} />
+    </div> : null}
+  </>
+}
+
 function Engines() {
   const snapshot = useStore((s) => s.snapshot)!
   const [creds, setCreds] = useState<CredentialInfo[]>([])
@@ -207,6 +274,16 @@ function Engines() {
         CLI adapters run real local processes. API adapters call the provider directly. Nothing here is
         faked: unavailable engines stay marked unavailable until they actually respond.
       </PaneHead>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">First-run setup guide</div>
+          <div className="kv-row-sub">Reopen the step-by-step guide for the Groq key, the coding tool and hosting.</div>
+        </div>
+        <button className="btn tiny" onClick={() => {
+          void guard(() => window.ventriee.saveSettings({ onboardingSeen: false }))
+          window.dispatchEvent(new Event('ventriee:show-setup-guide'))
+        }}>Open setup guide</button>
+      </div>
       <div className="settings-list">
       {ENGINE_ORDER.map((engine) => {
         const provider = snapshot.providers.find((p) => p.engine === engine)
@@ -289,7 +366,7 @@ function TeamPack() {
   const [busy, setBusy] = useState(false)
   return <form className="team-pack" onSubmit={(e) => {
     e.preventDefault(); setBusy(true)
-    void guard(() => window.ventriee.saveSettings({ companyPack: url.trim() }), url.trim() ? 'Team pack installed' : 'Team pack address cleared').finally(() => setBusy(false))
+    void guard(() => window.ventriee.saveSettings({ companyPack: url.trim() }), url.trim() ? 'Team pack installed' : 'Team pack address cleared').finally(() => { setBusy(false); reloadFaces() })
   }}>
     <label className="field-label" htmlFor="team-pack">Team pack (private Git address)</label>
     <div className="flex gap-8">
@@ -311,7 +388,7 @@ function Workers() {
     <TeamPack />
     <div className="agents-editor">
       <div className="agents-list">
-        {snapshot.agents.map((a) => (
+        {snapshot.agents.filter(onStaff).map((a) => (
           <button key={a.id} className={`agent-pick${a.id === selected ? ' on' : ''}`} onClick={() => setSelected(a.id)}>
             <AgentAvatar agent={a} />
             <span className="agent-pick-name">{a.name}</span>
@@ -350,7 +427,6 @@ function Workers() {
 function AgentForm({ agent }: { agent: Agent }) {
   const snapshot = useStore((s) => s.snapshot)!
   const [draft, setDraft] = useState(agent)
-  const [addingProvider, setAddingProvider] = useState(false)
   useEffect(() => setDraft(agent), [agent])
 
   const save = async () => {
@@ -419,7 +495,7 @@ function AgentForm({ agent }: { agent: Agent }) {
                 const pick = resolveModel(option, snapshot.providerConfigs)
                 setDraft({ ...draft, engine: pick.engine, model: pick.model, endpoint: pick.endpoint })
               }}
-              onAddProvider={() => setAddingProvider(true)}
+              onAddProvider={() => useStore.getState().notify('Add a provider under Subscriptions, then reopen this worker.', 'info')}
             />
             {draft.model ? (
               <button className="ghost-link" onClick={() => setDraft({ ...draft, model: '' })}>clear</button>
@@ -632,7 +708,7 @@ function NewWorker({ engineDefault, onDone }: { engineDefault: EngineKind; onDon
                 engine: form.engine,
                 model: form.model,
                 endpoint: '',
-                instructions: form.instructions || `You are a ${form.role} at Ventriee Studios.`,
+                instructions: form.instructions || `You are a ${form.role} at Ventriee.`,
                 autonomy: form.autonomy,
                 reasoning: 'auto',
                 color: form.color,
@@ -721,10 +797,26 @@ function SyncAndReports() {
     <div className="section-label space-above">Look and feel</div>
     <div className="kv-row">
       <div className="kv-row-main">
+        <div className="kv-row-title">Simple mode</div>
+        <div className="kv-row-sub">One chat, no panels. Turn it off from the same place.</div>
+      </div>
+      <Switch on={settings.simpleMode === true} onClick={() => void guard(() => window.ventriee.saveSettings({ simpleMode: !settings.simpleMode }))} label="Simple mode" />
+    </div>
+
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">Autopilot</div>
+        <div className="kv-row-sub">One message runs the brief, plan and team through to the build. Stops only for missing credentials, budget, or a genuine blocker.</div>
+      </div>
+      <Switch on={settings.autopilot !== false} onClick={() => void guard(() => window.ventriee.saveSettings({ autopilot: settings.autopilot === false }))} label="Autopilot" />
+    </div>
+
+    <div className="kv-row">
+      <div className="kv-row-main">
         <div className="kv-row-title">Anime effects</div>
         <div className="kv-row-sub">Impact bursts, puffs and manga lettering when you send, confirm, finish a task or pass your tests. Off automatically when your system asks for reduced motion.</div>
       </div>
-      <Switch on={settings.effects !== false} onClick={() => void guard(() => window.ventriee.saveSettings({ effects: settings.effects === false }))} label="Anime effects" />
+      <Switch on={settings.clickEffects === true} onClick={() => void guard(() => window.ventriee.saveSettings({ clickEffects: settings.clickEffects !== true }))} label="Anime effects" />
     </div>
 
     <div className="section-label space-above">Problems and crashes</div>
@@ -777,11 +869,11 @@ function ModelProfiles() {
   const chain = useMemo<[RouteChoice[], string | null]>(() => {
     // With only tiny models available the router refuses to pick; show why.
     try {
-      return [routeModels({ role, models, costPreference: settings.costPreference, difficulty, profiles: settings.modelProfiles, outcomes: snapshot.modelOutcomes }), null]
+      return [routeModels({ role, models, costPreference: settings.costPreference, freeOnly: !settings.allowPaidModels, privateOnly: !settings.allowTrainingModels, difficulty, profiles: settings.modelProfiles, outcomes: snapshot.modelOutcomes }), null]
     } catch (err) {
       return [[], err instanceof Error ? err.message : 'Routing unavailable']
     }
-  }, [models, settings.costPreference, settings.modelProfiles, difficulty, role, snapshot.modelOutcomes])
+  }, [models, settings.costPreference, settings.allowPaidModels, settings.allowTrainingModels, settings.modelProfiles, difficulty, role, snapshot.modelOutcomes])
 
   if (!models.length) return <div className="kv-row-sub">No models discovered yet. Add an engine, then reopen Settings.</div>
   if (!selected || !profile) return null
@@ -913,6 +1005,20 @@ function RunPolicy() {
           <option value="quality">Best quality</option>
         </select>
       </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Allow paid models</div>
+          <div className="kv-row-sub">Off: work goes to free models first, then to your own Claude, Codex or Gemini plan if none of them can do it, and never to a model billed by use. A model you pick yourself always runs.</div>
+        </div>
+        <Switch on={settings.allowPaidModels} onClick={() => void update({ allowPaidModels: !settings.allowPaidModels })} label="Allow paid models" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Allow free models that may learn from your code</div>
+          <div className="kv-row-sub">Some free OpenCode models are free because the provider keeps what you send. Keep this off for client work.</div>
+        </div>
+        <Switch on={settings.allowTrainingModels} onClick={() => void update({ allowTrainingModels: !settings.allowTrainingModels })} label="Allow models that may train on your code" />
+      </div>
       <ModelProfiles />
 
       <div className="section-label space-above">Prompt optimizer</div>
@@ -927,6 +1033,50 @@ function RunPolicy() {
           onPick={(option) => { const r = resolveModel(option, snapshot.providerConfigs); void update({ optimizerEngine: r.engine, optimizerModel: r.model, optimizerEndpoint: r.endpoint }) }}
           onAddProvider={() => useStore.getState().notify('Add local models under Engines, or start Ollama and reopen Settings.', 'info')} />
         {settings.optimizerModel ? <button className="btn tiny" onClick={() => void update({ optimizerModel: '' })}>Use planner</button> : null}
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Improve every task prompt</div>
+          <div className="kv-row-sub">
+            Each task sent to a worker keeps the owner's requirement word for word, then adds a rewritten
+            instruction capped at {settings.promptImproveBudget || 700} tokens. With no optimizer model set, a
+            local pass restates the constraints instead of paying for a rewrite.
+          </div>
+        </div>
+        <Switch on={settings.promptImprove !== false} onClick={() => void update({ promptImprove: settings.promptImprove === false })} label="Improve every task prompt" />
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Repair the project after delivery</div>
+          <div className="kv-row-sub">
+            When a run finishes, the project's own typecheck, build and test commands (plus a render check
+            when a preview is open) run in the project folder. Anything that fails becomes a fix task with
+            the failing output, up to {settings.selfRepairRounds || 3} rounds. What still fails is reported
+            in the outcome, never hidden.
+          </div>
+        </div>
+        <Switch on={settings.selfRepair !== false} onClick={() => void update({ selfRepair: settings.selfRepair === false })} label="Repair the project after delivery" />
+      </div>
+
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Context budget</div>
+          <div className="kv-row-sub">
+            Each task gets one package of decisions, memory, skills and relevant code, capped at {settings.contextBudget || 6000} tokens.
+            The task text always fits; what it had to leave out is listed in the run log.
+          </div>
+        </div>
+        <input
+          className="input w-xs"
+          type="number"
+          min={200}
+          step={500}
+          value={settings.contextBudget || 6000}
+          aria-label="Context budget in tokens"
+          onChange={(e) => void update({ contextBudget: Math.max(200, Math.round(Number(e.target.value) || 6000)) })}
+        />
       </div>
 
       <div className="section-label space-above">Inline completions</div>
@@ -1023,6 +1173,27 @@ function RunPolicy() {
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
+          <div className="kv-row-title">Code map (graphify)</div>
+          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Needs Python and <code>pip install graphifyy</code>; without it this does nothing.</div>
+        </div>
+        <Switch on={settings.codeGraph !== false} onClick={() => void update({ codeGraph: settings.codeGraph === false })} label="Code map" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Project docs</div>
+          <div className="kv-row-sub">When a full build starts, write the brief into docs/ as 12 files (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions). Small edits are skipped and existing files are never overwritten.</div>
+        </div>
+        <Switch on={settings.projectDocs !== false} onClick={() => void update({ projectDocs: settings.projectDocs === false })} label="Project docs" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Plan with Groq</div>
+          <div className="kv-row-sub">When your Groq key is saved under Engines, Groq reads the brief, picks the team and hands out the tasks. Your planner engine takes over if Groq is busy. Not used when you plan on a local model.</div>
+        </div>
+        <Switch on={settings.groqConductor !== false} onClick={() => void update({ groqConductor: settings.groqConductor === false })} label="Plan with Groq" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
           <div className="kv-row-title">Headless agent browser</div>
           <div className="kv-row-sub">Agents check the running app in a hidden browser, so no window pops up during a run. Turn off to watch every check. Headless runs only act on local addresses.</div>
         </div>
@@ -1062,7 +1233,7 @@ function DataTab() {
   const [checking, setChecking] = useState(false)
   const statusText: Record<string, string> = {
     unsupported: update?.message ?? 'Updates are checked in the installed app.',
-    idle: 'Checks automatically a few seconds after start and every six hours.',
+    idle: 'Checks automatically a few seconds after start and every half hour.',
     checking: 'Checking…',
     current: 'You have the latest version.',
     downloading: `Downloading ${update?.version ?? ''} (${update?.percent ?? 0}%).`,
@@ -1076,7 +1247,7 @@ function DataTab() {
       <div className="section-label">Updates</div>
       <div className="kv-row">
         <div className="kv-row-main">
-          <div className="kv-row-title">Ventriee Studios {update?.current ?? ''}</div>
+          <div className="kv-row-title">Ventriee {update?.current ?? ''}</div>
           <div className="kv-row-sub" role="status">{update ? statusText[update.status] : 'Loading…'} Updating never touches your projects, settings or sign-in; the studio database is backed up before a new version changes it.</div>
         </div>
         {update?.status === 'ready' ? <button className="btn primary" onClick={() => void installUpdate()}>Restart to update</button>
@@ -1089,7 +1260,7 @@ function DataTab() {
       <dl>
         <div className="kv"><dt>Name</dt><dd>{project?.name ?? '—'}</dd></div>
         <div className="kv"><dt>Workspace</dt><dd className="mono">{project?.path ?? '—'}</dd></div>
-        <div className="kv"><dt>Workers</dt><dd>{snapshot.agents.length}</dd></div>
+        <div className="kv"><dt>Workers</dt><dd>{snapshot.agents.filter(onStaff).length}</dd></div>
         <div className="kv"><dt>Tasks</dt><dd>{snapshot.tasks.length}</dd></div>
         <div className="kv"><dt>Sessions</dt><dd>{snapshot.sessions.length}</dd></div>
         <div className="kv"><dt>Memory docs</dt><dd>{snapshot.memories.length}</dd></div>
@@ -1124,11 +1295,12 @@ const CONNECTOR_FIELDS: ConnectorField[] = [
   { key: 'sentryDsn', label: 'Sentry DSN', placeholder: 'https://…@sentry.io/…', hint: 'Error monitoring injected into client builds.' },
   { key: 'stripeKey', label: 'Stripe secret key', placeholder: 'sk_live_… or sk_test_…', hint: 'Payments. Used when billing features are added.', password: true },
   { key: 'e2bKey', label: 'E2B API key', placeholder: 'e2b_…', hint: 'Cloud sandboxes for remote runs. Get a key at e2b.dev.', password: true },
+  { key: 'jevKey', label: 'Jev API key (TypeSafe AI)', placeholder: 'sk-…', hint: 'Optional and paid per use. Picks which saved memories reach the agents. Sends the task text and up to 12 memory notes to TypeSafe AI.', password: true },
 ]
 
 function ConnectorsTab() {
   const settings = useStore((s) => s.snapshot?.settings)
-  const connectors = settings?.connectors ?? { resendKey: '', posthogKey: '', posthogHost: 'https://app.posthog.com', sentryDsn: '', firecrawlKey: '', stripeKey: '', e2bKey: '' }
+  const connectors = settings?.connectors ?? { resendKey: '', posthogKey: '', posthogHost: 'https://app.posthog.com', sentryDsn: '', firecrawlKey: '', stripeKey: '', e2bKey: '', jevKey: '' }
   const [draft, setDraft] = useState<AppSettings['connectors']>(connectors)
   const [saved, setSaved] = useState(false)
 
@@ -1142,8 +1314,8 @@ function ConnectorsTab() {
     <>
       <div className="section-label">Outbound service credentials</div>
       <p className="hint" style={{ marginBottom: 16 }}>
-        Keys are stored in Studio settings and handed to CLI agent workers as environment variables
-        (RESEND_API_KEY, FIRECRAWL_API_KEY, POSTHOG_API_KEY, POSTHOG_HOST, SENTRY_DSN, STRIPE_SECRET_KEY). They are not written into project files.
+        Most keys are stored in Studio settings and handed to CLI agent workers as environment variables
+        (RESEND_API_KEY, FIRECRAWL_API_KEY, POSTHOG_API_KEY, POSTHOG_HOST, SENTRY_DSN, STRIPE_SECRET_KEY). The Jev API key is used only for memory ranking inside the studio. Keys are never written into project files.
       </p>
       {CONNECTOR_FIELDS.map((f) => (
         <div className="field" key={f.key}>
@@ -1164,126 +1336,6 @@ function ConnectorsTab() {
       </div>
     </>
   )
-}
-
-const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
-const SAMPLE = 'Namaste! Main Ventriee hoon. Aaj kya banana hai?'
-
-function VoiceTab() {
-  const settings = useStore((s) => s.snapshot!.settings)
-  const [draft, setDraft] = useState<VoiceSettings>(settings.voice)
-  const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>(() => speechSynthesis.getVoices())
-  useEffect(() => {
-    const update = () => setSystemVoices(speechSynthesis.getVoices())
-    speechSynthesis.addEventListener('voiceschanged', update)
-    return () => speechSynthesis.removeEventListener('voiceschanged', update)
-  }, [])
-  const set = <K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]) => setDraft((d) => ({ ...d, [key]: value }))
-  const save = () => guard(() => window.ventriee.saveSettings({ voice: draft }), 'Voice settings saved')
-  const test = async () => {
-    await save()
-    if (draft.tts === 'system') {
-      speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(SAMPLE)
-      u.lang = 'en-IN'
-      const v = pickVoice(draft.voiceName, u.lang)
-      if (v) u.voice = v
-      u.rate = draft.rate
-      u.volume = draft.volume
-      speechSynthesis.speak(u)
-      return
-    }
-    const bytes = await guard(() => window.ventriee.voiceSpeak(SAMPLE))
-    if (!bytes) return
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'audio/mpeg' }))
-    const audio = new Audio(url)
-    audio.playbackRate = draft.rate
-    audio.volume = draft.volume
-    audio.onended = () => URL.revokeObjectURL(url)
-    void audio.play()
-  }
-  const indian = systemVoices.filter((v) => /-IN$/i.test(v.lang))
-  const others = systemVoices.filter((v) => !/-IN$/i.test(v.lang))
-
-  return <>
-    <PaneHead title="Voice assistant">
-      Ventriee listens for Hindi, English and Hinglish and talks back. Open it with the pill in the corner or <kbd>Ctrl+Alt+V</kbd>.
-      The assistant shows how long each step took on this computer, so you can compare settings.
-    </PaneHead>
-
-    <div className="section-label">Who answers</div>
-    <div className="field">
-      <select className="input" value={draft.source} onChange={(e) => set('source', e.target.value as VoiceSettings['source'])} aria-label="Voice model source">
-        <option value="cloud">Planner engine ({ENGINE_LABELS[settings.plannerEngine]}{settings.plannerModel ? `, ${settings.plannerModel}` : ''})</option>
-        <option value="local">Local Ollama model</option>
-      </select>
-      <div className="hint">API engines stream words as they are written, so speech starts sooner. CLI engines start a program per answer and are slower to first word.</div>
-    </div>
-    {draft.source === 'local' ? <>
-      <div className="field"><label className="field-label">Ollama model</label>
-        <input className="input mono" value={draft.localModel} placeholder="empty = the first model Ollama lists, e.g. llama3.2:3b" onChange={(e) => set('localModel', e.target.value)} /></div>
-      <div className="field"><label className="field-label">Ollama address</label>
-        <input className="input mono" value={draft.localEndpoint} placeholder="empty = Ollama's default address" onChange={(e) => set('localEndpoint', e.target.value)} /></div>
-    </> : null}
-
-    <div className="section-label">Speech recognition</div>
-    <div className="field"><label className="field-label">Local Whisper server (OpenAI-compatible)</label>
-      <input className="input mono" value={draft.sttEndpoint} placeholder="http://127.0.0.1:8000/v1" onChange={(e) => set('sttEndpoint', e.target.value)} />
-      <div className="hint">
-        Fastest private option: run faster-whisper-server, or whisper.cpp's server with <code>--inference-path /v1/audio/transcriptions</code>, and paste its address.
-        Empty uses the built-in transcriber: a local <code>whisper</code> install (accurate but loads its model every turn, so several seconds), else your OpenAI or Mistral key.
-      </div>
-    </div>
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Model on that server</label>
-        <input className="input mono" value={draft.sttModel} placeholder="whisper-1" onChange={(e) => set('sttModel', e.target.value)} /></div>
-      <div className="field grow"><label className="field-label">Language</label>
-        <select className="input" value={draft.language} onChange={(e) => set('language', e.target.value as VoiceSettings['language'])}>
-          <option value="auto">Auto (Hindi, English, Hinglish)</option>
-          <option value="en">English</option>
-          <option value="hi">Hindi</option>
-        </select></div>
-    </div>
-
-    <div className="section-label">Speaking voice</div>
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Engine</label>
-        <select className="input" value={draft.tts} onChange={(e) => { set('tts', e.target.value as VoiceSettings['tts']); set('voiceName', '') }}>
-          <option value="system">System voices (on this computer)</option>
-          <option value="openai">OpenAI voices (natural, needs an OpenAI key)</option>
-        </select></div>
-      <div className="field grow"><label className="field-label">Voice</label>
-        <select className="input" value={draft.voiceName} onChange={(e) => set('voiceName', e.target.value)}>
-          <option value="">{draft.tts === 'system' ? 'Automatic (matches the language)' : 'alloy'}</option>
-          {draft.tts === 'system'
-            ? <>{indian.length ? <optgroup label="Indian">{indian.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</optgroup> : null}
-              <optgroup label="Other">{others.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</optgroup></>
-            : OPENAI_VOICES.map((v) => <option key={v} value={v}>{v}</option>)}
-        </select></div>
-    </div>
-    {draft.tts === 'system' && !indian.length ? <p className="hint">No Indian voice is installed. On Windows add one under Settings → Time &amp; language → Speech (for example Hindi or English (India)).</p> : null}
-    <div className="flex gap-8">
-      <div className="field grow"><label className="field-label">Speed {draft.rate.toFixed(2)}×</label>
-        <input type="range" min={0.6} max={1.8} step={0.05} value={draft.rate} onChange={(e) => set('rate', Number(e.target.value))} /></div>
-      <div className="field grow"><label className="field-label">Volume {Math.round(draft.volume * 100)}%</label>
-        <input type="range" min={0} max={1} step={0.05} value={draft.volume} onChange={(e) => set('volume', Number(e.target.value))} /></div>
-    </div>
-
-    <div className="section-label">Conversation</div>
-    <div className="provider-line">
-      <span className="prov-name">Interrupt by talking</span>
-      <span className="prov-detail">Talk over Ventriee to cut it off. With speakers instead of headphones its own voice can trigger this; turn it off and use Esc.</span>
-      <Switch on={draft.bargeIn} onClick={() => set('bargeIn', !draft.bargeIn)} label="Interrupt by talking" />
-    </div>
-    <div className="field"><label className="field-label">Pause that ends your turn: {draft.endSilenceMs} ms</label>
-      <input type="range" min={400} max={1600} step={50} value={draft.endSilenceMs} onChange={(e) => set('endSilenceMs', Number(e.target.value))} />
-      <div className="hint">Shorter answers faster; longer lets you think mid-sentence.</div></div>
-
-    <div className="flex gap-8 space-above">
-      <button className="btn primary" onClick={() => void save()}>Save voice settings</button>
-      <button className="btn" onClick={() => void test()}>Save and test voice</button>
-    </div>
-  </>
 }
 
 const GH_COMMANDS = {
@@ -1326,11 +1378,15 @@ function GithubTab() {
 function AppearanceTab() {
   const theme = useStore((s) => s.snapshot!.settings.theme)
   const accent = useStore((s) => s.snapshot!.settings.accent) ?? ''
+  const background = useStore((s) => normaliseBackground(s.snapshot!.settings.background))
+  const [bgUrl, setBgUrl] = useState('')
   const [pluginThemes, setPluginThemes] = useState<Array<[AppSettings['theme'], string]>>([])
   useEffect(() => { void window.ventriee.pluginList().then((list) => setPluginThemes(list.flatMap((p) => p.themes.map((t): [AppSettings['theme'], string] => [`plugin:${p.id}:${t.id}`, `${t.name} (${p.name})`])))) }, [])
-  const options: Array<[AppSettings['theme'], string]> = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match Windows']]
+  const options: Array<[AppSettings['theme'], string]> = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match Windows'], ['midnight', 'Midnight']]
   const pick = (id: AppSettings['theme']) => void guard(() => window.ventriee.saveSettings({ theme: id }))
   const pickAccent = (value: string) => void guard(() => window.ventriee.saveSettings({ accent: value }), value ? 'Accent colour updated' : 'Accent reset to the theme default')
+  const pickBg = (value: string) => void guard(() => window.ventriee.saveSettings({ background: normaliseBackground(value) }))
+  const applyImage = () => { const v = bgUrl.trim(); if (v) pickBg(`image:${v}`) }
   return <>
     <PaneHead title="Appearance">The studio's colours. The code editor keeps its own theme (Code → editor theme).</PaneHead>
     <div className="vx-modes" role="radiogroup" aria-label="Theme" style={{ maxWidth: 360 }}>
@@ -1338,6 +1394,15 @@ function AppearanceTab() {
         <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
       ))}
     </div>
+    <div className="section-label space-above">Background</div>
+    <div className="mk-chips" role="group" aria-label="Background">
+      {BACKGROUND_PRESETS.map((p) => <button key={p.id} className="vx-chip" aria-pressed={background === p.id} onClick={() => pickBg(p.id)}>{background === p.id ? '✓ ' : ''}{p.label}</button>)}
+      <button className="vx-chip" aria-pressed={background.startsWith('image:')} onClick={() => void window.ventriee.pickImage().then((data) => data && pickBg(`image:${data}`))}>Image file…</button>
+    </div>
+    {background.startsWith('image:') ? <div className="flex gap-8 space-above" style={{ maxWidth: 360 }}>
+      <input className="input mono" aria-label="Background image URL" placeholder="Image URL" value={bgUrl} onChange={(e) => setBgUrl(e.target.value)} />
+      <button className="btn tiny primary" onClick={applyImage}>Use URL</button>
+    </div> : null}
     <div className="section-label space-above">Accent colour</div>
     <div className="mk-chips" role="group" aria-label="Accent colour">
       {ACCENT_PRESETS.map((hex) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{hex}</button>)}

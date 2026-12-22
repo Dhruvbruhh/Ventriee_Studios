@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { launchCheck, browserCheck, accessibilityCheck, performanceCheck, verifyProject, VERIFICATION_PATH } from '../src/main/verify'
+import { launchCheck, browserCheck, accessibilityCheck, performanceCheck, verifyProject, VERIFICATION_PATH } from '../src/main/checks/verify'
 
 describe('verification', () => {
   it('flags basic accessibility gaps and passes clean markup', () => {

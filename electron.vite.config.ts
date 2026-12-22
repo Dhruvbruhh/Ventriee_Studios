@@ -1,5 +1,6 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { loadEnv } from 'vite'
 import { homepage } from './package.json'
@@ -36,9 +37,10 @@ export default defineConfig(({ mode }) => {
       define,
       envDir: resolve('.'),
       root: resolve('src/renderer'),
+      resolve: { alias: { '@': resolve('src/renderer/src') } },
       // The dev prebundler ignores resolve.alias inside dependencies, so the swap is a plugin used by both.
       optimizeDeps: { rolldownOptions: { plugins: [patchedDompurify] } },
-      plugins: [react(), patchedDompurify, {
+      plugins: [react(), tailwindcss(), patchedDompurify, {
         name: 'studio-auth-csp',
         transformIndexHtml: (html) => html.replace('__STUDIO_CSP__', csp)
       }],

@@ -65,7 +65,7 @@ describe('scanProject', () => {
     const { mkdtempSync, writeFileSync, mkdirSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')
-    const { scanProject } = await import('../src/main/securityScan')
+    const { scanProject } = await import('../src/main/checks/securityScan')
     const root = mkdtempSync(join(tmpdir(), 'ventriee-secscan-'))
     mkdirSync(join(root, 'node_modules'), { recursive: true })
     writeFileSync(join(root, 'node_modules', 'evil.js'), 'const k = "sk-proj-abcdefghijklmnopqrstuvwx"') // must be skipped

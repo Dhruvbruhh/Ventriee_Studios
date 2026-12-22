@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/planner'
+import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -143,9 +143,65 @@ describe('website pipeline', () => {
   })
 })
 
+describe('small brief fallback', () => {
+  it('gives a typo brief a 2-task plan with no qa/fixer/deploy', () => {
+    const plan = heuristicPlan('Fix the typo in the homepage heading')
+    expect(plan.source).toBe('heuristic')
+    expect(plan.tasks.map((t) => t.role)).toEqual(['frontend', 'reviewer'])
+    expect(plan.tasks).toHaveLength(2)
+    expect(roles(plan)).not.toContain('qa')
+    expect(roles(plan)).not.toContain('fixer')
+    expect(roles(plan)).not.toContain('deployment')
+  })
+
+  it('gives a rename brief a small plan', () => {
+    const plan = heuristicPlan('Rename the button to Send')
+    expect(plan.tasks.length).toBeGreaterThanOrEqual(1)
+    expect(plan.tasks.length).toBeLessThanOrEqual(3)
+  })
+
+  it.each(['Build a color picker app', 'Make me a colour palette tool'])('does not treat new work as a small edit: %s', (brief) => {
+    expect(heuristicPlan(brief).tasks.length).toBeGreaterThan(3)
+  })
+
+  it('keeps the full spine for a large brief', () => {
+    const plan = heuristicPlan('Build a complete marketing website with a contact form, blog and SEO')
+    expect(plan.tasks.length).toBeGreaterThan(3)
+    expect(roles(plan)).toContain('researcher')
+  })
+})
+
+describe('applyHeuristicRoles', () => {
+  const plan = heuristicPlan('Build a marketing website with SEO', true)
+
+  it('keeps security and SEO when those roles are enabled', () => {
+    const out = applyHeuristicRoles(plan, ['frontend', 'reviewer', 'security', 'seo', 'aeo', 'researcher', 'architect', 'designer', 'database', 'backend', 'integration', 'qa', 'fixer', 'deployment'])
+    const r = out.tasks.map((t) => t.role)
+    expect(r).toContain('security')
+    expect(r).toContain('seo')
+    expect(r).toContain('aeo')
+  })
+
+  it('drops security and SEO when the owner disabled those roles', () => {
+    const out = applyHeuristicRoles(plan, ['frontend', 'reviewer', 'researcher', 'architect', 'designer', 'database', 'backend', 'integration', 'qa', 'fixer', 'deployment'])
+    const r = out.tasks.map((t) => t.role)
+    expect(r).not.toContain('security')
+    expect(r).not.toContain('seo')
+    expect(r).not.toContain('aeo')
+    const keys = new Set(out.tasks.map((t) => t.key))
+    expect(out.tasks.flatMap((t) => t.dependsOnKeys).filter((k) => !keys.has(k))).toEqual([])
+    const started = (p: typeof plan) => p.tasks.filter((t) => !t.dependsOnKeys.length).map((t) => t.key)
+    expect(started(out)).toEqual(started(plan))
+  })
+
+  it('gives AI-search work to the SEO agent when there is no separate one', () => {
+    expect(applyHeuristicRoles(plan, ['assistant', 'seo']).tasks.find((t) => t.key === 'aeo')?.role).toBe('seo')
+  })
+})
+
 describe('role fallback with a small team', () => {
   it('never hands an unknown role to the planner itself', async () => {
-    const { normalizeRole } = await import('../src/main/planner')
+    const { normalizeRole } = await import('../src/main/orchestration/planner')
     expect(normalizeRole('frontend', ['orchestrator', 'assistant'])).toBe('assistant')
     expect(normalizeRole('qa engineer', ['orchestrator', 'assistant'])).toBe('assistant')
   })

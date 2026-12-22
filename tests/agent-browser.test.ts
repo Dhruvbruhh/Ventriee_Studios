@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agentBrowserHelp, extractBrowserChecks, runAgentBrowser, vetScript } from '../src/main/agentBrowser'
-import type { VisualQaBrowser } from '../src/main/visualQa'
+import { agentBrowserHelp, extractBrowserChecks, runAgentBrowser, vetScript } from '../src/main/checks/agentBrowser'
+import type { VisualQaBrowser } from '../src/main/checks/visualQa'
 
 const PREVIEW = 'http://localhost:5173/'
 

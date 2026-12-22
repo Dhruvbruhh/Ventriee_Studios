@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseChatChunk } from '../src/main/engines'
+import { parseChatChunk } from '../src/main/engines/engines'
 
 describe('streamed chat chunks', () => {
   it('reads ordinary content and usage', () => {
@@ -45,5 +45,21 @@ describe('streamed chat chunks', () => {
     const delta = parseChatChunk(JSON.stringify({ choices: [{ delta: { content: 'a' } }] }))
     expect(delta?.inTok).toBeNull()
     expect(delta?.outTok).toBeNull()
+  })
+})
+
+describe('exitError', () => {
+  it('names the CLI\'s last output line, or just the code when silent', async () => {
+    const { exitError } = await import('../src/main/engines/engines')
+    expect(exitError(1, 'starting\nError: not logged in\n\n')).toBe('Exit code 1: Error: not logged in')
+    expect(exitError(2, '  ')).toBe('Exit code 2')
+  })
+})
+
+describe('parseClaudeJson', () => {
+  it('reads the result line even when a warning precedes it', async () => {
+    const { parseClaudeJson } = await import('../src/main/engines/engines')
+    const raw = '[claude-code:unrecognized_model] {"model":"x"}\n{"is_error":true,"result":"There is an issue with the selected model","total_cost_usd":0,"session_id":"s1"}'
+    expect(parseClaudeJson(raw)?.text).toBe('There is an issue with the selected model')
   })
 })

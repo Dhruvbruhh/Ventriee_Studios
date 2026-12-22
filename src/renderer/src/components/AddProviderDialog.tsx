@@ -131,7 +131,6 @@ function ProviderForm({
   onCancel: () => void
 }) {
   const snapshot = useStore((s) => s.snapshot)!
-  const isCustom = Boolean(existing)
   const [label, setLabel] = useState(existing?.label ?? ENGINE_LABELS[engine])
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? ENGINE_ENDPOINTS[engine] ?? '')
   const [apiKey, setApiKey] = useState('')

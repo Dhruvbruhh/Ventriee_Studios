@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
-import { ROLE_TEMPLATES } from '../src/main/roles'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
+import { ROLE_TEMPLATES } from '../src/main/orchestration/roles'
 import { DEFAULT_DEPARTMENTS, parseManifest, toManifest } from '../src/shared/agents'
 import type { Agent, Project } from '../src/shared/types'
-import type { Plan } from '../src/main/planner'
+import type { Plan } from '../src/main/orchestration/planner'
 import { withSquad } from './fixtures/squad'
 
 function setup() {
@@ -20,7 +20,7 @@ function setup() {
   const project = store.createProject({ name: 'Catalogue', path: dir, description: '' })
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, dir), creds: new Credentials(store.db), emit: new EventEmitter(),
-    notify: () => {}, isProjectOpen: () => false, models: () => [], providerConfigs: () => []
+    notify: () => {}, models: () => [], providerConfigs: () => []
   })
   return { store, project, orchestrator }
 }

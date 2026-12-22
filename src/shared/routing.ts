@@ -26,7 +26,7 @@ const THINKS = /(reasoner|thinking|-r1\b|\bo[134]\b|opus)/i
 const CODER = /(cod(e|er)|deepseek|qwen.*coder|devstral|codestral)/i
 const MULTIMODAL = /(vision|-vl\b|llava|pixtral|gpt-4o|gpt-5|gemini|claude|sonnet|opus|haiku)/i
 /** Model kinds that can never act as a chat worker, whatever else their name says. */
-const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio)/i
+const NON_CHAT = /(guard|embed|rerank|whisper|tts|transcrib|moderation|search-api|image|dall-e|realtime|audio|orpheus)/i
 /** Vision-first families; only a big one of these can carry code work. */
 const VISION_ONLY = /(vision|moondream|smolvlm|-vl\b|vl-)/i
 /** Smallest parameter count trusted with hard or code work. */
@@ -70,16 +70,6 @@ export function deriveProfile(option: ModelOption): ModelProfile {
   }
 }
 
-function contextWindow(name: string): number {
-  const k = name.match(/(\d{2,4})\s*k\b/i)
-  if (k) return Number(k[1]) * 1000
-  if (/\b1m\b|-1m\b|1048576/i.test(name)) return 1_000_000
-  if (/gemini/i.test(name)) return 1_000_000
-  if (/claude|sonnet|opus|haiku/i.test(name)) return 200_000
-  if (/\b(gpt-?5|gpt-?4o|o[134])\b/i.test(name)) return 128_000
-  return 32_768
-}
-
 /**
  * Default model when the owner picked none: the strongest chat model a provider lists.
  * Providers such as Groq list speech, TTS and guard models too; the first id was often one of those.
@@ -94,12 +84,48 @@ export function bestDefaultModel(ids: string[]): string | null {
   return chat.reduce((best, id) => (score(id) > score(best) ? id : best))
 }
 
+function contextWindow(name: string): number {
+  const k = name.match(/(\d{2,4})\s*k\b/i)
+  if (k) return Number(k[1]) * 1000
+  if (/\b1m\b|-1m\b|1048576/i.test(name)) return 1_000_000
+  if (/gemini/i.test(name)) return 1_000_000
+  if (/claude|sonnet|opus|haiku/i.test(name)) return 200_000
+  if (/\b(gpt-?5|gpt-?4o|o[134])\b/i.test(name)) return 128_000
+  return 32_768
+}
+
 /** The derived profile with the owner's per-model override applied on top. */
 export function effectiveProfile(option: ModelOption, overrides?: Record<string, Partial<ModelProfile>>): ModelProfile {
   const base = deriveProfile(option)
   const patch = overrides?.[`${option.provider}::${option.model}`]
   return patch ? { ...base, ...patch } : base
 }
+
+/**
+ * Who pays for a call: nobody (free tier or this computer), a plan the owner already has
+ * (Claude, Codex and Gemini sign-ins), or by use. A price nobody reported counts as by use,
+ * so an unknown never turns into a surprise bill.
+ */
+export function billing(option: ModelOption, overrides?: RouteInput['profiles']): 'free' | 'plan' | 'metered' {
+  if (option.free === true || LOCAL.has(option.provider) || overrides?.[`${option.provider}::${option.model}`]?.costTier === 'free') return 'free'
+  return PLAN.has(option.provider) ? 'plan' : 'metered'
+}
+const LOCAL = new Set(['cli-ollama', 'api-ollama', 'api-lmstudio'])
+const PLAN = new Set(['cli-claude', 'cli-codex', 'cli-gemini', 'cli-custom'])
+
+/**
+ * Free OpenCode models whose provider does not train on what it is sent, per
+ * https://opencode.ai/docs/zen (read 2026-12-13). The free list changes often, so a name
+ * missing here counts as training until someone has checked it.
+ */
+const PRIVATE_FREE = /^opencode\/(muse-ember|deepseek|hy4|mimo|subq)/i
+/** True when the provider may keep and learn from the prompts and code this model is sent. */
+export function mayTrain(option: ModelOption): boolean {
+  return option.provider === 'cli-opencode' && option.free === true && !PRIVATE_FREE.test(option.model)
+}
+
+/** Shown when the owner's cost and privacy rules leave no model for a task. */
+export const NO_ALLOWED_MODEL_ERROR = 'No free model is available for this task, and paid models are off. Connect a free one (Groq key, or OpenCode), or turn on "Allow paid models" in Settings, Workers.'
 
 export interface RouteChoice {
   option: ModelOption
@@ -117,12 +143,20 @@ export interface RouteInput {
   difficulty?: Difficulty | null
   /** Owner overrides for capability profiles, keyed by `${provider}::${model}`. */
   profiles?: Record<string, Partial<ModelProfile>>
+  /** This worker has to deliver files. Says so for roles the router does not know, such as the general agent or a hired specialist. */
+  writesCode?: boolean
+  /** Leave out models billed by use, and try the owner's own plans only after the free ones. */
+  freeOnly?: boolean
+  /** Leave out free models that may learn from the code they are sent. */
+  privateOnly?: boolean
   /** Measured outcomes of finished tasks, per model × role × difficulty. */
   outcomes?: ModelOutcomeStat[]
 }
 
 /** Below this many finished tasks in a model × role × difficulty bucket, measurements are ignored. */
 export const MIN_OUTCOME_SAMPLES = 5
+/** Below this measured pass rate (with enough samples) a model leaves the chain for that role and difficulty. */
+export const MIN_PASS_RATE = 0.2
 /** Most the measured term can move a score; capability fit alone spans ~10 points. */
 const MEASURED_WEIGHT = 10
 
@@ -142,12 +176,20 @@ export function measuredTerm(model: string, role: string, difficulty: Difficulty
 const COST_RANK: Record<ModelProfile['costTier'], number> = { free: 0, low: 1, medium: 2, high: 3 }
 const LATENCY_RANK: Record<ModelProfile['latencyTier'], number> = { fast: 0, medium: 1, slow: 2 }
 
+const CODING_TOOLS = new Set(['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini'])
+
+const isCode = (input: RouteInput) => input.writesCode || CODE_ROLES.has(input.role)
+
 function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wantsStrength: boolean, wantsSpeed: boolean): number {
   let value = 0
+  const code = isCode(input)
   // Capability fit: strong tasks reward depth, fast tasks reward low latency.
-  if (wantsStrength) value += (p.reasoningScore + (CODE_ROLES.has(input.role) ? p.codingScore : p.reasoningScore)) / 20
-  if (CODE_ROLES.has(input.role)) value += p.codingScore / 25
-  if (wantsSpeed) value += (2 - LATENCY_RANK[p.latencyTier]) * 3 - COST_RANK[p.costTier]
+  if (wantsStrength) value += (p.reasoningScore + (code ? p.codingScore : p.reasoningScore)) / 20
+  if (code) value += p.codingScore / 25
+  // Speed is no help when the file is not written: for code it only breaks near ties.
+  if (wantsSpeed) value += (2 - LATENCY_RANK[p.latencyTier]) * (code ? 0.5 : 3) - COST_RANK[p.costTier]
+  // A coding tool reads the project, edits and checks; a bare model answers once, blind.
+  if (input.writesCode && CODING_TOOLS.has(option.provider)) value += 2
   // Cost preference weighs the cost tier; quality rewards the strong scores instead.
   if (input.costPreference === 'cheap') value += (3 - COST_RANK[p.costTier]) * 2
   if (input.costPreference === 'quality') value += (p.reasoningScore + p.codingScore) / 40
@@ -166,10 +208,15 @@ function scoreModel(option: ModelOption, p: ModelProfile, input: RouteInput, wan
  * caller should fail fast instead of burning attempts.
  */
 export function routeModels(input: RouteInput): RouteChoice[] {
-  const hard = input.difficulty === 'high' || CODE_ROLES.has(input.role)
-  const candidates = input.models
+  const hard = input.difficulty === 'high' || isCode(input)
+  const usable = input.models
     .filter((m) => m.configured && (m.model.trim() || m.provider.startsWith('cli-')))
     .filter((m) => !NON_CHAT.test(m.model))
+  const allowed = usable
+    .filter((m) => !input.freeOnly || billing(m, input.profiles) !== 'metered')
+    .filter((m) => !input.privateOnly || !mayTrain(m))
+  if (usable.length && !allowed.length) throw new Error(NO_ALLOWED_MODEL_ERROR)
+  const candidates = allowed
     .map((m) => ({ option: m, profile: effectiveProfile(m, input.profiles) }))
     .filter((c) => c.profile.availability !== 'unavailable')
   const wantsStrength = input.difficulty === 'high' || (!input.difficulty && DEEP_ROLES.has(input.role))
@@ -190,12 +237,23 @@ export function routeModels(input: RouteInput): RouteChoice[] {
     })
     // Deterministic order: score, then model name as a stable tie-break.
     .sort((a, b) => b.score - a.score || a.option.model.localeCompare(b.option.model))
+  // A model with a proven record of failing this kind of task costs a call every time it
+  // is tried; drop it while anything else is left. Measured, not a list of model names.
+  const proven = scored.filter((c) => !(c.measured?.used && c.measured.stat.passed / c.measured.stat.samples < MIN_PASS_RATE))
+  const best = proven.length ? proven : scored
+  // With paid models off, the owner's own plan still has a quota worth saving: free models go first.
+  // Among the free ones, coding tools do the building: a bare API model works blind, and its small
+  // free allowance (Groq's) is what the conductor plans with.
+  const last = (c: (typeof best)[number]) => !input.freeOnly ? 0
+    : billing(c.option, input.profiles) !== 'free' ? 2
+      : Number(Boolean(input.writesCode) && !CODING_TOOLS.has(c.option.provider))
+  const ranked = [...best].sort((a, b) => last(a) - last(b))
   // Only tiny models remain: burning retries on a 2B vision model helps nobody.
   if (hard && candidates.length && !strongEnough.length) throw new Error(NO_MODEL_ERROR)
 
   const shape = input.difficulty ? `${input.difficulty}-difficulty task` : wantsStrength ? 'reasoning-heavy' : wantsSpeed ? 'high-volume' : 'balanced'
   const cost = input.costPreference === 'cheap' ? 'cost-first' : input.costPreference === 'quality' ? 'quality-first' : 'balanced cost'
-  return scored.map((c, i) => {
+  return ranked.map((c, i) => {
     const m = c.measured
     const measured = !m ? '' : m.used
       ? `, measured ${m.stat.passed}/${m.stat.samples} passed (${m.value >= 0 ? '+' : ''}${m.value.toFixed(1)})`
@@ -209,6 +267,91 @@ export function routeModels(input: RouteInput): RouteChoice[] {
   })
 }
 
+/**
+ * How far a failure reaches, so routing stops paying for calls that cannot succeed.
+ * A rejected key or an endpoint that refuses connections fails every model on that
+ * provider; a model the account cannot use (terms not accepted, not found, not a chat
+ * model, or one whose allowance is used up) fails only itself. Null for failures worth retrying: rate limits, timeouts,
+ * server errors, or a 400 about this one prompt.
+ */
+export function failureScope(error: string): 'provider' | 'model' | null {
+  if (/\(HTTP 40[13]\)|rejected the API key|not logged in|please run \/login|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
+  if (/usage limit reached|terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
+  return null
+}
+
+/** The model is fine and the key is fine: its free allowance is spent and comes back by itself. */
+export const allowanceSpent = (error: string) => /usage limit reached/i.test(error)
+
 export function routeModel(input: RouteInput): RouteChoice | null {
   return routeModels(input)[0] ?? null
+}
+
+/**
+ * R19: escalation on a retry. A task that failed verification twice, or whose
+ * reviewer reported low confidence, is retried one cost/capability tier up
+ * instead of on the same model. The tier ladder is the profile's `costTier`,
+ * which the owner already overrides per model, so no model brand is hardcoded.
+ */
+export const TIER_LADDER: ReadonlyArray<ModelProfile['costTier']> = ['free', 'low', 'medium', 'high']
+
+/** The tier one step up, or null at the top of the ladder. */
+export function nextTier(tier: ModelProfile['costTier']): ModelProfile['costTier'] | null {
+  return TIER_LADDER[TIER_LADDER.indexOf(tier) + 1] ?? null
+}
+
+/** Below this reviewer confidence, a retry is escalated even on the first failure. */
+export const LOW_CONFIDENCE = 0.5
+
+export type EscalationTrigger = 'two-failures' | 'low-confidence'
+
+/** Why this retry needs a stronger model, or null when the normal routing stands. */
+export function escalationReason(attempts: number, confidence?: number | null): EscalationTrigger | null {
+  if (confidence != null && Number.isFinite(confidence) && confidence < LOW_CONFIDENCE) return 'low-confidence'
+  return attempts >= 2 ? 'two-failures' : null
+}
+
+export interface Escalation {
+  from: string
+  fromTier: ModelProfile['costTier']
+  to: string | null
+  toTier: ModelProfile['costTier'] | null
+  trigger: EscalationTrigger
+  /** One line for the run log. */
+  text: string
+}
+
+/**
+ * The ranked chain for an escalated retry: only models strictly above the tier
+ * that just failed, the nearest tier first, stronger tiers behind it. The failed
+ * model itself is never retried. At the top of the ladder the strongest ranked
+ * model is used and the escalation says so rather than pretending it moved up.
+ */
+export function escalateModels(input: RouteInput & { from: string; trigger: EscalationTrigger }): { chain: RouteChoice[]; escalation: Escalation } {
+  const ranked = routeModels(input)
+  const known = input.models.find((m) => m.model === input.from)
+  const fromProfile = effectiveProfile(
+    known ?? { provider: '', providerLabel: '', model: input.from, free: null, configured: true },
+    known ? input.profiles : undefined
+  )
+  const fromTier = fromProfile.costTier
+  const tierOf = (choice: RouteChoice) => effectiveProfile(choice.option, input.profiles).costTier
+  const start = TIER_LADDER.indexOf(fromTier)
+  // Nearest tier first, so an escalation moves one step up rather than jumping to the strongest.
+  const higher = ranked
+    .filter((c) => TIER_LADDER.indexOf(tierOf(c)) > start)
+    .sort((a, b) => TIER_LADDER.indexOf(tierOf(a)) - TIER_LADDER.indexOf(tierOf(b)))
+  const target = higher.length ? tierOf(higher[0]) : null
+  const chain = target ? higher.filter((c) => tierOf(c) === target) : ranked.filter((c) => c.option.model !== input.from)
+  const why = input.trigger === 'low-confidence' ? 'the last review was unsure' : 'the task failed verification twice'
+  const to = chain[0]?.option.model ?? null
+  const toTier = chain[0] ? tierOf(chain[0]) : null
+  const text = !ranked.length
+    ? `Cannot escalate from ${input.from}: no models were discovered.`
+    : to && target && toTier !== fromTier
+      ? `Escalated from ${input.from} (${fromTier} tier) to ${to} (${toTier} tier): ${why}.`
+      : to
+        ? `No model ranked above ${input.from}'s ${fromTier} tier: ${why}, so the retry runs on ${to} (${toTier ?? 'unknown'} tier) instead.`
+        : `No other model is available to retry ${input.from}: ${why}.`
+  return { chain, escalation: { from: input.from, fromTier, to, toTier, trigger: input.trigger, text } }
 }

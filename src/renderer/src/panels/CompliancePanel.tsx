@@ -1,0 +1,193 @@
+import { useCallback, useEffect, useState } from 'react'
+import { FindingCard, Modal, SeverityFilter } from '../shell'
+import { cleanError, useStore } from '../store'
+import { bySeverity } from '../../../shared/security'
+import { JURISDICTIONS, isJurisdiction, jurisdictionLabel, type ComplianceFinding, type ComplianceReport } from '../../../shared/compliance'
+import type { A11yFinding, A11yReport } from '../../../shared/a11y'
+
+function Item({ finding }: { finding: ComplianceFinding }) {
+  return (
+    <FindingCard
+      severity={finding.severity}
+      title={finding.title}
+      evidence={finding.evidence}
+      meta={
+        <>
+          {finding.area}
+          {finding.file ? ` · ${finding.file}${finding.line ? `:${finding.line}` : ''}` : ''}
+          {finding.legalJudgement ? ' · needs a human decision' : ''}
+        </>
+      }
+    >
+      <div className="text-xs" style={{ marginTop: 4 }}><strong>Risk:</strong> {finding.risk}</div>
+      <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
+      {finding.sources?.length ? (
+        <div className="dim text-xs" style={{ marginTop: 2 }}>
+          Source: {finding.sources.map((s, i) => (
+            <span key={s.url}>
+              {i ? ', ' : ''}
+              <button className="ghost-link" onClick={() => void window.ventriee.openExternal(s.url)}>{s.name} ↗</button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div className="dim text-xs" style={{ marginTop: 2 }}>No single statute makes this a finding: it is a practice question, and the owner decides it.</div>
+      )}
+    </FindingCard>
+  )
+}
+
+function A11yItem({ finding }: { finding: A11yFinding }) {
+  return (
+    <FindingCard
+      severity={finding.severity}
+      title={finding.title}
+      evidence={finding.evidence}
+      meta={
+        <>
+          {finding.wcag.level ? `WCAG ${finding.wcag.id} ${finding.wcag.level} ${finding.wcag.name}` : `WCAG ${finding.wcag.id} (advisory)`}
+          {finding.selector ? ` · ${finding.selector}` : ''}
+        </>
+      }
+    >
+      <div className="text-xs"><strong>Action:</strong> {finding.fix}</div>
+    </FindingCard>
+  )
+}
+
+/**
+ * Read-only compliance screen over the active project: licensing, privacy and
+ * consent, third-party assets, payment terms and marketing claims, plus an audit
+ * of the rendered preview. It names the questions; it never answers them and
+ * never changes the project.
+ */
+export function CompliancePanel({ onClose }: { onClose: () => void }) {
+  const snapshot = useStore((s) => s.snapshot)
+  const project = snapshot?.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
+  const [report, setReport] = useState<ComplianceReport | null>(null)
+  const [error, setError] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [severity, setSeverity] = useState<string>('all')
+  const [a11y, setA11y] = useState<A11yReport | null>(null)
+  const [auditing, setAuditing] = useState(false)
+
+  const audit = useCallback(async () => {
+    if (!project || auditing) return
+    setAuditing(true)
+    try {
+      setA11y(await window.ventriee.a11yAudit(project.id))
+    } catch (e) {
+      // A failed audit of the live page is not a failed compliance screen.
+      setA11y({ ran: false, url: '', reason: cleanError(e), findings: [], summary: { critical: 0, high: 0, medium: 0, low: 0, total: 0 }, elements: 0, contrast: { measured: 0, unmeasured: 0 }, limits: [] })
+    } finally {
+      setAuditing(false)
+    }
+  }, [project, auditing])
+
+  const scan = useCallback(async () => {
+    if (!project || scanning) return
+    setScanning(true)
+    setError('')
+    try {
+      setReport(await window.ventriee.complianceScan(project.id))
+    } catch (e) {
+      setError(cleanError(e))
+    } finally {
+      setScanning(false)
+    }
+  }, [project, scanning])
+
+  useEffect(() => {
+    if (project) void scan()
+    // Screen once when the panel opens; the button re-runs it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id])
+
+  const findings = report ? bySeverity(report.findings) : []
+  const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
+  const place = report ? jurisdictionLabel(report.jurisdiction) : ''
+  const current = isJurisdiction(project?.jurisdiction) ? project.jurisdiction : ''
+
+  return (
+    <Modal title="Compliance Review" subtitle={project ? `Risk screen of ${project.name}. Not legal advice; nothing is changed.` : 'Open a project to screen it.'} onClose={onClose} wide>
+      {!project ? <p className="dim text-sm">Select a project first.</p> : (
+        <>
+          <div className="resources-toolbar">
+            <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Screening…' : 'Screen again'}</button>
+            <button className="btn" onClick={() => void audit()} disabled={auditing}>{auditing ? 'Auditing…' : 'Audit rendered page'}</button>
+            <label className="dim text-xs" htmlFor="compliance-jurisdiction">Where you sell</label>
+            <select
+              id="compliance-jurisdiction"
+              className="select"
+              value={current}
+              disabled={scanning}
+              onChange={async (e) => {
+                const next = e.target.value
+                const saved = await window.ventriee.updateProject(project.id, { jurisdiction: next || null }).then(() => true).catch((err) => { setError(cleanError(err)); return false })
+                if (saved) await scan()
+              }}
+            >
+              <option value="">Not set</option>
+              {JURISDICTIONS.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
+            </select>
+            {report ? (
+              <SeverityFilter value={severity} summary={report.summary} total={findings.length} onChange={setSeverity} />
+            ) : null}
+          </div>
+          {error ? <p className="err-text text-sm section-note">{error}</p> : null}
+          {scanning && !report ? <p className="dim text-sm section-wide">Reading the project for licences, data collection, third-party assets, payment terms and claims…</p> : null}
+          {report ? (
+            <>
+              <p className="dim text-xs section-note">
+                {report.files} files read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
+              </p>
+              {findings.length === 0 ? (
+                <p className="text-sm section-note">
+                  These checks found nothing to flag. That is not a compliance claim; see the limits below.
+                </p>
+              ) : (
+                <div className="security-list">
+                  {shown.map((f) => <Item key={f.id} finding={f} />)}
+                </div>
+              )}
+              {report.notApplicable.length ? (
+                <details className="findings-details">
+                  <summary className="dim text-xs">
+                    {report.notApplicable.length} finding{report.notApplicable.length === 1 ? '' : 's'} not applicable where you operate
+                    {place ? ` (${place})` : ''}. Shown, not deleted.
+                  </summary>
+                  <div className="security-list">
+                    {report.notApplicable.map((f) => <Item key={f.id} finding={f} />)}
+                  </div>
+                </details>
+              ) : null}
+              <div className="dim text-xs section-block">
+                {report.limits.map((l) => <div key={l}>· {l}</div>)}
+              </div>
+              <div className="section-block">
+                <div className="dim text-xs">Rendered page (runtime only)</div>
+                {!a11y ? (
+                  <p className="dim text-xs m-0">Not audited this time. The source screen above cannot see elements JavaScript adds, or the colours the browser paints.</p>
+                ) : !a11y.ran ? (
+                  <p className="text-xs m-0">{a11y.reason}</p>
+                ) : (
+                  <>
+                    <p className="dim text-xs section-note">
+                      {a11y.summary.total === 0 ? 'These checks found nothing on the rendered page.' : `${a11y.summary.total} finding${a11y.summary.total === 1 ? '' : 's'} on the rendered page.`}{' '}
+                      {a11y.elements} elements walked; contrast measured on {a11y.contrast.measured}
+                      {a11y.contrast.unmeasured ? `, not measurable on ${a11y.contrast.unmeasured}` : ''}.
+                    </p>
+                    {a11y.findings.length ? <div className="security-list">{a11y.findings.map((f) => <A11yItem key={f.id} finding={f} />)}</div> : null}
+                    <div className="dim text-xs section-note">
+                      {a11y.limits.map((l) => <div key={l}>· {l}</div>)}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          ) : null}
+        </>
+      )}
+    </Modal>
+  )
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { estimatePlanCost, type RoleCostStat } from '../src/main/costEstimate'
-import type { PlannedTask } from '../src/main/planner'
+import { estimatePlanCost, type RoleCostStat } from '../src/main/orchestration/costEstimate'
+import type { PlannedTask } from '../src/main/orchestration/planner'
 
 function task(role: string): PlannedTask {
   return { key: 't1', title: 'T', description: 'D', acceptance: 'A', role, phase: 'build', dependsOnKeys: [] }

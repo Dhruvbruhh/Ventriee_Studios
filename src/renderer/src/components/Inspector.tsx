@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { guard, useStore } from '../store'
+import { TaskApproval } from '../shell'
 import {
-  IconCheck, IconClose, IconEdit, IconExternal, IconPause, IconPlay, IconSend, IconStop, IconTerminal
+  IconClose, IconEdit, IconExternal, IconPause, IconPlay, IconSend, IconStop
 } from '../icons'
 import type { Agent, McpToolCall } from '../../../shared/types'
 import { AgentAvatar } from './AgentAvatar'
+
+const CREATED: Record<NonNullable<Agent['charter']>['origin'], string> = {
+  plan: 'For this brief', request: 'An agent asked for it, on', recovery: 'To rescue a failed task', review: 'To check work it did not do', parallel: 'So independent work runs at the same time'
+}
 
 type Tab = 'live' | 'task' | 'messages' | 'mcp' | 'config'
 
@@ -52,6 +57,7 @@ export function Inspector({ agentId }: { agentId: string }) {
   }, [tab, sessions])
 
   if (!agent) return null
+  const asker = snapshot.tasks.find((t) => t.id === agent.charter?.requestedBy)?.title
 
   const tokens = sessions.reduce((sum, s) => sum + s.inputTokens + s.outputTokens, 0)
   const cost = sessions.reduce((sum, s) => sum + s.costUsd, 0)
@@ -143,18 +149,7 @@ export function Inspector({ agentId }: { agentId: string }) {
                 <span className="faint">attempt {task.attempts}</span>
                 {task.status === 'approval' ? (
                   <span className="ml-auto task-actions">
-                    <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>
-                      <IconCheck /> Approve
-                    </button>
-                    <button
-                      className="btn tiny"
-                      onClick={() => {
-                        const reason = window.prompt('Why is this rejected?') ?? ''
-                        if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back for rework')
-                      }}
-                    >
-                      Reject
-                    </button>
+                    <TaskApproval task={task} />
                   </span>
                 ) : null}
                 {['failed', 'rework', 'blocked'].includes(task.status) ? (
@@ -234,6 +229,15 @@ export function Inspector({ agentId }: { agentId: string }) {
 
         {tab === 'config' ? (
           <>
+            {agent.charter ? (
+              <>
+                <ConfigRow label="Goal" value={agent.charter.objective} />
+                <ConfigRow label="Made by the Conductor" value={`${CREATED[agent.charter.origin]}${asker ? `: ${asker}` : ''}`} />
+                <ConfigRow label="Files" value={agent.charter.writes ? 'May change files' : 'Read-only'} />
+                <ConfigRow label="Limits" value={`${agent.charter.maxTries} tries per task, ${agent.charter.maxMinutes} minutes each`} />
+                {agent.retiredAt ? <ConfigRow label="Left the team" value={new Date(agent.retiredAt).toLocaleString()} /> : null}
+              </>
+            ) : null}
             <ConfigRow label="Role" value={agent.role} />
             <ConfigRow label="Engine" value={agent.engine} />
             <ConfigRow label="Model" value={agent.model || 'engine default'} mono />

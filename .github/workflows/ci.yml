@@ -39,19 +39,5 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
-  mobile:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - run: npm ci
-        working-directory: mobile
-      - run: npm run typecheck
-        working-directory: mobile
-      - run: npm test -- --ci
-        working-directory: mobile
+      - run: npx vitest run
+        working-directory: web

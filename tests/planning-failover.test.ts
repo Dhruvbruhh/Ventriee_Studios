@@ -3,10 +3,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { PlanningService } from '../src/main/planning'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { PlanningService } from '../src/main/orchestration/planning'
 
 const sse = (body: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content: body }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`
@@ -42,7 +42,7 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
 
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-pf-'))
     const store = new Store(join(userData, 'ventriee.db'))
-    store.saveSettings({ clarifyBrief: false })
+    store.saveSettings({ clarifyBrief: false, allowPaidModels: true })
     const project = store.createProject({ name: 'p', path: mkdtempSync(join(tmpdir(), 'ventriee-pfw-')), description: '' })
     const one = `http://127.0.0.1:${port}/one`
     const two = `http://127.0.0.1:${port}/two`
@@ -73,7 +73,7 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
 
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-pf2-'))
     const store = new Store(join(userData, 'ventriee.db'))
-    store.saveSettings({ clarifyBrief: false })
+    store.saveSettings({ clarifyBrief: false, allowPaidModels: true })
     const project = store.createProject({ name: 'p', path: mkdtempSync(join(tmpdir(), 'ventriee-pfw2-')), description: '' })
     const planning = new PlanningService(store, new Credentials(store.db), new MemoryService(store, userData), () => {}, () => {})
     const { assistant } = await planning.sendChat(project, 'hi', { engine: 'api-openai', model: 'alpha', endpoint: `http://127.0.0.1:${port}/v1` })

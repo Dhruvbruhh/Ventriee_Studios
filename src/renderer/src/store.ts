@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Agent, Snapshot } from '../../shared/types'
+import type { Snapshot } from '../../shared/types'
 import type { VentrieeApi } from '../../shared/ipc'
 
 declare global {
@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-export type Panel = 'none' | 'settings' | 'memory' | 'skills' | 'automations' | 'project' | 'runs' | 'clients' | 'resources' | 'security' | 'agents' | 'analytics' | 'workflows' | 'browser' | 'remote' | 'marketplace' | 'help'
+export type Panel = 'none' | 'settings' | 'memory' | 'skills' | 'automations' | 'project' | 'runs' | 'clients' | 'resources' | 'security' | 'compliance' | 'media' | 'agents' | 'analytics' | 'workflows' | 'browser' | 'remote' | 'marketplace' | 'help' | 'build'
 export type RailTab = 'plan' | 'activity' | 'mail'
 /** The dashboard is the landing view; plan is where ideas start; the office is where work happens. */
 export type Workspace = 'home' | 'plan' | 'office' | 'code'
@@ -27,6 +27,8 @@ interface UiState {
   chatDraft: string
   draft: string
   toast: { text: string; kind: 'info' | 'error' } | null
+  /** Recent notices, for the status-bar bell dropdown. */
+  toasts: Array<{ text: string; kind: 'info' | 'error'; at: number }>
   setSnapshot: (s: Snapshot) => void
   select: (id: string | null) => void
   setRailTab: (tab: RailTab) => void
@@ -35,11 +37,11 @@ interface UiState {
   appendOutput: (agentId: string, chunk: string) => void
   clearOutput: (agentId: string) => void
   appendChat: (messageId: string, chunk: string) => void
-  clearChatStream: (messageId: string) => void
   setChatDraft: (text: string) => void
   setDraft: (text: string) => void
   notify: (text: string, kind?: 'info' | 'error') => void
   dismissToast: () => void
+  clearToasts: () => void
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -47,7 +49,7 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null
 export function resetStudio() {
   if (toastTimer) clearTimeout(toastTimer)
   useStore.setState({ snapshot: null, ready: false, selectedAgentId: null, panel: 'none',
-    output: {}, chatStream: {}, chatDraft: '', draft: '', toast: null, editorDirty: false })
+    output: {}, chatStream: {}, chatDraft: '', draft: '', toast: null, toasts: [], editorDirty: false })
 }
 
 export const useStore = create<UiState>((set, get) => ({
@@ -63,6 +65,7 @@ export const useStore = create<UiState>((set, get) => ({
   chatDraft: '',
   draft: '',
   toast: null,
+  toasts: [],
   setSnapshot: (snapshot) => set({ snapshot, ready: true }),
   select: (selectedAgentId) => set({ selectedAgentId }),
   setRailTab: (railTab) => set({ railTab }),
@@ -79,25 +82,16 @@ export const useStore = create<UiState>((set, get) => ({
     const next = `${current}${chunk}`
     set({ chatStream: { ...get().chatStream, [messageId]: next } })
   },
-  clearChatStream: (messageId) => {
-    const rest = { ...get().chatStream }
-    delete rest[messageId]
-    set({ chatStream: rest })
-  },
   setChatDraft: (chatDraft) => set({ chatDraft }),
   setDraft: (draft) => set({ draft }),
   notify: (text, kind = 'info') => {
     if (toastTimer) clearTimeout(toastTimer)
-    set({ toast: { text, kind } })
+    set({ toast: { text, kind }, toasts: [...get().toasts, { text, kind, at: Date.now() }].slice(-20) })
     toastTimer = setTimeout(() => set({ toast: null }), 5200)
   },
-  dismissToast: () => set({ toast: null })
+  dismissToast: () => set({ toast: null }),
+  clearToasts: () => set({ toasts: [] })
 }))
-
-export function activeAgent(snapshot: Snapshot | null, id: string | null): Agent | null {
-  if (!snapshot || !id) return null
-  return snapshot.agents.find((a) => a.id === id) ?? null
-}
 
 export async function guard<T>(work: () => Promise<T>, success?: string): Promise<T | null> {
   try {

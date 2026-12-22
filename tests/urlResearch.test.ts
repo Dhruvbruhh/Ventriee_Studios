@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractUrls, htmlToText, researchBriefUrls } from '../src/main/urlResearch'
+import { extractUrls, htmlToText, researchBriefUrls } from '../src/main/orchestration/urlResearch'
 
 describe('extractUrls', () => {
   it('finds http(s) URLs and strips trailing punctuation', () => {

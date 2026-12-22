@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { diffRows } from '../src/shared/diffrows'
-import { github } from '../src/main/github'
-import { findExecutable } from '../src/main/lsp'
+import { github } from '../src/main/editor/github'
+import { findExecutable } from '../src/main/editor/lsp'
 
 describe('PR diff rows', () => {
   it('know the file, line and side a comment attaches to', () => {

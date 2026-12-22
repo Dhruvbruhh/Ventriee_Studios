@@ -1,7 +1,10 @@
+import './rail.css'
 import { useMemo, useState } from 'react'
 import { guard, useStore } from '../store'
-import { IconCheck, IconInbox, IconPulse } from '../icons'
-import type { Agent, Task } from '../../../shared/types'
+import { TaskApproval } from '../shell'
+import { IconInbox, IconPulse } from '../icons'
+import { TaskGraph } from './TaskGraph'
+import type { Agent, SessionRecord, Task } from '../../../shared/types'
 
 export function Rail() {
   const snapshot = useStore((s) => s.snapshot)!
@@ -29,7 +32,7 @@ export function Rail() {
         </button>
       </div>
       <div className="rail-body">
-        {railTab === 'plan' ? <Plan tasks={tasks} agents={snapshot.agents} onSelect={select} /> : null}
+        {railTab === 'plan' ? <Plan tasks={tasks} agents={snapshot.agents} sessions={snapshot.sessions} onSelect={select} /> : null}
         {railTab === 'activity' ? <Activity snapshot={snapshot} onSelect={select} /> : null}
         {railTab === 'mail' ? <Mail /> : null}
       </div>
@@ -37,8 +40,13 @@ export function Rail() {
   )
 }
 
-function Plan({ tasks, agents, onSelect }: { tasks: Task[]; agents: Agent[]; onSelect: (id: string) => void }) {
+function Plan({ tasks, agents, sessions, onSelect }: { tasks: Task[]; agents: Agent[]; sessions: SessionRecord[]; onSelect: (id: string) => void }) {
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'graph'>(() => (localStorage.getItem('ventriee.planView') === 'graph' ? 'graph' : 'list'))
+  const pickView = (next: 'list' | 'graph') => {
+    setView(next)
+    localStorage.setItem('ventriee.planView', next)
+  }
   const sorted = useMemo(() => {
     const rank: Record<string, number> = { running: 0, approval: 1, review: 2, rework: 3, ready: 4, blocked: 5, failed: 6, done: 7, todo: 8 }
     return [...tasks].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.createdAt - b.createdAt)
@@ -59,102 +67,109 @@ function Plan({ tasks, agents, onSelect }: { tasks: Task[]; agents: Agent[]; onS
     <>
       <div className="section-label">
         <span>Tasks</span>
+        <span className="tg-toggle" role="group" aria-label="Plan view">
+          <button type="button" aria-pressed={view === 'list'} onClick={() => pickView('list')}>List</button>
+          <button type="button" aria-pressed={view === 'graph'} onClick={() => pickView('graph')}>Graph</button>
+        </span>
         <span data-fx-anchor="tasks">{tasks.filter((t) => t.status === 'done').length}/{tasks.length}</span>
       </div>
-      {sorted.map((task) => {
-        const agent = task.agentId ? agents.find((a) => a.id === task.agentId) ?? null : null
-        const open = expanded === task.id
-        return (
-          <div
+      {view === 'graph' ? (
+        <>
+          <TaskGraph tasks={tasks} agents={agents} sessions={sessions} openId={expanded} onOpen={(id) => setExpanded(expanded === id ? null : id)} />
+          {(() => {
+            const opened = tasks.find((t) => t.id === expanded) ?? null
+            return opened ? <TaskCard task={opened} agents={agents} open onToggle={() => setExpanded(null)} onSelect={onSelect} /> : null
+          })()}
+        </>
+      ) : (
+        sorted.map((task) => (
+          <TaskCard
             key={task.id}
-            className={`task-card${task.status === 'running' ? ' active' : ''}${task.status === 'approval' ? ' approval' : ''}`}
-            onClick={() => setExpanded(open ? null : task.id)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && setExpanded(open ? null : task.id)}
-          >
-            <div className="task-top">
-              <div className="task-title">{task.title}</div>
-            </div>
-            <div className="task-meta">
-              <span className="task-phase">{task.phase}</span>
-              {agent ? (
-                <button
-                  className="ghost-link text-xs"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelect(agent.id)
-                  }}
-                >
-                  {agent.name}
-                </button>
-              ) : <span>unassigned</span>}
-              <span className={`task-status ${task.status}`}>{task.status}</span>
-            </div>
-            {open ? (
-              <>
-                <div className="task-evidence clamp-8">
-                  {task.description}
-                </div>
-                <div className="task-evidence clamp-6">
-                  <strong className="muted">Acceptance:</strong> {task.acceptance}
-                </div>
-                {task.review ? (
-                  <div className="task-evidence clamp-6">
-                    <strong className="muted">Review:</strong> {task.review}
-                  </div>
-                ) : null}
-                <div className="task-actions" onClick={(e) => e.stopPropagation()}>
-                  {task.status === 'approval' ? (
-                    <>
-                      <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>
-                        <IconCheck /> Approve
-                      </button>
-                      <button
-                        className="btn tiny"
-                        onClick={() => {
-                          const reason = window.prompt('Why is this rejected?') ?? ''
-                          if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back for rework')
-                        }}
-                      >
-                        Reject
-                      </button>
-                    </>
-                  ) : null}
-                  {task.status === 'failed' || task.status === 'rework' ? (
-                    <button className="btn tiny" onClick={() => void guard(() => window.ventriee.retryTask(task.id), 'Task queued for retry')}>
-                      Retry
-                    </button>
-                  ) : null}
-                  {task.output ? (
-                    <button
-                      className="btn tiny"
-                      onClick={() =>
-                        void guard(() =>
-                          window.ventriee.openPath(
-                            useStore.getState().snapshot?.projects.find((p) => p.id === task.projectId)?.path ?? ''
-                          )
-                        )
-                      }
-                    >
-                      Open workspace
-                    </button>
-                  ) : null}
-                </div>
-              </>
-            ) : task.review && task.status === 'done' ? (
-              <div className="task-evidence">{task.review}</div>
-            ) : null}
-          </div>
-        )
-      })}
+            task={task}
+            agents={agents}
+            open={expanded === task.id}
+            onToggle={() => setExpanded(expanded === task.id ? null : task.id)}
+            onSelect={onSelect}
+          />
+        ))
+      )}
     </>
   )
 }
 
-function useStoreForAgent(id: string) {
-  const snapshot = useStore((s) => s.snapshot)
-  return snapshot?.agents.find((a) => a.id === id) ?? null
+function TaskCard({ task, agents, open, onToggle, onSelect }: { task: Task; agents: Agent[]; open: boolean; onToggle: () => void; onSelect: (id: string) => void }) {
+  const agent = task.agentId ? agents.find((a) => a.id === task.agentId) ?? null : null
+  return (
+    <div
+      className={`task-card${task.status === 'running' ? ' active' : ''}${task.status === 'approval' ? ' approval' : ''}`}
+      onClick={onToggle}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === 'Enter' && onToggle()}
+    >
+      <div className="task-top">
+        <div className="task-title">{task.title}</div>
+      </div>
+      <div className="task-meta">
+        <span className="task-phase">{task.phase}</span>
+        {agent ? (
+          <button
+            className="ghost-link text-xs"
+            onClick={(e) => {
+              e.stopPropagation()
+              onSelect(agent.id)
+            }}
+          >
+            {agent.name}
+          </button>
+        ) : <span>unassigned</span>}
+        <span className={`task-status ${task.status}`}>{task.status}</span>
+      </div>
+      {open ? (
+        <>
+          <div className="task-evidence clamp-8">
+            {task.description}
+          </div>
+          <div className="task-evidence clamp-6">
+            <strong className="muted">Acceptance:</strong> {task.acceptance}
+          </div>
+          {task.review ? (
+            <div className="task-evidence clamp-6">
+              <strong className="muted">Review:</strong> {task.review}
+            </div>
+          ) : null}
+          <div className="task-actions" onClick={(e) => e.stopPropagation()}>
+            {task.status === 'approval' ? (
+              <>
+                <TaskApproval task={task} />
+              </>
+            ) : null}
+            {task.status === 'failed' || task.status === 'rework' ? (
+              <button className="btn tiny" onClick={() => void guard(() => window.ventriee.retryTask(task.id), 'Task queued for retry')}>
+                Retry
+              </button>
+            ) : null}
+            {task.output ? (
+              <button
+                className="btn tiny"
+                onClick={() =>
+                  void guard(() =>
+                    window.ventriee.openPath(
+                      useStore.getState().snapshot?.projects.find((p) => p.id === task.projectId)?.path ?? ''
+                    )
+                  )
+                }
+              >
+                Open workspace
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : task.review && task.status === 'done' ? (
+        <div className="task-evidence">{task.review}</div>
+      ) : null}
+    </div>
+  )
 }
 
 function Activity({ snapshot, onSelect }: { snapshot: NonNullable<ReturnType<typeof useStore.getState>['snapshot']>; onSelect: (id: string) => void }) {  const events = [...snapshot.events].reverse().slice(0, 160)
@@ -166,7 +181,7 @@ function Activity({ snapshot, onSelect }: { snapshot: NonNullable<ReturnType<typ
       {events.map((event) => {
         const agent = event.agentId ? snapshot.agents.find((a) => a.id === event.agentId) : null
         return (
-          <div key={event.id} className={`log-row ${event.type}`}>
+          <div key={event.id} className={`log-row is-${event.type}`}>
             <span className="log-time">{time(event.createdAt)}</span>
             <span className="log-msg">
               {agent ? (
@@ -212,16 +227,7 @@ function Mail() {
               </div>
               <div className="mail-body clamp-3">{task.review}</div>
               <div className="task-actions">
-                <button className="btn tiny primary" onClick={() => void guard(() => window.ventriee.approveTask(task.id), 'Approved')}>Approve</button>
-                <button
-                  className="btn tiny"
-                  onClick={() => {
-                    const reason = window.prompt('Why is this rejected?') ?? ''
-                    if (reason.trim()) void guard(() => window.ventriee.rejectTask(task.id, reason.trim()), 'Sent back')
-                  }}
-                >
-                  Reject
-                </button>
+                <TaskApproval task={task} sent="Sent back" />
               </div>
             </div>
           ))}

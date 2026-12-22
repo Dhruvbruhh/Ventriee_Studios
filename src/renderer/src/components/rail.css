@@ -1,0 +1,111 @@
+/* Rail + SideChat restyle: graphite cards with hairline borders, violet-tinted
+   owner bubbles, slim segmented pill tabs. Scoped under root classes. */
+
+/* ---------------- rail shell ---------------- */
+.rail {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+/* tabs: slim segmented pill */
+.rail-tabs {
+  gap: 2px;
+  padding: 8px 10px;
+}
+.rail-tab {
+  flex: 1;
+  padding: 5px 6px;
+  border-radius: 999px;
+  border-bottom: 0;
+  color: var(--muted);
+  gap: 5px;
+}
+.rail-tab:hover { color: var(--text-dim); }
+.rail-tab.on {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.rail-tab .count {
+  background: color-mix(in srgb, var(--accent-ink) 20%, transparent);
+  color: inherit;
+}
+.rail-tab.on .count { color: var(--accent-ink); }
+
+/* task cards: graphite with hairline */
+.rail .task-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.rail .task-card:hover {
+  background: var(--panel-3);
+  border-color: var(--line-strong);
+}
+.rail .task-card.active {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
+  border-color: var(--accent-line);
+}
+.rail .task-card.approval {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--warn) 6%, var(--panel-2));
+}
+
+/* role chip: pill */
+.rail .task-phase {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text-dim);
+}
+
+/* state on the right with a status dot */
+.rail .task-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rail .task-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* activity events: mono, muted */
+.rail .log-row { color: var(--muted); }
+.rail .log-row:hover { background: var(--panel); }
+.rail .log-time { color: var(--faint); }
+
+/* mail cards: graphite with hairline */
+.rail .mail {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.rail .mail.approval {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.rail .mail-type {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-dim);
+}
+
+/* ---------------- side chat ---------------- */
+.sidechat {
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
+}
+.sidechat-head { border-bottom: 1px solid var(--line); }
+
+/* agent replies: graphite */
+.sidechat-msg-body {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+/* owner bubbles: violet-tinted */
+.sidechat-msg.user .sidechat-msg-body {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border-color: var(--accent-line);
+}

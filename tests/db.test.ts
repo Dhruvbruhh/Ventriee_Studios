@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { Db, NewerDataError } from '../src/main/db'
+import { Db, NewerDataError } from '../src/main/core/db'
 
 const profile = () => join(mkdtempSync(join(tmpdir(), 'ventriee-db-')), 'ventriee.db')
 

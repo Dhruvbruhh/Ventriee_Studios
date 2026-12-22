@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LspService, findExecutable, refreshPath } from '../src/main/lsp'
-import { DapSession } from '../src/main/dap'
-import { currentFileLaunch } from '../src/main/launch'
-import { parseCargoText, parseGoJson } from '../src/main/testrunner'
+import { LspService, findExecutable, refreshPath } from '../src/main/editor/lsp'
+import { DapSession } from '../src/main/editor/dap'
+import { currentFileLaunch } from '../src/main/editor/launch'
+import { parseCargoText, parseGoJson } from '../src/main/editor/testrunner'
 import { baseCatalog } from '../src/shared/catalog'
 import { fileUrl } from '../src/shared/fileurl'
 import type { DebugEvent } from '../src/shared/workspace'
@@ -105,7 +105,8 @@ describe.skipIf(process.platform !== 'win32')('PATH saved after the app started'
   })
 })
 
-describe.skipIf(!findExecutable('go'))('go test results', { timeout: 120_000 }, () => {
+// A cold Go build cache on CI takes minutes before the first test runs.
+describe.skipIf(!findExecutable('go'))('go test results', { timeout: 300_000 }, () => {
   it('parses a real run', () => {
     const root = project({ ...go, 'main_test.go': 'package main\n\nimport "testing"\n\nfunc TestTotal(t *testing.T) { if total([]int{1}) != 1 { t.Fail() } }\n\nfunc TestBroken(t *testing.T) { t.Fatal("nope") }\n' })
     let out = ''

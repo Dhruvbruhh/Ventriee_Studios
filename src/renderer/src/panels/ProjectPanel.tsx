@@ -1,13 +1,14 @@
-import { useState, type CSSProperties } from 'react'
+import { onStaff } from '../../../shared/types'
+import { useState } from 'react'
 import { guard, useStore } from '../store'
 import { Modal } from '../shell'
-import { IconExternal, IconTrash } from '../icons'
 import { AgentAvatar } from '../components/AgentAvatar'
+import { IconExternal, IconTrash } from '../icons'
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** Mask values that look like secrets: the name says so, or the value is long. */
-export function maskEnvValue(key: string, value: string): string {
+function maskEnvValue(key: string, value: string): string {
   if (/key|secret|token|password|passwd|pwd/i.test(key) || value.length > 20) {
     return value.slice(0, 2) + '•'.repeat(Math.min(8, Math.max(4, value.length - 4))) + value.slice(-2)
   }
@@ -58,7 +59,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="metrics">
-        <div className="metric"><div className="metric-value">{snapshot.agents.length}</div><div className="metric-label">{working ? `Workers, ${working} active` : 'Workers'}</div></div>
+        <div className="metric"><div className="metric-value">{snapshot.agents.filter(onStaff).length}</div><div className="metric-label">{working ? `Workers, ${working} active` : 'Workers'}</div></div>
         <div className="metric">
           <div className="metric-value">{done}<small>/{snapshot.tasks.length}</small></div>
           <div className="metric-label">Tasks done</div>
@@ -118,7 +119,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={async () => {
               const unsaved = useStore.getState().editorDirty ? ' Unsaved code edits will be discarded.' : ''
-              if (!window.confirm(`Delete "${project.name}" from the studio? The workspace folder and files are not touched; memory is archived.${unsaved}`)) return
+              if (!window.confirm(`Delete "${project.name}" from the studio? The workspace folder and files are not touched; a backup of its data is kept in the app data folder.${unsaved}`)) return
               const ok = await guard(() => window.ventriee.deleteProject(project.id), 'Project removed from studio')
               if (ok === null) return
               onClose()
@@ -137,7 +138,7 @@ export function ProjectPanel({ onClose }: { onClose: () => void }) {
             const name = agent?.name ?? s.agentId.slice(0, 6)
             return (
               <li key={s.id} className="session-item">
-                <AgentAvatar agent={agent} name={name} />
+                <AgentAvatar agent={agent} name={name} mood={s.status === 'failed' ? 'cry' : 'smile'} />
                 <span className="session-main">
                   <b>{name}</b>
                   <small className="mono">{s.engine} / {s.model || 'default'}</small>

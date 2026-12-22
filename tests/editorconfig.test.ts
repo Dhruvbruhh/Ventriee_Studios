@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { editorConfigFor, globMatches } from '../src/main/editorconfig'
+import { editorConfigFor, globMatches } from '../src/main/editor/editorconfig'
 import { fixWhitespace } from '../src/shared/workspace'
 
 const root = mkdtempSync(join(tmpdir(), 'ventriee-ec-'))

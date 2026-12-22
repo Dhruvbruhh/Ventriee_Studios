@@ -52,7 +52,7 @@ export function Projects() {
                       <td style={{ fontWeight: 600 }}>{p.name}</td>
                       <td>
                         {canManage ? (
-                          <select style={{ width: 'auto' }} value={p.status}
+                          <select aria-label={`Status for ${p.name}`} style={{ width: 'auto' }} value={p.status}
                             onChange={async (e) => { await updateProjectStatus(p.id, e.target.value); state.reload() }}>
                             {[...new Set([p.status, ...PROJECT_STATUSES])].map((s) => <option key={s} value={s}>{s}</option>)}
                           </select>

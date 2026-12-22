@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseVerdict } from '../src/main/review'
+import { parseVerdict } from '../src/main/orchestration/review'
 
 describe('parseVerdict', () => {
   it('reads a clean JSON verdict', () => {

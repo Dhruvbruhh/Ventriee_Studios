@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REVIEW_SYSTEM, buildReviewAsk, parseFollowUp, reviewNotes } from '../src/main/plannerReview'
+import { REVIEW_SYSTEM, buildReviewAsk, parseFollowUp, reviewNotes } from '../src/main/orchestration/plannerReview'
 
 describe('planner review (W48)', () => {
   it('builds a review ask with evidence and files touched', () => {

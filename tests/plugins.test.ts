@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { SkillService } from '../src/main/skills'
-import { PluginService } from '../src/main/plugins'
-import { compareVersions, readManifest } from '../src/main/pluginManifest'
+import { Store } from '../src/main/core/store'
+import { SkillService } from '../src/main/extensions/skills'
+import { PluginService } from '../src/main/extensions/plugins'
+import { compareVersions, readManifest } from '../src/main/extensions/pluginManifest'
 
 function makePlugin(manifest: object, files: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'vs-plugin-'))
@@ -128,8 +128,19 @@ describe('team pack', () => {
     expect(cat.find((t) => t.role === 'reviewer')).toMatchObject({ enabled: true, builtin: false })
     expect(cat.find((t) => t.role === 'orchestrator')).toMatchObject({ name: 'Ada', builtin: true })
     plugins.remove('team-pack')
-    expect(store.agentCatalogue().templates.map((t) => [t.role, t.name])).toEqual([['orchestrator', 'Planner'], ['assistant', 'Assistant']])
+    expect(store.agentCatalogue().templates.map((t) => [t.role, t.name])).toEqual([['orchestrator', 'Planner'], ['assistant', 'Assistant'], ['frontend', 'Frontend'], ['security', 'Security'], ['seo', 'SEO']])
     expect(existsSync(join(data, 'skills', 'ponytail'))).toBe(false)
+  })
+
+  it('still adds its agents when one skill cannot be copied', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'vs-pack-'))
+    const store = new Store(join(data, 'ventriee.db'))
+    const skills = new SkillService(store, data)
+    skills.installFrom = () => { throw new Error('busy') }
+    const plugins = new PluginService(store, skills, data, '0.3.8')
+    const info = plugins.install((await plugins.preview({ type: 'folder', value: makePlugin(PACK, FILES) })).token, true)
+    expect(info.added).toMatchObject({ skills: [], agents: ['reviewer', 'orchestrator'] })
+    expect(info.errors.join()).toContain('could not be copied (busy)')
   })
 })
 

@@ -22,7 +22,7 @@ export class SupabaseCloudClient implements CloudClient {
   private async rest<T>(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
     if (!this.url || !this.key) throw new Error('Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY')
     const token = this.token()
-    if (!token) throw new Error('Sign in to Ventriee Studios to use the cloud workspace')
+    if (!token) throw new Error('Sign in to Ventriee to use the cloud workspace')
     const response = await this.request(`${this.url}/rest/v1/${path}`, {
       method: init.method ?? 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: {
@@ -83,12 +83,14 @@ export class SupabaseCloudClient implements CloudClient {
     const filter = opts && 'orgId' in opts ? `&org_id=${opts.orgId === null ? 'is.null' : `eq.${enc(opts.orgId!)}`}` : ''
     return this.rest<Device[]>(`devices?select=*${filter}&order=last_seen_at.desc`)
   }
-  async updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean }) {
+  async updateDevice(deviceId: string, patch: { name?: string; platform?: string; remoteEnabled?: boolean; touch?: boolean; appVersion?: string; currentProject?: string }) {
     const body: Record<string, unknown> = {}
     if (patch.name !== undefined) body.name = patch.name
     if (patch.platform !== undefined) body.platform = patch.platform
     if (patch.remoteEnabled !== undefined) body.remote_enabled = patch.remoteEnabled
     if (patch.touch) body.last_seen_at = new Date().toISOString()
+    if (patch.appVersion !== undefined) body.app_version = patch.appVersion
+    if (patch.currentProject !== undefined) body.current_project = patch.currentProject
     return this.one<Device>(await this.rest<Device[]>(`devices?id=eq.${enc(deviceId)}`, { method: 'PATCH', body, prefer: 'return=representation' }))
   }
 

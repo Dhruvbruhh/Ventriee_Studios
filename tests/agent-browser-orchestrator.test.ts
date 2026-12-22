@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Store } from '../src/main/store'
-import { MemoryService } from '../src/main/memory'
-import { Credentials } from '../src/main/credentials'
-import { Orchestrator } from '../src/main/orchestrator'
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
 import type { Agent, ModelOption, Project, ProviderConfig, Task } from '../src/shared/types'
 
 /** A worker's BROWSER block runs against the preview; a failed step sends the task back. */
@@ -44,6 +44,7 @@ describe('agent browser check in the orchestrator', { timeout: 20_000 }, () => {
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-fb-'))
     const workspace = mkdtempSync(join(tmpdir(), 'ventriee-fbw-'))
     const store = new Store(join(userData, 'ventriee.db'))
+    store.saveSettings({ allowPaidModels: true })
     const project = store.createProject({ name: 'p', path: workspace, description: '' })
 
     const provider: ProviderConfig = {

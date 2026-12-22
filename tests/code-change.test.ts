@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 const reply = vi.hoisted(() => ({ text: '' }))
-vi.mock('../src/main/engines', () => ({
+vi.mock('../src/main/engines/engines', () => ({
   runEngine: async () => ({ ok: true, text: reply.text }),
   modelFor: () => 'test-model',
   defaultEndpoint: () => ''
 }))
-import { changeFiles } from '../src/main/code-agent'
-import { FileService } from '../src/main/files'
+import { changeFiles } from '../src/main/engines/code-agent'
+import { FileService } from '../src/main/editor/files'
 import type { AppSettings, Project } from '../src/shared/types'
 
 const creds = { secretValues: () => [] } as never

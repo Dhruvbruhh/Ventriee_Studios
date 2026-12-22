@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseIconTheme, supportOf } from '../src/main/extensions'
+import { parseIconTheme, supportOf } from '../src/main/extensions/extensions'
 
 describe('file icon themes', () => {
   it('inline svg/png icons, skip font glyphs and missing or huge files, and lower-case the keys', () => {

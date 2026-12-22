@@ -1,6 +1,6 @@
 // Minimal data-loading hook: tracks loading/error/data and exposes reload().
 // Covers the "real loading/empty/error states" the dashboard needs everywhere.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export interface AsyncState<T> {
   data: T | null
@@ -18,13 +18,17 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
   // fn is intentionally keyed by `deps`, not its identity.
   const run = useCallback(fn, deps) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A reload keeps the current data on screen, so an open dialog is not thrown
+  // away mid-typing. Only a first load, a retry or new `deps` show the spinner.
+  const loaded = useRef<typeof run | null>(null)
+
   useEffect(() => {
     let active = true
-    setLoading(true)
+    if (loaded.current !== run) setLoading(true)
     setError(null)
     run()
-      .then((d) => { if (active) setData(d) })
-      .catch((e) => { if (active) setError(e instanceof Error ? e.message : String(e)) })
+      .then((d) => { if (active) { loaded.current = run; setData(d) } })
+      .catch((e) => { if (active) { loaded.current = null; setError(e instanceof Error ? e.message : String(e)) } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [run, tick])

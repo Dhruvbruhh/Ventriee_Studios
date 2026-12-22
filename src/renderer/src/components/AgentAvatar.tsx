@@ -1,19 +1,13 @@
 import type { CSSProperties } from 'react'
 import type { Agent } from '../../../shared/types'
-import { moodFor, useFace } from '../office/faces'
+import { moodFor, useFace, type Mood } from '../office/faces'
 
-type Who = Pick<Agent, 'role' | 'name' | 'color'> & Partial<Pick<Agent, 'status'>>
-
-/**
- * One avatar for every agent list: the installed pack's face for the role, in the
- * mood its status calls for, or the coloured initials when no pack has that role.
- */
-export function AgentAvatar({ agent, name, tiny, pip }: { agent?: Who | null; name?: string; tiny?: boolean; pip?: boolean }) {
-  const label = agent?.name ?? name ?? '?'
-  const face = useFace(agent?.role ?? '', (agent?.status && moodFor(agent.status, false)) || 'smile')
-  const cls = `avatar${tiny ? ' tiny' : ''}${face ? ' avatar-face' : ''}`
-  const status = pip && agent?.status ? <span className={`status-pip ${agent.status}`} /> : null
-  return face
-    ? <span className={cls} title={label}><img src={face} alt="" />{status}</span>
-    : <span className={cls} title={label} style={{ ['--who' as string]: agent?.color ?? 'var(--faint)' } as CSSProperties}>{label.slice(0, 2).toUpperCase()}{status}</span>
+/** An agent's face from the installed team pack, or its initials when no pack gives that role one.
+ *  `pip` shows the live status dot; `mood` overrides the mood the status implies (a past run keeps its own). */
+export function AgentAvatar({ agent, name = agent?.name ?? '?', tiny, pip, mood }: { agent: Agent | undefined; name?: string; tiny?: boolean; pip?: boolean; mood?: Mood }) {
+  const face = useFace(agent?.role ?? '', mood ?? (agent && moodFor(agent.status, false)) ?? 'smile')
+  return <span className={`avatar${tiny ? ' tiny' : ''}${face ? ' avatar-face' : ''}`} title={name} style={{ ['--who' as string]: agent?.color ?? 'var(--faint)' } as CSSProperties}>
+    {face ? <img src={face} alt="" /> : name.slice(0, 2).toUpperCase()}
+    {pip && agent ? <span className={`status-pip ${agent.status}`} /> : null}
+  </span>
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inspectMcp } from '../src/main/mcpInspect'
+import { inspectMcp } from '../src/main/extensions/mcpInspect'
 
 const FAKE_SERVER = `
 const rl = require('readline').createInterface({ input: process.stdin })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinMcpServers, MemorySecrets, migrateMcpSecrets, splitMcpServers } from '../src/main/mcpSecrets'
+import { joinMcpServers, MemorySecrets, migrateMcpSecrets, splitMcpServers } from '../src/main/extensions/mcpSecrets'
 import type { McpServer } from '../src/shared/types'
 
 const server = (over: Partial<McpServer> = {}): McpServer => ({

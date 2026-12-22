@@ -44,6 +44,7 @@ grant usage on schema public, auth to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+create publication supabase_realtime;
 `
 
 // Act as a signed-in user: RLS applies exactly as it does behind PostgREST.
@@ -98,6 +99,14 @@ describe('cloud migrations', () => {
       '0007_actor_defaults.sql',
       '0008_push_tokens.sql',
       '0009_per_project_grants.sql',
+      '0010_crm_business.sql',
+      '0011_site_analytics.sql',
+      '0012_seed_real_clients.sql',
+      '0013_company_kinds.sql',
+      '0014_task_push.sql',
+      '0015_device_version.sql',
+      '0016_site_monitoring.sql',
+      '0017_device_activity.sql',
     ])
   })
 
@@ -105,7 +114,7 @@ describe('cloud migrations', () => {
     const res = await db.query<{ tablename: string; rowsecurity: boolean }>(
       `select tablename, rowsecurity from pg_tables where schemaname = 'public' order by tablename`
     )
-    expect(res.rows.length).toBe(13)
+    expect(res.rows.length).toBe(24)
     for (const r of res.rows) expect(r.rowsecurity, r.tablename).toBe(true)
   })
 
@@ -191,6 +200,15 @@ describe('cloud migrations', () => {
     await as(U1, `delete from public.audit_log where org_id = $1`, [orgId])
     const rows = await seed<{ action: string }>(`select action from public.audit_log where org_id = $1`, [orgId])
     expect(rows.rows).toEqual([{ action: 'project.created' }])
+  })
+
+  it('lets the device owner set app_version, but not another user', async () => {
+    await as(U1, `update public.devices set app_version = '0.3.20' where id = $1`, [deviceId])
+    const row = await seed(`select app_version from public.devices where id = $1`, [deviceId])
+    expect(row.rows).toEqual([{ app_version: '0.3.20' }])
+    await as(U2, `update public.devices set app_version = '0.0.1' where id = $1`, [deviceId])
+    const after = await seed(`select app_version from public.devices where id = $1`, [deviceId])
+    expect(after.rows).toEqual([{ app_version: '0.3.20' }])
   })
 
   it('leaves remote control off, and refuses commands until the owner grants it', async () => {
@@ -292,6 +310,14 @@ describe('cloud migrations', () => {
     await expect(as(U2, `insert into public.projects (name, owner_id) values ('Forged', $1)`, [U1])).rejects.toThrow(/row-level security/)
   })
 
+  it('keeps the monitoring jobs out of reach of clients, and prunes only old rows', async () => {
+    await expect(as(U1, `select public.run_uptime_checks()`)).rejects.toThrow(/permission denied/)
+    await expect(as(U1, `select public.prune_site_monitoring()`)).rejects.toThrow(/permission denied/)
+    await seed(`insert into public.uptime_checks (org_id, ok, checked_at) values ($1, true, now() - interval '91 days'), ($1, false, now())`, [orgId])
+    await seed(`select public.prune_site_monitoring()`)
+    expect((await seed(`select ok from public.uptime_checks where org_id = $1`, [orgId])).rows).toEqual([{ ok: false }])
+  })
+
   it('keeps push tokens private to their owner', async () => {
     // Register a token as U2, then check every direction of the wall.
     const reg = await as(U2, `insert into public.push_tokens (user_id, token, platform) values ($1, 'ExponentPushToken[abc123]', 'android') returning id`, [U2])
@@ -312,5 +338,16 @@ describe('cloud migrations', () => {
     await as(U2, `delete from public.push_tokens where id = $1`, [tokenId]) // owner can remove their own
     const gone = await as(U2, `select id from public.push_tokens where id = $1`, [tokenId])
     expect(gone.rows).toEqual([])
+  })
+
+  it('task push triggers never block a task write, and clients cannot push', async () => {
+    // No pg_net / Vault here: the trigger must swallow that and let the write through.
+    await seed(`insert into public.push_tokens (user_id, token, platform) values ($1, 'ExponentPushToken[push14]', 'android')`, [U1])
+    await seed(`update public.tasks set status = 'in_review' where id = $1`, [u1Task])
+    await seed(`update public.tasks set status = 'completed' where id = $1`, [u1Task])
+    const t = await seed<{ status: string }>(`select status from public.tasks where id = $1`, [u1Task])
+    expect(t.rows).toEqual([{ status: 'completed' }])
+    await expect(as(U1, `select public.push_notify($1, 'spam', 'spam')`, [U2])).rejects.toThrow(/permission denied/)
+    await seed(`delete from public.push_tokens where token = 'ExponentPushToken[push14]'`)
   })
 })
