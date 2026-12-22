@@ -263,7 +263,7 @@ export function registryBlock(matches: RegistryMatch[], max = 5): string {
 }
 
 /** Categories worth suggesting for the IDE itself, not only for a project it builds. */
-const IDE_RELEVANT = /mcp|agent|skill|llm|model|coding|developer tools|code generation|code quality|security/i
+const IDE_RELEVANT = /mcp|agent|skill|llm|model|coding|developer tools|code generation|code quality|security|spec|context|method/i
 
 /** New, well-scored entries the IDE could use itself. The owner decides; nothing is installed here. */
 export function autoProposals(fresh: RegistryEntry[], existing: Set<string>, now = Date.now(), max = 5): Proposal[] {

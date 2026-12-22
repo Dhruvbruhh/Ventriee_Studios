@@ -173,7 +173,7 @@ function RegistryPane({ mode }: { mode: 'online' | 'proposals' }) {
               <input className="input" placeholder="Suggest a tool for the IDE: https://github.com/owner/repo" value={url} onChange={(e) => setUrl(e.target.value)} style={{ flex: 1 }} />
               <button className="btn" disabled={!url.trim() || Boolean(busy)} onClick={() => void act('propose', async () => { await window.ventriee.registryPropose(url.trim(), 'Suggested by the owner'); setUrl('') })}>Propose</button>
             </>}
-        <button className="btn" disabled={Boolean(busy)} onClick={() => void act('refresh', () => window.ventriee.registryRefresh())} title="Read GitHub, free-for-dev, Hugging Face and skills.sh now. Takes about a minute and a half.">
+        <button className="btn" disabled={Boolean(busy)} onClick={() => void act('refresh', () => window.ventriee.registryRefresh())} title="Read GitHub, free-for-dev, Hugging Face and skills.sh now. Takes about three minutes.">
           {busy === 'refresh' ? 'Updating…' : 'Update now'}
         </button>
       </div>

@@ -73,7 +73,9 @@ import { RemoteJobs, E2BProvider } from './cloud/remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orchestration/workflows'
 import { BrowserAutomation } from './preview/browserAutomation'
 import { moliVersion, MOLI_INSTALL } from './preview/moli'
-import { ResourceRegistry } from './knowledge/resourceRegistry'
+import { ResourceRegistry, githubTokenSource } from './knowledge/resourceRegistry'
+import { searchCatalog } from './extensions/skillsDiscovery'
+import { readReviews, saveReview } from './extensions/mcpReviews'
 import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
 import { createServer } from 'node:http'
@@ -701,6 +703,8 @@ function registerIpc() {
   })
   handle(IPC.browserRun, (_e, script: string) => browser.run(String(script ?? '')))
   handle(IPC.browserLogs, () => browser.logs())
+  handle(IPC.mcpReviews, () => readReviews(store.db))
+  handle(IPC.mcpReview, (_e, name: string, stars: number, note: string) => saveReview(store.db, name, stars, note))
   handle(IPC.registryView, (_e, query: string) => registry.view(typeof query === 'string' ? query.slice(0, 200) : ''))
   handle(IPC.registryRefresh, () => registry.refreshNow())
   handle(IPC.registryPropose, (_e, url: string, reason: string) => registry.propose(String(url).trim(), String(reason ?? ''), 'owner'))
@@ -2028,8 +2032,9 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
-  prepare = new PrepareService(store, skills)
-  registry = new ResourceRegistry(store.db, skills)
+  prepare = new PrepareService(store, skills, (queries) => searchCatalog(queries))
+  const github = githubTokenSource()
+  registry = new ResourceRegistry(store.db, skills, github.fetcher, undefined, undefined, () => (github.signedIn() ? 2_100 : 7_000))
   // Hourly; the registry itself decides when discovery (daily) or a recheck batch is due.
   const registryTick = () => { if (store.settings().resourceIntel) void registry.tick().catch((e) => console.warn('[registry]', (e as Error).message)) }
   setTimeout(registryTick, 3 * 60_000)

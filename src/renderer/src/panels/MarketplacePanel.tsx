@@ -3,7 +3,7 @@ import { Modal } from '../shell'
 import { guard, useStore } from '../store'
 import { reloadFaces } from '../office/faces'
 import AIConnect from '../components/kokonutui/ai-connect'
-import type { PluginAgentTemplate, PluginInfo, RegistryServer } from '../../../shared/types'
+import type { McpReview, PluginAgentTemplate, PluginInfo, RegistryServer } from '../../../shared/types'
 
 const FEATURED = ['GitHub', 'GitLab', 'Filesystem', 'PostgreSQL', 'Supabase', 'Figma', 'Slack', 'Notion', 'Linear', 'Playwright', 'Docker']
 type Preview = Awaited<ReturnType<typeof window.ventriee.pluginPreview>>
@@ -28,6 +28,12 @@ function McpMarket() {
   const [cursor, setCursor] = useState('')
   const [loading, setLoading] = useState(false)
   const [installing, setInstalling] = useState<{ server: RegistryServer; option: number; values: Record<string, string> } | null>(null)
+  const [reviews, setReviews] = useState<Record<string, McpReview>>({})
+  useEffect(() => { void guard(() => window.ventriee.mcpReviews()).then((r) => r && setReviews(r)) }, [])
+  const rate = async (name: string, stars: number, note: string) => {
+    const r = await guard(() => window.ventriee.mcpReview(name, stars, note))
+    if (r) setReviews(r)
+  }
 
   const search = async (q: string, more = false) => {
     setLoading(true)
@@ -59,6 +65,7 @@ function McpMarket() {
           <div className="mk-head"><b>{s.title}</b><span className="dim">v{s.version}</span></div>
           <div className="mk-ns mono" title="Publisher namespace verified by the MCP registry">{s.name}</div>
           <p>{s.description || 'No description.'}</p>
+          <Rating name={s.name} review={reviews[s.name]} rate={rate} />
           <div className="mk-foot">
             <span className="dim text-sm">{s.installs.map((i) => i.label).join(' · ') || 'No installable package'}</span>
             {s.repository ? <button className="ghost-link" onClick={() => void window.ventriee.openExternal(s.repository)}>Source</button> : null}
@@ -69,6 +76,20 @@ function McpMarket() {
     </div>
     {cursor ? <button className="btn" onClick={() => void search(query, true)} disabled={loading}>More results</button> : null}
   </>
+}
+
+/** The owner's own stars and note for a server; the registry itself publishes no reviews. */
+function Rating({ name, review, rate }: { name: string; review?: McpReview; rate: (name: string, stars: number, note: string) => Promise<void> }) {
+  const [note, setNote] = useState(review?.note ?? '')
+  useEffect(() => setNote(review?.note ?? ''), [review?.note])
+  const stars = review?.stars ?? 0
+  return <div className="mk-row" role="group" aria-label={`Your rating for ${name}`}>
+    <span className="dim text-sm">Your rating:</span>
+    {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className="ghost-link" aria-pressed={n <= stars} aria-label={`${n} star${n === 1 ? '' : 's'}`}
+      onClick={() => void rate(name, n === stars ? 0 : n, note)}>{n <= stars ? '★' : '☆'}</button>)}
+    {stars ? <input className="input grow" value={note} maxLength={500} placeholder="What worked or did not (only you see this)" aria-label={`Note for ${name}`}
+      onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== (review?.note ?? '')) void rate(name, stars, note) }} /> : null}
+  </div>
 }
 
 function InstallForm({ installing, setInstalling, install }: {

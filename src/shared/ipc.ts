@@ -167,6 +167,8 @@ export const IPC = {
   browserLogs: 'browser:logs',
   moliStatus: 'moli:status',
   registryView: 'registry:view',
+  mcpReviews: 'mcp:reviews',
+  mcpReview: 'mcp:review',
   registryRefresh: 'registry:refresh',
   registryPropose: 'registry:propose',
   registryEvaluate: 'registry:evaluate',
@@ -494,7 +496,11 @@ export interface VentrieeApi {
   moliStatus(fresh?: boolean): Promise<{ version: string | null; install: string; repo: string }>
   /** Resources discovered online, ranked for the query, plus proposals for the IDE itself. */
   registryView(query: string): Promise<import('./resourceIntel').RegistryView>
-  /** Run discovery and a recheck batch now (takes about a minute and a half). */
+  /** The owner's own MCP server ratings, by registry name. */
+  mcpReviews(): Promise<Record<string, import('./types').McpReview>>
+  /** Rate a server 1 to 5 with an optional note; 0 stars removes the rating. */
+  mcpReview(name: string, stars: number, note: string): Promise<Record<string, import('./types').McpReview>>
+  /** Run discovery and a recheck batch now (takes about three minutes: GitHub allows 10 searches a minute without a token). */
   registryRefresh(): Promise<void>
   registryPropose(url: string, reason: string): Promise<import('./resourceIntel').Proposal>
   /** Read-only check in a temp clone: licence, install scripts, dependencies, static scan. Runs no code. */

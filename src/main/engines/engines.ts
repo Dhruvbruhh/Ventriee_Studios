@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { which } from '../core/exec'
 import { runCli } from './cli'
+import { claudeDenyList } from '../../shared/commandGuard'
+import { holdOpenCodeGuard } from './opencodeGuard'
 import { bestDefaultModel } from '../../shared/routing'
 import type { Credentials } from '../core/credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../../shared/types'
@@ -228,6 +230,7 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       if (input.mcpConfig) args.push('--mcp-config', input.mcpConfig)
       // Nobody can answer a permission prompt in -p mode, so without this every edit is refused.
       if (input.writes) args.push('--permission-mode', 'acceptEdits')
+      args.push('--disallowedTools', claudeDenyList().join(','))
       return { bin: 'claude', args, stdin: input.prompt }
     }
     case 'cli-codex': {
@@ -357,6 +360,8 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     const { bin, args, stdin } = buildCliInvocation({ ...input, model })
     if (input.engine === 'cli-opencode' && await openCodeStandalone()) args.splice(1, 0, '--standalone')
     const command = `${bin} ${args.map((a) => (a.length > 80 ? `${a.slice(0, 77)}...` : a)).join(' ')}`
+    // A writing OpenCode run gets the destructive-command rules as a project config file.
+    const releaseGuard = input.engine === 'cli-opencode' && input.writes ? holdOpenCodeGuard(input.cwd) : () => undefined
     const result = await runCli({
       executable: bin,
       args,
@@ -369,7 +374,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       onChunk: input.onChunk,
       input: stdin,
       env: input.env
-    })
+    }).finally(releaseGuard)
     let text = result.output
     let inTok = 0
     let outTok = 0

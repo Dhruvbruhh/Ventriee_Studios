@@ -11,6 +11,32 @@ import {
 } from '../../shared/resourceIntel'
 
 type Exec = typeof execCapture
+
+/**
+ * GitHub calls carry the owner's GitHub CLI sign-in when there is one: 30 searches and
+ * 5,000 calls an hour instead of 10 a minute and 60 an hour. The token stays in the main
+ * process, goes only to api.github.com, and is never stored or logged here.
+ */
+export function githubTokenSource(exec: Exec = execCapture, ttlMs = 3_600_000) {
+  let cached: { at: number; token: string | null } | null = null
+  const token = async (): Promise<string | null> => {
+    if (cached && Date.now() - cached.at < ttlMs) return cached.token
+    const r = await exec('gh', ['auth', 'token'], undefined, 10_000).catch(() => ({ ok: false, out: '' }))
+    const t = r.ok ? r.out.trim().split(/\s+/)[0] ?? '' : ''
+    cached = { at: Date.now(), token: /^(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t) ? t : null }
+    return cached.token
+  }
+  const fetcher = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (!url.startsWith('https://api.github.com/')) return fetch(input, init)
+    const t = await token()
+    if (!t) return fetch(input, init)
+    const headers = new Headers(init?.headers)
+    headers.set('Authorization', `Bearer ${t}`)
+    return fetch(input, { ...init, headers })
+  }) as typeof fetch
+  return { fetcher, signedIn: () => Boolean(cached?.token) }
+}
 interface Kv { kvGet(key: string): string | null | undefined; kvSet(key: string, value: string): void }
 
 const KEY = 'resourceRegistry'
@@ -32,11 +58,21 @@ export const GITHUB_TOPICS: Array<{ topic: string; category: string }> = [
   { topic: 'claude-code', category: 'Coding agents' },
   { topic: 'developer-tools', category: 'Developer tools' },
   { topic: 'local-llm', category: 'Local models' },
-  { topic: 'security-tools', category: 'Security' }
+  { topic: 'security-tools', category: 'Security' },
+  { topic: 'agent-skills', category: 'Skills' },
+  { topic: 'subagents', category: 'Agent frameworks' },
+  { topic: 'spec-driven-development', category: 'Development methods' },
+  { topic: 'context-engineering', category: 'Context engineering' }
 ]
 
 /** Repositories tracked by name whatever the search finds (the brief's starting points). */
-export const SEEDS = ['affaan-m/ECC', 'ripienaar/free-for-dev']
+export const SEEDS = [
+  'affaan-m/ECC', 'ripienaar/free-for-dev',
+  // Agent methods and skill libraries the owner pointed to, and the closest ones found next to them.
+  'obra/superpowers', 'open-gsd/gsd-core', 'sickn33/agentic-awesome-skills', 'anthropics/skills',
+  'Fission-AI/OpenSpec', 'bmad-code-org/BMAD-METHOD', 'garrytan/gstack', 'wshobson/agents',
+  'VoltAgent/awesome-claude-code-subagents', 'headroomlabs-ai/headroom', 'thedotmack/claude-mem'
+]
 
 /** GitHub allows 10 searches a minute without a token. */
 const SEARCH_GAP_MS = 7000
@@ -63,7 +99,9 @@ export class ResourceRegistry {
     private skills: SkillService,
     private fetcher: typeof fetch = fetch,
     private exec: Exec = execCapture,
-    private pause: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+    private pause: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    /** Shorter with a GitHub sign-in, which allows 30 searches a minute. */
+    private searchGap: () => number = () => SEARCH_GAP_MS
   ) {}
 
   private load(): State {
@@ -116,7 +154,7 @@ export class ResourceRegistry {
           if (status !== 200) throw new Error(`HTTP ${status}`)
           found.push(...parseGithubSearch(body, t.category, now))
         } catch (e) { errors.push(`GitHub ${t.topic}: ${(e as Error).message}`) }
-        await this.pause(SEARCH_GAP_MS)
+        await this.pause(this.searchGap())
       }
     }
     for (const repo of SEEDS) {

@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { execCapture } from '../core/exec'
+import { squeezeOutput } from '../orchestration/squeeze'
 import { collectFiles, scanProject } from './securityScan'
 import type { ScannedFile } from '../../shared/security'
 import { visualQa, type VisualQaBrowser } from './visualQa'
@@ -86,7 +87,7 @@ export async function qualityCheck(root: string): Promise<Check> {
     if (!realScript(pkg, name)) continue
     ran.push(name)
     const r = await npm(['run', name, '--silent'], root, 180_000)
-    if (!r.ok) issues.push(`npm run ${name} failed: ${r.out.split('\n').slice(-3).join(' ').slice(0, 240)}`)
+    if (!r.ok) issues.push(`npm run ${name} failed: ${squeezeOutput(r.out, 400)}`)
   }
   if (!ran.length) return { area: 'quality', status: 'warn', summary: 'No lint or typecheck script defined', issues: ['Add "lint" and "typecheck" scripts so quality is checked on every run'] }
   return { area: 'quality', status: issues.length ? 'fail' : 'pass', summary: `Ran ${ran.join(', ')}`, issues }

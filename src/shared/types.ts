@@ -938,6 +938,8 @@ export interface SkillCandidate {
   installs: number
   url: string
   query: string
+  /** Folder inside the repo, for catalogs too large to clone whole (fetched with a sparse checkout). */
+  path?: string
 }
 
 export interface VettedCandidate extends SkillCandidate {
@@ -985,3 +987,10 @@ export interface PrepState {
   updatedAt: number
 }
 
+
+/** The owner's own rating of an MCP server, kept on this desktop (the registry has no reviews). */
+export interface McpReview {
+  stars: number
+  note: string
+  at: number
+}

@@ -35,6 +35,7 @@ import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
 import { CodeGraph } from '../knowledge/codegraph'
 import { writeProjectDocs } from './projectDocs'
+import { tickChangeSpec, writeChangeSpec } from './changeSpec'
 import { scanProject } from '../checks/securityScan'
 import { scanComplianceProject } from '../checks/complianceScan'
 import { securityDigest, SECURITY_CHECKLIST, type SecurityReport } from '../../shared/security'
@@ -43,6 +44,10 @@ import { verifyProject, verificationLine } from '../checks/verify'
 import { agentBrowserHelp, runAgentBrowser } from '../checks/agentBrowser'
 import { moliFetch } from '../preview/moli'
 import { designKitBlock } from '../../shared/designKit'
+import { methodBlock } from '../../shared/methods'
+import { fitPrompt, promptCharBudget } from '../../shared/promptBudget'
+import { deriveProfile } from '../../shared/routing'
+import { squeezeOutput } from './squeeze'
 import { designReferences, designResearchBlock, galleryEntries } from '../../shared/designResearch'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/visualQa'
 import { a11yDigest, type A11yReport } from '../../shared/a11y'
@@ -764,6 +769,7 @@ export class Orchestrator {
         return
       }
       const assigned = this.persistPlan(project, plan, roster)
+      const change = this.recordChange(project, instruction, plan)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
@@ -775,6 +781,7 @@ export class Orchestrator {
       })
       const ended = await this.runQueue(job, project)
       const allTasks = this.deps.store.tasks(project.id)
+      if (change) tickChangeSpec(project.path, change, allTasks)
       const failed = allTasks.filter(needsAttention)
       // R18: repair the delivered project before reporting it finished.
       const repair = failed.length || ended !== 'done' ? null : await this.repairProject(job, project)
@@ -922,6 +929,22 @@ export class Orchestrator {
     const actual = tasks.reduce((n, t) => n + this.deps.store.taskCost(t.id), 0)
     const money = (v: number) => `$${v.toFixed(2)}`
     return `Cost: forecast ~${money(forecast.estimatedUsd)}, actual ${money(actual)}${actual > 0 ? '' : ' (no engine reported a cost, so actual is unknown rather than zero)'}.`
+  }
+
+  /**
+   * Work on a project that already had a run gets a change record in docs/changes.
+   * A first build has the project docs instead. Never blocks the run.
+   */
+  private recordChange(project: Project, instruction: string, plan: Plan): string | null {
+    if (this.deps.store.settings().projectDocs === false || this.deps.store.jobs(project.id).length < 2 || !plan.tasks.length) return null
+    try {
+      const rel = writeChangeSpec(project.path, instruction, plan.tasks, plan.summary)
+      if (rel) this.log(project.id, null, null, 'plan', `Recorded this change in ${rel}`)
+      return rel
+    } catch (error) {
+      this.log(project.id, null, null, 'note', `Change record skipped: ${(error as Error).message}`)
+      return null
+    }
   }
 
   /** `added` links work that joins a running plan: to the task it came from, and to what it waits for. */
@@ -1153,6 +1176,7 @@ export class Orchestrator {
         this.deps.store.updateTask(task.id, { status: 'failed', review: `Retry limit reached. ${task.review}` })
         this.log(project.id, task.agentId, task.id, 'error', `"${task.title}" hit the retry limit and needs the owner`)
         this.deps.memory.appendKnownIssue(project.id, `"${task.title}" failed after 3 attempts: ${task.review.replace(/\s+/g, ' ').slice(0, 300)}`)
+        this.deps.memory.appendGlobalLesson(`${task.role}: "${task.title}" failed after ${task.attempts} attempts, so avoid repeating: ${task.review.slice(0, 250)}`, [task.role])
         this.stuck.add(task.id)
       }
       for (const { id } of tasks) {
@@ -1542,6 +1566,14 @@ export class Orchestrator {
     } else if (url && this.deps.browser && ['frontend', 'designer', 'qa'].includes(agent.role)) {
       prompt += agentBrowserHelp(url)
     }
+    {
+      const window = deriveProfile({ provider: run.engine, providerLabel: '', model: run.model || run.engine, free: null, configured: true }).contextWindow
+      const fitted = fitPrompt(prompt, promptCharBudget(window))
+      if (fitted.dropped.length || fitted.cut.length) {
+        prompt = fitted.text
+        this.log(project.id, agent.id, task.id, 'note', `Prompt trimmed to fit ${run.model || run.engine} (${Math.round(window / 1000)}k context): ${[...fitted.dropped.map((d) => `left out ${d}`), ...fitted.cut.map((c) => `shortened ${c}`)].join(', ')}`)
+      }
+    }
 
     const effort = agent.reasoning ?? 'auto'
     // The cap the last attempt actually ran with, for the failure messages below.
@@ -1709,7 +1741,7 @@ export class Orchestrator {
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
       this.deps.store.updateTask(task.id, {
         status: 'rework',
-        review: `Worker reported failure: ${error}. ${text.slice(-800)}`
+        review: `Worker reported failure: ${error}. ${squeezeOutput(text, 800)}`
       })
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
@@ -1718,7 +1750,7 @@ export class Orchestrator {
         sender: agent.id,
         recipient: 'orchestrator',
         type: 'blocker',
-        content: `Task "${task.title}" failed: ${error}. Output tail: ${text.slice(-500)}`,
+        content: `Task "${task.title}" failed: ${error}. Output: ${squeezeOutput(text, 500)}`,
         status: 'unread'
       })
       this.log(project.id, agent.id, task.id, 'error', `${agent.name} failed: ${error}`)
@@ -2134,6 +2166,7 @@ ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`)
 
 ${designKitBlock(agent.role)}
 ${designResearchBlock(agent.role, `${project.name} ${project.description} ${task.description}`)}
+${methodBlock({ role: agent.role, status: task.status, text: `${task.title} ${task.description}`, writes })}
 ## Context for this task
 ${memoryBlock || '(nothing stored is relevant to this task)'}
 
@@ -2848,6 +2881,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         if (!plan.tasks.length) throw new Error('The plan has no work for the workers you picked. Add more workers and try again.')
       }
       const assigned = this.persistPlan(project, plan, roster)
+      const change = this.recordChange(project, note ? `${brief}\n\nOwner note: ${note}` : brief, plan)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
@@ -2858,6 +2892,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         status: 'read'
       })
       await this.runQueue(job, project)
+      if (change) tickChangeSpec(project.path, change, this.deps.store.tasks(project.id))
       await this.closeAssignedRun(job, project, { skipped: plan.skipped, forecast })
     } catch (error) {
       this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })
