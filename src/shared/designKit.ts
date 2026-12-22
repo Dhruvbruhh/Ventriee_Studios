@@ -18,7 +18,8 @@ export function designKitBlock(role: string): string {
 Rules:
 - Prefer what the project already uses (check package.json). Otherwise pick from the lists below; do not add a second library for the same job.
 - Build a brand-specific look: one typeface pair (display + text) from Fontsource, a 4/8 px spacing scale, a small colour system with accessible contrast (WCAG AA), one icon set used throughout.
-- Avoid the generic AI look: no random gradients, no glass on everything, no card grids for content that is not a list, no motion without a purpose. Respect prefers-reduced-motion.
+- Avoid the generic AI look: no purple-to-blue or random gradients, no glass on everything, no cards nested in cards, no card grids for content that is not a list, no emoji as icons, not Inter as the display face by default, not the same fade-up on every section, no motion without a purpose. Respect prefers-reduced-motion.
+- Ship the basics a real site has: a unique title and meta description per page, one h1, a favicon, Open Graph tags, a custom 404, loading, empty and error states, alt text on every image, compressed images.
 - Real copy for the brief, never lorem ipsum. Every image gets meaningful alt text.
 - Images: only from the sources below, under their licence. If you cannot fetch files, write a CSS/SVG composition instead of a broken link, and list each wanted image (subject, size, source) in ASSETS.md.
 - Record every third-party asset (source URL, licence) in ASSETS.md.

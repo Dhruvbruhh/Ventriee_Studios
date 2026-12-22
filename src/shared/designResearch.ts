@@ -42,8 +42,13 @@ export function designReferences(idea: string): DesignReferences {
     word ? `https://godly.website/?search=${encodeURIComponent(word)}` : 'https://godly.website/',
     'https://www.awwwards.com/websites/sites_of_the_month/'
   ]
-  if (/\b(mobile|ios|android|phone app)\b/i.test(idea)) urls.push('https://www.awwwards.com/websites/mobile-apps/', 'https://mobbin.com/')
-  return { niche: hit?.[0] ?? 'general', urls }
+  // Galleries by format (all checked live 2026-12-22); a few, so the designer studies instead of skimming.
+  if (/\b(mobile|ios|android|phone app)\b/i.test(idea)) urls.push('https://mobbin.com/', 'https://pageflows.com/', 'https://appllama.com/')
+  else if (/\b(one-?page|landing|single[- ]page|launch|waitlist)\b/i.test(idea)) urls.push('https://onepagelove.com/', 'https://landing.love/', 'https://land-book.com/')
+  else if (/\b(saas|dashboard|app|platform|software|tool)\b/i.test(idea)) urls.push('https://refero.design/', 'https://www.lapa.ninja/')
+  if (/\b(dark|night|neon|cyber)\b/i.test(idea)) urls.push('https://www.darkmodedesign.com/')
+  if (/\b(minimal|clean|simple)\b/i.test(idea)) urls.push('https://minimal.gallery/')
+  return { niche: hit?.[0] ?? 'general', urls: urls.slice(0, 6) }
 }
 
 /** Award sites listed on a rendered Awwwards gallery page ("[![Name](thumb)](…/sites/slug)"), deduplicated, capped. */

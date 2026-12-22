@@ -11,6 +11,8 @@ describe('design research', () => {
   it('falls back to sites of the day and adds app galleries for mobile', () => {
     expect(designReferences('something odd').urls[0]).toContain('sites_of_the_day')
     expect(designReferences('a mobile banking tool').urls).toContain('https://mobbin.com/')
+    expect(designReferences('a one-page landing for a bakery').urls).toContain('https://onepagelove.com/')
+    expect(designReferences('a dark minimal saas dashboard').urls.length).toBeLessThanOrEqual(6)
   })
   it('gives designers research, frontend the system, others nothing', () => {
     expect(designResearchBlock('designer', 'restaurant site')).toContain('hotel-restaurant')

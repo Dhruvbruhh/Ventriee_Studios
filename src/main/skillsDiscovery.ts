@@ -22,7 +22,7 @@ export const SKILLS_CLI = 'skills@1.11.0'
 const TRUSTED_OWNERS = new Set([
   'vercel-labs', 'vercel', 'anthropics', 'cloudflare', 'clerk', 'auth0', 'stripe', 'supabase', 'microsoft', 'google',
   'googleapis', 'expo', 'prisma', 'neondatabase', 'better-auth', 'sentry', 'getsentry', 'mongodb', 'redis', 'firebase',
-  'shopify', 'openai', 'langchain-ai', 'tauri-apps', 'electron', 'flutter', 'aws', 'awslabs', 'hashicorp', 'playwright'
+  'shopify', 'openai', 'langchain-ai', 'tauri-apps', 'electron', 'flutter', 'aws', 'awslabs', 'hashicorp', 'playwright', 'greensock'
 ])
 const MIN_INSTALLS = 200
 

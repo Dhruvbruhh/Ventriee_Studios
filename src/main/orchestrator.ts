@@ -34,7 +34,7 @@ import { newId } from './store'
 import { redact } from './redact'
 import { IntelligenceEngine } from './intelligence'
 import { scanProject } from './securityScan'
-import { securityDigest } from '../shared/security'
+import { securityDigest, SECURITY_CHECKLIST } from '../shared/security'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from './visualQa'
 import { agentBrowserHelp, runAgentBrowser } from './agentBrowser'
 import type {
@@ -876,9 +876,10 @@ JSON shape:
     let securityBlock = ''
     if (agent.role === 'security') {
       try {
-        securityBlock = `## Read-only security scan (already run for you)\n${securityDigest(await scanProject(cwd))}\n\nVerify each finding, fix the real ones, and extend this list with what patterns cannot catch. Do not treat an empty list as proof the project is secure.\n\n`
+        securityBlock = `## Read-only security scan (already run for you)\n${securityDigest(await scanProject(cwd))}\n\nVerify each finding, fix the real ones, and extend this list with what patterns cannot catch. Do not treat an empty list as proof the project is secure.\n\n${SECURITY_CHECKLIST}\n\n`
       } catch (error) {
         this.log(project.id, agent.id, task.id, 'error', `Security scan skipped: ${(error as Error).message}`)
+        securityBlock = `${SECURITY_CHECKLIST}\n\n`
       }
     }
     // Designers get the niche's top reference page pre-rendered when Moli is installed, so engines without web access see it too.
