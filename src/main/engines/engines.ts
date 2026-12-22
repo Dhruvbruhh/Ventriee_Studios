@@ -4,6 +4,7 @@ import { which } from '../core/exec'
 import { runCli } from './cli'
 import { claudeDenyList } from '../../shared/commandGuard'
 import { holdOpenCodeGuard } from './opencodeGuard'
+import { runFreebuff } from './freebuff'
 import { bestDefaultModel } from '../../shared/routing'
 import type { Credentials } from '../core/credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../../shared/types'
@@ -100,7 +101,7 @@ export interface EngineRunOutput {
   truncated?: boolean
 }
 
-const CLI_ENGINES: EngineKind[] = ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama', 'cli-custom']
+const CLI_ENGINES: EngineKind[] = ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama', 'cli-freebuff', 'cli-custom']
 
 /** Anthropic only takes a thinking budget in tokens, so the levels map to one. */
 const THINKING_BUDGET: Partial<Record<ReasoningEffort, number>> = { low: 2048, medium: 8192, high: 16384 }
@@ -115,6 +116,7 @@ const CLI_BIN: Partial<Record<EngineKind, string>> = {
   'cli-codex': 'codex',
   'cli-gemini': 'gemini',
   'cli-ollama': 'ollama',
+  'cli-freebuff': 'freebuff',
   'cli-custom': ''
 }
 
@@ -352,6 +354,13 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
   let model = modelFor(input.engine, input.model)
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
     try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
+  }
+  if (input.engine === 'cli-freebuff') {
+    // Freebuff only works as a terminal app and only builds: planning and reviews go elsewhere.
+    if (!input.writes) return fail('Freebuff only takes build tasks; it cannot answer a planning or review prompt', 'freebuff')
+    const prompt = input.system ? `${input.system}\n\n${input.prompt}` : input.prompt
+    const r = await runFreebuff({ prompt, cwd: input.cwd, timeoutMs: input.timeoutMs, signal: input.signal, onChunk: input.onChunk })
+    return r.ok ? answered(r.text, 'freebuff (terminal)') : { ...fail(r.error ?? 'Freebuff failed', 'freebuff (terminal)'), text: r.text }
   }
   if (isCliEngine(input.engine)) {
     // CLI agents open files themselves, so attached images are named by path.

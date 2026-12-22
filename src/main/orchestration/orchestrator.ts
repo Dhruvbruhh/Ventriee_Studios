@@ -47,6 +47,7 @@ import { designKitBlock } from '../../shared/designKit'
 import { methodBlock } from '../../shared/methods'
 import { fitPrompt, promptCharBudget } from '../../shared/promptBudget'
 import { deriveProfile } from '../../shared/routing'
+import { BUILD_ONLY, leadCandidates, workerPool } from '../../shared/team'
 import { squeezeOutput } from './squeeze'
 import { designReferences, designResearchBlock, galleryEntries } from '../../shared/designResearch'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/visualQa'
@@ -662,10 +663,19 @@ export class Orchestrator {
   private async planners(orchestrator: Agent): Promise<Array<Pick<Agent, 'engine' | 'model' | 'endpoint'>>> {
     const out: Array<Pick<Agent, 'engine' | 'model' | 'endpoint'>> = []
     const local = orchestrator.engine === 'cli-ollama' || LOCAL_API_ENGINES.includes(orchestrator.engine)
-    if (!local && orchestrator.engine !== 'api-groq' && this.deps.store.settings().groqConductor !== false && this.deps.creds.configured('api-groq')) {
+    const providers = await detectProviders(this.deps.creds)
+    // A frontier model leads: it plans and hands out the tasks. Each is tried in turn, so a
+    // signed-out CLI falls through to the next. Briefs planned on this computer stay on it.
+    if (!local) {
+      const s = this.deps.store.settings()
+      for (const lead of leadCandidates({ lead: s.leadEngine, leadModel: s.leadModel ?? '', allowPaid: s.allowPaidModels || (s.leadEngine !== undefined && s.leadEngine !== 'auto'), available: (e) => providers.some((p) => p.engine === e && p.configured) })) {
+        out.push({ engine: lead.engine, model: lead.model, endpoint: defaultEndpoint(lead.engine) })
+      }
+    }
+    if (!local && orchestrator.engine !== 'api-groq' && this.deps.store.settings().groqConductor === true && this.deps.creds.configured('api-groq')) {
       out.push({ engine: 'api-groq', model: GROQ_CONDUCTOR_MODEL, endpoint: '' })
     }
-    const provider = (await detectProviders(this.deps.creds)).find((p) => p.engine === orchestrator.engine)
+    const provider = providers.find((p) => p.engine === orchestrator.engine)
     const own = { engine: orchestrator.engine, model: orchestrator.model, endpoint: orchestrator.endpoint }
     const settings = this.deps.store.settings()
     const models = this.deps.models()
@@ -677,7 +687,7 @@ export class Orchestrator {
     if (local) return out // briefs planned on this computer stay on it
     // Last resort: a free model plans better than the fixed plan, for example when a sign-in has expired.
     try {
-      const free = routeModel({ role: 'architect', models: models.filter((m) => m.provider !== 'api-groq' && !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles })
+      const free = routeModel({ role: 'architect', models: models.filter((m) => m.provider !== 'api-groq' && !BUILD_ONLY.includes(m.provider as EngineKind) && !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles })
       const config = free && this.deps.providerConfigs().find((p) => p.id === free.option.provider)
       if (free && !out.some((p) => p.model === free.option.model)) out.push({ engine: (config?.engine ?? free.option.provider) as EngineKind, model: free.option.model, endpoint: config?.baseUrl ?? '' })
       // Nothing is known yet (models are still being listed): OpenCode's default beats not planning.
@@ -1445,6 +1455,8 @@ export class Orchestrator {
       const failedModel = (task.model ?? '').trim() || agent.model.trim()
       // Without this the task would run on a model known to be spent, or on an engine's own, perhaps billed, default.
       const back = routeInput.models.length < this.deps.models().length ? this.allowanceBack(routeInput) : null
+      // Build work goes to the worker engines (OpenCode, Freebuff, local models) when any is available.
+      routeInput.models = workerPool(routeInput.models, settings.workerEngines, routeInput.writesCode)
       try {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
@@ -1709,6 +1721,17 @@ export class Orchestrator {
         if (!result.reasoningOnly) whole = mergeAnswer(whole, result.text)
       }
 
+      // A coding agent that ran out of time after writing files did real work: check and
+      // review what it left instead of throwing it away and starting over on the next model.
+      if (!result.ok && writes && isCliEngine(run.engine) && /exceeded its \d+ minute limit/.test(result.error ?? '')) {
+        const now = await this.evidenceDigest(cwd)
+        const changed = [...now.files].filter(([f, t]) => before.files.get(f) !== t).length
+        if (changed) {
+          this.log(project.id, agent.id, task.id, 'note', `${agent.name} hit the time limit after changing ${changed} file(s); checking that work instead of starting over`)
+          result = { ...result, ok: true, error: undefined, text: `${result.text}\n\n(The session hit its time limit; the files it wrote are checked as they are.)` }
+          whole = result.text
+        }
+      }
       const usedUp = !result.ok && allowanceSpent(result.error ?? '')
       if (usedUp && chain[ci]) {
         const key = `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`
@@ -2349,7 +2372,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     if (settings.routingMode === 'manual') return reviewer
     try {
       const ranked = routeModels({
-        role: 'reviewer', writesCode: true, difficulty: 'high', models: this.deps.models().filter((m) => !this.isUnusable(m)),
+        role: 'reviewer', writesCode: true, difficulty: 'high', models: this.deps.models().filter((m) => !this.isUnusable(m) && !BUILD_ONLY.includes(m.provider as EngineKind)),
         costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles
       })
       const pays = (c: RouteChoice) => billing(c.option, settings.modelProfiles)

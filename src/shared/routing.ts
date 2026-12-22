@@ -47,7 +47,7 @@ export function deriveProfile(option: ModelOption): ModelProfile {
   const name = option.model
   // A CLI engine on its provider default is a full coding agent; never score it mid.
   if (!name.trim()) {
-    return { contextWindow: 128_000, toolCalling: true, vision: false, codingScore: 80, reasoningScore: 78, costTier: 'medium', latencyTier: 'medium', availability: 'available' }
+    return { contextWindow: 128_000, toolCalling: true, vision: false, codingScore: 80, reasoningScore: 78, costTier: option.free === true ? 'free' : 'medium', latencyTier: 'medium', availability: 'available' }
   }
   const strong = STRONG.test(name)
   const fast = FAST.test(name)

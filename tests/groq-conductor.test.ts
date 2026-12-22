@@ -23,7 +23,7 @@ const PLAN = JSON.stringify({
 function setup(patch: Partial<AppSettings> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ventriee-groq-'))
   const store = new Store(join(dir, 'ventriee.db'))
-  store.saveSettings({ ...store.settings(), orchestratorEngine: 'api-mistral', orchestratorModel: 'own-model', plannerFallback: false, researchUrls: false, codeGraph: false, ...patch })
+  store.saveSettings({ ...store.settings(), orchestratorEngine: 'api-mistral', orchestratorModel: 'own-model', plannerFallback: false, researchUrls: false, codeGraph: false, leadEngine: 'off', groqConductor: true, ...patch })
   const creds = new Credentials(store.db)
   vi.spyOn(creds, 'configured').mockImplementation((e) => e === 'api-groq' || e === 'api-mistral')
   vi.spyOn(creds, 'get').mockImplementation((e) => (e === 'api-groq' || e === 'api-mistral' ? 'test-key' : null))

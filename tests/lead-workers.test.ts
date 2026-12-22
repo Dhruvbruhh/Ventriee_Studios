@@ -1,0 +1,95 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { leadCandidates, workerPool } from '../src/shared/team'
+import { runFreebuff, type PtyLike, type SpawnPty } from '../src/main/engines/freebuff'
+import { runEngine } from '../src/main/engines/engines'
+import type { EngineKind, ModelOption } from '../src/shared/types'
+
+const m = (provider: string, model = ''): ModelOption => ({ provider, providerLabel: provider, model, free: true, configured: true })
+
+describe('frontier lead', () => {
+  const have = (...e: EngineKind[]) => (x: EngineKind) => e.includes(x)
+
+  it('auto picks frontier CLIs first, best first, and frontier APIs only with paid models on', () => {
+    expect(leadCandidates({ lead: undefined, leadModel: '', allowPaid: false, available: have('cli-claude', 'cli-codex', 'api-anthropic') }).map((c) => c.engine)).toEqual(['cli-codex', 'cli-claude'])
+    expect(leadCandidates({ lead: 'auto', leadModel: '', allowPaid: true, available: have('api-anthropic') }).map((c) => c.engine)).toEqual(['api-anthropic'])
+  })
+
+  it('uses the engine and model the owner picked, and nothing when off', () => {
+    expect(leadCandidates({ lead: 'cli-claude', leadModel: ' opus ', allowPaid: false, available: have('cli-claude') })).toEqual([{ engine: 'cli-claude', model: 'opus' }])
+    expect(leadCandidates({ lead: 'cli-claude', leadModel: '', allowPaid: false, available: have() })).toEqual([])
+    expect(leadCandidates({ lead: 'off', leadModel: '', allowPaid: true, available: have('cli-codex') })).toEqual([])
+  })
+})
+
+describe('worker pool', () => {
+  const models = [m('cli-codex'), m('cli-opencode', 'opencode/deepseek-free'), m('cli-freebuff'), m('api-ollama', 'qwen2.5-coder:14b'), m('api-groq', 'llama')]
+
+  it('sends build tasks to OpenCode, Freebuff and local models by default', () => {
+    expect(workerPool(models, undefined, true).map((x) => x.provider)).toEqual(['cli-opencode', 'cli-freebuff', 'api-ollama'])
+  })
+
+  it('keeps Freebuff out of read-only work, and falls back to every model when no worker is there', () => {
+    expect(workerPool(models, undefined, false).map((x) => x.provider)).toEqual(['cli-opencode', 'api-ollama'])
+    expect(workerPool([m('cli-codex'), m('api-groq', 'x')], undefined, true).map((x) => x.provider)).toEqual(['cli-codex', 'api-groq'])
+    expect(workerPool(models, [], true)).toHaveLength(5)
+  })
+})
+
+/** A fake Freebuff: shows its prompt, then on the typed line "works" and shows the prompt again. */
+function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void } = {}) {
+  const typed: string[] = []
+  const spawn: SpawnPty = (_file, _args, o) => {
+    let data: (d: string) => void = () => undefined
+    let exit: (e: { exitCode: number }) => void = () => undefined
+    const pty: PtyLike = {
+      onData: (cb) => { data = cb },
+      onExit: (cb) => { exit = cb },
+      write: (d) => {
+        typed.push(d)
+        if (d !== '\r') return
+        setTimeout(() => data('\x1b[2mthinking...\x1b[0m'), 50)
+        setTimeout(() => { opts.work?.(o.cwd); data('working... Created hello.txt\n') }, 150)
+        // the session timer keeps redrawing after the work is done
+        for (let i = 1; i < 8; i++) setTimeout(() => data(`\x1b[22;1H 1h 2m left \u2502 ${i}s`), 200 + i * 100)
+        setTimeout(() => data('\n\u256d\u2500\u2500\u256e Enter a coding task or / for commands'), 300)
+      },
+      kill: () => undefined
+    }
+    setTimeout(() => (opts.signedIn === false ? exit({ exitCode: 1 }) : data('\u256d\u2500\u256e Enter a coding task or / for commands')), 20)
+    return pty
+  }
+  return { spawn, typed }
+}
+
+describe('Freebuff worker', { timeout: 20_000 }, () => {
+  const dir = () => { const d = mkdtempSync(join(tmpdir(), 'ventriee-fb-')); mkdirSync(join(d, '.git', 'info'), { recursive: true }); return d }
+
+  it('hands over the brief through a file, waits through the timer redraws, and cleans up', async () => {
+    const cwd = dir()
+    let briefSeen = ''
+    const fb = fakeFreebuff({ work: (c) => { briefSeen = readFileSync(join(c, '.ventriee', 'freebuff-task.md'), 'utf8') } })
+    const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
+    expect(r.ok).toBe(true)
+    expect(briefSeen).toBe('Build the pricing page')
+    expect(fb.typed[0]).toContain('.ventriee/freebuff-task.md')
+    expect(r.text).toContain('Created hello.txt')
+    expect(r.text).not.toMatch(/[\u2500-\u257F]|Enter a coding task/)
+    expect(existsSync(join(cwd, '.ventriee', 'freebuff-task.md'))).toBe(false)
+    expect(readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')).toContain('.ventriee/freebuff-task.md')
+  })
+
+  it('reports a Freebuff that closes before taking the task', async () => {
+    const r = await runFreebuff({ prompt: 'x', cwd: dir(), timeoutMs: 5_000 }, fakeFreebuff({ signedIn: false }).spawn)
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/freebuff login/)
+  })
+
+  it('refuses planning and review prompts, which Freebuff cannot answer', async () => {
+    const r = await runEngine({ engine: 'cli-freebuff', model: '', endpoint: '', system: '', prompt: 'plan', cwd: dir(), writes: false, maxTokens: 10, timeoutMs: 1000 } as never, {} as never)
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/only takes build tasks/)
+  })
+})

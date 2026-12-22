@@ -19,6 +19,8 @@ export function methodBlock(input: { role: string; status: string; text: string;
 - When the project has tests, new behaviour or a bug fix starts with a test: run it, see it fail, then make it pass.
 - Change only what the task needs. No refactors or extras nobody asked for.
 - Unsure how something works? Read the file instead of guessing names, paths or signatures.
+- Stop once the acceptance criteria are met and checked. Do not keep polishing past them.
+- Screenshots, test pages and throwaway scripts go in .ventriee/scratch (the studio ignores it). Leave nothing else behind that the task did not ask for.
 `
   if (!isFixTask(input)) return base
   return `${base}

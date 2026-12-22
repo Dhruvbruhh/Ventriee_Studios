@@ -1187,10 +1187,35 @@ function RunPolicy() {
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
-          <div className="kv-row-title">Plan with Groq</div>
-          <div className="kv-row-sub">When your Groq key is saved under Engines, Groq reads the brief, picks the team and hands out the tasks. Your planner engine takes over if Groq is busy. Not used when you plan on a local model.</div>
+          <div className="kv-row-title">Lead model</div>
+          <div className="kv-row-sub">The lead reads the brief, plans, picks the team and hands out the tasks. Automatic uses the first frontier model you have: Codex, then Claude Code, then Gemini CLI (through your own sign-in), then a frontier API key if paid models are on. Off plans with the Conductor's own engine.</div>
         </div>
-        <Switch on={settings.groqConductor !== false} onClick={() => void update({ groqConductor: settings.groqConductor === false })} label="Plan with Groq" />
+        <select aria-label="Lead model" className="select" value={settings.leadEngine ?? 'auto'} onChange={(e) => void update({ leadEngine: e.target.value as AppSettings['leadEngine'] })}>
+          <option value="auto">Automatic (frontier)</option>
+          <option value="off">Off: Conductor's engine</option>
+          {(['cli-codex', 'cli-claude', 'cli-gemini', 'api-anthropic', 'api-openai', 'api-gemini'] as EngineKind[]).map((e) => <option key={e} value={e}>{ENGINE_LABELS[e]}</option>)}
+        </select>
+      </div>
+      {settings.leadEngine && settings.leadEngine !== 'auto' && settings.leadEngine !== 'off' ? <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Lead model name</div>
+          <div className="kv-row-sub">Leave empty for that engine's own default.</div>
+        </div>
+        <input className="input" aria-label="Lead model name" defaultValue={settings.leadModel ?? ''} onBlur={(e) => void update({ leadModel: e.target.value.trim() })} placeholder="engine default" />
+      </div> : null}
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Workers do the building</div>
+          <div className="kv-row-sub">Build tasks go to OpenCode, Freebuff and models running on this computer first. When none of them is available, any model may take the task. Off lets automatic routing use every model.</div>
+        </div>
+        <Switch on={settings.workerEngines === undefined || settings.workerEngines.length > 0} onClick={() => void update({ workerEngines: settings.workerEngines === undefined || settings.workerEngines.length > 0 ? [] : undefined })} label="Workers do the building" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Also plan with Groq</div>
+          <div className="kv-row-sub">Off by default: the lead plans. On, Groq is tried after the lead when your Groq key is saved under Engines.</div>
+        </div>
+        <Switch on={settings.groqConductor === true} onClick={() => void update({ groqConductor: settings.groqConductor !== true })} label="Also plan with Groq" />
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
