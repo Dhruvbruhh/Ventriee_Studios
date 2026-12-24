@@ -12,6 +12,7 @@ import { stopStrays, straysIn } from '../src/main/orchestration/strays'
 import { WorktreeService } from '../src/main/orchestration/worktrees'
 import { openForReview } from '../src/main/preview/preview'
 import type { Credentials } from '../src/main/core/credentials'
+import type { EngineKind } from '../src/shared/types'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'ventriee-upkeep-'))
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
@@ -131,16 +132,20 @@ it('counts finished Codex tool steps, not messages or half a line', () => {
   expect(codexSteps([item('reasoning'), item('command_execution', 'item.started'), item('command_execution'), item('file_change'), item('agent_message'), item('mcp_tool_call').slice(0, 30)].join('\n'))).toBe(2)
 })
 
-it('stops a Codex run at its step limit', { timeout: 30_000 }, async () => {
+it.each([
+  ['codex', `let n = 0; setInterval(() => console.log(JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', id: ++n } })), 100)`],
+  // Claude Code stops itself; it answers with this result and exit code 1.
+  ['claude', `const at = process.argv.indexOf('--max-turns'); console.log(JSON.stringify({ type: 'result', subtype: at > 0 && process.argv[at + 1] === '3' ? 'error_max_turns' : 'success', is_error: true, num_turns: 3 })); process.exitCode = 1`]
+])('stops a %s run at its step limit', { timeout: 30_000 }, async (name, code) => {
   const bin = dir()
-  writeFileSync(join(bin, 'fake.js'), `let n = 0; setInterval(() => console.log(JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', id: ++n } })), 100)`)
-  writeFileSync(join(bin, 'codex.cmd'), `@"${process.execPath}" "%~dp0fake.js"\r\n`)
-  writeFileSync(join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'fake.js')}"\n`); chmodSync(join(bin, 'codex'), 0o755)
+  writeFileSync(join(bin, 'fake.js'), code)
+  writeFileSync(join(bin, `${name}.cmd`), `@"${process.execPath}" "%~dp0fake.js" %*\r\n`)
+  writeFileSync(join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, 'fake.js')}" "$@"\n`); chmodSync(join(bin, name), 0o755)
   const path = process.env.PATH
   // Only the stand-in and the system folders: a real codex.exe elsewhere on PATH would win and spend the owner's plan.
   process.env.PATH = [bin, ...(process.platform === 'win32' ? [join(process.env.SystemRoot!, 'System32')] : ['/bin', '/usr/bin'])].join(delimiter)
   try {
-    const result = await runEngine({ engine: 'cli-codex', model: '', endpoint: '', system: '', prompt: 'x', cwd: dir(), maxTokens: 1, timeoutMs: 20_000, maxSteps: 3, writes: true }, {} as Credentials)
+    const result = await runEngine({ engine: `cli-${name}` as EngineKind, model: '', endpoint: '', system: '', prompt: 'x', cwd: dir(), maxTokens: 1, timeoutMs: 20_000, maxSteps: 3, writes: true }, {} as Credentials)
     expect(result).toMatchObject({ ok: false, error: 'Session reached its 3 step limit' })
   } finally { process.env.PATH = path }
 })

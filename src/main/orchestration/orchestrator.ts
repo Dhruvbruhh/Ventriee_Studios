@@ -134,7 +134,7 @@ const readSteps = (cwd: string) => {
 /**
  * The last try may run on the owner's own plan, where every tool step sends the whole conversation
  * again. Work that already landed needs a short repair; work that never landed gets room to be done.
- * shortcut: only Codex is stopped at the limit; Claude and Gemini are only told it, their output does not show steps as they happen.
+ * shortcut: Codex and Claude Code are stopped at the limit; Gemini is only told it, its command has no such option.
  */
 const lastTryLimit = (landed: boolean) => landed ? 12 : 30
 const lastTryNote = (landed: boolean) => `## This is the last try, and it is short

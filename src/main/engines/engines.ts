@@ -45,7 +45,7 @@ export interface EngineRunInput {
   /** Kill the session when it goes silent for this long. Defaults to a quarter of timeoutMs. */
   stallMs?: number
   signal?: AbortSignal
-  /** Stop a Codex run after this many tool steps. Every step sends the whole conversation again, so steps are what a run costs. */
+  /** Stop a Codex or Claude Code run after this many tool steps. Every step sends the whole conversation again, so steps are what a run costs. */
   maxSteps?: number
   onChunk?: (chunk: string) => void
   /** Path to an MCP servers JSON file; only Claude Code accepts one per run. */
@@ -246,6 +246,7 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       const args = ['-p', '--output-format', 'json']
       if (model) args.push('--model', model)
       if (input.mcpConfig) args.push('--mcp-config', input.mcpConfig)
+      if (input.maxSteps) args.push('--max-turns', String(input.maxSteps))
       // Nobody can answer a permission prompt in -p mode, so without this every edit is refused.
       if (input.writes) args.push('--permission-mode', 'acceptEdits')
       // A planning or review run only reads, as Codex (read-only sandbox) and OpenCode (plan agent) do.
@@ -436,7 +437,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       }
     } finally { releaseGuard() }
     // Killing the .cmd host on Windows can still report exit code 0.
-    if (steps.signal.aborted) result = { ...result, ok: false, error: `Session reached its ${maxSteps} step limit` }
+    if (steps.signal.aborted || (input.engine === 'cli-claude' && /"subtype":\s*"error_max_turns"/.test(result.output))) result = { ...result, ok: false, error: `Session reached its ${input.maxSteps} step limit` }
     let text = result.output
     let inTok = 0
     let outTok = 0
