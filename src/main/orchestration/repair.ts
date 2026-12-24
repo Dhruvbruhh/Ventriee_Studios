@@ -7,8 +7,8 @@ import type { CheckOutcome } from '../checks/checkGate'
  * folder itself, not in a worktree. Everything that fails becomes a fix task
  * carrying the command and its output as evidence, is dispatched through the
  * normal queue (so it is budget-gated and retry-limited like any other task),
- * and the checks are run again. The loop stops when the checks pass, when the
- * round limit is reached, or when the owner stops the run, and never reports a
+ * and the checks are run again. The loop stops when the checks pass, when a round
+ * leaves the failure exactly as it was, when the round limit is reached, or when the owner stops the run, and never reports a
  * pass it did not observe.
  */
 
@@ -190,8 +190,13 @@ export async function selfRepair(ports: RepairPorts, rounds = 3): Promise<Repair
     used++
     const next = await check()
     if (!next) { why = 'the checks could not run again'; break }
+    // Timings differ on every run; any other number may be progress (5 failing tests, then 2).
+    const text = (o: CheckOutcome) => JSON.stringify(findingsFromChecks(o)).replace(/\d+(\.\d+)?\s?m?s\b/g, '')
+    const same = text(next) === text(current)
     current = next
     if (current.ok) { why = ''; break }
+    // The fix task had its own retries. The very same output means another round would buy the same nothing.
+    if (same && round < limit) { why = 'the last repair changed nothing about the failure'; break }
   }
 
   const stillFailing = current.runs.filter((run) => !run.ok).map((run) => `${run.label}: ${(run.detail.trim().split('\n').find(Boolean) ?? 'no output').slice(0, 160)}`)

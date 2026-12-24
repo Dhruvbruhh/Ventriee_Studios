@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { stopStrays } from './strays'
 
 const run = promisify(execFile)
 const BRANCH_PREFIX = 'ventriee/task-'
@@ -14,6 +15,16 @@ function deleteTree(path: string) {
   const deps = join(path, 'node_modules')
   try { if (lstatSync(deps).isSymbolicLink()) unlinkSync(deps) } catch { /* not linked */ }
   rmSync(path, { recursive: true, force: true })
+}
+
+/** Delete a worktree, stopping what still runs in it when that is what holds the folder. */
+async function clearTree(path: string) {
+  try { deleteTree(path) } catch {
+    await stopStrays(path)
+    // Windows lets go of a folder a moment after the program in it ends.
+    await new Promise((done) => setTimeout(done, 500))
+    deleteTree(path)
+  }
 }
 
 export interface TaskWorktree { path: string; branch: string; taskId: string; keepBranch?: boolean }
@@ -115,7 +126,7 @@ export class WorktreeService {
 
   /** Remove the worktree and, unless its work is being kept for the owner, its branch. */
   async remove(root: string, wt: TaskWorktree) {
-    if (existsSync(wt.path)) deleteTree(wt.path)
+    if (existsSync(wt.path)) await clearTree(wt.path)
     await this.git(root, ['worktree', 'prune']).catch(() => undefined)
     if (!wt.keepBranch) await this.git(root, ['branch', '-D', wt.branch]).catch(() => undefined)
   }
@@ -128,7 +139,7 @@ export class WorktreeService {
   async recover(projectId: string, root: string): Promise<string[]> {
     const base = this.dir(projectId)
     if (existsSync(base)) for (const name of readdirSync(base)) {
-      try { deleteTree(join(base, name)) } catch { /* still in use; the next start removes it */ }
+      try { await clearTree(join(base, name)) } catch { /* still in use; the next start removes it */ }
     }
     let listed: string
     try {

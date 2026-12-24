@@ -45,6 +45,8 @@ export interface EngineRunInput {
   /** Kill the session when it goes silent for this long. Defaults to a quarter of timeoutMs. */
   stallMs?: number
   signal?: AbortSignal
+  /** Stop a Codex run after this many tool steps. Every step sends the whole conversation again, so steps are what a run costs. */
+  maxSteps?: number
   onChunk?: (chunk: string) => void
   /** Path to an MCP servers JSON file; only Claude Code accepts one per run. */
   mcpConfig?: string
@@ -326,6 +328,16 @@ export function parseClaudeJson(raw: string) {
   return null
 }
 
+/** Finished tool steps (commands, edits, tool calls) in Codex's JSON output so far. */
+export function codexSteps(raw: string): number {
+  return raw.split(/\r?\n/).filter((line) => {
+    try {
+      const ev = JSON.parse(line) as { type?: string; item?: { type?: string } }
+      return ev.type === 'item.completed' && !['agent_message', 'reasoning', 'todo_list', 'error'].includes(ev.item?.type ?? '')
+    } catch { return false }
+  }).length
+}
+
 function parseCodexJson(raw: string) {
   const lines = raw.split(/\r?\n/).filter(Boolean)
   let text = ''
@@ -390,6 +402,15 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     // Claude runs on the account whose turn it is; one that is spent hands the task to the next.
     const accounts = input.engine === 'cli-claude' ? claudeAccounts() : ['']
     let result!: Awaited<ReturnType<typeof runCli>>
+    const maxSteps = input.engine === 'cli-codex' ? input.maxSteps : undefined
+    const steps = new AbortController()
+    let seen = ''
+    const onChunk = maxSteps ? (chunk: string) => {
+      input.onChunk?.(chunk)
+      seen += chunk
+      if (chunk.includes('\n') && codexSteps(seen) >= maxSteps) steps.abort()
+    } : input.onChunk
+    const signal = maxSteps ? AbortSignal.any([steps.signal, ...(input.signal ? [input.signal] : [])]) : input.signal
     try {
       const start = claudeTurn
       for (let i = 0; i < accounts.length; i++) {
@@ -404,8 +425,8 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
           // instead of burning the whole session window. Claude's JSON mode prints only when it
           // is done, so silence proves nothing there: only the time limit applies.
           stallMs: input.engine === 'cli-claude' ? input.timeoutMs : input.stallMs ?? Math.max(60_000, Math.round(input.timeoutMs / 4)),
-          signal: input.signal,
-          onChunk: input.onChunk,
+          signal,
+          onChunk,
           input: stdin,
           env: dir ? { ...input.env, CLAUDE_CONFIG_DIR: dir } : input.env
         })
@@ -414,6 +435,8 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
         if (accounts.length > 1) claudeTurn = (at + 1) % accounts.length
       }
     } finally { releaseGuard() }
+    // Killing the .cmd host on Windows can still report exit code 0.
+    if (steps.signal.aborted) result = { ...result, ok: false, error: `Session reached its ${maxSteps} step limit` }
     let text = result.output
     let inTok = 0
     let outTok = 0

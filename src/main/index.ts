@@ -19,7 +19,7 @@ import { Credentials } from './core/credentials'
 import { MemoryService } from './knowledge/memory'
 import { SkillService } from './extensions/skills'
 import { PrepareService } from './orchestration/prepare'
-import { framable, PreviewService } from './preview/preview'
+import { framable, openForReview, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
 import { foldClarifications } from './orchestration/clarify'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
@@ -2088,6 +2088,7 @@ function bootstrapData() {
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     openStatic: (p) => preview.openStatic(p),
+    openForReview,
     prepBlock: (id) => {
       const p = store.project(id)
       const spec = prepare.get(id)?.spec
@@ -2097,7 +2098,8 @@ function bootstrapData() {
     proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser: agentBrowser,
-    a11yAudit: (id) => {
+    a11yAudit: (id, reviewUrl) => {
+      if (reviewUrl) return runA11yAudit(agentBrowser, reviewUrl)
       const p = store.project(id)
       const s = p ? preview.stateForProject(p) : null
       const url = s?.status === 'ready' || s?.status === 'external' ? s.url : null

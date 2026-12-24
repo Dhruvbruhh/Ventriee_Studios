@@ -47,7 +47,7 @@ import { designKitBlock } from '../../shared/designKit'
 import { methodBlock } from '../../shared/methods'
 import { fitPrompt, promptCharBudget } from '../../shared/promptBudget'
 import { deriveProfile } from '../../shared/routing'
-import { BUILD_ONLY, leadCandidates, workerPool } from '../../shared/team'
+import { BUILD_ONLY, FRONTIER_CLI, leadCandidates, workerPool } from '../../shared/team'
 import { squeezeOutput } from './squeeze'
 import { designReferences, designResearchBlock, galleryEntries } from '../../shared/designResearch'
 import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/visualQa'
@@ -55,7 +55,10 @@ import { a11yDigest, type A11yReport } from '../../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS, skillBlocked } from '../extensions/skillMatch'
-import { checkFailure, runChecks } from '../checks/checkGate'
+import { checkFailure, execCaptureTool, runChecks } from '../checks/checkGate'
+import { ensurePackages } from '../checks/dependencies'
+import { stopStrays } from './strays'
+import type { ReviewServer } from '../preview/preview'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, porcelainPaths, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
@@ -105,10 +108,12 @@ export interface OrchestratorDeps {
   proposeTool?: (url: string, reason: string) => void
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
   openStatic?: (project: Project) => Promise<void>
+  /** Run a task's own copy of the app while its pages are reviewed, or say why it cannot be shown. */
+  openForReview?: (root: string) => Promise<ReviewServer | string>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
-  a11yAudit?: (projectId: string) => Promise<A11yReport>
+  a11yAudit?: (projectId: string, url?: string) => Promise<A11yReport>
 }
 
 const STAR = '*'
@@ -121,6 +126,16 @@ const MAX_SPECIALISTS = 4
 const SPECIALIST_MARK = "\n\nYou are the project's "
 export const isSpecialist = (a: Pick<Agent, 'instructions'>) => a.instructions.includes(SPECIALIST_MARK)
 const WORKER_RETRY_TOKENS = 32000
+/**
+ * The last try may run on the owner's own plan, where every tool step sends the whole conversation
+ * again. Work that already landed needs a short repair; work that never landed gets room to be done.
+ * shortcut: only Codex is stopped at the limit; Claude and Gemini are only told it, their output does not show steps as they happen.
+ */
+const lastTryLimit = (landed: boolean) => landed ? 12 : 30
+const lastTryNote = (landed: boolean) => `## This is the last try, and it is short
+You have ${lastTryLimit(landed)} tool steps, then the session ends and your files are checked as they are.
+${landed ? 'Earlier attempts did most of this task and their work is in this folder. Fix only what the review or the failed check above names; do not rebuild, restyle or re-check the rest.' : 'Earlier attempts were not accepted, so their work is not in this folder. Build what the task asks and nothing more.'}
+Read the files you need in one command, make the edits, run one quick check. Declared packages are installed, and Ventriee runs the build itself afterwards.`
 const WORKER_CONTINUATIONS = 2
 
 /**
@@ -394,6 +409,9 @@ export class Orchestrator {
   private recovered = new Set<string>()
   /** The last failure of each unfinished task and how often it came back unchanged. */
   private repeats = new Map<string, { model: string; signature: string; count: number }>()
+  /** Tasks with work already merged into the project, and the app copies open for a review, per task. */
+  private landed = new Set<string>()
+  private reviewing = new Map<string, ReviewServer>()
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
   /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
@@ -1307,6 +1325,9 @@ export class Orchestrator {
         let workspace: TaskWorktree | null = null
         if (writes && isolate) {
           try {
+            // The worktree links the project's packages, so they have to be there first.
+            const installed = await ensurePackages(project.path, execCaptureTool)
+            if (installed) this.log(project.id, agent.id, task.id, installed.ok ? 'note' : 'error', installed.ok ? `Ran ${installed.label} in the project folder: declared packages were missing` : `${installed.label} failed in the project folder: ${installed.detail.slice(-300)}`)
             workspace = await this.deps.worktrees!.create(project.id, project.path, task.id)
           } catch (error) {
             isolate = false
@@ -1405,8 +1426,14 @@ export class Orchestrator {
     this.log(project.id, null, null, 'error', `${blocked.length} task(s) were waiting for each other and never started: ${waiting}`)
   }
 
+  private async closeReview(taskId: string) {
+    await this.reviewing.get(taskId)?.close()
+    this.reviewing.delete(taskId)
+  }
+
   /** Relay mail a worker left in its worktree, then delete the worktree (and its branch unless kept). */
   private async releaseWorktree(project: Project, workspace: TaskWorktree) {
+    await this.closeReview(workspace.taskId)
     try { this.relayMail(project, new Mailbox(workspace.path).collect(), workspace.taskId) } catch { /* mail is best effort */ }
     try {
       await this.deps.worktrees!.remove(project.path, workspace)
@@ -1501,6 +1528,8 @@ export class Orchestrator {
       return { engine: (config?.engine ?? choice.option.provider) as EngineKind, model: choice.option.model, endpoint: config?.baseUrl ?? '' }
     }
     let chain: RouteChoice[] = []
+    let rescue = false
+    const landed = !workspace || this.landed.has(task.id)
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
       const routeInput = { role: task.role, writesCode: this.writesCode(task.role, project.id), models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
       // R19: a retry after two failed verifications, or after a review that was unsure,
@@ -1513,6 +1542,8 @@ export class Orchestrator {
       // The last try after free workers failed may use every allowed model, the lead's included:
       // a third free model in a row only fails the task and blocks what depends on it.
       const lastTry = Boolean(trigger) && task.attempts >= (agent.charter?.maxTries ?? MAX_TRIES) - 1
+      // Free workers failed: the owner's plan may take the last try, but as a short repair, not a new build.
+      rescue = lastTry
       if (!lastTry) routeInput.models = workerPool(routeInput.models, settings.workerEngines, routeInput.writesCode)
       else this.log(project.id, agent.id, task.id, 'note', `Last try after ${task.attempts} failed attempts: stronger models than the free workers may take it`)
       try {
@@ -1660,7 +1691,8 @@ export class Orchestrator {
           mcpConfig: run.engine === 'cli-claude' ? this.deps.mcpConfig?.(agent.mcpServers?.length ? agent.mcpServers : undefined) || undefined : undefined,
           env: connectorEnv(this.deps.store.settings().connectors),
           system: withRules(agent.instructions, project.path),
-          prompt: ask,
+          prompt: rescue && FRONTIER_CLI.includes(run.engine) ? `${ask}\n\n${lastTryNote(landed)}` : ask,
+          maxSteps: rescue ? lastTryLimit(landed) : undefined,
           images: this.images.get(project.id),
           cwd,
           // An agent that only researches or checks gets no right to change files.
@@ -1781,12 +1813,12 @@ export class Orchestrator {
 
       // A coding agent that ran out of time after writing files did real work: check and
       // review what it left instead of throwing it away and starting over on the next model.
-      if (!result.ok && writes && isCliEngine(run.engine) && /exceeded its \d+ minute limit|did not finish within \d+ minutes/.test(result.error ?? '')) {
+      if (!result.ok && writes && isCliEngine(run.engine) && /exceeded its \d+ minute limit|reached its \d+ step limit|did not finish within \d+ minutes/.test(result.error ?? '')) {
         const now = await this.evidenceDigest(cwd)
         const changed = [...now.files].filter(([f, t]) => before.files.get(f) !== t).length
         if (changed) {
-          this.log(project.id, agent.id, task.id, 'note', `${agent.name} hit the time limit after changing ${changed} file(s); checking that work instead of starting over`)
-          result = { ...result, ok: true, error: undefined, text: `${result.text}\n\n(The session hit its time limit; the files it wrote are checked as they are.)` }
+          this.log(project.id, agent.id, task.id, 'note', `${agent.name} hit the ${/step limit/.test(result.error ?? '') ? 'step' : 'time'} limit after changing ${changed} file(s); checking that work instead of starting over`)
+          result = { ...result, ok: true, error: undefined, text: `${result.text}\n\n(The session hit its limit; the files it wrote are checked as they are.)` }
           whole = result.text
         }
       }
@@ -1815,6 +1847,10 @@ export class Orchestrator {
         : []
 
     this.runners.delete(agent.id)
+    if (workspace && isCliEngine(run.engine)) {
+      const stopped = await stopStrays(cwd)
+      if (stopped.length) this.log(project.id, agent.id, task.id, 'note', `Stopped what ${agent.name} left running: ${stopped.join(', ')}`)
+    }
 
     if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) return this.rest(project, task, agent, Date.now() + UNUSABLE_FOR_MS)
     if (!result.ok) {
@@ -1982,6 +2018,7 @@ export class Orchestrator {
       }
       const merge = await this.deps.worktrees!.integrate(project.path, workspace, task.title)
       this.log(project.id, agent.id, task.id, merge.ok ? 'task' : 'error', `Worktree ${workspace.branch}: ${merge.detail}`)
+      if (merge.ok && merge.merged) this.landed.add(task.id)
       if (!merge.ok) {
         const review = merge.conflicts.length
           ? `Merge conflict with work already integrated, in ${merge.conflicts.join(', ')}. Nothing was forced; redo the task on top of the latest project.`
@@ -2032,7 +2069,13 @@ export class Orchestrator {
     let visual: VisualQaResult | null = null
     const rendersPages = agent.role === 'frontend' || evidence.changed.some((file) => /\.(html|css|jsx|tsx|vue|svelte|astro)$/i.test(file))
     if (rendersPages) {
-      const url = await this.rendered(project)
+      let url = await this.rendered(project)
+      let why = 'no running preview, so the look was not checked. Press Start preview on this project and reviews will check the rendered page.'
+      if (!url && workspace && this.deps.browser && this.deps.openForReview) {
+        const opened = await this.deps.openForReview(workspace.path)
+        if (typeof opened === 'string') why = `${opened}. The look was not checked.`
+        else { this.reviewing.set(task.id, opened); url = opened.url }
+      }
       if (url && this.deps.browser) {
         try {
           visual = await visualQa(this.deps.browser, url, '')
@@ -2061,7 +2104,7 @@ export class Orchestrator {
           this.log(project.id, agent.id, task.id, 'error', `Visual QA skipped: ${(error as Error).message}`)
         }
       } else {
-        this.log(project.id, agent.id, task.id, 'review', 'Visual QA skipped: no running preview, so the look was not checked. Press Start preview on this project and reviews will check the rendered page.')
+        this.log(project.id, agent.id, task.id, 'review', `Visual QA skipped: ${why}`)
       }
     }
 
@@ -2071,7 +2114,7 @@ export class Orchestrator {
     let a11y = ''
     if (rendersPages && this.deps.a11yAudit) {
       try {
-        const report: A11yReport = await this.deps.a11yAudit(project.id)
+        const report: A11yReport = await this.deps.a11yAudit(project.id, this.reviewing.get(task.id)?.url)
         a11y = a11yDigest(report)
         this.log(project.id, agent.id, task.id, 'review', `Accessibility: ${a11y.split('\n')[0]}`)
       } catch (error) {
@@ -2079,6 +2122,7 @@ export class Orchestrator {
       }
     }
 
+    await this.closeReview(task.id)
     this.deps.store.updateTask(task.id, { status: 'review', review: visual?.ok ? `Visual QA passed: ${visual.summary}` : undefined })
     // Advisory lean findings are for the reviewer to judge, not to remove: a helper that
     // looks unused inside this diff may be called from a file the diff did not touch.
@@ -2195,7 +2239,7 @@ export class Orchestrator {
       : cli
       ? `1. Work inside ${project.path}. Do not touch anything outside it.
 2. Actually create or modify files. Do not describe what you would do.
-3. Verify your own work by running the project's typecheck, build or tests when they exist.
+3. Verify your own work by running the project's typecheck, build or tests when they exist. Stop every server or watcher you start before you finish.
 4. Never print, log or commit secrets. Never run destructive commands (rm -rf, format, force push).
 5. When finished, answer with: what you changed (file paths), how you verified it, and anything the next worker needs.`
       : `1. You cannot run commands or touch disk. The studio writes your files for you.

@@ -26,6 +26,51 @@ export function serverUrl(line: string): string | null {
   return null
 }
 
+export interface ReviewServer { url: string; close: () => Promise<void> }
+
+/**
+ * Run the app from a task's worktree for as long as a review looks at it, or say why it cannot be
+ * shown. The checks already ran this project's scripts there; the owner's own preview still waits
+ * for their first Start.
+ */
+export async function openForReview(root: string, timeoutMs = 60_000): Promise<ReviewServer | string> {
+  const { kind, runCommand } = profileProject(root)
+  let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {}
+  try { pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) } catch { /* no manifest: nothing to run */ }
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+  if ((kind !== 'web' && kind !== 'node') || !runCommand) return 'the project has no page to serve'
+  if (['electron', 'expo', 'react-native'].some((name) => name in deps)) return 'it opens in its own window, not in a browser'
+  // With its own API server, the dev script often serves the pages alone and every request on them fails.
+  const command = pkg.scripts?.start && ['express', 'fastify', 'koa', 'hono', '@nestjs/core'].some((name) => name in deps) ? 'npm run start' : runCommand
+  const port = await freePort()
+  const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', FORCE_COLOR: '0' }, true)
+  let ended = false
+  let log = ''
+  let url: string | null = null
+  const over = new Promise<void>((done) => { const end = () => { ended = true; done() }; child.on('close', end); child.on('error', (error) => { log += error.message; end() }) })
+  const read = (chunk: Buffer) => {
+    log = (log + String(chunk)).slice(-4000)
+    if (!url) for (const line of log.split(/\r?\n/)) if ((url = serverUrl(line))) break
+  }
+  child.stdout?.on('data', read)
+  child.stderr?.on('data', read)
+  const close = async () => {
+    if (ended) return
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => undefined)
+    else try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+    await Promise.race([over, new Promise((done) => setTimeout(done, 5000))])
+  }
+  for (const until = Date.now() + timeoutMs; Date.now() < until && !ended;) {
+    await new Promise((done) => setTimeout(done, 500))
+    for (const at of [url, `http://127.0.0.1:${port}`]) {
+      if (at && !ended && await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) return { url: at, close }
+    }
+  }
+  const why = ended ? `"${command}" stopped by itself` : `"${command}" did not answer within ${Math.round(timeoutMs / 1000)} seconds`
+  await close()
+  return `${why}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 300) || 'no output'}`
+}
+
 interface Running {
   child: ChildProcess | null
   command: string
@@ -577,11 +622,11 @@ function mimeFor(file: string): string {
 }
 
 /** Run a shell command line verbatim. On Windows /s /c with an outer quote pair keeps inner quotes intact. */
-function shellRun(command: string, cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
+function shellRun(command: string, cwd: string, env: NodeJS.ProcessEnv, detached = false): ChildProcess {
   if (process.platform === 'win32') {
     return spawn('cmd.exe', ['/d', '/s', '/c', `"${command}"`], { cwd, env, windowsHide: true, windowsVerbatimArguments: true })
   }
-  return spawn('sh', ['-c', command], { cwd, env })
+  return spawn('sh', ['-c', command], { cwd, env, detached })
 }
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {

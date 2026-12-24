@@ -1,0 +1,78 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
+import { git } from './fixtures/git'
+
+const seen: Array<{ engine: string; maxSteps?: number; prompt: string }> = []
+vi.mock('../src/main/engines/engines', () => ({
+  isCliEngine: () => true,
+  modelFor: () => 'test-model',
+  connectorEnv: () => ({}),
+  detectProviders: async () => [],
+  runEngine: async (opts: { cwd: string; engine: string; maxSteps?: number; prompt: string; writes?: boolean }) => {
+    if (opts.writes) { seen.push(opts); writeFileSync(join(opts.cwd, 'page.html'), '<h1>Bed board</h1>\n') }
+    return { ok: true, text: 'Wrote page.html and verified it by reading it back.', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
+  }
+}))
+import { Store } from '../src/main/core/store'
+import { MemoryService } from '../src/main/knowledge/memory'
+import { Credentials } from '../src/main/core/credentials'
+import { Orchestrator } from '../src/main/orchestration/orchestrator'
+import { WorktreeService } from '../src/main/orchestration/worktrees'
+import type { Agent, Job, ModelOption, Task } from '../src/shared/types'
+import { withSquad } from './fixtures/squad'
+
+async function runOne(attempts: number, opened: string | null) {
+  const data = mkdtempSync(join(tmpdir(), 'ventriee-orchup-')), root = mkdtempSync(join(tmpdir(), 'ventriee-orchuproot-'))
+  writeFileSync(join(root, 'readme.txt'), 'hi\n')
+  git(root, 'init', '--quiet'); git(root, 'config', 'core.autocrlf', 'false'); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'init')
+  const store = withSquad(new Store(join(data, 'ventriee.db')))
+  const looked: string[] = [], folders: string[] = [], close = vi.fn(async () => undefined)
+  const codex: ModelOption = { provider: 'cli-codex', providerLabel: 'Codex', model: '', free: null, configured: true }
+  const orchestrator = new Orchestrator({
+    store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
+    models: () => [codex], providerConfigs: () => [], worktrees: new WorktreeService(data),
+    openForReview: async (folder) => { folders.push(folder); return opened ? { url: opened, close } : '"npm run start" stopped by itself' },
+    browser: {
+      run: async (script) => { looked.push(script); return { ok: true, results: [{ ok: true, output: 'Bed board with every ward and bed' }] } },
+      logs: () => ({ console: [], url: '' })
+    }
+  })
+  const project = store.createProject({ name: 'P', path: root, description: '' })
+  const o = orchestrator as unknown as { hire: (p: unknown, role: string, roster: Agent[]) => Agent; runQueue: (job: Job, p: unknown) => Promise<string> }
+  const agent = o.hire(project, 'frontend', [])
+  store.insertTask({ id: 'tsk_1', projectId: project.id, parentId: null, title: 'Bed board', description: 'd', acceptance: 'a', role: 'frontend', agentId: agent.id, status: 'ready', dependsOn: [], output: '', review: '',
+    attempts, phase: 'build', engine: null, model: null, endpoint: null, routedBy: null, createdAt: Date.now(), updatedAt: Date.now() } as Task)
+  const job: Job = { id: 'job_1', projectId: project.id, instruction: 'x', status: 'running', planSource: 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null }
+  store.insertJob(job)
+  seen.length = 0
+  await o.runQueue(job, project)
+  return { store, project, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
+}
+
+describe('a build run', { timeout: 60_000 }, () => {
+  it("looks at the task's own copy of the app and closes it afterwards", async () => {
+    const run = await runOne(0, 'http://127.0.0.1:45999')
+    expect(run.folders[0]!.startsWith(run.data)).toBe(true)
+    expect(run.looked.join('\n')).toContain('goto http://127.0.0.1:45999')
+    expect(run.log).toContain('Visual QA: Rendered at desktop')
+    expect(run.close).toHaveBeenCalledTimes(1)
+    expect(run.store.task('tsk_1')?.status).toBe('done')
+    expect(seen[0]?.maxSteps).toBeUndefined()
+  })
+
+  it('says why the look was not checked, and does not fail the task for it', async () => {
+    const run = await runOne(0, null)
+    expect(run.log).toContain('Visual QA skipped: "npm run start" stopped by itself')
+    expect(run.store.task('tsk_1')?.status).toBe('done')
+  })
+
+  it("limits the last try on the owner's plan and tells the agent", async () => {
+    await runOne(2, null)
+    expect(seen[0]).toMatchObject({ engine: 'cli-codex', maxSteps: 30 })
+    expect(seen[0]!.prompt).toContain('You have 30 tool steps')
+    expect(seen[0]!.prompt).toContain('not in this folder')
+  })
+})

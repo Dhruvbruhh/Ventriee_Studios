@@ -112,7 +112,8 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   try {
     // Console errors from the page itself (loader crashes, 404 assets, hydration failures).
     await step(`goto ${url}\nwait ${WAIT_MS}`)
-    for (const e of browser.logs().console.filter((l) => l.level === 'error').slice(-5)) {
+    // A signed-out page asking who is signed in gets a 401. That is the right answer, not a fault.
+    for (const e of browser.logs().console.filter((l) => l.level === 'error' && !/Failed to load resource.*status of 401\b/.test(l.text)).slice(-5)) {
       problems.push(`Console error: ${e.text.slice(0, 160)}`)
     }
 

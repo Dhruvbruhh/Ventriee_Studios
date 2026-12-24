@@ -3,6 +3,7 @@ import { squeezeOutput } from '../orchestration/squeeze'
 import { join } from 'node:path'
 import { findExecutable, spawnTool } from '../editor/lsp'
 import { collectFiles } from './securityScan'
+import { ensurePackages } from './dependencies'
 
 /** One project verification command, named the way its manifest names it. */
 export interface ProjectCheck { label: string; command: string; args: string[] }
@@ -13,7 +14,7 @@ export interface CheckOutcome { ran: boolean; ok: boolean; runs: CheckRun[]; rea
 export type CheckExec = (command: string, args: string[], cwd: string, timeoutMs: number) => Promise<{ ok: boolean; out: string }>
 
 /** The real runner: spawn through the same helper the test panel uses, which handles Windows .cmd shims. */
-const execCaptureTool: CheckExec = (command, args, cwd, timeoutMs) => new Promise((resolve) => {
+export const execCaptureTool: CheckExec = (command, args, cwd, timeoutMs) => new Promise((resolve) => {
   const file = findExecutable(command) ?? command
   let out = ''
   let settled = false
@@ -108,9 +109,12 @@ export function detectChecks(root: string, scope: 'merge' | 'repair' = 'merge', 
  * Run the project's own checks in a workspace before its work is merged. A failing
  * check stops the sequence at that command: later checks would repeat the same broken
  * state and cost the owner time. Never throws; a check that could not run at all is
- * reported as not run rather than as a pass.
+ * reported as not run rather than as a pass. Declared packages that are missing are
+ * installed first: without them every check fails for a reason no worker can fix.
  */
 export async function runChecks(root: string, exec: CheckExec = execCaptureTool, timeoutMs = 300_000, scope: 'merge' | 'repair' = 'merge'): Promise<CheckOutcome> {
+  const installed = await ensurePackages(root, exec, timeoutMs)
+  if (installed && !installed.ok) return { ran: true, ok: false, runs: [installed], reason: `${installed.label} failed` }
   const checks = detectChecks(root, scope)
   if (!checks.length) return { ran: false, ok: true, runs: [], reason: scope === 'repair' ? 'the project declares no typecheck, build or test command, and none could be derived from what is installed' : 'the project declares no typecheck or build command, and none could be derived from what is installed' }
   const runs: CheckRun[] = []
