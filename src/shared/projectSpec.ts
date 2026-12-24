@@ -121,6 +121,9 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 /** Split "a member app, trainer dashboard, payments and AI coach" into features. */
 export function extractFeatures(idea: string): string[] {
+  // A structured brief names its features: "Bed Management: monitor ICU and ward beds."
+  const named = [...idea.matchAll(/^[ \t]*(?:[-*\u2022][ \t]*)?([A-Z][^:.\n]{2,60}):[ \t]+\S/gm)].map((m) => clean(m[1]))
+  if (named.length >= 3) return [...new Set(named)].slice(0, 30)
   const body = idea.replace(/^.*?\b(with|including|that has|featuring|having)\b/i, '')
   const parts = body
     .split(/,|;|\n|\band\b|\bplus\b|\+/i)
@@ -172,14 +175,18 @@ export function analyzeIdea(raw: string): ProjectSpec {
   const budget: ProjectSpec['constraints']['budget'] = has(/\b(free|no cost|zero cost|open source only|cheap|low budget)\b/i) ? 'free' : has(/\b(budget|cost-?effective|affordable)\b/i) ? 'low' : 'any'
   const constraints = {
     budget,
-    localFirst: has(/\b(local-?first|offline|self-?host\w*|on-?prem\w*|private)\b/i),
+    localFirst: has(/\b(local-?first|offline|self-?host\w*|on-?prem\w*|private(?![- ](rooms?|wards?|hospitals?|clinics?|schools?|events?|dining|lessons?|class(es)?|messages?|chats?)))\b/i),
     noVendorLockIn: has(/\b(no (vendor )?lock-?in|portable|self-?host\w*|open source)\b/i),
     staticSite
   }
 
+  const integrations = INTEGRATIONS.filter(([, re]) => has(re)).map(([n]) => n)
+  const india = has(/\b(india|inr|upi|rupees?|indian (privacy|laws?|tax(es)?|regulat\w*|customers?|market|healthcare))\b|\u20b9/i)
+  if (india && capabilities.includes('payments') && !integrations.some((n) => ['Stripe', 'PayPal', 'Razorpay'].includes(n))) integrations.push('Razorpay')
+
   const questions: ProjectSpec['questions'] = []
   if (platforms.includes('mobile') && !has(/\b(ios|android|both)\b/i)) questions.push({ id: 'mobileTargets', question: 'Should the mobile app ship on iOS, Android, or both?', default: 'Both, from one codebase' })
-  if (capabilities.includes('payments') && !INTEGRATIONS.slice(0, 3).some(([, re]) => has(re))) questions.push({ id: 'paymentRegion', question: 'Which country or region will most payments come from?', default: 'International cards (Stripe)' })
+  if (capabilities.includes('payments') && !integrations.some((n) => ['Stripe', 'PayPal', 'Razorpay'].includes(n))) questions.push({ id: 'paymentRegion', question: 'Which country or region will most payments come from?', default: 'International cards (Stripe)' })
   if (capabilities.includes('ai') && !has(/\b(local|ollama|openai|claude|gemini|cloud)\b/i)) questions.push({ id: 'aiHosting', question: 'Should AI features run on a local model or a hosted API?', default: 'Hosted API behind one adapter, local model for development' })
   if (scale !== 'prototype' && !has(/\b(host|deploy|cloud|vercel|aws|server)\b/i)) questions.push({ id: 'hosting', question: 'Where will it be hosted: a managed platform, your own server, or undecided?', default: 'Undecided: pick the cheapest managed option that fits' })
 
@@ -190,11 +197,11 @@ export function analyzeIdea(raw: string): ProjectSpec {
     audience: AUDIENCE_RULES.filter(([, re]) => has(re)).map(([a]) => a),
     platforms: [...new Set(platforms)],
     capabilities: [...new Set(capabilities)],
-    features: extractFeatures(idea),
+    features: extractFeatures(raw),
     scale,
     security,
     performance,
-    integrations: INTEGRATIONS.filter(([, re]) => has(re)).map(([n]) => n),
+    integrations,
     constraints,
     questions: questions.slice(0, 4)
   }

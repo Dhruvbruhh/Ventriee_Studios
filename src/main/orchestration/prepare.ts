@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { analyzeIdea, applyAnswers, type ProjectSpec } from '../../shared/projectSpec'
-import { architectureMarkdown, plainRecommendation, recommendStack, skillQueries, type Layer, type PlainRecommendation } from '../../shared/stackAdvisor'
+import { architectureMarkdown, MAX_SKILL_INSTALLS, plainRecommendation, recommendStack, skillQueries, type Layer, type PlainRecommendation } from '../../shared/stackAdvisor'
 import type { PrepState, PrepResource, VettedCandidate } from '../../shared/types'
 import { discoverSkills, installSkill, type SkillProvenance } from '../extensions/skillsDiscovery'
 import type { SkillService } from '../extensions/skills'
@@ -17,7 +17,6 @@ const key = (projectId: string) => `prep:${projectId}`
 export const provenanceKey = (skillId: string) => `skillsrc:${skillId}`
 const urlKey = (url: string) => `resurl:${url}`
 const WEEK = 7 * 24 * 3600 * 1000
-const MAX_INSTALLS = 8
 
 /** Specialists worth a dedicated worker, keyed by stack layer. Base role keeps the existing machinery. */
 const SPECIALISTS: Partial<Record<Layer, { title: string; base: string; focus: string }>> = {
@@ -120,7 +119,7 @@ export class PrepareService {
   async install(projectId: string, refs: string[], exec?: Parameters<typeof installSkill>[3]): Promise<PrepState> {
     let state = this.requireApproved(projectId)
     const project = this.store.project(projectId)
-    const wanted = state.skills.candidates.filter((c) => refs.includes(c.ref) && c.ok).slice(0, MAX_INSTALLS)
+    const wanted = state.skills.candidates.filter((c) => refs.includes(c.ref) && c.ok).slice(0, MAX_SKILL_INSTALLS)
     const installed = [...state.skills.installed]
     const errors: string[] = []
     for (const c of wanted) {

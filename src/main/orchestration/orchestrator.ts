@@ -23,7 +23,7 @@ import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEsti
 import { onlyChecks, outcomeReport, ownerNeeds } from './outcome'
 import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
-import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, parsePlanAnswer, pickSpecialists, planningPromptText, type Plan } from './planner'
+import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, NO_SKILL, parsePlanAnswer, pickSpecialists, planningPromptText, skillMenu, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, promotable } from './queue'
@@ -54,7 +54,7 @@ import { visualQa, type VisualQaResult, type VisualQaBrowser } from '../checks/v
 import { a11yDigest, type A11yReport } from '../../shared/a11y'
 import { IMPROVE_SYSTEM, improveRequirement } from './promptImprove'
 import { compileContext, contextLine, type ContextCode } from './context'
-import { matchSkills, MAX_TASK_SKILLS } from '../extensions/skillMatch'
+import { matchSkills, MAX_TASK_SKILLS, skillBlocked } from '../extensions/skillMatch'
 import { checkFailure, runChecks } from '../checks/checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, porcelainPaths, type LeanReport } from '../checks/leanGate'
@@ -223,6 +223,9 @@ const ROLE_PHASE: Record<string, string> = {
 }
 
 const phaseForRole = (role: string): string => ROLE_PHASE[role] ?? 'build'
+
+/** Longest one plan call may take. */
+const PLAN_TIMEOUT_MS = 4 * 60 * 1000
 
 /** One line naming the specialists the plan hired, so a team change is never silent. */
 const teamLine = (plan: Plan): string =>
@@ -588,12 +591,14 @@ export class Orchestrator {
   }
 
   // ------------------------------------------------------------------ planning
-  private planningPrompt(project: Project, instruction: string, roster: Agent[], memoryBlock: string, researchBlock = '') {
+  private planningPrompt(project: Project, instruction: string, roster: Agent[], memoryBlock: string, researchBlock = '', short = false) {
     const prepBlock = this.deps.prepBlock?.(project.id) ?? ''
     const website = this.profiles.get(project.id) === 'website'
     const roles = this.plannableRoles(roster, website).filter((role) => role !== 'orchestrator')
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
-    const specialists = pickSpecialists(instruction, this.deps.store.skills().filter((s) => s.enabled))
+    const mandatory: readonly string[] = MANDATORY_SKILLS
+    const usable = this.deps.store.skills().filter((s) => !skillBlocked(s) && !mandatory.includes(s.id))
+    const specialists = (short ? pickSpecialists(instruction, usable) : skillMenu(instruction, usable))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
     return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock: [researchBlock, this.deps.prepBlock?.(project.id) ?? ''].filter(Boolean).join('\n\n'), hosting: this.hostingLine(), website })
   }
@@ -630,7 +635,7 @@ export class Orchestrator {
     const prompt = this.planningPrompt(project, instruction, roster, this.deps.memory.promptBlock(memoryDocs), [research.block, codeMap].filter(Boolean).join('\n\n'))
     // Groq's free tier allows 8,000 tokens a minute for prompt and answer together, so a long
     // prompt goes without the memory and code map to leave room for the plan itself.
-    const groqPrompt = prompt.length > 10_000 ? this.planningPrompt(project, instruction, roster, '(left out to save space)', research.block) : prompt
+    const groqPrompt = prompt.length > 10_000 ? this.planningPrompt(project, instruction, roster, '(left out to save space)', research.block, true) : prompt
     let failure = ''
     let groqFailure = ''
     for (const planner of planners) {
@@ -645,7 +650,9 @@ export class Orchestrator {
           cwd: project.path,
           // thinking counts against this too: at 3000 a ten-task plan was cut off mid-JSON
           maxTokens: 6000,
-          timeoutMs: 4 * 60 * 1000,
+          timeoutMs: PLAN_TIMEOUT_MS,
+          // a CLI prints nothing while it writes one long plan; the default stall limit killed big briefs after a minute
+          stallMs: PLAN_TIMEOUT_MS,
           reasoning: groq && reasoning === 'auto' ? 'low' : reasoning
         },
         this.deps.creds
@@ -654,6 +661,7 @@ export class Orchestrator {
         const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(roster))
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
+          if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task: ${parsed.uncovered.join('; ')}`)
           if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
           for (const s of parsed.ideSuggestions ?? []) {
             try {
@@ -1429,7 +1437,7 @@ export class Orchestrator {
     const team = this.deps.store.agents(project.id).filter((a) => a.enabled && a.id !== agent.id)
     const inbox = this.deps.store.messages(project.id).filter((m) => m.recipient === agent.id && m.status === 'unread').slice(-8)
     // R20: only the skills that match this task. The worker's own binding and the
-    // role template say what it *may* use; the task text decides what it gets. A
+    // role template say what it *may* use; the planner's pick, or else the task text, decides. A
     // blocked or switched-off skill is never offered, and the token budget still cuts.
     const taskText = `${task.title} ${task.description} ${task.acceptance}`
     const matched = matchSkills({
@@ -1437,12 +1445,14 @@ export class Orchestrator {
       title: task.title,
       skills: this.deps.store.skills(),
       mandatory: MANDATORY_SKILLS,
-      bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
+      bound: agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? [],
+      chosen: task.skills,
+      noneFit: task.skills?.includes(NO_SKILL),
       limit: MAX_TASK_SKILLS
     })
     const skills = matched.picked
     if (matched.blocked.length) this.log(project.id, agent.id, task.id, 'note', `Skills refused by the scan or the owner, not offered: ${matched.blocked.join(', ')}`)
-    if (skills.length) this.log(project.id, agent.id, task.id, 'note', `Skills matched by ${matched.scorer}, best first: ${skills.map((s) => s.name).join(', ')}`)
+    if (skills.length) this.log(project.id, agent.id, task.id, 'note', `Skills picked by ${matched.scorer}, best first: ${skills.map((s) => s.name).join(', ')}`)
     if (matched.unmatched.length) this.log(project.id, agent.id, task.id, 'note', `${matched.unmatched.length} installed skill(s) did not match this task and were not offered: ${matched.unmatched.slice(0, 6).join(', ')}${matched.unmatched.length > 6 ? ' and more' : ''}`)
     // R15: one package, one budget. The task text is counted, decisions and memory
     // first, then skills, then code, because that is the order a worker needs them.

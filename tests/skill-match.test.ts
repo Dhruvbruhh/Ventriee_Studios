@@ -29,6 +29,23 @@ describe('R20 skill matching', () => {
     expect(result.unmatched).toEqual(expect.arrayContaining(['postgres tuning', 'stripe billing', 'excel export']))
   })
 
+  it('takes the planner\'s pick by meaning, never a blocked one, and scores only when it gave none', () => {
+    const skills = [
+      skill('ponytail', 'Smallest change.'),
+      skill('gsap-core', 'Tweens and timelines.'),
+      skill('poster-design', 'Create posters and tables of art.'),
+      skill('off', 'Animation.', { enabled: false })
+    ]
+    const task = 'Create the orders table'
+    const pick = (extra: object) => matchSkills({ task, skills, mandatory: ['ponytail'], ...extra }).picked.map((s) => s.id)
+    expect(pick({ chosen: ['off', 'gsap-core'] })).toEqual(['ponytail', 'gsap-core'])
+    expect(pick({ chosen: ['none'], noneFit: true })).toEqual(['ponytail'])
+    // Nothing usable from the planner: the word matcher decides, as before.
+    const scored = pick({})
+    expect(pick({ chosen: [] })).toEqual(scored)
+    expect(pick({ chosen: ['off'] })).toEqual(scored)
+  })
+
   it('scores a name hit above a description hit', () => {
     const named = skill('gsap-core', 'Animation library.')
     const described = skill('motion-guide', 'Advice on gsap timing and easing.')

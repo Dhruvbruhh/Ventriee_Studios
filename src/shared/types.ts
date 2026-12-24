@@ -543,7 +543,7 @@ export interface Task {
   difficulty?: Difficulty | null
   /** The last reviewer's own certainty (0-1), when it stated one. R19 uses a low value to escalate the retry. */
   reviewConfidence?: number | null
-  /** Specialist skill ids the planner picked for this task, added to the worker's own. */
+  /** Skill ids the planner picked for this task; ['none'] when it said none fit, empty when it did not say. */
   skills?: string[]
   /** Someone who did not do this task must check it before it counts as done. */
   verify?: boolean

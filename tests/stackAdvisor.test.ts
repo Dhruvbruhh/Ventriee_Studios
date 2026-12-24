@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeIdea, applyAnswers } from '../src/shared/projectSpec'
-import { recommendStack, skillQueries, architectureMarkdown } from '../src/shared/stackAdvisor'
+import { recommendStack, skillQueries, suggestedSkills, architectureMarkdown } from '../src/shared/stackAdvisor'
 
 const GYM = 'I want to build a complete gym management SaaS with a member application, trainer dashboard, payments, payroll, community and AI fitness coach.'
 
@@ -17,6 +17,28 @@ describe('project spec', () => {
     expect(s.security.join(' ')).toMatch(/card data/)
     expect(s.questions.length).toBeGreaterThan(0)
     expect(s.questions.length).toBeLessThanOrEqual(4)
+  })
+
+  it('reads a structured brief: module names, private rooms and an Indian payment provider', () => {
+    const brief = 'Hospital platform with AI.\nBed Management: Monitor ICU, general ward and private-room availability.\n\u2022 Billing & Accounts: Invoices and payment tracking.\nAI Calling Agent: Handles enquiries, reminders on WhatsApp and SMS.\nLogin for staff roles. Reviewed against applicable Indian privacy requirements.'
+    const s = analyzeIdea(brief)
+    expect(s.features).toEqual(['Bed Management', 'Billing & Accounts', 'AI Calling Agent'])
+    expect(s.constraints.localFirst).toBe(false)
+    expect(s.integrations).toContain('Razorpay')
+    expect(s.questions.some((q) => q.id === 'paymentRegion')).toBe(false)
+    const rec = recommendStack(s)
+    expect(rec.layers.find((l) => l.layer === 'payments')?.pick.id).toBe('razorpay')
+    expect(skillQueries(rec, s).slice(0, 5)).toEqual(['healthcare', 'whatsapp', 'twilio', 'voice agent', 'api security'])
+    expect(analyzeIdea('Private notes app with login').constraints.localFirst).toBe(true)
+    expect(analyzeIdea('Indian restaurant site with a shop').integrations).toEqual([])
+  })
+
+  it('suggests one vetted skill per search, named after it', () => {
+    const c = (query: string, skill: string, installs: number, ok = true) => ({ ref: `o/r@${skill}`, owner: 'o', repo: 'r', skill, installs, url: '', query, ok, score: 0, notes: [] })
+    expect(suggestedSkills(['better auth', 'react', 'fastify'], [
+      c('better auth', 'domain-authority-simulator', 900000), c('better auth', 'better-auth-best-practices', 100),
+      c('react', 'react-basics', 5), c('react', 'react-best-practices', 50), c('react', 'react-bad', 500, false)
+    ])).toEqual(['o/r@better-auth-best-practices', 'o/r@react-best-practices'])
   })
 
   it('applies answers', () => {

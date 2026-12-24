@@ -8,6 +8,7 @@
  * when a framework's status changes, or add a model review pass if picks drift.
  */
 import type { ProjectSpec } from './projectSpec'
+import type { VettedCandidate } from './types'
 
 export type Layer =
   | 'frontend'
@@ -521,12 +522,37 @@ export function plainRecommendation(rec: StackRecommendation): PlainRecommendati
   return { ...rec, layers: rec.layers.map((l) => ({ layer: l.layer, pick: plain(l.pick), alternatives: l.alternatives.map(plain), reason: l.reason })) }
 }
 
-/** Search terms for skills.sh derived from the chosen stack and the spec. */
+/** What the product does, as skills.sh search terms: the tools alone never find a healthcare or WhatsApp skill. */
+const NEED_QUERIES: Array<[string, RegExp]> = [
+  ['healthcare', /\b(hospitals?|clinics?|patients?|medical|healthcare)\b/i],
+  ['whatsapp', /\bwhatsapp\b/i],
+  ['twilio', /\b(twilio|sms)\b/i],
+  ['voice agent', /\b(calling agent|voice (agent|assistant|bot)|phone (agent|bot)|ai call(s|ing|er)?|ivr)\b/i]
+]
+
+/** Search terms for skills.sh: the product's own needs first, then the stack, hosting and monitoring last. */
 export function skillQueries(rec: StackRecommendation, spec: ProjectSpec): string[] {
-  const q = rec.layers.flatMap((l) => l.pick.skillQueries.slice(0, 1))
+  const stack = (last: boolean) => rec.layers.filter((l) => (l.layer === 'hosting' || l.layer === 'monitoring') === last).flatMap((l) => l.pick.skillQueries.slice(0, 1))
+  const q = NEED_QUERIES.filter(([, re]) => re.test(spec.idea)).map(([term]) => term)
+  if (spec.capabilities.includes('auth')) q.push('api security')
+  q.push(...stack(false))
   if (spec.platforms.includes('web')) q.push('frontend design')
-  if (spec.security.length > 2) q.push('security')
-  return [...new Set(q)].slice(0, 12)
+  return [...new Set([...q, ...stack(true)])].slice(0, 16)
+}
+
+/** Most skills one install takes. */
+export const MAX_SKILL_INSTALLS = 8
+
+/**
+ * The skills to tick for the owner: per search, the most installed one that passed vetting and is
+ * named after the search. Nothing is installed until the owner presses Install.
+ */
+export function suggestedSkills(queries: string[], candidates: VettedCandidate[]): string[] {
+  return queries.flatMap((query) => {
+    const words = query.split(' ')
+    const fits = candidates.filter((c) => c.query === query && c.ok && words.every((w) => c.skill.toLowerCase().split(/[^a-z0-9]+/).some((part) => part.replace(/s$/, '') === w.replace(/s$/, ''))))
+    return fits.sort((a, b) => b.installs - a.installs).slice(0, 1).map((c) => c.ref)
+  }).slice(0, MAX_SKILL_INSTALLS)
 }
 
 /** Markdown architecture document saved into the project on approval. */

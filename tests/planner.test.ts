@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/orchestration/planner'
+import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -114,6 +114,27 @@ describe('specialist skills', () => {
   it('keeps up to 3 string skill ids from the plan', () => {
     const answer = '{"tasks":[{"title":"SEO pass","role":"seo","skills":["marketing-seo-specialist",7,"a","b","c"]}]}'
     expect(parsePlanAnswer(answer, ['seo'])?.tasks[0].skills).toEqual(['marketing-seo-specialist', 'a', 'b'])
+  })
+
+  it('keeps installed ids, an explicit none, and nothing for an unusable answer', () => {
+    const skills = (v: unknown) => parsePlanAnswer(JSON.stringify({ tasks: [{ title: 'A', role: 'seo', skills: v }] }), ['seo'], ['gsap', 'fonts'])?.tasks[0].skills
+    expect(skills(['made-up', 'gsap', 'none'])).toEqual(['gsap'])
+    expect(skills(['none'])).toEqual(['none'])
+    expect(skills(['made-up'])).toBeUndefined()
+    expect(skills([])).toBeUndefined()
+  })
+
+  it('names what the planner listed from the brief but gave to no task', () => {
+    const plan = (requirements: unknown) => parsePlanAnswer(JSON.stringify({ analysis: { requirements }, tasks: [{ key: 'beds', title: 'Beds', role: 'seo' }] }), ['seo'])?.uncovered
+    expect(plan([{ item: 'Bed board', task: 'beds' }, { item: 'Pharmacy', task: 't9' }, { item: 'Lab' }, 7])).toEqual(['Pharmacy', 'Lab'])
+    expect(plan([{ item: 'Bed board', task: ['beds'] }])).toBeUndefined()
+    expect(plan('all of it')).toBeUndefined()
+  })
+
+  it('offers the planner skills that share no word with the brief, matching ones first', () => {
+    const skills = [{ id: 'gsap', description: 'Tweens and timelines.' }, { id: 'fonts', description: 'Pick fonts for a website.' }]
+    expect(skillMenu('Website where words fly in', skills).map((s) => s.id)).toEqual(['fonts', 'gsap'])
+    expect(skillMenu('Website where words fly in', skills, 1).map((s) => s.id)).toEqual(['fonts'])
   })
 
   it('ranks installed skills by overlap with the brief', () => {

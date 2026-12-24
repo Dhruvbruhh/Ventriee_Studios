@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { guard } from '../store'
 import type { PrepState } from '../../../shared/types'
+import { suggestedSkills } from '../../../shared/stackAdvisor'
 
 /**
  * Project preparation in the AI workspace: requirements, recommended stack with
  * alternatives and trade-offs, owner approval, skills.sh discovery and install,
  * documentation registry. Everything here is deterministic on the main side;
- * only "Find skills" reaches the network (the skills.sh CLI).
+ * only the skill search reaches the network (the skills.sh CLI). It starts by itself on approval.
  */
 export function PrepareCard({ projectId, idea, onState, initial = null }: { projectId: string; idea: string; onState?: (s: PrepState | null) => void; initial?: PrepState | null }) {
   const [state, setState] = useState<PrepState | null>(initial)
@@ -24,6 +25,11 @@ export function PrepareCard({ projectId, idea, onState, initial = null }: { proj
     const next = await guard(fn, done)
     if (next) apply(next)
     setBusy(null)
+    return next
+  }
+  const discover = async () => {
+    const next = await run('discover', () => window.ventriee.prepDiscover(projectId))
+    if (next) setPicked(new Set(suggestedSkills(next.skills.queries, next.skills.candidates)))
   }
 
   useEffect(() => {
@@ -99,7 +105,7 @@ export function PrepareCard({ projectId, idea, onState, initial = null }: { proj
 
       {!approved ? (
         <div className="simple-plan-actions">
-          <button className="btn primary" disabled={busy !== null} onClick={() => void run('approve', () => window.ventriee.prepApprove(projectId), 'Architecture approved and saved to docs/ventriee/')}>Approve this architecture</button>
+          <button className="btn primary" disabled={busy !== null} onClick={() => void run('approve', () => window.ventriee.prepApprove(projectId), 'Architecture approved and saved to docs/ventriee/').then((next) => next && discover())}>Approve this architecture</button>
           <span className="faint text-sm">Change any layer above first. Nothing is built until you approve.</span>
         </div>
       ) : (
@@ -121,7 +127,7 @@ export function PrepareCard({ projectId, idea, onState, initial = null }: { proj
           ) : null}
           {state.skills.errors.length ? <div className="warn text-sm">{state.skills.errors.join(' · ')}</div> : null}
           <div className="flex gap-8">
-            <button className="btn" disabled={busy !== null} onClick={() => void run('discover', () => window.ventriee.prepDiscover(projectId))}>{busy === 'discover' ? 'Searching skills.sh…' : 'Find skills'}</button>
+            <button className="btn" disabled={busy !== null} onClick={() => void discover()}>{busy === 'discover' ? 'Searching skills.sh…' : 'Find skills'}</button>
             {picked.size ? <button className="btn primary" disabled={busy !== null} onClick={() => void run('install', () => window.ventriee.prepInstall({ projectId, refs: [...picked] }), 'Skills installed').then(() => setPicked(new Set()))}>{busy === 'install' ? 'Installing…' : `Install ${picked.size} selected`}</button> : null}
           </div>
 

@@ -19,6 +19,8 @@ export interface PlannedTask {
 }
 
 export interface Plan {
+  /** Things the owner named that the planner listed but gave to no task. */
+  uncovered?: string[]
   summary: string
   tasks: PlannedTask[]
   source: 'model' | 'heuristic'
@@ -515,11 +517,23 @@ export function dropTasks(plan: Plan, out: PlannedTask[]) {
   plan.tasks = plan.tasks.filter((t) => !dropped.has(t.key)).map((t) => ({ ...t, dependsOnKeys: live(t.dependsOnKeys) }))
 }
 
+/** The planner's explicit answer that no installed skill fits a task. An empty list only means it did not say. */
+export const NO_SKILL = 'none'
+
+/** A task's skills: installed ids only, `['none']` when the planner said none fit, nothing when it gave no usable answer. */
+function plannedSkills(raw: unknown, installed?: string[]): { skills?: string[] } {
+  if (!Array.isArray(raw)) return {}
+  const named = raw.filter((s): s is string => typeof s === 'string').map((s) => s.trim())
+  const ids = named.filter((s) => s !== NO_SKILL && (!installed || installed.includes(s))).slice(0, 3)
+  if (ids.length) return { skills: ids }
+  return named.includes(NO_SKILL) ? { skills: [NO_SKILL] } : {}
+}
+
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
 /**
  * `tailorable` are catalogue roles nobody fills yet: the plan may describe its own version of them.
  */
-export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: string[] = [], tailorable: string[] = []): Plan | null {
+export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: string[], tailorable: string[] = []): Plan | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
   const candidate = fenced?.[1] ?? raw
   const start = candidate.indexOf('{')
@@ -528,6 +542,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
   try {
     const parsed = JSON.parse(candidate.slice(start, end + 1)) as {
       summary?: string
+      analysis?: { requirements?: unknown }
       ideSuggestions?: unknown
       /** R13: specialists this brief needs that the project does not have yet. */
       team?: unknown
@@ -547,7 +562,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
     if (!Array.isArray(parsed.tasks) || parsed.tasks.length === 0) return null
     // R13: the team is decided from the brief. New specialists are validated first
     // so a task can be scheduled on one that does not exist yet.
-    const team = checkTeam(parsed.team, validRoles.filter((r) => !tailorable.includes(r)), skillIds)
+    const team = checkTeam(parsed.team, validRoles.filter((r) => !tailorable.includes(r)), skillIds ?? [])
     const roles = [...validRoles, ...team.map((t) => t.role)]
     const tasks: PlannedTask[] = []
     /** Model-provided key/title -> our generated key, so dependencies survive renaming. */
@@ -574,7 +589,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
         dependsOnKeys: dependsRaw.map((d) => String(d)),
         ...(['low', 'medium', 'high'].includes(String(t.difficulty).toLowerCase()) ? { difficulty: String(t.difficulty).toLowerCase() as Difficulty } : {}),
         ...((typeof t.verify === 'boolean' ? t.verify : String(t.difficulty).toLowerCase() === 'high') ? { verify: true } : {}),
-        ...(Array.isArray(t.skills) ? { skills: t.skills.filter((s): s is string => typeof s === 'string').slice(0, 3) } : {})
+        ...plannedSkills(t.skills, skillIds)
       })
     })
     if (!tasks.length) return null
@@ -594,6 +609,11 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
         })
         .filter((v): v is string => Boolean(v) && v !== task.key)
     }
+    const listed = parsed.analysis?.requirements
+    const uncovered = (Array.isArray(listed) ? listed : [])
+      .filter((r): r is { item: string; task?: unknown } => typeof r?.item === 'string')
+      .filter((r) => ![r.task].flat().map((k) => String(k ?? '').trim().toLowerCase()).some((k) => aliases.has(k) || tasks.some((t) => t.key === k)))
+      .map((r) => r.item.slice(0, 120))
     const ideSuggestions = (Array.isArray(parsed.ideSuggestions) ? parsed.ideSuggestions : [])
       .filter((x): x is { url: string; reason?: unknown } => typeof x?.url === 'string' && /^https:\/\/[^\s]+$/.test(x.url))
       .slice(0, 2)
@@ -604,6 +624,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds: str
       source: 'model',
       skipped: [],
       ...(team.length ? { team } : {}),
+      ...(uncovered.length ? { uncovered } : {}),
       ...(ideSuggestions.length ? { ideSuggestions } : {})
     }
   } catch {
@@ -658,13 +679,26 @@ export function pickSpecialists<T extends { id: string; description: string }>(b
     .map((x) => x.s)
 }
 
+/** Most installed skills the planner reads; at about 35 tokens a line, this is paid once per plan. */
+const SKILL_MENU = 40
+
+/**
+ * The skills the planner chooses from by meaning: those sharing words with the brief first, then
+ * the rest while there is room, because "words fly in as you scroll" shares none with GSAP.
+ * shortcut: past SKILL_MENU installed skills, one that shares no word with the brief may be left out; upgrade to embeddings then.
+ */
+export function skillMenu<T extends { id: string; description: string }>(brief: string, skills: T[], limit = SKILL_MENU): T[] {
+  const matching = pickSpecialists(brief, skills, limit)
+  return [...matching, ...skills.filter((s) => !matching.includes(s))].slice(0, limit)
+}
+
 export interface PlanningPromptInput {
   name: string
   path: string
   instruction: string
   /** "role (Title), ..." for every plannable role except the orchestrator. */
   roles: string
-  /** "- id: description" lines for matching specialist skills; '' for none. */
+  /** "- id: description" lines for the installed skills on offer; '' for none. */
   specialists: string
   memoryBlock: string
   researchBlock?: string
@@ -697,22 +731,25 @@ Rules:
 - verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.
 - When the brief leaves an interface open, one task defines it first and the agents on both sides wait for it.
+- Cover the whole brief. In "analysis" list under "requirements" every module, feature, integration and safeguard the owner named, each with the key of the task that builds it. A task that only designs, reviews or connects does not build it.
+- Every screen's data has a builder too: some task writes the tables, routes, permission checks and background jobs behind it, not only the contract for them.
+- When the brief names many modules, the first task builds what they share: database schema, sign-in, roles and permissions, audit log, app shell and look. Each later task then builds two or three modules that share data completely, from routes to screens, small enough for one agent to finish and test. No task holds all screens or the whole server.
 - Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is one task for one agent. Larger work ends with one task that runs the finished result end to end and fixes what fails. Plan deployment only when the brief asks for it.
 ${input.website ? '- This is a client website. Make sure the plan covers, as far as the brief needs it: facts about the client, structure and content, design direction, the pages, stored data, forms and sign-in security, and search visibility. You decide which agents do that.\n' : ''}- dependsOn uses the task "key" values you define (t1, t2, ...).
 - 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
 - Do not include a task for the owner. Do not plan tasks that only commit, push or run tests the brief did not ask for.
-- difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Low tasks may run on cheaper models.
-- skills: optional, up to 3 specialist ids from the list below that fit the task; the worker gets their playbooks. Use [] when none fit.
+- difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Ordinary modules (lists, forms, records, dashboards) on a finished foundation are "medium", however many there are. Low and medium tasks may run on free or cheaper models.
+- skills: for every task, the 1 to 3 ids from the skill list below whose purpose fits the work, best first. Judge by meaning, not shared words. The worker reads each one, so leave out anything that would not change how the task is done. Use ["none"] when none fit.
 - When the brief builds something new with sign-in, user data, forms, payments or a public API, plan one security task after the build. Skip it for small edits.
 - ideSuggestions: optional, at most 2 {"url":"https://...","reason":"..."} for a real tool, skill or MCP server the IDE itself lacks that this brief needed. The owner reviews them. Usually [].
 ${input.hosting ? `\n${input.hosting}\n` : ''}
-Specialists matching this brief (id: what it does):
+Installed skills (id: what it does):
 ${input.specialists || '(none installed)'}
 
 Relevant stored memory:
 ${input.memoryBlock}
 ${input.researchBlock ? `\n${input.researchBlock}\n` : ''}
 JSON shape:
-{"analysis":{"complexity":"small, medium or large","capabilities":["..."]},"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","objective":"card payments that cannot be taken twice","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","verify":false,"skills":[],"dependsOn":[]}]}
+{"analysis":{"complexity":"small, medium or large","capabilities":["..."],"requirements":[{"item":"...","task":"t1"}]},"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","objective":"card payments that cannot be taken twice","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","verify":false,"skills":["none"],"dependsOn":[]}]}
 Every role in "tasks" is described in "team", except "assistant" in a plan of one task.`
 }
