@@ -602,7 +602,7 @@
     display: flex; flex-direction: column; min-height: 0; min-width: 0;
   }
   .preview-head {
-    display: flex; align-items: center; gap: 7px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
     padding: 9px 10px; border-bottom: 1px solid var(--line-soft);
     min-height: 42px;
   }
@@ -625,7 +625,7 @@
   }
   .preview-url:hover { color: var(--accent); border-bottom-color: var(--accent-deep); }
   .preview-kind { font-size: 11px; color: var(--faint);  }
-  .preview-tools { margin-left: auto; display: flex; align-items: center; gap: 3px; flex: none; }
+  .preview-tools { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px; }
   .preview-select {
     height: 22px; font-size: 11px; padding: 0 2px;
     background: var(--panel); color: var(--text-dim);
