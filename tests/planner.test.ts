@@ -124,11 +124,14 @@ describe('specialist skills', () => {
     expect(skills([])).toBeUndefined()
   })
 
-  it('names what the planner listed from the brief but gave to no task', () => {
-    const plan = (requirements: unknown) => parsePlanAnswer(JSON.stringify({ analysis: { requirements }, tasks: [{ key: 'beds', title: 'Beds', role: 'seo' }] }), ['seo'])?.uncovered
-    expect(plan([{ item: 'Bed board', task: 'beds' }, { item: 'Pharmacy', task: 't9' }, { item: 'Lab' }, 7])).toEqual(['Pharmacy', 'Lab'])
-    expect(plan([{ item: 'Bed board', task: ['beds'] }])).toBeUndefined()
-    expect(plan('all of it')).toBeUndefined()
+  it('gives the last task what the planner listed from the brief but gave to no task', () => {
+    const plan = (requirements: unknown, ...covers: unknown[]) => parsePlanAnswer(JSON.stringify({ analysis: { requirements }, tasks: covers.map((c, i) => ({ title: `Task ${i}`, role: 'seo', covers: c })) }), ['seo'])?.uncovered
+    expect(plan(['Bed board', 'Pharmacy', 'Lab', 7], [1], ['3', 9])).toEqual(['Pharmacy'])
+    expect(plan(['Bed board', 'Pharmacy'], [1, 2])).toBeUndefined()
+    expect(plan(['Bed board'], undefined)).toBeUndefined()
+    expect(plan('all of it', [1])).toBeUndefined()
+    const tasks = parsePlanAnswer('{"analysis":{"requirements":["Beds","Migration plan"]},"tasks":[{"title":"A","role":"seo","covers":[1]},{"title":"B","role":"seo","covers":[]}]}', ['seo'])!.tasks
+    expect(tasks.map((t) => t.description.includes('- Migration plan'))).toEqual([false, true])
   })
 
   it('offers the planner skills that share no word with the brief, matching ones first', () => {

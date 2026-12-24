@@ -437,7 +437,7 @@ function ChatComposer({
 }) {
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
-  const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
+  const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined), (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
 
   return (

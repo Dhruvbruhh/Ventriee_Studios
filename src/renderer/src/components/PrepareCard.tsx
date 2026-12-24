@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { guard } from '../store'
 import type { PrepState } from '../../../shared/types'
+import { IDEA_CHARS } from '../../../shared/projectSpec'
 import { suggestedSkills } from '../../../shared/stackAdvisor'
 
 /**
@@ -29,7 +30,7 @@ export function PrepareCard({ projectId, idea, onState, initial = null }: { proj
   }
   const discover = async () => {
     const next = await run('discover', () => window.ventriee.prepDiscover(projectId))
-    if (next) setPicked(new Set(suggestedSkills(next.skills.queries, next.skills.candidates)))
+    if (next) setPicked(new Set(suggestedSkills(next.skills.queries, next.skills.candidates, `${next.spec.idea} ${next.recommendation.layers.map((l) => l.pick.name).join(' ')}`)))
   }
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export function PrepareCard({ projectId, idea, onState, initial = null }: { proj
     void window.ventriee.prepGet(projectId).then((s) => {
       if (!live) return
       // An approved architecture stays; an unapproved analysis of an older idea is redone.
-      if (s && (s.approvedAt || s.spec.idea === idea.replace(/\s+/g, ' ').trim().slice(0, 4000))) return apply(s)
+      if (s && (s.approvedAt || s.spec.idea === idea.replace(/\s+/g, ' ').trim().slice(0, IDEA_CHARS))) return apply(s)
       if (idea.trim().length >= 8) void run('analyze', () => window.ventriee.prepAnalyze({ projectId, idea }))
       else apply(null)
     })

@@ -56,7 +56,7 @@ import { GraphifyService } from './knowledge/graphify'
 import { applyTemplate, type TemplateId } from './editor/templates'
 import { Updater } from './core/updater'
 import { spendBlock, startOfToday } from './orchestration/spend'
-import { attachmentPaths, recentScreenshots, saveAttachment } from './core/attachments'
+import { attachmentPaths, documentText, recentScreenshots, saveAttachment } from './core/attachments'
 import { inspectMcp } from './extensions/mcpInspect'
 import { installServer, searchRegistry } from './extensions/mcpRegistry'
 import { PluginService } from './extensions/plugins'
@@ -1121,6 +1121,7 @@ function registerIpc() {
 
   handle(IPC.screenshots, (event, id: string) => recentScreenshots(projectRoot(event, id)))
   handle(IPC.attachmentSave, (event, id: string, name: string, data: Uint8Array) => saveAttachment(projectRoot(event, id), name, data))
+  handle(IPC.documentText, (_e, name: string, data: Uint8Array) => documentText(name, data))
   handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {
     await refreshProviders()
     return orchestrator.clarify(input.projectId, input.brief)

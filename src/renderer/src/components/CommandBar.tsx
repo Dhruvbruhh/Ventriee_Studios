@@ -23,7 +23,7 @@ export function CommandBar() {
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const unfinished = snapshot.tasks.filter((t) => t.status !== 'done' && t.status !== 'approval').length
   const running = snapshot.running
-  const attach = useAttachments(project?.id)
+  const attach = useAttachments(project?.id, (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
   const configured = snapshot.providers.filter((p) => p.available).length
   const [shortcuts, setShortcuts] = useState<Array<{ id: string; title: string; prompt: string }>>([])
   // Refetched when settings change, which is what installing or removing a plugin does.

@@ -543,14 +543,19 @@ export function skillQueries(rec: StackRecommendation, spec: ProjectSpec): strin
 /** Most skills one install takes. */
 export const MAX_SKILL_INSTALLS = 8
 
+/** Platforms whose skills only help a project that runs on them. */
+const PLATFORM_WORDS = new Set(['cloudflare', 'aws', 'lambda', 'azure', 'gcp', 'google', 'gateway', 'vercel', 'netlify', 'firebase', 'django', 'laravel', 'symfony', 'rails', 'spring', 'ios', 'android', 'swift', 'kubernetes', 'shopify', 'wordpress'])
+const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/)
+
 /**
  * The skills to tick for the owner: per search, the most installed one that passed vetting and is
- * named after the search. Nothing is installed until the owner presses Install.
+ * named after the search and not tied to a platform the project (`context`: brief and stack) does not use. Nothing is installed until the owner presses Install.
  */
-export function suggestedSkills(queries: string[], candidates: VettedCandidate[]): string[] {
+export function suggestedSkills(queries: string[], candidates: VettedCandidate[], context = ''): string[] {
+  const uses = new Set(wordsOf(context))
   return queries.flatMap((query) => {
     const words = query.split(' ')
-    const fits = candidates.filter((c) => c.query === query && c.ok && words.every((w) => c.skill.toLowerCase().split(/[^a-z0-9]+/).some((part) => part.replace(/s$/, '') === w.replace(/s$/, ''))))
+    const fits = candidates.filter((c) => c.query === query && c.ok && wordsOf(c.skill).every((w) => !PLATFORM_WORDS.has(w) || uses.has(w)) && words.every((w) => wordsOf(c.skill).some((part) => part.replace(/s$/, '') === w.replace(/s$/, ''))))
     return fits.sort((a, b) => b.installs - a.installs).slice(0, 1).map((c) => c.ref)
   }).slice(0, MAX_SKILL_INSTALLS)
 }

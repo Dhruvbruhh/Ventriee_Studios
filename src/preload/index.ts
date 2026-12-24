@@ -180,6 +180,7 @@ const api: VentrieeApi = {
   costForecast: (projectId, roles) => ipcRenderer.invoke(IPC.costForecast, projectId, roles),
   chatAdvisor: (input) => ipcRenderer.invoke(IPC.chatAdvisor, input),
   attachmentSave: (id, name, data) => ipcRenderer.invoke(IPC.attachmentSave, id, name, data),
+  documentText: (name, data) => ipcRenderer.invoke(IPC.documentText, name, data),
   screenshots: (id) => ipcRenderer.invoke(IPC.screenshots, id),
   modelsDiscover: (projectId) => ipcRenderer.invoke(IPC.modelsDiscover, projectId),
   saveModelPrefs: (patch) => ipcRenderer.invoke(IPC.modelPrefs, patch),

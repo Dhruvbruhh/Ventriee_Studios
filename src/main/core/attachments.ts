@@ -16,6 +16,24 @@ export function saveAttachment(root: string, name: unknown, data: unknown): stri
   return rel
 }
 
+const DOCUMENT_CHARS = 60_000
+
+/** The text of a PDF, text or Markdown brief, for the message box, where the owner can read and edit it before sending. */
+export async function documentText(name: unknown, data: unknown): Promise<string> {
+  const ext = extname(String(name ?? '')).toLowerCase()
+  if (!['.pdf', '.txt', '.md'].includes(ext)) throw new Error('Attach a PDF, text or Markdown file')
+  if (!(data instanceof Uint8Array) || !data.length || data.length > 10 * 1024 * 1024) throw new Error('Documents can be up to 10 MB')
+  let text: string
+  if (ext === '.pdf') {
+    const { extractText, getDocumentProxy } = await import('unpdf')
+    const pdf = await getDocumentProxy(data, { verbosity: 0 }).catch(() => { throw new Error('That PDF could not be read. It may be damaged or locked with a password') })
+    text = (await extractText(pdf)).text.join('\n\n').trim()
+    if (!text) throw new Error('That PDF holds only pictures of pages, no text. Attach the pages as images instead')
+  } else text = new TextDecoder().decode(data).trim()
+  if (!text) throw new Error('That file is empty')
+  return text.length > DOCUMENT_CHARS ? `${text.slice(0, DOCUMENT_CHARS)}\n\n[Cut here: the document has ${text.length} characters.]` : text
+}
+
 /** The newest screenshots agents saved in .ventriee/screens, as data URLs (PNG/JPEG up to 2 MB). */
 export function recentScreenshots(root: string): Array<{ name: string; time: number; url: string }> {
   const dir = join(root, '.ventriee', 'screens')

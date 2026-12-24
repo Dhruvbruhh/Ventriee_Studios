@@ -119,10 +119,25 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/** How much of a brief the requirements are read from. */
+export const IDEA_CHARS = 12_000
+
+const HEADING = /^(?:\d+\.\s+)?[A-Z][\w-]*(?: (?:&|[A-Z][\w-]*)){0,5}$/
+
+/** The modules a structured brief names: "Bed Management: monitor wards", or that name on a line above its sentence, as a PDF gives it. */
+function namedModules(text: string): string[] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+  return lines.flatMap((line, i) => {
+    const labelled = /^(?:[-*\u2022]\s*)?([A-Z][^:.]{2,60}):\s+\S/.exec(line)
+    if (labelled) return [clean(labelled[1])]
+    const next = lines[i + 1] ?? ''
+    return HEADING.test(line) && /^[A-Z]/.test(next) && (next.match(/(?<= )[a-z]+/g) ?? []).length >= 2 ? [line.replace(/^\d+\.\s+/, '')] : []
+  })
+}
+
 /** Split "a member app, trainer dashboard, payments and AI coach" into features. */
 export function extractFeatures(idea: string): string[] {
-  // A structured brief names its features: "Bed Management: monitor ICU and ward beds."
-  const named = [...idea.matchAll(/^[ \t]*(?:[-*\u2022][ \t]*)?([A-Z][^:.\n]{2,60}):[ \t]+\S/gm)].map((m) => clean(m[1]))
+  const named = namedModules(idea)
   if (named.length >= 3) return [...new Set(named)].slice(0, 30)
   const body = idea.replace(/^.*?\b(with|including|that has|featuring|having)\b/i, '')
   const parts = body
@@ -133,12 +148,14 @@ export function extractFeatures(idea: string): string[] {
 }
 
 export function analyzeIdea(raw: string): ProjectSpec {
-  const idea = clean(raw).slice(0, 4000)
+  const idea = clean(raw).slice(0, IDEA_CHARS)
   const has = (re: RegExp) => re.test(idea)
   // "Plain HTML, one page" means no server, whatever the business is (a gym site is not gym SaaS).
   const staticSite = has(/\b(plain html|vanilla (js|javascript)|static (site|page|website)|one-?page|single[- ]page (site|website)|no backend|html,? css)\b/i) &&
     !has(/\b(log ?in|sign ?up|accounts?|checkout|database|dashboard|backend|api)\b/i)
   const capabilities = CAPABILITY_RULES.filter(([, re]) => has(re)).map(([c]) => c).filter((c) => !staticSite || (c !== 'multiTenant' && c !== 'auth'))
+  // "Messaging" next to WhatsApp or SMS means sending through them, not a chat to build.
+  if (capabilities.includes('chat') && has(/\b(whatsapp|sms)\b/i) && !has(/\b(chat|inbox|dm|messenger|direct messages?)\b/i)) capabilities.splice(capabilities.indexOf('chat'), 1)
   if (capabilities.includes('subscriptions') && !capabilities.includes('payments')) capabilities.push('payments')
   if (capabilities.includes('payroll') && !capabilities.includes('admin')) capabilities.push('admin')
   if (!staticSite && (capabilities.includes('payments') || capabilities.includes('community') || capabilities.includes('multiTenant')) && !capabilities.includes('auth')) capabilities.push('auth')
@@ -149,7 +166,7 @@ export function analyzeIdea(raw: string): ProjectSpec {
   if (!platforms.some((p) => p !== 'api')) platforms = ['web', ...platforms]
 
   const category = CATEGORY_RULES.find(([, re]) => has(re))?.[0] ?? (platforms.includes('mobile') ? 'mobile app' : 'web application')
-  const scale: Scale = has(/\b(enterprise|millions?|large scale|high traffic|global)\b/i)
+  const scale: Scale = has(/\b(enterprise(?! (ai|plan|tier|edition)\b)|millions?|large scale|high traffic|global)\b/i)
     ? 'large'
     : has(/\b(saas|startup|launch|customers|franchise|multi-?tenant)\b/i) || capabilities.includes('multiTenant')
       ? 'growth'

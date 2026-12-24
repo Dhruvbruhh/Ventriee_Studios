@@ -1,4 +1,8 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { playbook } from '../src/main/orchestration/orchestrator'
 import { matchSkills, skillBlocked, skillScore, MAX_TASK_SKILLS } from '../src/main/extensions/skillMatch'
 import type { SkillRecord } from '../src/shared/types'
 
@@ -132,5 +136,19 @@ describe('R20 skill matching', () => {
     expect(matchSkills({ task: 'Add animation', skills, limit: 0 }).picked).toHaveLength(MAX_TASK_SKILLS)
     expect(matchSkills({ task: 'Add animation', skills, limit: Number.NaN }).picked).toHaveLength(MAX_TASK_SKILLS)
     expect(matchSkills({ task: 'Add animation', skills, limit: 2 }).picked).toHaveLength(2)
+  })
+})
+
+describe('skill text for a model that cannot open files', () => {
+  it('sends the best skill beyond ponytail, without front matter or top-level headings, cut to size', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ventriee-playbook-'))
+    const make = (name: string, body: string) => { mkdirSync(join(root, name)); writeFileSync(join(root, name, 'SKILL.md'), `---\r\nname: ${name}\r\n---\r\n${body}`); return { name, path: join(root, name) } }
+    const pony = make('ponytail', 'Be lazy.')
+    const text = playbook([pony, make('phi', '## Rules\nLog every read.'), make('other', 'Not this.')])
+    expect(text).toContain('### Rules\nLog every read.')
+    expect(text).not.toMatch(/Be lazy|Not this|name: phi/)
+    expect(playbook([make('long', 'x'.repeat(9000))]).length).toBeLessThan(5200)
+    expect(playbook([pony])).toBe('')
+    expect(playbook([{ name: 'gone', path: join(root, 'gone') }])).toBe('')
   })
 })

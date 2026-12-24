@@ -260,6 +260,20 @@ function groqFailureLine(err: string): string {
   return 'Groq was not used: it could not be reached. Check your internet connection.'
 }
 
+const PLAYBOOK_CHARS = 5000
+/**
+ * The best-fitting skill's own text, for a model that cannot open files: a path is no use to it.
+ * Headings are lowered so the skill stays inside its section of the prompt.
+ */
+export function playbook(skills: Array<{ name: string; path: string }>): string {
+  const mandatory: readonly string[] = MANDATORY_SKILLS
+  const best = skills.find((s) => !mandatory.includes(s.name))
+  if (!best) return ''
+  let text: string
+  try { text = readFileSync(join(best.path, 'SKILL.md'), 'utf8').replace(/^---[\s\S]*?\n---\r?\n?/, '').replace(/^#+ /gm, '### ').trim() } catch { return '' }
+  return text ? `\n\nYou cannot open files, so here is ${best.name}. Follow it where it fits this task:\n${text.slice(0, PLAYBOOK_CHARS)}${text.length > PLAYBOOK_CHARS ? '\n[The skill is cut here.]' : ''}` : ''
+}
+
 const BRIEF_CHARS = 6000
 /** The brief as a prompt shows it: a long one is cut, and says so and where the whole text is, so nobody works from half of it. */
 export function cutBrief(brief: string, file: string | null): string {
@@ -661,7 +675,7 @@ export class Orchestrator {
         const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(roster))
         if (parsed && parsed.tasks.length) {
           this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
-          if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task: ${parsed.uncovered.join('; ')}`)
+          if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task, so the last task gets them: ${parsed.uncovered.join('; ')}`)
           if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
           for (const s of parsed.ideSuggestions ?? []) {
             try {
@@ -2236,7 +2250,7 @@ ${team.length ? talking : '(you are working alone)'}
 ${REQUEST_HELP}
 
 ## Available skills
-${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : '(none installed)'}
+${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + (cli ? '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : playbook(skills)) : '(none installed)'}
 
 ${designKitBlock(agent.role)}
 ${designResearchBlock(agent.role, `${project.name} ${project.description} ${task.description}`)}

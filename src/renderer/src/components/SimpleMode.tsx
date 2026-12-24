@@ -207,7 +207,7 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
   const setDraft = useStore((s) => s.setChatDraft)
   const [sending, setSending] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const attach = useAttachments(project?.id)
+  const attach = useAttachments(project?.id, (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
 
   useAutoGrow(ref, draft, 180)
 

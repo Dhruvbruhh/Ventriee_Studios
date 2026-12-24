@@ -19,7 +19,7 @@ export interface PlannedTask {
 }
 
 export interface Plan {
-  /** Things the owner named that the planner listed but gave to no task. */
+  /** Things the owner named that the planner listed but gave to no task; the last task was told to do them. */
   uncovered?: string[]
   summary: string
   tasks: PlannedTask[]
@@ -555,6 +555,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
         difficulty?: string
         skills?: unknown
         verify?: unknown
+        covers?: unknown
         dependsOn?: string[] | string
         dependsOnKeys?: string[] | string
       }>
@@ -610,10 +611,12 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
         .filter((v): v is string => Boolean(v) && v !== task.key)
     }
     const listed = parsed.analysis?.requirements
-    const uncovered = (Array.isArray(listed) ? listed : [])
-      .filter((r): r is { item: string; task?: unknown } => typeof r?.item === 'string')
-      .filter((r) => ![r.task].flat().map((k) => String(k ?? '').trim().toLowerCase()).some((k) => aliases.has(k) || tasks.some((t) => t.key === k)))
-      .map((r) => r.item.slice(0, 120))
+    const covered = new Set(parsed.tasks.slice(0, 24).flatMap((t) => (Array.isArray(t.covers) ? t.covers.map(Number) : [])))
+    // No numbers at all means the model skipped the field, not that nothing is built.
+    const uncovered = (covered.size && Array.isArray(listed) ? listed : [])
+      .flatMap((r, i) => (typeof r === 'string' && !covered.has(i + 1) ? [r.slice(0, 120)] : []))
+    // The last task sees everything the others made, so it closes the gaps without another planner call.
+    if (uncovered.length) tasks[tasks.length - 1].description += `\n\nAlso in the owner's brief and in no other task. Do each one, or say plainly what stops you:\n${uncovered.map((u) => `- ${u}`).join('\n')}`
     const ideSuggestions = (Array.isArray(parsed.ideSuggestions) ? parsed.ideSuggestions : [])
       .filter((x): x is { url: string; reason?: unknown } => typeof x?.url === 'string' && /^https:\/\/[^\s]+$/.test(x.url))
       .slice(0, 2)
@@ -680,7 +683,7 @@ export function pickSpecialists<T extends { id: string; description: string }>(b
 }
 
 /** Most installed skills the planner reads; at about 35 tokens a line, this is paid once per plan. */
-const SKILL_MENU = 40
+const SKILL_MENU = 60
 
 /**
  * The skills the planner chooses from by meaning: those sharing words with the brief first, then
@@ -731,7 +734,8 @@ Rules:
 - verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.
 - When the brief leaves an interface open, one task defines it first and the agents on both sides wait for it.
-- Cover the whole brief. In "analysis" list under "requirements" every module, feature, integration and safeguard the owner named, each with the key of the task that builds it. A task that only designs, reviews or connects does not build it.
+- Cover the whole brief. In "analysis" list under "requirements" every module, feature, integration and safeguard the owner named. Each task's "covers" gives the numbers (1 is the first in that list) of the ones it builds. Every number is covered; a task that only designs, reviews or connects does not cover it.
+- A brief can be a sales document. What it charges the client for building or maintaining the product, its commercial notes, slogans and promised benefits are not features: leave them out of the tasks and of "requirements".
 - Every screen's data has a builder too: some task writes the tables, routes, permission checks and background jobs behind it, not only the contract for them.
 - When the brief names many modules, the first task builds what they share: database schema, sign-in, roles and permissions, audit log, app shell and look. Each later task then builds two or three modules that share data completely, from routes to screens, small enough for one agent to finish and test. No task holds all screens or the whole server.
 - Size the plan to the brief. A small edit or fix (a typo, a colour, a rename, one bug) is one task for one agent. Larger work ends with one task that runs the finished result end to end and fixes what fails. Plan deployment only when the brief asks for it.
@@ -739,7 +743,7 @@ ${input.website ? '- This is a client website. Make sure the plan covers, as far
 - 1 to 12 tasks. Each description is an instruction to a worker, concrete and self-contained.
 - Do not include a task for the owner. Do not plan tasks that only commit, push or run tests the brief did not ask for.
 - difficulty: "low" for small or mechanical work (copy, docs, simple pages, renames), "high" for architecture, tricky logic, security or review, otherwise "medium". Ordinary modules (lists, forms, records, dashboards) on a finished foundation are "medium", however many there are. Low and medium tasks may run on free or cheaper models.
-- skills: for every task, the 1 to 3 ids from the skill list below whose purpose fits the work, best first. Judge by meaning, not shared words. The worker reads each one, so leave out anything that would not change how the task is done. Use ["none"] when none fit.
+- skills: for every task, the 1 to 3 ids from the skill list below whose purpose fits the work, best first. Judge by meaning, not shared words. The worker reads each one, so leave out near-duplicates. When a listed skill covers a main part of the work (screens, payments, security, animation), name it; ["none"] is only for work no listed skill covers.
 - When the brief builds something new with sign-in, user data, forms, payments or a public API, plan one security task after the build. Skip it for small edits.
 - ideSuggestions: optional, at most 2 {"url":"https://...","reason":"..."} for a real tool, skill or MCP server the IDE itself lacks that this brief needed. The owner reviews them. Usually [].
 ${input.hosting ? `\n${input.hosting}\n` : ''}
@@ -750,6 +754,6 @@ Relevant stored memory:
 ${input.memoryBlock}
 ${input.researchBlock ? `\n${input.researchBlock}\n` : ''}
 JSON shape:
-{"analysis":{"complexity":"small, medium or large","capabilities":["..."],"requirements":[{"item":"...","task":"t1"}]},"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","objective":"card payments that cannot be taken twice","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","verify":false,"skills":["none"],"dependsOn":[]}]}
+{"analysis":{"complexity":"small, medium or large","capabilities":["..."],"requirements":["..."]},"summary":"one line","team":[{"role":"payments","name":"Pia","title":"Payments Engineer","objective":"card payments that cannot be taken twice","instructions":"what this specialist always does and never does","tier":"medium","writesCode":true,"skills":["stripe"]}],"tasks":[{"key":"t1","title":"...","description":"...","acceptance":"...","role":"researcher","phase":"research","difficulty":"low","verify":false,"covers":[1],"skills":["none"],"dependsOn":[]}]}
 Every role in "tasks" is described in "team", except "assistant" in a plan of one task.`
 }
