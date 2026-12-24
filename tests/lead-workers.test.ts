@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { leadCandidates, workerPool } from '../src/shared/team'
 import { runFreebuff, type PtyLike, type SpawnPty } from '../src/main/engines/freebuff'
 import { runEngine } from '../src/main/engines/engines'
@@ -91,6 +91,20 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     ])
     expect(a.ok && b.ok).toBe(true)
     expect(seen).toEqual(['task A', 'task B'])
+  })
+
+  it('does not hand a host Claude Code session to Freebuff', async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    vi.stubEnv('CLAUDE_CODE_TEST_TOKEN', 'x')
+    vi.stubEnv('VENTRIEE_TEST_KEEP', 'yes')
+    let env: NodeJS.ProcessEnv = {}
+    const fb = fakeFreebuff({ signedIn: false })
+    try {
+      await runFreebuff({ prompt: 'x', cwd: dir(), timeoutMs: 5_000 }, (file, args, o) => { env = o.env; return fb.spawn(file, args, o) })
+    } finally { vi.unstubAllEnvs() }
+    expect(env.VENTRIEE_TEST_KEEP).toBe('yes')
+    expect(env.CLAUDECODE).toBeUndefined()
+    expect(env.CLAUDE_CODE_TEST_TOKEN).toBeUndefined()
   })
 
   it('reports a Freebuff that closes before taking the task', async () => {

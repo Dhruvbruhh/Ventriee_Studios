@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agentBrowserHelp, extractBrowserChecks, runAgentBrowser, vetScript } from '../src/main/checks/agentBrowser'
+import { BROWSER_BUSY } from '../src/main/preview/browserSteps'
 import type { VisualQaBrowser } from '../src/main/checks/visualQa'
 
 const PREVIEW = 'http://localhost:5173/'
@@ -60,6 +61,16 @@ describe('agent browser checks', () => {
     expect(refused?.ok).toBe(false)
     expect(browser.scripts).toEqual([])
     expect(await runAgentBrowser(browser, PREVIEW, 'no block')).toBeNull()
+  })
+
+  it('skips, not fails, when the browser is busy or the preview is down', async () => {
+    const answer = '=== BROWSER ===\ngoto /\n=== END BROWSER ==='
+    const browser = fakeBrowser()
+    browser.run = async () => ({ ok: false, results: [], error: BROWSER_BUSY })
+    expect(await runAgentBrowser(browser, PREVIEW, answer)).toMatchObject({ ran: false, ok: true, digest: expect.stringContaining('busy') })
+    const output = `Could not open ${PREVIEW}: ERR_CONNECTION_REFUSED`
+    browser.run = async () => ({ ok: false, results: [{ ok: false, output }], error: `Line 1 failed: ${output}` })
+    expect(await runAgentBrowser(browser, PREVIEW, answer)).toMatchObject({ ran: false, ok: true, digest: expect.stringContaining('did not answer') })
   })
 
   it('tells the worker the address and the block format', () => {

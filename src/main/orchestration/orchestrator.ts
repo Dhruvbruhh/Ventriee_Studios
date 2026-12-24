@@ -1983,7 +1983,7 @@ export class Orchestrator {
         const checked = await runAgentBrowser(this.deps.browser, checkUrl, text)
         if (checked) {
           browserDigest = checked.digest
-          this.log(project.id, agent.id, task.id, 'review', `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}`)
+          this.log(project.id, agent.id, task.id, 'review', checked.ran ? `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}` : `Browser check ${checked.digest}`)
           if (!checked.ok && task.attempts < 3) {
             this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${checked.digest}` })
             this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')

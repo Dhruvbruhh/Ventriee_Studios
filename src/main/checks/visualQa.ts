@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { canvasReport } from '../../shared/threeD'
+import { BROWSER_BUSY } from '../preview/browserSteps'
 import { readCanvases } from './threeD'
 
 /**
@@ -88,6 +89,9 @@ async function pageFacts(evaluate: (code: string) => Promise<string>): Promise<P
 export async function visualQa(browser: VisualQaBrowser, previewUrl: string, page: string): Promise<VisualQaResult> {
   const problems: string[] = []
   const shots: Array<{ name: string; image?: string }> = []
+  // Another script had the browser at some point: what was read may be its page, so nothing here counts.
+  let busy = false
+  const skippedBusy = (): VisualQaResult => ({ ran: false, ok: true, problems: [], shots, summary: 'skipped, the browser was busy with another check' })
   const target = page ? join(page, '/').replace(/\\/g, '/') : '/'
   const url = previewUrl.replace(/\/$/, '') + (target === '/' ? '/' : target)
 
@@ -95,6 +99,7 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   const step = async (script: string): Promise<{ ok: boolean; error?: string; image?: string; output: string }> => {
     try {
       const run = await browser.run(script)
+      if (run.error === BROWSER_BUSY) busy = true
       if (!run.ok) return { ok: false, error: run.error ?? 'browser run failed', output: '' }
       // The script's last step is its outcome (goto/wait feed it, screenshot/text report it).
       const last = run.results[run.results.length - 1]
@@ -112,6 +117,7 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     }
 
     const desktop = await step(`goto ${url}\nwait ${WAIT_MS}\nscreenshot desktop`)
+    if (busy) return skippedBusy()
     if (!desktop.ok) {
       // A preview that is down or still starting is not the worker's fault: skip, do not fail the task.
       if (UNREACHABLE.test(desktop.error ?? '')) {
@@ -171,6 +177,7 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   } catch (error) {
     problems.push(`Visual QA aborted: ${(error as Error).message}`)
   }
+  if (busy) return skippedBusy()
 
   return {
     ran: true,

@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, session } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isLocalHost, parseSteps, type BrowserStep } from './browserSteps'
+import { BROWSER_BUSY, isLocalHost, parseSteps, type BrowserStep } from './browserSteps'
 import type { BrowserLog, BrowserRunResult, BrowserStepResult } from '../../shared/types'
 
 const PARTITION = 'persist:ventriee-automation'
@@ -259,7 +259,7 @@ export class BrowserAutomation {
     const { steps, errors } = parseSteps(script, input)
     if (errors.length) return { ok: false, results: [], error: errors.join('\n') }
     if (!steps.length) return { ok: false, results: [], error: 'No steps to run' }
-    if (this.busy) return { ok: false, results: [], error: 'The browser is already running a script' }
+    if (this.busy) return { ok: false, results: [], error: BROWSER_BUSY }
     this.busy = true
     const approved = new Set<string>()
     const results: BrowserStepResult[] = []

@@ -61,6 +61,18 @@ describe('visualQa', () => {
     expect(result.summary).toContain('did not answer')
   })
 
+  it('skips when another script holds the browser, also part way through', async () => {
+    for (const freeRuns of [0, 2]) {
+      const browser = fakeBrowser()
+      const run = browser.run
+      let n = 0
+      browser.run = async (script: string) => n++ < freeRuns ? run(script) : { ok: false, results: [], error: 'The browser is already running a script' }
+      const result = await visualQa(browser as never, 'http://localhost:5173', '')
+      expect(result).toMatchObject({ ran: false, ok: true, problems: [] })
+      expect(result.summary).toContain('busy')
+    }
+  })
+
   it('still fails when the page answers but the screenshot breaks', async () => {
     const browser = fakeBrowser()
     browser.run = async () => ({ ok: false, results: [], error: 'Screenshot timed out' })

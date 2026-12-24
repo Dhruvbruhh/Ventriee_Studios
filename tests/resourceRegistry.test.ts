@@ -86,6 +86,31 @@ describe('ResourceRegistry', () => {
     expect(await reg.recheck(50, NOW + DAY)).toBe(0)
   })
 
+  it('keeps proposals and decisions made while discovery, a recheck or an evaluation runs', async () => {
+    const store = kv()
+    let during: (() => void) | null = null
+    const once = () => { const f = during; during = null; f?.() }
+    const { fetcher } = web()
+    const slow = (async (...a: Parameters<typeof fetch>) => { once(); return fetcher(...a) }) as typeof fetch
+    const exec = (async () => { once(); return { ok: false, out: 'no clone' } }) as never
+    const reg = new ResourceRegistry(store, {} as never, slow, exec, nopause)
+    const status = (id: string) => (JSON.parse(store.map.get('resourceRegistry')!).proposals as Array<{ id: string; status: string }>).find((p) => p.id === id)?.status
+
+    let a = ''
+    during = () => { a = reg.propose('https://a.dev', 'x', 'owner', NOW).id }
+    await reg.discover(NOW)
+    expect(status(a)).toBe('proposed')
+
+    during = () => { void reg.decide(a, false, NOW) }
+    await reg.recheck(50, NOW)
+    expect(status(a)).toBe('rejected')
+
+    const b = reg.propose('https://github.com/some/tool', 'x', 'owner', NOW).id
+    during = () => { void reg.decide(b, false, NOW) }
+    await reg.evaluate(b, NOW)
+    expect(status(b)).toBe('rejected')
+  })
+
   it('gives the planner a short block for the project, empty when nothing fits', async () => {
     const reg = new ResourceRegistry(kv(), {} as never, web().fetcher, noExec, nopause)
     await reg.discover(NOW)

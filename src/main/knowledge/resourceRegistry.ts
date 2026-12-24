@@ -122,6 +122,16 @@ export class ResourceRegistry {
     this.kv.kvSet(KEY, JSON.stringify(state))
   }
 
+  /** Change one proposal in the record as it is now, so nothing saved during a slow step is overwritten. */
+  private updateProposal(id: string, change: (p: Proposal) => Partial<Proposal>): Proposal {
+    const state = this.load()
+    const proposal = state.proposals.find((p) => p.id === id)
+    if (!proposal) throw new Error('Proposal not found')
+    Object.assign(proposal, change(proposal))
+    this.save(state)
+    return proposal
+  }
+
   private async json(url: string): Promise<{ status: number; body: unknown }> {
     const res = await this.fetcher(url, { headers: UA, signal: AbortSignal.timeout(20_000) })
     return { status: res.status, body: res.ok ? await res.json() : null }
@@ -129,7 +139,6 @@ export class ResourceRegistry {
 
   /** Pull every source once. Each source fails on its own; the rest still land. */
   async discover(now = Date.now()): Promise<{ added: number; updated: number; errors: string[] }> {
-    const state = this.load()
     const found: RegistryEntry[] = []
     const errors: string[] = []
     const since = new Date(now - 60 * DAY).toISOString().slice(0, 10)
@@ -177,6 +186,8 @@ export class ResourceRegistry {
       } catch (e) { errors.push(`skills.sh ${q}: ${(e as Error).message}`) }
     }
 
+    // Loaded only now: the fetching above takes minutes, and the owner may propose or decide meanwhile.
+    const state = this.load()
     let added = 0
     let updated = 0
     const fresh: RegistryEntry[] = []
@@ -206,11 +217,11 @@ export class ResourceRegistry {
 
   /** Recheck the entries checked longest ago: links, archived repos, last push, licence, latest release. */
   async recheck(limit = 25, now = Date.now()): Promise<number> {
-    const state = this.load()
-    const due = Object.values(state.entries)
+    const due = Object.values(this.load().entries)
       .filter((e) => e.status !== 'delisted' && (!e.checkedAt || now - e.checkedAt > RECHECK_AFTER))
       .sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0) || b.score - a.score)
       .slice(0, limit)
+    const checked: Record<string, RegistryEntry> = {}
     for (const e of due) {
       try {
         const gh = /^github:(.+)$/.exec(e.id)
@@ -225,18 +236,20 @@ export class ResourceRegistry {
             release = (rel.body as { tag_name?: string } | null)?.tag_name ?? ''
           }
           const spdx = repo?.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION' ? repo.license.spdx_id : ''
-          state.entries[e.id] = mergeEntry(e, {
+          checked[e.id] = mergeEntry(e, {
             status: recheckStatus({ http: status, archived: repo?.archived, pushedAt }, now),
             pushedAt, stars: repo?.stargazers_count, license: spdx, release, checkedAt: now
           }, now)
         } else {
           const res = await this.fetcher(e.url, { method: 'GET', redirect: 'follow', headers: { 'user-agent': UA['user-agent'] }, signal: AbortSignal.timeout(15_000) })
-          state.entries[e.id] = mergeEntry(e, { status: recheckStatus({ http: res.status, pushedAt: e.pushedAt }, now), checkedAt: now }, now)
+          checked[e.id] = mergeEntry(e, { status: recheckStatus({ http: res.status, pushedAt: e.pushedAt }, now), checkedAt: now }, now)
         }
       } catch {
-        state.entries[e.id] = mergeEntry(e, { status: 'broken', checkedAt: now }, now)
+        checked[e.id] = mergeEntry(e, { status: 'broken', checkedAt: now }, now)
       }
     }
+    const state = this.load()
+    Object.assign(state.entries, checked)
     state.lastRecheck = now
     this.save(state)
     return due.length
@@ -301,9 +314,9 @@ export class ResourceRegistry {
    * patterns. No script, install or build ever runs. The clone is deleted after.
    */
   async evaluate(proposalId: string, now = Date.now()): Promise<Evaluation> {
-    const state = this.load()
-    const proposal = state.proposals.find((p) => p.id === proposalId)
-    const entry = proposal ? state.entries[proposal.entryId] : undefined
+    const before = this.load()
+    const proposal = before.proposals.find((p) => p.id === proposalId)
+    const entry = proposal ? before.entries[proposal.entryId] : undefined
     if (!proposal || !entry) throw new Error('Proposal not found')
     const notes: string[] = []
     let verdict: Evaluation['verdict'] = 'pass'
@@ -344,8 +357,8 @@ export class ResourceRegistry {
       }
     }
     const evaluation: Evaluation = { at: now, verdict, license, notes }
-    Object.assign(proposal, { status: 'evaluated', evaluation })
-    this.save(state)
+    // A decision made while the clone ran stands.
+    this.updateProposal(proposalId, (p) => ({ evaluation, ...(p.status === 'proposed' ? { status: 'evaluated' } : {}) }))
     return evaluation
   }
 
@@ -355,8 +368,7 @@ export class ResourceRegistry {
    * to the owner, so the IDE's own code and dependencies never change on their own.
    */
   async decide(proposalId: string, approve: boolean, now = Date.now()): Promise<{ proposal: Proposal; installed: string | null }> {
-    const state = this.load()
-    const proposal = state.proposals.find((p) => p.id === proposalId)
+    const proposal = this.load().proposals.find((p) => p.id === proposalId)
     if (!proposal) throw new Error('Proposal not found')
     if (approve && proposal.evaluation?.verdict === 'fail') throw new Error('This failed its evaluation; it cannot be approved')
     if (approve && !proposal.evaluation) throw new Error('Evaluate it first')
@@ -368,8 +380,6 @@ export class ResourceRegistry {
       if (!r.skillId) throw new Error(r.error ?? 'Skill install failed')
       installed = r.skillId
     }
-    Object.assign(proposal, { status: approve ? 'approved' : 'rejected', decidedAt: now })
-    this.save(state)
-    return { proposal, installed }
+    return { proposal: this.updateProposal(proposalId, () => ({ status: approve ? 'approved' : 'rejected', decidedAt: now })), installed }
   }
 }

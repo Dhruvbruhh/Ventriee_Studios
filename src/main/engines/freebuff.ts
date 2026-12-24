@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanOutput } from '../orchestration/squeeze'
+import { ownEnv } from './cli'
 
 /**
  * Freebuff (free coding agent) has no prompt flag and ignores piped input: it only runs as a
@@ -56,7 +57,7 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
   excludeFromGit(run.cwd)
   const settle = run.settleMs ?? 12_000
   const win = process.platform === 'win32'
-  const p = spawn(win ? 'cmd.exe' : 'freebuff', win ? ['/c', 'freebuff', '--cwd', run.cwd, '--trust-agents'] : ['--cwd', run.cwd, '--trust-agents'], { cwd: run.cwd, cols: 160, rows: 50, env: process.env })
+  const p = spawn(win ? 'cmd.exe' : 'freebuff', win ? ['/c', 'freebuff', '--cwd', run.cwd, '--trust-agents'] : ['--cwd', run.cwd, '--trust-agents'], { cwd: run.cwd, cols: 160, rows: 50, env: ownEnv() })
   let raw = ''
   let after = ''
   let last = Date.now()

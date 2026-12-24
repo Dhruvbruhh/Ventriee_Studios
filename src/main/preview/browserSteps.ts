@@ -15,6 +15,9 @@ export type BrowserStep =
   | { action: 'overflow' }
   | { action: 'tab'; target: string }
 
+/** The one shared browser is taken: the script never ran, so this says nothing about the page. */
+export const BROWSER_BUSY = 'The browser is already running a script'
+
 export const STEP_HELP = [
   'goto <url>', 'click <css selector>', 'type <css selector> => <text>', 'press <key, e.g. Enter>', 'wait <milliseconds>',
   'waitfor <css selector>', 'scroll top|bottom|<pixels>', 'screenshot [name]', 'text [css selector]',

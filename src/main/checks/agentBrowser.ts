@@ -1,5 +1,5 @@
-import { parseSteps } from '../preview/browserSteps'
-import type { VisualQaBrowser } from './visualQa'
+import { BROWSER_BUSY, parseSteps } from '../preview/browserSteps'
+import { UNREACHABLE, type VisualQaBrowser } from './visualQa'
 
 const BLOCK = /=== BROWSER ===\r?\n([\s\S]*?)\r?\n=== END BROWSER ===/g
 const MAX_STEPS = 25
@@ -52,6 +52,8 @@ export function vetScript(script: string, previewUrl: string): { script: string;
 }
 
 export interface AgentBrowserResult {
+  /** False when the browser was busy or the preview did not answer: a skip, never the worker's fault. */
+  ran: boolean
   ok: boolean
   /** One line per step, images left out, for the log, the reviewer and the retry message. */
   digest: string
@@ -62,9 +64,11 @@ export async function runAgentBrowser(browser: VisualQaBrowser, previewUrl: stri
   const raw = extractBrowserChecks(answer)
   if (!raw) return null
   const { script, errors } = vetScript(raw, previewUrl)
-  if (errors.length) return { ok: false, digest: `Browser check not run: ${errors.join('; ')}` }
+  if (errors.length) return { ran: true, ok: false, digest: `Browser check not run: ${errors.join('; ')}` }
   const run = await browser.run(script)
+  if (run.error === BROWSER_BUSY) return { ran: false, ok: true, digest: 'skipped, the browser was busy with another check' }
+  if (!run.ok && UNREACHABLE.test(run.error ?? '')) return { ran: false, ok: true, digest: `skipped, the preview at ${previewUrl} did not answer` }
   const lines = run.results.map((r, i) => `${r.ok ? 'ok' : 'FAILED'} ${script.split('\n')[i] ?? ''}: ${r.output.replace(/\s+/g, ' ').slice(0, 200)}`)
   if (!run.ok && run.error && !run.results.length) lines.push(run.error)
-  return { ok: run.ok, digest: lines.join('\n') }
+  return { ran: true, ok: run.ok, digest: lines.join('\n') }
 }
