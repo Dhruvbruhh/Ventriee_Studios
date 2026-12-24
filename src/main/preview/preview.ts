@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, normalize, relative, resolve } from 'node:path'
 import { profileProject, SERVERS, type ArtifactProfile } from './artifact'
+import { npm } from '../core/exec'
 import { isInside } from '../core/paths'
 import type { PreviewState, Project } from '../../shared/types'
 
@@ -42,6 +43,10 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   if (['electron', 'expo', 'react-native'].some((name) => name in deps)) return 'it opens in its own window, not in a browser'
   // With its own API server, the dev script often serves the pages alone and every request on them fails.
   const command = pkg.scripts?.start && SERVERS.some((name) => name in deps) ? 'npm run start' : runCommand
+  // The copy has no local database (Git ignores it), so nobody could sign in: load the project's own demo data.
+  // A failure shows in the review itself; an app that needs no data still opens.
+  const seed = ['seed', 'db:seed'].find((name) => pkg.scripts?.[name])
+  if (seed) await npm(['run', seed], root, 60_000)
   const port = await freePort()
   const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', FORCE_COLOR: '0' }, true)
   let ended = false

@@ -110,6 +110,16 @@ describe('the app during a review', { timeout: 60_000 }, () => {
     await expect(fetch(opened.url)).rejects.toThrow()
   })
 
+  it('loads the demo data first, so a check can sign in', async () => {
+    const root = app('const users = require("fs").existsSync("users.txt") ? require("fs").readFileSync("users.txt", "utf8") : "nobody"; require("http").createServer((q, r) => r.end(users)).listen(process.env.PORT)',
+      { scripts: { start: 'node server.js', seed: 'node seed.js' } })
+    writeFileSync(join(root, 'seed.js'), 'require("fs").writeFileSync("users.txt", "nurse")')
+    const opened = await openForReview(root)
+    if (typeof opened === 'string') throw new Error(opened)
+    expect(await (await fetch(opened.url)).text()).toBe('nurse')
+    await opened.close()
+  })
+
   it('says why when it cannot be shown', async () => {
     expect(await openForReview(app('throw new Error("no database")'))).toMatch(/stopped by itself.*/s)
     expect(await openForReview(app('', { devDependencies: { electron: '1' } }))).toContain('own window')
