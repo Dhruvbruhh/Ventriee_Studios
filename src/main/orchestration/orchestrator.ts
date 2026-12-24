@@ -2650,7 +2650,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
       complianceBlock = `
 Read-only compliance screen (already run for you):
 ${digest}
-Flag anything here this task made worse or newly introduced. Items that need a human decision are the owner's to answer: name them, do not rule on them, and never state that the project is compliant.
+Flag anything here this task made worse or newly introduced. Items that need a human decision are the owner's to answer: name them in the reasoning, do not rule on them, and never state that the project is compliant. The worker cannot settle them, so they are never a blocker or a reason to fail.
 `
     } catch (error) {
       this.log(project.id, reviewer.id, taskId, 'error', `Compliance screen skipped: ${(error as Error).message}`)
@@ -2753,7 +2753,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     const passed = parsed.verdict === 'pass'
     this.deps.store.updateTask(taskId, {
       status: passed ? 'done' : 'rework',
-      review: `Reviewer ${reviewer.name}: ${passed ? 'pass' : 'fail'} — ${parsed.reasoning}${blockers}`.slice(0, 900),
+      review: `Reviewer ${reviewer.name}: ${passed ? 'pass' : 'fail'} — ${parsed.reasoning}${blockers}`.slice(0, 4000), // the retry works from this, so a cut here loses findings
       // R19: a stated low certainty escalates the retry even on its first failure.
       reviewConfidence: parsed.confidence
     })
@@ -2765,7 +2765,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       sender: reviewer.id,
       recipient: passed ? 'orchestrator' : worker.id,
       type: 'review',
-      content: `${passed ? 'PASS' : 'FAIL'} for "${task.title}"\n${parsed.reasoning}${blockers}\n\n${reviewText.slice(0, 1500)}`,
+      content: `${passed ? 'PASS' : 'FAIL'} for "${task.title}"\n${parsed.reasoning}${blockers}`,
       status: 'unread'
     })
     this.log(project.id, reviewer.id, taskId, 'review', `Review ${passed ? 'passed' : 'failed'} for "${task.title}"`)
