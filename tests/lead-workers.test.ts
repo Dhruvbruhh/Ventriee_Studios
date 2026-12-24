@@ -44,12 +44,15 @@ function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void; 
   const spawn: SpawnPty = (_file, _args, o) => {
     let data: (d: string) => void = () => undefined
     let exit: (e: { exitCode: number }) => void = () => undefined
+    let worked = false
     const pty: PtyLike = {
       onData: (cb) => { data = cb },
       onExit: (cb) => { exit = cb },
       write: (d) => {
         typed.push(d)
-        if (d !== '\r') return
+        // It works once; being asked to carry on changes nothing.
+        if (d !== '\r' || worked) return
+        worked = true
         setTimeout(() => data('\x1b[2mthinking...\x1b[0m'), 50)
         setTimeout(() => { opts.work?.(o.cwd); data('working... Created hello.txt\n') }, 150)
         // the session timer keeps redrawing after the work is done
@@ -72,7 +75,7 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     const cwd = dir()
     let briefSeen = ''
     const fb = fakeFreebuff({ work: (c) => { const f = readdirSync(join(c, '.ventriee')).find((n) => n.startsWith('freebuff-task-')); briefSeen = f ? readFileSync(join(c, '.ventriee', f), 'utf8') : '' } })
-    const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
+    const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn)
     expect(r.ok).toBe(true)
     expect(briefSeen).toBe('Build the pricing page')
     expect(fb.typed[0]).toMatch(/\.ventriee\/freebuff-task-\d+-\d+\.md/)
@@ -115,13 +118,33 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 300 }, spawn)).toEqual({ ok: true, text: 'Built the app.' })
   })
 
+  it('asks a silent Freebuff to carry on instead of taking half the work', async () => {
+    const cwd = dir()
+    const typed: string[] = []
+    let show = (_: string) => {}
+    const spawn: SpawnPty = () => {
+      setTimeout(() => show('Enter a coding task'), 10)
+      return {
+        onData: (cb) => { show = cb }, onExit: () => undefined, kill: () => undefined,
+        write: (d) => {
+          if (d === '\r') return
+          typed.push(d)
+          if (typed.length === 1) return show('thinking... Add to the current task')
+          writeFileSync(join(cwd, /\.ventriee\/freebuff-task-[\d-]+\.answer\.md/.exec(d)![0]), 'Finished the rest.')
+        }
+      }
+    }
+    expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 100 }, spawn)).toEqual({ ok: true, text: 'Finished the rest.' })
+    expect(typed[1]).toMatch(/^Carry on/)
+  })
+
   it('runs two Freebuff jobs in one folder one after the other, each with its own brief', async () => {
     const cwd = dir()
     const seen: string[] = []
     const fb = fakeFreebuff({ work: (c) => { for (const f of readdirSync(join(c, '.ventriee'))) seen.push(readFileSync(join(c, '.ventriee', f), 'utf8')) } })
     const [a, b] = await Promise.all([
-      runFreebuff({ prompt: 'task A', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn),
-      runFreebuff({ prompt: 'task B', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
+      runFreebuff({ prompt: 'task A', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn),
+      runFreebuff({ prompt: 'task B', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn)
     ])
     expect(a.ok && b.ok).toBe(true)
     expect(seen).toEqual(['task A', 'task B'])

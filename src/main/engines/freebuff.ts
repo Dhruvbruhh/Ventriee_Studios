@@ -30,8 +30,12 @@ let queue: Promise<unknown> = Promise.resolve()
 /** Shown while Freebuff thinks or uses a tool. */
 const BUSY = /thinking|working|\bthinkin|\bthinkig|\bthnking/i
 
-/** Without its answer file, a pause is more likely thought than the end (a real run was cut off after 20 seconds), so wait this many times longer. */
+/**
+ * Freebuff can go minutes without a busy mark while it writes a long file, and real runs were cut
+ * off there. So without its answer file it is asked to carry on, and only silence after that ends it.
+ */
 const NO_ANSWER_WAIT = 10
+const MAX_NUDGES = 2
 
 export interface FreebuffRun {
   prompt: string
@@ -69,6 +73,7 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
   let sent = false
   // The status line redraws a session timer, so output never goes quiet; busy marks do.
   let lastBusy = 0
+  let nudges = 0
   let exited = false
   p.onData((d) => {
     raw += d
@@ -96,9 +101,17 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
         last = Date.now()
       } else if (!sent && Date.now() - started > 90_000) {
         return stop({ ok: false, error: lastLines(raw) || 'Freebuff did not show its prompt (is it signed in? run `freebuff login`)' })
-      } else if (sent && lastBusy && Date.now() - lastBusy > settle * (existsSync(join(run.cwd, ANSWER)) ? 1 : NO_ANSWER_WAIT) && READY.test(after.replace(ANSI, ''))) {
-        // Anywhere since the task was sent: a long final answer is redrawn after the prompt and pushed it out of any tail.
-        return stop({ ok: true })
+      } else if (sent && lastBusy && READY.test(after.replace(ANSI, ''))) {
+        // The prompt counts anywhere since the task was sent: a long final answer is redrawn after it and pushed it out of any tail.
+        const idle = Date.now() - lastBusy
+        const answered = existsSync(join(run.cwd, ANSWER))
+        if (answered ? idle > settle : nudges >= MAX_NUDGES && idle > settle * NO_ANSWER_WAIT) return stop({ ok: true })
+        if (!answered && idle > settle * NO_ANSWER_WAIT) {
+          nudges++
+          lastBusy = Date.now()
+          p.write(`Carry on until everything in the brief is done. Then write your complete final answer to ${ANSWER} and stop.`)
+          setTimeout(() => p.write('\r'), 400)
+        }
       }
     }, 500)
   })
