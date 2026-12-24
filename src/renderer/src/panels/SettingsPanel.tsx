@@ -1211,7 +1211,7 @@ function RunPolicy() {
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Workers do the building</div>
-          <div className="kv-row-sub">Build tasks go to OpenCode, Freebuff and models running on this computer first. When none of them is available, any model may take the task. Off lets automatic routing use every model.</div>
+          <div className="kv-row-sub">Build tasks go to OpenCode and models running on this computer first. When none of them is available, any model may take the task. Off lets automatic routing use every model.</div>
         </div>
         <Switch on={settings.workerEngines === undefined || settings.workerEngines.length > 0} onClick={() => void update({ workerEngines: settings.workerEngines === undefined || settings.workerEngines.length > 0 ? [] : undefined })} label="Workers do the building" />
       </div>

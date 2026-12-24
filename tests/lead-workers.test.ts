@@ -27,8 +27,8 @@ describe('frontier lead', () => {
 describe('worker pool', () => {
   const models = [m('cli-codex'), m('cli-opencode', 'opencode/deepseek-free'), m('cli-freebuff'), m('api-ollama', 'qwen2.5-coder:14b'), m('api-groq', 'llama')]
 
-  it('sends build tasks to OpenCode, Freebuff and local models by default', () => {
-    expect(workerPool(models, undefined, true).map((x) => x.provider)).toEqual(['cli-opencode', 'cli-freebuff', 'api-ollama'])
+  it('sends build tasks to OpenCode and local models by default, never to Freebuff', () => {
+    expect(workerPool(models, undefined, true).map((x) => x.provider)).toEqual(['cli-opencode', 'api-ollama'])
   })
 
   it('keeps Freebuff out of read-only work, and falls back to every model when no worker is there', () => {
@@ -44,15 +44,12 @@ function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void; 
   const spawn: SpawnPty = (_file, _args, o) => {
     let data: (d: string) => void = () => undefined
     let exit: (e: { exitCode: number }) => void = () => undefined
-    let worked = false
     const pty: PtyLike = {
       onData: (cb) => { data = cb },
       onExit: (cb) => { exit = cb },
       write: (d) => {
         typed.push(d)
-        // It works once; being asked to carry on changes nothing.
-        if (d !== '\r' || worked) return
-        worked = true
+        if (d !== '\r') return
         setTimeout(() => data('\x1b[2mthinking...\x1b[0m'), 50)
         setTimeout(() => { opts.work?.(o.cwd); data('working... Created hello.txt\n') }, 150)
         // the session timer keeps redrawing after the work is done
@@ -75,7 +72,7 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     const cwd = dir()
     let briefSeen = ''
     const fb = fakeFreebuff({ work: (c) => { const f = readdirSync(join(c, '.ventriee')).find((n) => n.startsWith('freebuff-task-')); briefSeen = f ? readFileSync(join(c, '.ventriee', f), 'utf8') : '' } })
-    const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn)
+    const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
     expect(r.ok).toBe(true)
     expect(briefSeen).toBe('Build the pricing page')
     expect(fb.typed[0]).toMatch(/\.ventriee\/freebuff-task-\d+-\d+\.md/)
@@ -118,33 +115,13 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 300 }, spawn)).toEqual({ ok: true, text: 'Built the app.' })
   })
 
-  it('asks a silent Freebuff to carry on instead of taking half the work', async () => {
-    const cwd = dir()
-    const typed: string[] = []
-    let show = (_: string) => {}
-    const spawn: SpawnPty = () => {
-      setTimeout(() => show('Enter a coding task'), 10)
-      return {
-        onData: (cb) => { show = cb }, onExit: () => undefined, kill: () => undefined,
-        write: (d) => {
-          if (d === '\r') return
-          typed.push(d)
-          if (typed.length === 1) return show('thinking... Add to the current task')
-          writeFileSync(join(cwd, /\.ventriee\/freebuff-task-[\d-]+\.answer\.md/.exec(d)![0]), 'Finished the rest.')
-        }
-      }
-    }
-    expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 100 }, spawn)).toEqual({ ok: true, text: 'Finished the rest.' })
-    expect(typed[1]).toMatch(/^Carry on/)
-  })
-
   it('runs two Freebuff jobs in one folder one after the other, each with its own brief', async () => {
     const cwd = dir()
     const seen: string[] = []
     const fb = fakeFreebuff({ work: (c) => { for (const f of readdirSync(join(c, '.ventriee'))) seen.push(readFileSync(join(c, '.ventriee', f), 'utf8')) } })
     const [a, b] = await Promise.all([
-      runFreebuff({ prompt: 'task A', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn),
-      runFreebuff({ prompt: 'task B', cwd, timeoutMs: 10_000, settleMs: 100 }, fb.spawn)
+      runFreebuff({ prompt: 'task A', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn),
+      runFreebuff({ prompt: 'task B', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
     ])
     expect(a.ok && b.ok).toBe(true)
     expect(seen).toEqual(['task A', 'task B'])
@@ -170,9 +147,9 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(r.error).toMatch(/freebuff login/)
   })
 
-  it('refuses planning and review prompts, which Freebuff cannot answer', async () => {
-    const r = await runEngine({ engine: 'cli-freebuff', model: '', endpoint: '', system: '', prompt: 'plan', cwd: dir(), writes: false, maxTokens: 10, timeoutMs: 1000 } as never, {} as never)
+  it('never starts Freebuff for an agent, not even for a build task', async () => {
+    const r = await runEngine({ engine: 'cli-freebuff', model: '', endpoint: '', system: '', prompt: 'Build the page', cwd: dir(), writes: true, maxTokens: 10, timeoutMs: 1000 } as never, {} as never)
     expect(r.ok).toBe(false)
-    expect(r.error).toMatch(/only takes build tasks/)
+    expect(r.error).toMatch(/does not allow automated use/)
   })
 })

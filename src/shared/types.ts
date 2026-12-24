@@ -800,7 +800,7 @@ export interface AppSettings {
   leadEngine?: EngineKind | 'auto' | 'off'
   /** Model for a picked lead engine; empty uses that engine's own default. */
   leadModel?: string
-  /** Engines that take the build tasks; undefined means OpenCode, Freebuff and local models. Empty means any model. */
+  /** Engines that take the build tasks; undefined means OpenCode and local models. Empty means any model. */
   workerEngines?: EngineKind[]
 }
 
