@@ -96,6 +96,25 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(readdirSync(join(cwd, '.ventriee'))).toEqual([])
   })
 
+  it('waits through a pause for thought until the answer file is there', async () => {
+    const cwd = dir()
+    let show = (_: string) => {}
+    let close = () => {}
+    const spawn: SpawnPty = () => {
+      setTimeout(() => show('Enter a coding task'), 10)
+      return {
+        onData: (cb) => { show = cb }, onExit: (cb) => { close = () => cb({ exitCode: 0 }) }, kill: () => close(),
+        write: (d) => {
+          const file = /\.ventriee\/freebuff-task-[\d-]+\.answer\.md/.exec(d)?.[0]
+          if (!file) return
+          show('thinking... Add to the current task')
+          setTimeout(() => { writeFileSync(join(cwd, file), 'Built the app.'); show('working Add to the current task') }, 1500)
+        }
+      }
+    }
+    expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 300 }, spawn)).toEqual({ ok: true, text: 'Built the app.' })
+  })
+
   it('runs two Freebuff jobs in one folder one after the other, each with its own brief', async () => {
     const cwd = dir()
     const seen: string[] = []

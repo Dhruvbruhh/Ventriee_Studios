@@ -30,6 +30,9 @@ let queue: Promise<unknown> = Promise.resolve()
 /** Shown while Freebuff thinks or uses a tool. */
 const BUSY = /thinking|working|\bthinkin|\bthinkig|\bthnking/i
 
+/** Without its answer file, a pause is more likely thought than the end (a real run was cut off after 20 seconds), so wait this many times longer. */
+const NO_ANSWER_WAIT = 10
+
 export interface FreebuffRun {
   prompt: string
   cwd: string
@@ -83,7 +86,7 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
     const stop = (r: { ok: boolean; error?: string }) => { clearInterval(tick); resolve(r) }
     const tick = setInterval(() => {
       if (run.signal?.aborted) return stop({ ok: false, error: 'Stopped' })
-      if (exited) return stop(sent ? { ok: true } : { ok: false, error: lastLines(raw) || 'Freebuff closed before taking the task (is it signed in? run `freebuff login`)' })
+      if (exited) return stop(sent && existsSync(join(run.cwd, ANSWER)) ? { ok: true } : { ok: false, error: lastLines(raw) || 'Freebuff closed before finishing the task (is it signed in? run `freebuff login`)' })
       if (Date.now() - started > run.timeoutMs) return stop({ ok: false, error: `Freebuff did not finish within ${Math.round(run.timeoutMs / 60_000)} minutes` })
       const quiet = Date.now() - last
       if (!sent && READY.test(raw.replace(ANSI, '')) && quiet > 2_000) {
@@ -93,7 +96,7 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
         last = Date.now()
       } else if (!sent && Date.now() - started > 90_000) {
         return stop({ ok: false, error: lastLines(raw) || 'Freebuff did not show its prompt (is it signed in? run `freebuff login`)' })
-      } else if (sent && lastBusy && Date.now() - lastBusy > settle && READY.test(after.replace(ANSI, ''))) {
+      } else if (sent && lastBusy && Date.now() - lastBusy > settle * (existsSync(join(run.cwd, ANSWER)) ? 1 : NO_ANSWER_WAIT) && READY.test(after.replace(ANSI, ''))) {
         // Anywhere since the task was sent: a long final answer is redrawn after the prompt and pushed it out of any tail.
         return stop({ ok: true })
       }
@@ -106,6 +109,7 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
   try { written = readFileSync(answer, 'utf8').trim(); rmSync(answer, { force: true }) } catch { /* not written: the screen text has to do */ }
   // Drop the terminal frame (box lines), spinner words and its own prompt line.
   const text = written || cleanOutput(after.replace(ANSI, '').replace(/[\u2500-\u257F\u2580-\u259F\u2190-\u21FF\u25A0-\u25FF\u2398\u2022]+/g, ' ')).map((l) => l.replace(/\b(thinking|working)\.*|\bthi?n?k?i?n?g?\.\.+/gi, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l && !READY.test(l)).join('\n').trim()
+  if (result.ok && !text) return { ok: false, text: '', error: 'Freebuff stopped without an answer' }
   return result.ok ? { ok: true, text: text.slice(-8000) } : { ok: false, text: text.slice(-4000), error: result.error }
 }
 
