@@ -80,6 +80,7 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     writeFileSync(join(two.path, 'a.txt'), 'from two\n')
     expect((await service.integrate(root, one, 'one')).ok).toBe(true)
     const second = await service.integrate(root, two, 'two')
+    expect([await service.landed(root, 'tsk_1'), await service.landed(root, 'tsk_2')]).toEqual([true, false])
     expect(second).toMatchObject({ ok: false, conflicts: ['a.txt'] })
     expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('from one\n')
     expect(git(root, 'status', '--porcelain')).toBe('')

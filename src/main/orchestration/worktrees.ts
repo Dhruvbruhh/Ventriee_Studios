@@ -127,6 +127,11 @@ export class WorktreeService {
     return { conflicts }
   }
 
+  /** Whether an earlier attempt of this task is already merged; Git remembers it across restarts. */
+  async landed(root: string, taskId: string): Promise<boolean> {
+    return !!(await this.git(root, ['log', '-1', '--format=%h', '--merges', '--fixed-strings', `--grep=(${BRANCH_PREFIX}${taskId}`]).catch(() => '')).trim()
+  }
+
   /** Keep what this attempt wrote for the next one; forget it once it is merged. */
   async save(root: string, wt: TaskWorktree) {
     await this.commit(wt, `Unmerged attempt: ${wt.taskId}`)

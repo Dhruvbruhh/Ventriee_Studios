@@ -1588,6 +1588,7 @@ export class Orchestrator {
     }
     let chain: RouteChoice[] = []
     let rescue = false
+    if (workspace && await this.deps.worktrees!.landed(project.path, task.id)) this.landed.add(task.id)
     const landed = !workspace || this.landed.has(task.id)
     if (settings.routingMode === 'automatic' || (settings.routingMode === 'hybrid' && !agent.model.trim())) {
       const routeInput = { role: task.role, writesCode: this.writesCode(task.role, project.id), models: this.deps.models().filter((m) => !this.isUnusable(m)), costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles, outcomes: this.deps.store.modelOutcomeStats() }
@@ -1918,7 +1919,8 @@ export class Orchestrator {
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
       this.deps.store.updateTask(task.id, {
         status: 'rework',
-        review: `Worker reported failure: ${error}. ${squeezeOutput(text, 800)}`
+        // A stop says nothing about the work: keep what the last review asked for, for when the run goes on.
+        review: controller.signal.aborted && task.review ? task.review : `Worker reported failure: ${error}. ${squeezeOutput(text, 800)}`
       })
       if (!controller.signal.aborted) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       this.deps.store.addMessage({
@@ -2540,6 +2542,8 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     }
     if (!changed.length && !removed.length && before.git === after.git) {
       if (onlyChecks(task)) return { passed: true, summary: `Checked, nothing changed (report of ${output.length} chars)`, changed, removed }
+      // Its work is merged already and it found nothing left to fix: the review decides if that is right.
+      if (this.landed.has(task.id)) return { passed: true, summary: 'Nothing changed on this try; the work of earlier tries is already in the project', changed, removed }
       return { passed: false, summary: 'No files changed in the workspace', changed, removed }
     }
     const shown = changed.slice(0, 5).join(', ')
@@ -2803,7 +2807,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
     }
     for (const task of this.deps.store.tasks(projectId)) {
       if (task.status === 'running' || task.status === 'review') {
-        this.deps.store.updateTask(task.id, { status: 'rework', review: 'Stopped by owner' })
+        this.deps.store.updateTask(task.id, { status: 'rework', review: task.review || 'Stopped by owner' })
       }
     }
     this.log(projectId, null, null, 'stop', 'Owner stopped the run')
@@ -3060,7 +3064,9 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       this.repeats.delete(task.id)
       this.recovered.delete(task.id)
       this.resting.delete(task.id)
-      if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
+      // As rework, a task that was tried before is told what was wrong with it.
+      const tried = task.review && task.dependsOn.every((id) => !left.some((t) => t.id === id))
+      if (needsAttention(task)) this.deps.store.updateTask(task.id, { status: tried ? 'rework' : task.dependsOn.length ? 'blocked' : 'ready', attempts: 0 })
     }
     const last = this.deps.store.jobs(projectId).sort((a, b) => b.createdAt - a.createdAt)[0]
     const job: Job = {

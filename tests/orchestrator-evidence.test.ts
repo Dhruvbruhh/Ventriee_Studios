@@ -101,6 +101,13 @@ describe('evidence scoping', () => {
     expect(check(orchestrator(), makeTask('frontend'), {}, files, said, [], true).changed).toEqual(['rooms/index.html', 'assets/booking.js'])
   })
 
+  it('accepts a retry that changes nothing only when its work is already merged', () => {
+    const o = orchestrator(), report = 'Checked the sign-in flow and found nothing left to fix here.'
+    expect(check(o, makeTask('frontend'), {}, {}, report).passed).toBe(false)
+    ;(o as unknown as { landed: Set<string> }).landed.add('tsk_1')
+    expect(check(o, makeTask('frontend'), {}, {}, report).passed).toBe(true)
+  })
+
   it('counts root-level shared files for any writer', () => {
     const o = orchestrator()
     const r = check(o, makeTask('frontend'), {}, { 'package.json': 2 }, 'added deps to the manifest and resolved them. summary summary summary summary')

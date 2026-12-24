@@ -72,6 +72,7 @@ function studio(lazy = false) {
     load.peak = Math.max(load.peak, ++load.now)
     await new Promise((r) => setTimeout(r, 150))
     load.now--
+    init?.signal?.throwIfAborted()
     const verdict = /Review the delivered work/.test(body)
     const content = verdict ? 'VERDICT: PASS\nLooks right.' : lazy ? 'I would create the file next.' : `=== FILE: f${asked.length}.css ===\nbody { margin: ${asked.length}px }\n=== END FILE ===\n`
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
@@ -102,6 +103,21 @@ describe('a run that did not finish', () => {
     expect(order).toEqual(['two', 'three'])
     expect(() => orchestrator.resumeRun(project.id)).toThrow('already finished')
   }, 30_000)
+
+  it('keeps what the review asked for through a stop, and tells the agent when the run goes on', async () => {
+    const { store, project, task, orchestrator, finished, asked } = studio()
+    task('one', 'rework')
+    store.updateTask('one', { review: 'Reviewer: fail, number the beds' })
+    orchestrator.resumeRun(project.id)
+    await vi.waitFor(() => expect(asked).toHaveLength(1), 15_000)
+    orchestrator.stopRun(project.id)
+    await finished()
+    expect(store.task('one')).toMatchObject({ status: 'rework', review: 'Reviewer: fail, number the beds' })
+    orchestrator.resumeRun(project.id)
+    await finished()
+    expect(asked.find((b, i) => i > 0 && b.includes('Write one'))).toContain('number the beds')
+    expect(store.task('one')?.status).toBe('done')
+  }, 40_000)
 
   it('runs independent tasks of one role side by side, up to the session limit, only when they cannot collide', async () => {
     const names = ['a', 'b', 'c', 'd']
