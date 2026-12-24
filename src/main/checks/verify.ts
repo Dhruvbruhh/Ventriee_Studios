@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { execCapture } from '../core/exec'
+import { npm } from '../core/exec'
 import { squeezeOutput } from '../orchestration/squeeze'
 import { collectFiles, scanProject } from './securityScan'
 import type { ScannedFile } from '../../shared/security'
@@ -73,9 +73,6 @@ const realScript = (pkg: Pkg | null, name: string) => {
   const s = pkg?.scripts?.[name]
   return s && !/no test specified/i.test(s) ? s : ''
 }
-const npm = (args: string[], cwd: string, timeout: number) =>
-  // Windows: npm is a .cmd shim, which execFile refuses without a shell.
-  process.platform === 'win32' ? execCapture('cmd', ['/c', 'npm', ...args], cwd, timeout) : execCapture('npm', args, cwd, timeout)
 
 /** Lint and typecheck when the project defines them; a project with neither gets a warning. */
 export async function qualityCheck(root: string): Promise<Check> {

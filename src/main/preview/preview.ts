@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, normalize, relative, resolve } from 'node:path'
-import { profileProject, type ArtifactProfile } from './artifact'
+import { profileProject, SERVERS, type ArtifactProfile } from './artifact'
 import { isInside } from '../core/paths'
 import type { PreviewState, Project } from '../../shared/types'
 
@@ -41,7 +41,7 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   if ((kind !== 'web' && kind !== 'node') || !runCommand) return 'the project has no page to serve'
   if (['electron', 'expo', 'react-native'].some((name) => name in deps)) return 'it opens in its own window, not in a browser'
   // With its own API server, the dev script often serves the pages alone and every request on them fails.
-  const command = pkg.scripts?.start && ['express', 'fastify', 'koa', 'hono', '@nestjs/core'].some((name) => name in deps) ? 'npm run start' : runCommand
+  const command = pkg.scripts?.start && SERVERS.some((name) => name in deps) ? 'npm run start' : runCommand
   const port = await freePort()
   const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', FORCE_COLOR: '0' }, true)
   let ended = false

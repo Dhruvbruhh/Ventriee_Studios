@@ -24,6 +24,9 @@ const CODE = new Set(['.py', '.js', '.mjs', '.ts', '.sh', '.ps1'])
 
 type BaseProfile = Omit<ArtifactProfile, 'needsInstall' | 'installCommand'>
 
+/** Packages that make a project its own web server. */
+export const SERVERS = ['express', 'fastify', 'koa', 'hono', '@nestjs/core']
+
 /**
  * Classify a workspace by what it actually contains, not by what the brief said.
  * Install status is attached here so every caller sees the same answer: a Node
@@ -63,6 +66,10 @@ function classify(root: string): BaseProfile {
 
   const entries = safeEntries(root)
 
+  // Vite alone serves only the pages, so an app with its own API server runs built, through that server.
+  if (has('vite') && scripts.start && /^(npx )?vite( (dev|serve))?( -|$)/.test(scripts.dev ?? '') && SERVERS.some((name) => name in deps)) {
+    return { kind: 'node', label: 'Web app with its own server', devCommand, entry: null, runCommand: `${scripts.build ? 'npm run build && ' : ''}npm run start`, notes: 'Runs the app and its API together. Press Stop then Start to see new changes.' }
+  }
   if (has('vite')) return web('Vite', devCommand, '@vitejs/plugin-react' in deps ? 'Vite + React' : 'Vite')
   if (has('next')) return web('Next.js', devCommand, 'Next.js')
   if (has('astro')) return web('Astro', devCommand, 'Astro')
@@ -71,7 +78,7 @@ function classify(root: string): BaseProfile {
   if (has('svelte')) return web('Svelte', devCommand, 'Svelte')
   if (has('react-scripts')) return web('Create React App', devCommand ?? 'npm start', 'Create React App')
   if (has('electron')) return { kind: 'node', label: 'Electron app', devCommand, entry: null, runCommand: devCommand, notes: 'Desktop apps render in their own window. The panel shows build output and the run command.' }
-  if (has('express') || has('fastify') || has('koa') || has('hono') || has('@nestjs/core')) {
+  if (SERVERS.some((name) => name in deps)) {
     return { kind: 'node', label: 'Node service', devCommand, entry: null, runCommand: devCommand, notes: 'Service preview shows live logs. Open the URL from the log line in the browser for the UI.' }
   }
   if (devCommand) {

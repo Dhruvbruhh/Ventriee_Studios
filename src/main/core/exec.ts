@@ -30,6 +30,10 @@ function rank(file: string) {
   return index === -1 ? RANK.length : index
 }
 
+/** npm for either system. On Windows it is a .cmd shim, which execFile refuses without a shell. */
+export const npm = (args: string[], cwd: string, timeout: number) =>
+  process.platform === 'win32' ? execCapture('cmd', ['/c', 'npm', ...args], cwd, timeout) : execCapture('npm', args, cwd, timeout)
+
 export async function execCapture(cmd: string, args: string[], cwd?: string, timeout = 15000) {
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, { cwd, timeout, windowsHide: true })

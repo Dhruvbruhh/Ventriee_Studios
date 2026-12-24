@@ -1865,6 +1865,13 @@
 .gh-diff { max-height: 50vh; overflow: auto; font: 11px var(--mono); background: var(--surface-1); padding: 6px; border-radius: 6px; }
 .gh-diff .add { color: var(--ok); } .gh-diff .del { color: var(--err); } .gh-diff .hunk { color: var(--info); }
 .gh-comment { border-left: 2px solid var(--line); padding-left: 8px; white-space: pre-wrap; }
+.vx-modes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); }
+.vx-modes button { flex: 1; padding: 5px 4px; border-radius: 999px; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.vx-modes button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(80 40 110 / 0.15); }
+.vx-modes button:hover:not(.on) { color: var(--text); }
+.vx-err { font-size: var(--fs-xs); color: var(--err); }
+.vx-chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-dim); }
+.vx-chip:hover { border-color: var(--accent-line); color: var(--text); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { padding: 2px 8px; font-size: 11px; } .seg button.on { background: var(--surface-2); color: var(--text); }
 .code-sidebar-tabs { flex-wrap: wrap; }

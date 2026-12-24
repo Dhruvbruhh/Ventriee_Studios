@@ -37,6 +37,21 @@ describe('finding the site', () => {
   })
 })
 
+describe('an app with pages and its own API', () => {
+  const app = (dev: string, deps: Record<string, string>) =>
+    profileProject(workspace({ 'package.json': JSON.stringify({ scripts: { dev, build: 'vite build', start: 'tsx server/index.ts' }, dependencies: { vite: '^7.0.0', ...deps } }) }))
+
+  it('runs the server when the dev script starts the pages alone', () => {
+    expect(app('vite', { fastify: '^5.0.0' })).toMatchObject({ kind: 'node', runCommand: 'npm run build && npm run start' })
+    expect(app('vite --host', { express: '^5.0.0' }).kind).toBe('node')
+  })
+
+  it('keeps a dev script that starts both, and a page-only app', () => {
+    expect(app('concurrently "vite" "tsx server/index.ts"', { fastify: '^5.0.0' })).toMatchObject({ kind: 'web', runCommand: 'npm run dev' })
+    expect(app('vite', {})).toMatchObject({ kind: 'web', runCommand: 'npm run dev' })
+  })
+})
+
 describe('install detection', () => {
   it('asks for an install when packages are declared and node_modules is missing', () => {
     const root = workspace({ 'package.json': pkg({ astro: '^7.0.0' }) })
