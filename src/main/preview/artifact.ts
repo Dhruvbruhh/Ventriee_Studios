@@ -68,7 +68,7 @@ function classify(root: string): BaseProfile {
 
   // Vite alone serves only the pages, so an app with its own API server runs built, through that server.
   if (has('vite') && scripts.start && /^(npx )?vite( (dev|serve))?( -|$)/.test(scripts.dev ?? '') && SERVERS.some((name) => name in deps)) {
-    return { kind: 'node', label: 'Web app with its own server', devCommand, entry: null, runCommand: `${scripts.build ? 'npm run build && ' : ''}npm run start`, notes: 'Runs the app and its API together. Press Stop then Start to see new changes.' }
+    return { kind: 'node', label: 'Web app + API', devCommand, entry: null, runCommand: `${scripts.build ? 'npm run build && ' : ''}npm run start`, notes: 'Runs the app and its API together. Press Stop then Start to see new changes.' }
   }
   if (has('vite')) return web('Vite', devCommand, '@vitejs/plugin-react' in deps ? 'Vite + React' : 'Vite')
   if (has('next')) return web('Next.js', devCommand, 'Next.js')

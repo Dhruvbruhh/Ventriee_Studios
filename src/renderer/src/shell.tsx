@@ -213,14 +213,14 @@ export function Toast() {
   const recent = (toast ? toasts.slice(-4) : []).reverse().map((t, i) => ({
     id: `${t.at}-${i}`,
     app: t.kind === 'error' ? 'Ventriee error' : 'Ventriee',
-    title: t.text.split('\n')[0],
+    title: t.kind === 'error' ? 'Something went wrong' : 'Ventriee',
     body: t.text,
     time: new Date(t.at).toLocaleTimeString()
   }))
   return (
-    <div ref={box} className="toast" role="status">
+    <div ref={box} className={`toast${toast?.kind === 'error' ? ' error' : ''}`} role="status">
       {/* Keyed on the newest notice: the stack reads its list only when it mounts. */}
-      {recent.length ? <NotificationStack key={recent[0].id} notifications={recent} className="!max-w-xs" onDismiss={dismiss} /> : null}
+      {recent.length ? <NotificationStack key={recent[0].id} notifications={recent} className="!w-80 !max-w-[80vw]" onDismiss={dismiss} /> : null}
     </div>
   )
 }
