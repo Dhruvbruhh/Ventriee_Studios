@@ -13,6 +13,19 @@ const PORT_PATTERNS = [
   /port (\d{2,5})/i
 ]
 
+/** Debugger and DevTools ports some dev servers print first (Cloudflare's Vite plugin prints :9229). */
+const NOT_THE_APP = /debugger|inspector|devtools|chrome:\/\/|:(9229|9222)\b/i
+
+/** The app's address in one line of dev-server output, or null when the line names none. */
+export function serverUrl(line: string): string | null {
+  if (NOT_THE_APP.test(line)) return null
+  for (const pattern of PORT_PATTERNS) {
+    const match = pattern.exec(line)
+    if (match) return /https?:\/\/(?:localhost|127\.0\.0\.1):\d{2,5}/i.exec(line)?.[0] ?? `http://localhost:${match[1]}`
+  }
+  return null
+}
+
 interface Running {
   child: ChildProcess | null
   command: string
@@ -291,17 +304,8 @@ export class PreviewService {
       let status = current.status
       if (!url) {
         for (const line of lines) {
-          for (const pattern of PORT_PATTERNS) {
-            const match = pattern.exec(line)
-            if (match) {
-              const fromLine = /https?:\/\/(?:localhost|127\.0\.0\.1):\d{2,5}/i.exec(line)?.[0]
-              url = fromLine ?? `http://localhost:${match[1]}`
-              status = 'ready'
-              entry.url = url
-              break
-            }
-          }
-          if (url) break
+          const found = serverUrl(line)
+          if (found) { url = found; status = 'ready'; entry.url = url; break }
         }
       }
       if (/error|failed|cannot|EADDRINUSE/i.test(lines.join(' ')) && status === 'starting') {

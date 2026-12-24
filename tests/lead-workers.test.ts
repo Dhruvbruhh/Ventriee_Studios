@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -70,15 +70,27 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
   it('hands over the brief through a file, waits through the timer redraws, and cleans up', async () => {
     const cwd = dir()
     let briefSeen = ''
-    const fb = fakeFreebuff({ work: (c) => { briefSeen = readFileSync(join(c, '.ventriee', 'freebuff-task.md'), 'utf8') } })
+    const fb = fakeFreebuff({ work: (c) => { const f = readdirSync(join(c, '.ventriee')).find((n) => n.startsWith('freebuff-task-')); briefSeen = f ? readFileSync(join(c, '.ventriee', f), 'utf8') : '' } })
     const r = await runFreebuff({ prompt: 'Build the pricing page', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
     expect(r.ok).toBe(true)
     expect(briefSeen).toBe('Build the pricing page')
-    expect(fb.typed[0]).toContain('.ventriee/freebuff-task.md')
+    expect(fb.typed[0]).toMatch(/\.ventriee\/freebuff-task-\d+-\d+\.md/)
     expect(r.text).toContain('Created hello.txt')
     expect(r.text).not.toMatch(/[\u2500-\u257F]|Enter a coding task/)
-    expect(existsSync(join(cwd, '.ventriee', 'freebuff-task.md'))).toBe(false)
-    expect(readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')).toContain('.ventriee/freebuff-task.md')
+    expect(readdirSync(join(cwd, '.ventriee'))).toEqual([])
+    expect(readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')).toContain('.ventriee/freebuff-task-*.md')
+  })
+
+  it('runs two Freebuff jobs in one folder one after the other, each with its own brief', async () => {
+    const cwd = dir()
+    const seen: string[] = []
+    const fb = fakeFreebuff({ work: (c) => { for (const f of readdirSync(join(c, '.ventriee'))) seen.push(readFileSync(join(c, '.ventriee', f), 'utf8')) } })
+    const [a, b] = await Promise.all([
+      runFreebuff({ prompt: 'task A', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn),
+      runFreebuff({ prompt: 'task B', cwd, timeoutMs: 10_000, settleMs: 300 }, fb.spawn)
+    ])
+    expect(a.ok && b.ok).toBe(true)
+    expect(seen).toEqual(['task A', 'task B'])
   })
 
   it('reports a Freebuff that closes before taking the task', async () => {

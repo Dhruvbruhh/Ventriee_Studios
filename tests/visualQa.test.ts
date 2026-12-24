@@ -51,11 +51,20 @@ describe('visualQa', () => {
     expect(result.problems.some((p) => p.startsWith('tablet (820x1180)'))).toBe(true)
   })
 
-  it('fails gracefully when the page cannot be reached', async () => {
+  it('skips, not fails, when the preview does not answer', async () => {
     const browser = fakeBrowser()
     browser.run = async () => ({ ok: false, results: [], error: 'ERR_CONNECTION_REFUSED' })
     const result = await visualQa(browser as never, 'http://localhost:9999', '')
-    expect(result.ran).toBe(true)
+    // A preview that is down is not the worker's fault, so the task must not go back for rework.
+    expect(result.ran).toBe(false)
+    expect(result.ok).toBe(true)
+    expect(result.summary).toContain('did not answer')
+  })
+
+  it('still fails when the page answers but the screenshot breaks', async () => {
+    const browser = fakeBrowser()
+    browser.run = async () => ({ ok: false, results: [], error: 'Screenshot timed out' })
+    const result = await visualQa(browser as never, 'http://localhost:9999', '')
     expect(result.ok).toBe(false)
     expect(result.problems[0]).toContain('Desktop screenshot failed')
   })

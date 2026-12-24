@@ -40,6 +40,15 @@ async function resolveLaunch(executable: string): Promise<{ file: string; prefix
   return { file: path, prefix: [] }
 }
 
+/**
+ * Our environment minus a host Claude Code session's own variables. Launched from a Claude Code
+ * terminal, Ventriee would otherwise hand that session's tokens to every agent, and its Claude
+ * runs would act as that session's children.
+ */
+export function ownEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'CLAUDECODE' && !k.startsWith('CLAUDE_CODE_') && !k.startsWith('CLAUDE_AGENT_SDK')))
+}
+
 export async function runCli(opts: RunCliOptions): Promise<CliResult> {
   const { file, prefix } = await resolveLaunch(opts.executable)
   return new Promise<CliResult>((resolve) => {
@@ -50,7 +59,7 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
         cwd: opts.cwd,
         // OpenCode believes PWD over its real folder. Started from a Git Bash window the app inherits
         // one, and every worker would then edit the app's own folder instead of its task's.
-        env: { ...process.env, ...opts.env, PWD: opts.cwd, NO_COLOR: '1', CI: '1', FORCE_COLOR: '0' },
+        env: { ...ownEnv(), ...opts.env, PWD: opts.cwd, NO_COLOR: '1', CI: '1', FORCE_COLOR: '0' },
         windowsHide: true,
         shell: false
       })

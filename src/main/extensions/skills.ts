@@ -175,14 +175,33 @@ export class SkillService {
 
 }
 
+/**
+ * One top-level frontmatter value. YAML block scalars (`description: >-` with the text on the
+ * indented lines below) are common in skills: read literally, the description was just ">-",
+ * so the skill could never match a task.
+ */
+export function frontField(front: string, key: string): string {
+  const lines = front.split(/\r?\n/)
+  const at = lines.findIndex((l) => new RegExp(`^${key}:`).test(l))
+  if (at < 0) return ''
+  const value = lines[at].slice(key.length + 1).trim()
+  if (!/^[|>][-+]?$/.test(value)) return value.replace(/^(["'])(.*)\1$/, '$2')
+  const body: string[] = []
+  for (const line of lines.slice(at + 1)) {
+    if (line.trim() && !/^\s/.test(line)) break
+    body.push(line.trim())
+  }
+  return body.join(' ').replace(/\s+/g, ' ').trim()
+}
+
 export function parseSkill(file: string, folder: string): SkillRecord {
   const raw = readFileSync(file, 'utf8')
   // Skills come from other people's repos, and many are saved with CRLF. A
   // \n-only pattern silently leaves name and description empty.
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)?.[1] ?? ''
-  const name = /name:\s*(.+)/.exec(front)?.[1]?.trim() ?? folder
-  const description = /description:\s*(.+)/.exec(front)?.[1]?.trim() ?? ''
-  const version = /version:\s*(.+)/.exec(front)?.[1]?.trim() ?? '1.0.0'
+  const name = frontField(front, 'name') || folder
+  const description = frontField(front, 'description')
+  const version = frontField(front, 'version') || '1.0.0'
   return {
     id: slug(name),
     name,

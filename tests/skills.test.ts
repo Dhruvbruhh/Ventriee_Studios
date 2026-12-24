@@ -36,4 +36,18 @@ describe('parseSkill', () => {
     expect(skill.description).toBe('Test first.')
     expect(skill.version).toBe('1.1.0')
   })
+
+  it('reads a multi-line YAML description instead of storing its marker', () => {
+    // Regression: seven installed skills, design-taste-frontend among them, stored ">-" or "|" as
+    // their whole description, so no task could ever match them.
+    const folded = parseSkill(skillFile('---\nname: design-taste-frontend\ndescription: >-\n  Design distinctive websites\n  and landing pages.\nmetadata:\n  author: x\n---\n'), 'd')
+    expect(folded.description).toBe('Design distinctive websites and landing pages.')
+    const literal = parseSkill(skillFile('---\r\nname: humanizer\r\ndescription: |\r\n  Rewrite text.\r\n  Keep meaning.\r\n---\r\n'), 'h')
+    expect(literal.description).toBe('Rewrite text. Keep meaning.')
+  })
+
+  it('reads a quoted description and ignores a nested description key', () => {
+    const skill = parseSkill(skillFile('---\nname: q\nmetadata:\n  description: nested\ndescription: "Quoted one."\n---\n'), 'q')
+    expect(skill.description).toBe('Quoted one.')
+  })
 })

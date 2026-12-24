@@ -2,8 +2,8 @@ import { withRules } from '../core/rules'
 import { spendBlock, startOfToday, headroom } from './spend'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
 import { EventEmitter } from 'node:events'
 import type { Store } from '../core/store'
 import type { MemoryService } from '../knowledge/memory'
@@ -29,7 +29,7 @@ import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentReques
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { approvalTransition } from './approval'
-import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
+import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, isFreeTier, type RouteChoice } from './routing'
 import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
@@ -57,7 +57,7 @@ import { compileContext, contextLine, type ContextCode } from './context'
 import { matchSkills, MAX_TASK_SKILLS } from '../extensions/skillMatch'
 import { checkFailure, runChecks } from '../checks/checkGate'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
-import { leanGate, leanFailure, type LeanReport } from '../checks/leanGate'
+import { leanGate, leanFailure, porcelainPaths, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
 import { threeDGuidance, wants3D } from '../../shared/threeD'
 import type { AppSettings,
@@ -78,7 +78,7 @@ import type { AppSettings,
   SessionRecord,
   Task
 } from '../../shared/types'
-import { LOCAL_API_ENGINES } from '../../shared/types'
+import { ENGINE_LABELS, LOCAL_API_ENGINES } from '../../shared/types'
 
 const exec = promisify(execFile)
 
@@ -257,6 +257,13 @@ function groqFailureLine(err: string): string {
   return 'Groq was not used: it could not be reached. Check your internet connection.'
 }
 
+const BRIEF_CHARS = 6000
+/** The brief as a prompt shows it: a long one is cut, and says so and where the whole text is, so nobody works from half of it. */
+export function cutBrief(brief: string, file: string | null): string {
+  if (brief.length <= BRIEF_CHARS) return brief
+  return `${brief.slice(0, BRIEF_CHARS)}\n\n[The brief is cut here: it is ${brief.length} characters in all.${file ? ` Read the whole of it in ${file} before you start.` : ''}]`
+}
+
 export class Orchestrator {
   // shortcut: a run's images live in memory (one active run per project); a retry after an app restart runs without them.
   private images = new Map<string, string[]>()
@@ -298,6 +305,14 @@ export class Orchestrator {
    * for the same failure on every task.
    */
   private unusable = new Map<string, number>()
+  /** Rest what a failure reaches: one model, the provider's free tier, or the whole provider. */
+  private markUnusable(provider: string, model: string, scope: 'provider' | 'free-tier' | 'model') {
+    const now = Date.now()
+    if (scope === 'provider') return void this.unusable.set(provider, now)
+    this.unusable.set(`${provider}::${model}`, now)
+    if (scope === 'free-tier') for (const m of this.deps.models()) if (m.provider === provider && isFreeTier(m)) this.unusable.set(`${m.provider}::${m.model}`, now)
+  }
+
   private isUnusable(m: { provider: string; model: string }): boolean {
     const fresh = (key: string) => {
       const at = this.unusable.get(key)
@@ -307,6 +322,19 @@ export class Orchestrator {
   }
   /** Tasks that had another writer in the same folder while they ran, so a change there may not be theirs. */
   private sharing = new Set<string>()
+  /** Paths git already showed as changed or untracked when a task first started: not that task's work. */
+  private dirtyAtStart = new Map<string, string[]>()
+  /** Kept in the database too, so a studio restart mid-task does not count earlier attempts' files as the owner's. */
+  private startBaseline(taskId: string, git?: string): string[] {
+    const key = `dirtyAtStart:${taskId}`
+    if (!this.dirtyAtStart.has(taskId)) {
+      let saved: string[] | null = null
+      try { saved = JSON.parse(this.deps.store.db.kvGet(key) ?? 'null') } catch { saved = null }
+      if (saved) this.dirtyAtStart.set(taskId, saved)
+      else if (git !== undefined) { this.dirtyAtStart.set(taskId, porcelainPaths(git)); try { this.deps.store.db.kvSet(key, JSON.stringify(this.dirtyAtStart.get(taskId))) } catch { /* memory still has it */ } }
+    }
+    return this.dirtyAtStart.get(taskId) ?? []
+  }
   /** Models ("provider::model") whose free allowance ran out, and when. A subset of `unusable` that waiting fixes. */
   private spent = new Map<string, number>()
   /** Tasks with no model left until an allowance comes back, and when to look again. */
@@ -1406,6 +1434,7 @@ export class Orchestrator {
     const taskText = `${task.title} ${task.description} ${task.acceptance}`
     const matched = matchSkills({
       task: taskText,
+      title: task.title,
       skills: this.deps.store.skills(),
       mandatory: MANDATORY_SKILLS,
       bound: [...(agent.skills.length ? agent.skills : this.template(agent.role)?.skills ?? []), ...(task.skills ?? [])],
@@ -1432,6 +1461,7 @@ export class Orchestrator {
     }
     this.log(project.id, agent.id, task.id, 'plan', contextLine(context))
     const before = await this.evidenceDigest(cwd)
+    this.startBaseline(task.id, before.git)
     const sessionId = newId('ses')
     const controller = new AbortController()
     this.runners.set(agent.id, controller)
@@ -1456,7 +1486,11 @@ export class Orchestrator {
       // Without this the task would run on a model known to be spent, or on an engine's own, perhaps billed, default.
       const back = routeInput.models.length < this.deps.models().length ? this.allowanceBack(routeInput) : null
       // Build work goes to the worker engines (OpenCode, Freebuff, local models) when any is available.
-      routeInput.models = workerPool(routeInput.models, settings.workerEngines, routeInput.writesCode)
+      // The last try after free workers failed may use every allowed model, the lead's included:
+      // a third free model in a row only fails the task and blocks what depends on it.
+      const lastTry = Boolean(trigger) && task.attempts >= (agent.charter?.maxTries ?? MAX_TRIES) - 1
+      if (!lastTry) routeInput.models = workerPool(routeInput.models, settings.workerEngines, routeInput.writesCode)
+      else this.log(project.id, agent.id, task.id, 'note', `Last try after ${task.attempts} failed attempts: stronger models than the free workers may take it`)
       try {
         if (trigger && failedModel) {
           const escalated = escalateModels({ ...routeInput, from: failedModel, trigger, difficulty: task.difficulty })
@@ -1486,7 +1520,7 @@ export class Orchestrator {
         this.deps.store.updateTask(task.id, { ...run, routedBy: settings.routingMode })
         // The model is the Conductor's choice for its own agents, so show the real one on the agent.
         if (agent.charter && settings.routingMode === 'automatic') this.deps.store.updateAgent(agent.id, run)
-        this.log(project.id, agent.id, task.id, 'plan', `Routed "${task.title}" to ${run.model}: ${chain[0].reason}${chain.length > 1 ? ` (+${chain.length - 1} fallback${chain.length > 2 ? 's' : ''})` : ''}`)
+        this.log(project.id, agent.id, task.id, 'plan', `Routed "${task.title}" to ${run.model || ENGINE_LABELS[run.engine]}: ${chain[0].reason}${chain.length > 1 ? ` (+${chain.length - 1} fallback${chain.length > 2 ? 's' : ''})` : ''}`)
       }
     }
 
@@ -1723,7 +1757,7 @@ export class Orchestrator {
 
       // A coding agent that ran out of time after writing files did real work: check and
       // review what it left instead of throwing it away and starting over on the next model.
-      if (!result.ok && writes && isCliEngine(run.engine) && /exceeded its \d+ minute limit/.test(result.error ?? '')) {
+      if (!result.ok && writes && isCliEngine(run.engine) && /exceeded its \d+ minute limit|did not finish within \d+ minutes/.test(result.error ?? '')) {
         const now = await this.evidenceDigest(cwd)
         const changed = [...now.files].filter(([f, t]) => before.files.get(f) !== t).length
         if (changed) {
@@ -1742,7 +1776,7 @@ export class Orchestrator {
       if (result.ok || ci >= attempts - 1) break
       if (!controller.signal.aborted && !usedUp) this.deps.store.recordModelOutcome(task.id, agent.id, 'failed')
       const scope = chain[ci] ? failureScope(result.error ?? '') : null
-      if (scope) this.unusable.set(scope === 'provider' ? chain[ci]!.option.provider : `${chain[ci]!.option.provider}::${chain[ci]!.option.model}`, Date.now())
+      if (scope) this.markUnusable(chain[ci]!.option.provider, chain[ci]!.option.model, scope)
       this.log(project.id, agent.id, task.id, 'note', `${agent.name}'s model ${run.model} failed (${this.safe(result.error ?? 'engine error')}); escalating to the next routed model`)
     }
     // Redact once: everything downstream (task output, mail, review) reads this.
@@ -1889,7 +1923,7 @@ export class Orchestrator {
     let lean: LeanReport | null = null
     if (this.writesCode(agent.role, project.id)) {
       try {
-        lean = await leanGate(cwd, { difficulty: task.difficulty ?? null, task: `${task.title}\n${task.description}\n${task.acceptance}` })
+        lean = await leanGate(cwd, { difficulty: task.difficulty ?? null, task: `${task.title}\n${task.description}\n${task.acceptance}`, preexisting: this.startBaseline(task.id) })
         this.log(project.id, agent.id, task.id, lean.ok ? 'review' : 'error', lean.summary)
         if (!lean.ok) {
           const findings = leanFailure(lean)
@@ -2003,7 +2037,7 @@ export class Orchestrator {
           this.log(project.id, agent.id, task.id, 'error', `Visual QA skipped: ${(error as Error).message}`)
         }
       } else {
-        this.log(project.id, agent.id, task.id, 'review', 'Visual QA skipped: no running preview or browser')
+        this.log(project.id, agent.id, task.id, 'review', 'Visual QA skipped: no running preview, so the look was not checked. Press Start preview on this project and reviews will check the rendered page.')
       }
     }
 
@@ -2100,7 +2134,14 @@ export class Orchestrator {
    */
   private briefBlock(projectId: string): string {
     const brief = this.ownerBrief(projectId)
-    return brief ? `## What the owner asked for, in their words\n${brief.slice(0, 6000)}\n\nYour task is one part of this; others do the rest. Where the task text and the owner's words differ, the owner's words win.\n\n` : ''
+    if (!brief) return ''
+    let file: string | null = null
+    const root = this.deps.store.project(projectId)?.path
+    if (root && brief.length > BRIEF_CHARS) {
+      try { file = join(root, '.ventriee', 'owner-brief.md'); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, brief) } catch { file = null }
+    }
+    const shown = cutBrief(brief, file)
+    return `## What the owner asked for, in their words\n${shown}\n\nYour task is one part of this; others do the rest. Where the task text and the owner's words differ, the owner's words win.\n\n`
   }
 
   private taskPrompt(
@@ -2266,7 +2307,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
   }
 
   // ------------------------------------------------------------------ evidence
-  private async evidenceDigest(root: string): Promise<{ files: Map<string, number>; git: string }> {
+  private async evidenceDigest(root: string): Promise<{ files: Map<string, number>; git: string; repo?: boolean }> {
     const files = new Map<string, number>()
     const walk = (dir: string, depth: number) => {
       if (depth > 6) return
@@ -2290,19 +2331,21 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     }
     if (existsSync(root)) walk(root, 0)
     let git = ''
+    let repo = false
     try {
       const { stdout } = await exec('git', ['status', '--porcelain'], { cwd: root, timeout: 8000 })
       git = stdout.trim()
+      repo = true
     } catch {
       git = ''
     }
-    return { files, git }
+    return { files, git, repo }
   }
 
   private checkEvidence(
     task: Task,
     before: { files: Map<string, number>; git: string },
-    after: { files: Map<string, number>; git: string },
+    after: { files: Map<string, number>; git: string; repo?: boolean },
     output: string,
     written: string[] = [],
     alone = false
@@ -2315,6 +2358,17 @@ ${told.length ? `The owner has already been told the following. Do not say any o
       if (!prev || prev !== mtime) changedAll.push(file.replace(/\\/g, '/'))
     }
     const removedAll = [...before.files.keys()].filter((f) => !after.files.has(f)).map((f) => f.replace(/\\/g, '/'))
+    if (after.repo) {
+      // In git, a touched file git ignores (a build cache such as .wrangler) is not the task's work,
+      // and files an earlier attempt of this task changed still are: a retry often has nothing left to edit.
+      // shortcut: porcelain paths are repo-relative, so this assumes the workspace is the repo root; fine for projects and worktrees.
+      const dirty = porcelainPaths(after.git)
+      const known = (f: string) => dirty.some((p) => p.endsWith('/') ? f.startsWith(p) : f === p)
+      const kept = changedAll.filter(known)
+      const atStart = this.startBaseline(task.id)
+      for (const p of dirty) if (!atStart.includes(p) && !kept.includes(p) && !p.endsWith('/') && after.files.has(p.replace(/\//g, sep))) kept.push(p)
+      changedAll.splice(0, changedAll.length, ...kept)
+    }
     const writes = this.writesCode(task.role, task.projectId)
     // With concurrent writers on disjoint scopes, the workspace changes during this
     // task's window include other workers' files. Count only files this role owns,
@@ -2535,7 +2589,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       // The reviewer ran but returned no usable verdict. Accepting it silently
       // would claim an independent review that did not happen, so say so.
       const broken = result.ok ? null : failureScope(result.error ?? '')
-      if (broken && reviewer.charter) this.unusable.set(broken === 'provider' ? reviewer.engine : `${reviewer.engine}::${reviewer.model}`, Date.now())
+      if (broken && reviewer.charter) this.markUnusable(reviewer.engine, reviewer.model, broken)
       if (reviewer.charter && allowanceSpent(result.error ?? '')) this.spent.set(`${reviewer.engine}::${reviewer.model}`, Date.now())
       const reason = !result.ok ? 'the reviewer session failed' : `${reviewer.name} returned no JSON verdict`
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`

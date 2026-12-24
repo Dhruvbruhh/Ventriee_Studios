@@ -21,7 +21,11 @@ export type SpawnPty = (file: string, args: string[], opts: { cwd: string; cols:
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]/g
 /** Freebuff's idle prompt line, shown at start and again when a task is finished. */
 const READY = /Enter a coding task|Add to the current task/i
-const BRIEF = '.ventriee/freebuff-task.md'
+/** Each run gets its own brief file: two runs in one folder once overwrote each other's brief. */
+const BRIEF_GLOB = '.ventriee/freebuff-task-*.md'
+let runs = 0
+/** One Freebuff session at a time: two at once on one login both hung until the time limit. */
+let queue: Promise<unknown> = Promise.resolve()
 /** Shown while Freebuff thinks or uses a tool. */
 const BUSY = /thinking|working|\bthinkin|\bthinkig|\bthnking/i
 
@@ -35,7 +39,15 @@ export interface FreebuffRun {
   settleMs?: number
 }
 
-export async function runFreebuff(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean; text: string; error?: string }> {
+export function runFreebuff(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean; text: string; error?: string }> {
+  const next = queue.then(() => runOne(run, given))
+  queue = next.catch(() => undefined)
+  return next
+}
+
+async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean; text: string; error?: string }> {
+  if (run.signal?.aborted) return { ok: false, text: '', error: 'Stopped' }
+  const BRIEF = `.ventriee/freebuff-task-${process.pid}-${++runs}.md`
   let spawn: SpawnPty
   try { spawn = given ?? await defaultSpawn() } catch (error) { return { ok: false, text: '', error: `Terminal support is unavailable: ${(error as Error).message}` } }
   const brief = join(run.cwd, BRIEF)
@@ -99,7 +111,7 @@ function excludeFromGit(cwd: string) {
   if (!existsSync(info)) return
   const file = join(info, 'exclude')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  if (!text.split(/\r?\n/).includes(BRIEF)) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${BRIEF}\n`)
+  if (!text.split(/\r?\n/).includes(BRIEF_GLOB)) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${BRIEF_GLOB}\n`)
 }
 
 /** node-pty is the native module the terminal panel already uses; loaded only when Freebuff runs. */

@@ -17,6 +17,7 @@ export class StudioAuth {
   private tokens: Tokens | null = null
   private epoch = 0
   private loading: Promise<StudioSession | null> | null = null
+  private renewal: ReturnType<typeof setTimeout> | null = null
   constructor(private url: string, private key: string, private storage: TokenStore, private request: typeof fetch = globalThis.fetch) {}
   session(id: number) {
     const current = this.sessions.get(id)
@@ -26,7 +27,7 @@ export class StudioAuth {
   hasSession() { return [...this.sessions.keys()].some((id) => this.session(id)) }
   requireSession(id: number) { const session = this.session(id); if (!session) throw new Error('Sign in to Ventriee to continue'); return session }
   clear(id: number) { this.sessions.delete(id) }
-  clearAll() { this.epoch++; this.tokens = null; this.loading = null; this.sessions.clear(); this.storage.clear() }
+  clearAll() { this.epoch++; this.stopRenewal(); this.tokens = null; this.loading = null; this.sessions.clear(); this.storage.clear() }
   private async api(path: string, body?: unknown, token?: string, method?: 'PUT'): Promise<AuthReply> {
     if (!this.url || !this.key) throw new Error('Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY')
     const response = await this.request(`${this.url}/auth/v1/${path}`, {
@@ -46,6 +47,37 @@ export class StudioAuth {
     const claims = JSON.parse(Buffer.from(tokens.access_token.split('.')[1], 'base64url').toString())
     if (typeof user.id !== 'string' || claims.sub !== user.id || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) throw new Error('Your session has expired')
     return { userId: user.id, sessionId: claims.session_id ?? user.id, email: user.email ?? '', expiresAt: claims.exp * 1000, activeOrgId: null }
+  }
+  private stopRenewal() { if (this.renewal) clearTimeout(this.renewal); this.renewal = null }
+  /**
+   * The access token lasts about an hour and every IPC call checks it, so a studio left
+   * running used to lock itself and fall back to sign-in. Renew it 5 minutes before expiry.
+   */
+  private keepFresh(epoch: number, delay?: number) {
+    this.stopRenewal()
+    if (!this.tokens) return
+    let exp = 0
+    try { exp = JSON.parse(Buffer.from(this.tokens.access_token.split('.')[1], 'base64url').toString()).exp * 1000 } catch { return }
+    this.renewal = setTimeout(() => void this.renew(epoch), delay ?? Math.max(30_000, exp - Date.now() - 5 * 60_000))
+    this.renewal.unref?.()
+  }
+  private async renew(epoch: number) {
+    if (epoch !== this.epoch || !this.tokens) return
+    try {
+      const r = await this.api('token?grant_type=refresh_token', { refresh_token: this.tokens.refresh_token })
+      if (epoch !== this.epoch || !r.access_token || !r.refresh_token) return
+      this.tokens = { access_token: r.access_token, refresh_token: r.refresh_token }
+      this.storage.set(JSON.stringify(this.tokens))
+      const fresh = await this.verify(this.tokens)
+      if (epoch !== this.epoch) return
+      for (const [id, old] of this.sessions) this.sessions.set(id, { ...fresh, activeOrgId: old.activeOrgId })
+      this.keepFresh(epoch)
+    } catch (error) {
+      const status = (error as { status?: number }).status ?? 0
+      console.warn(`Ventriee sign-in renewal failed (HTTP ${status || 'network'})`)
+      // Refused outright: the session runs out and the owner signs in again. Offline: try again soon.
+      if (![400, 401, 403].includes(status)) this.keepFresh(epoch, 60_000)
+    }
   }
   /** The signed-in user's access token for the cloud data layer, or null when signed out. */
   accessToken() { return this.tokens?.access_token ?? null }
@@ -76,6 +108,7 @@ export class StudioAuth {
     this.tokens = tokens
     this.storage.set(JSON.stringify(tokens))
     this.sessions.set(id, session)
+    this.keepFresh(epoch)
     return session
   }
   /** Sends Supabase's password-reset email. */
@@ -122,13 +155,15 @@ export class StudioAuth {
       this.sessions.delete(id)
       // Supabase refused the saved session (revoked, rotated, expired refresh): forget it and show plain sign-in.
       // Anything else (offline, 5xx, 429) keeps the tokens for a retry.
-      if ([400, 401, 403].includes((error as { status?: number }).status ?? 0) && epoch === this.epoch) {
+      const status = (error as { status?: number }).status ?? 0
+      if (status) console.warn(`Ventriee saved sign-in refused by Supabase (HTTP ${status})`)
+      if ([400, 401, 403].includes(status) && epoch === this.epoch) {
         this.tokens = null; this.storage.clear(); return null
       }
       throw error
     }
     if (epoch !== this.epoch) return null
-    if (session) this.sessions.set(id, session)
+    if (session) { this.sessions.set(id, session); if (!this.renewal) this.keepFresh(epoch) }
     return session
   }
   /** The signed-in owner's synced preferences, kept by Supabase on their own user record (no table to set up). */

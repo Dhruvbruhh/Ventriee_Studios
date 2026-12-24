@@ -163,3 +163,39 @@ describe('R26 skill ranking by BM25', () => {
     expect(bm25SkillScorer.score('Add gsap animation', [skill('gsap-core', 'Animation.')])).toHaveLength(1)
   })
 })
+
+describe('weak skill matches', () => {
+  it('drops a skill that scores far below the best match', () => {
+    const fixed: SkillScorer = { id: 'fixed', score: () => [10, 3, 5] }
+    const r = matchSkills({
+      task: 'three.js performance tier',
+      skills: [skill('threejs-webgl', 'a'), skill('netlify-functions', 'b'), skill('gsap-scrolltrigger', 'c')],
+      scorer: fixed
+    })
+    expect(r.picked.map((s) => s.id)).toEqual(['threejs-webgl', 'gsap-scrolltrigger'])
+    expect(r.unmatched).toContain('netlify functions')
+  })
+})
+
+describe('title-weighted skill ranking', () => {
+  // Seen in a real run: a 4,000-character brief full of "read", "fix", "docs" and "tickets"
+  // ranked a bug-fixing skill and a ticket writer above the landing-page design skill.
+  const skills = [
+    skill('landing-design', 'Design distinctive landing pages and websites with motion and scroll effects.'),
+    skill('fix', 'Fix a bug: read the failing code, find the cause, fix it and check the fix with a test.'),
+    skill('to-tickets', 'Turn docs and notes into tickets: read the docs, split the work, write tickets.')
+  ]
+  const brief = 'Read src/router.tsx first. Read the docs, do not touch docs. Fix anything the checks report and read the code again. ' +
+    'Do not open tickets. Read the current landing copy. Fix lint. Read the tokens. Then build the page.'
+
+  it('ranks by what the work is, not by procedure words in the brief', () => {
+    const picked = matchSkills({ task: `Build the receipt landing page ${brief}`, title: 'Build the receipt landing page', skills }).picked.map((s) => s.id)
+    expect(picked[0]).toBe('landing-design')
+    expect(picked).not.toContain('to-tickets')
+  })
+
+  it('falls back to the full text when the title matches nothing', () => {
+    const picked = matchSkills({ task: 'Qzx task. Fix the failing test and check the fix.', title: 'Qzx', skills }).picked.map((s) => s.id)
+    expect(picked[0]).toBe('fix')
+  })
+})

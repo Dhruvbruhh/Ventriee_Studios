@@ -24,6 +24,10 @@ import type { CredentialInfo } from '../../../shared/ipc'
 
 type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'hosting' | 'appearance' | 'github' | 'account'
 
+// Must match claudeAccountDir(2) in the main process. shortcut: assumes PowerShell on Windows; a cmd-only machine needs `set` syntax.
+const CLAUDE_SECOND_LOGIN = navigator.userAgent.includes('Windows')
+  ? '$env:CLAUDE_CONFIG_DIR="$HOME\\.claude-account-2"; claude'
+  : 'CLAUDE_CONFIG_DIR="$HOME/.claude-account-2" claude'
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
   { engine: 'cli-claude', name: 'Claude', plan: 'Claude Pro / Max', install: 'npm install -g @anthropic-ai/claude-code', login: 'claude', hint: 'Claude Code opens (if it asks to trust the folder, choose Yes). Type /login, choose your Claude subscription and finish in the browser, then type /exit.' },
@@ -157,7 +161,7 @@ function McpTools() {
 function Subscriptions() {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const [running, setRunning] = useState<{ engine: EngineKind; action: 'install' | 'login' } | null>(null)
+  const [running, setRunning] = useState<{ engine: EngineKind; action: 'install' | 'login' | 'login2' } | null>(null)
   const [checking, setChecking] = useState<EngineKind | null>(null)
   const [checked, setChecked] = useState<Record<string, { ok: boolean; detail: string }>>({})
   const sub = running ? SUBSCRIPTIONS.find((s) => s.engine === running.engine)! : null
@@ -185,6 +189,7 @@ function Subscriptions() {
         <div className="sub-actions">
           {!provider?.available ? <button className="btn tiny primary" disabled={!project} onClick={() => setRunning({ engine: s.engine, action: 'install' })}>Install</button> : null}
           <button className="btn tiny" disabled={!project || !provider?.available} onClick={() => setRunning({ engine: s.engine, action: 'login' })}>Sign in</button>
+          {s.engine === 'cli-claude' ? <button className="btn tiny" disabled={!project || !provider?.available} title="A second Claude subscription. When one account hits its limit, work moves to the other." onClick={() => setRunning({ engine: s.engine, action: 'login2' })}>Sign in 2nd account</button> : null}
           <button className="btn tiny" disabled={!provider?.available || checking === s.engine} onClick={async () => {
             setChecking(s.engine)
             const r = await guard(() => window.ventriee.testEngine(s.engine, '', ''))
@@ -200,7 +205,7 @@ function Subscriptions() {
     {running && sub && project ? <div className="subscription-terminal">
       <p className="hint"><b>{running.action === 'install' ? `Installing ${sub.name} (needs Node.js)` : `Signing in to ${sub.name}`}.</b> {running.action === 'install' ? 'When it finishes, close this and press Sign in.' : sub.hint}
         {' '}<button className="ghost-link" onClick={() => setRunning(null)}>Close terminal</button></p>
-      <TerminalView key={`${running.engine}-${running.action}`} projectId={project.id} slot={`connect-${running.engine}-${running.action}`} label={running.action === 'install' ? `Install ${sub.name}` : `${sub.name} sign-in`} command={running.action === 'install' ? sub.install : sub.login} closeOnUnmount />
+      <TerminalView key={`${running.engine}-${running.action}`} projectId={project.id} slot={`connect-${running.engine}-${running.action}`} label={running.action === 'install' ? `Install ${sub.name}` : `${sub.name} sign-in`} command={running.action === 'install' ? sub.install : running.action === 'login2' ? CLAUDE_SECOND_LOGIN : sub.login} closeOnUnmount />
     </div> : null}
   </>
 }

@@ -74,6 +74,9 @@ const codeBlock = (file: ContextCode) => `// ${file.path}  (relevance ${file.sco
 const skillLine = (skill: ContextSkill) =>
   `- ${skill.name}: ${skill.description.slice(0, SKILL_DESCRIPTION_CHARS)} (${skill.path})`
 
+/** Share of the context general memory may fill when the task has code to show. */
+export const MEMORY_SHARE = 0.4
+
 export function compileContext(input: CompileInput): ContextPackage {
   const budget = usableBudget(input.budget)
   const sections = { task: 0, decisions: 0, memory: 0, skills: 0, code: 0 }
@@ -89,26 +92,35 @@ export function compileContext(input: CompileInput): ContextPackage {
     [memory.filter((doc) => !DECISION.test(doc.path)), 'memory']
   ]
 
+  // Skills are one short line each and were matched to this task; memory is general.
+  // Held back before memory is packed, so a long memory can no longer push them out.
+  const skillReserve = Math.min(Math.max(0, left), (input.skills ?? []).reduce((n, skill) => n + estimateTokens(skillLine(skill)), 0))
+  left -= skillReserve
+
   const decisionBlocks: string[] = []
   const memoryBlocks: string[] = []
+  // General memory may take at most MEMORY_SHARE of what is left when there is code to show:
+  // a worker that never sees the file it edits does worse than one missing an old note.
+  const memoryCap = input.code?.length ? Math.floor(left * MEMORY_SHARE) : left
   for (const [docs, bucket] of groups) {
     for (const doc of docs) {
-      if (left <= 0) {
+      const room = bucket === 'memory' ? Math.min(left, memoryCap - sections.memory) : left
+      if (room <= 0) {
         dropped.push(doc.path)
         continue
       }
       const block = memoryBlock(doc)
       const cost = estimateTokens(block)
       let kept = block
-      if (cost > left) {
-        if (left < MIN_KEPT_TOKENS) {
+      if (cost > room) {
+        if (room < MIN_KEPT_TOKENS) {
           dropped.push(doc.path)
           continue
         }
-        kept = trimToBudget(block, left).text
+        kept = trimToBudget(block, room).text
       }
       const spent = estimateTokens(kept)
-      if (!kept.trim() || spent > left) {
+      if (!kept.trim() || spent > room) {
         dropped.push(doc.path)
         continue
       }
@@ -121,6 +133,7 @@ export function compileContext(input: CompileInput): ContextPackage {
     }
   }
 
+  left += skillReserve
   const keptSkills: ContextSkill[] = []
   for (const skill of input.skills ?? []) {
     const cost = estimateTokens(skillLine(skill))

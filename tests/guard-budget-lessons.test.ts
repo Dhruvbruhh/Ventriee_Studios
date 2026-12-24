@@ -21,6 +21,21 @@ describe('destructive command guard', () => {
     expect(list).toContain('Bash(rm -rf *)')
     expect(list).toContain('PowerShell(git push --force*)')
     expect(claudeDenyList().length).toBeGreaterThan(40)
+    expect(list.split(',')).not.toContain('Write')
+  })
+
+  it('keeps a read-only Claude run from editing files, but lets it run checks', () => {
+    const args = buildCliInvocation({ ...base, engine: 'cli-claude' } as never).args
+    const denied = args[args.indexOf('--disallowedTools') + 1].split(',')
+    expect(denied).toEqual(expect.arrayContaining(['Write', 'Edit', 'MultiEdit']))
+    expect(denied).not.toContain('Bash')
+    expect(denied).not.toContain('PowerShell')
+  })
+
+  it('gives the planning chat no shell, so it cannot write through redirects', () => {
+    const args = buildCliInvocation({ ...base, engine: 'cli-claude', noShell: true } as never).args
+    const denied = args[args.indexOf('--disallowedTools') + 1].split(',')
+    expect(denied).toEqual(expect.arrayContaining(['Write', 'Edit', 'Bash', 'PowerShell']))
   })
 
   it('protects the OpenCode guard file from the agent itself', () => {
@@ -158,4 +173,9 @@ describe('GitHub sign-in for discovery', () => {
     expect(await (await g.fetcher('https://api.github.com/rate_limit')).text()).toBe('none')
     expect(g.signedIn()).toBe(false)
   })
+})
+
+it('keeps a host Claude Code session out of agent environments', async () => {
+  const { ownEnv } = await import('../src/main/engines/cli')
+  expect(ownEnv({ PATH: 'p', CLAUDECODE: '1', CLAUDE_CODE_MESSAGING_TOKEN: 't', CLAUDE_CONFIG_DIR: 'd' })).toEqual({ PATH: 'p', CLAUDE_CONFIG_DIR: 'd' })
 })

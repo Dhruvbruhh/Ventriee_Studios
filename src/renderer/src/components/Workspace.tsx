@@ -64,6 +64,9 @@ export function Workspace() {
     if (!project || !text.trim() || sending) return
     setSending(true)
     const sent = text.trim()
+    // Clear the box at once so the owner sees the message went; a failed send puts it back.
+    const fromBox = replaceFrom === (editingId ?? undefined)
+    if (fromBox) useStore.getState().setChatDraft('')
     const result = await guard(() =>
       window.ventriee.chatSend({
         projectId: project.id,
@@ -76,13 +79,11 @@ export function Workspace() {
       })
     )
     if (!result) {
+      if (fromBox && !useStore.getState().chatDraft) useStore.getState().setChatDraft(text)
       setSending(false)
       return
     }
-    if (replaceFrom === (editingId ?? undefined)) {
-      useStore.getState().setChatDraft('')
-      setEditingId(null)
-    }
+    if (fromBox) setEditingId(null)
     // A regenerated turn is a correction, not a new build, so it never starts a run.
     if (!replaceFrom && settings.autopilot !== false) await auto.run(sent, planner)
     setSending(false)
@@ -237,13 +238,34 @@ export function Workspace() {
 
 const STAGES = ['Chat', 'Prompt', 'Enhance', 'Assign', 'Execute', 'Review']
 
+/** How much of the project is done: planning is the first 20%, tasks done fill the rest, review closes it. */
+export function workDone(stage: Stage, done: number, total: number) {
+  if (stage >= 6) return total && done < total ? 20 + Math.round((done / total) * 75) : 100
+  if (stage === 5 && total) return 20 + Math.round((done / total) * 75)
+  return Math.round(((stage - 1) / 4) * 20)
+}
+
+function WorkDone({ stage }: { stage: Stage }) {
+  const tasks = useStore((s) => s.snapshot?.tasks ?? [])
+  const done = tasks.filter((t) => t.status === 'done').length
+  const pct = workDone(stage, done, tasks.length)
+  return <span className="work-done" role="progressbar" aria-label="Project progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <span className="metric-bar"><span style={{ width: `${pct}%` }} /></span>
+    {pct}% done{tasks.length ? ` · ${done} of ${tasks.length} tasks` : ''}
+  </span>
+}
+
 export function StageStrip({ stage, autopilot = false, onGoOffice, onGoReview }: { stage: Stage; autopilot?: boolean; onGoOffice: () => void; onGoReview: () => void }) {
   // Autopilot runs all six stages from one message, so a six-step bar would be a lie:
   // one plain line says where the work is instead.
   if (autopilot) {
+    // The prompt lives in the Build panel; say where, or the owner is left looking at the chat.
+    const open = stage >= 3 && stage <= 4 ? () => useStore.getState().setPanel('build') : stage === 5 ? onGoOffice : stage === 6 ? onGoReview : null
     return (
       <p className="stage-line" role="status" aria-label="Progress">
         <span className="stage-dot" aria-hidden /> Step {stage} of 6: {STAGES[stage - 1]}
+        {open ? <> · <button className="ghost-link" onClick={open}>{stage <= 4 ? 'Open the prompt' : stage === 5 ? 'Watch the team' : 'Review the work'}</button></> : null}
+        <WorkDone stage={stage} />
       </p>
     )
   }

@@ -1313,6 +1313,8 @@
     border-bottom: 1px solid var(--line-soft);
     font-size: 11px; color: var(--text-dim); font-weight: 550;
   }
+  .work-done { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .work-done .metric-bar { width: 140px; margin: 0; }
   .stage-dot {
     width: 6px; height: 6px; border-radius: 99px; flex: none;
     background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);

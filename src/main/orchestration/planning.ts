@@ -30,6 +30,7 @@ The owner is describing something they want built. Your job in this conversation
 
 Rules:
 - Never claim you have created files, run commands, or started work. You have not; this is conversation only.
+- You may read the workspace, never change it. When the owner says "build it", do not look for a way to write files (shell, redirects, scripts): reply with the plan and tell them to press Create prompt. Once the owner approves, Ventriee turns this chat into a brief and its own workers build it, so do not say the workspace is read-only or that you cannot hand off work.
 - Ask the smallest set of high-value questions that would change the design. Do not interrogate.
 - When the owner is vague, say what is missing in one line, then propose a concrete default so they can just agree.
 - Be concrete about technology, data model, auth and deployment when the owner's idea already implies them.
@@ -45,6 +46,7 @@ Rules:
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
+- Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
 - No preamble, no closing remarks. Output the document only.`
 
 const ENHANCE_SYSTEM = `You are reviewing a development brief before an engineering team starts work.
@@ -148,6 +150,7 @@ export class PlanningService {
           prompt: input.prompt,
           maxTokens: input.maxTokens,
           cwd: project.path,
+          noShell: true,
           timeoutMs: 30_000
         }, this.creds)
         return r.ok ? r.text : null
@@ -171,6 +174,7 @@ export class PlanningService {
         prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
         images,
         cwd: project.path,
+        noShell: true,
         maxTokens: 3000,
         timeoutMs: 6 * 60_000,
         stallMs: 120_000,
@@ -192,8 +196,10 @@ export class PlanningService {
         queue.push(...this.alternatives(used).filter((c) => !seen(c) && !sameAccount(c)).slice(0, 2))
       }
     }
+    // A CLI run with no model named has no model name: say which engine it was.
+    const name = (c: { engine: EngineKind; model: string }) => modelFor(c.engine, c.model) || ENGINE_LABELS[c.engine]
     const note = tried.length && result.ok
-      ? `_${tried.map((t) => `${modelFor(t.choice.engine, t.choice.model)} failed because ${t.why}`).join('; ')}; answered by ${modelFor(used.engine, used.model)}._\n\n`
+      ? `_${tried.map((t) => `${name(t.choice)} failed because ${t.why}`).join('; ')}; answered by ${name(used)}._\n\n`
       : ''
 
     const final = redact(result.ok ? note + (result.text || text2) : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())

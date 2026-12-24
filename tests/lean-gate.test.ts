@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { git } from './fixtures/git'
-import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, OVERSIZE_LINES, type LeanFile } from '../src/main/checks/leanGate'
+import { addedDependencies, DIFFICULTY_LINES, leanCheck, leanFailure, leanGate, parseDiff, porcelainPaths, OVERSIZE_LINES, type LeanFile } from '../src/main/checks/leanGate'
 
 const file = (path: string, lines: string[], from = 1): LeanFile => ({
   path,
@@ -158,6 +158,18 @@ describe('lean gate on a real workspace', () => {
     expect(report.findings[0]).toMatchObject({ rule: 'duplicate', path: 'page.ts' })
   })
 
+  it('leaves out what was already changed or untracked before the task started', async () => {
+    const root = repo({ 'readme.txt': 'hi\n' })
+    mkdirSync(join(root, 'docs/research'), { recursive: true })
+    writeFileSync(join(root, 'docs/research/notes.ts'), `${BLOCK.join('\n')}\nmid()\n${BLOCK.join('\n')}\n`)
+    const start = porcelainPaths(git(root, "status", "--porcelain"))
+    expect(start).toEqual(['docs/'])
+    writeFileSync(join(root, 'page.ts'), 'export const page = 1\n')
+    const report = await leanGate(root, { preexisting: start })
+    expect(report.ok).toBe(true)
+    expect(report.summary).not.toContain('2 file')
+  })
+
   it('screens the working-tree diff of a tracked file', async () => {
     const root = repo({ 'a.ts': 'export const a = 1\n' })
     writeFileSync(join(root, 'a.ts'), 'export const a = 1\nfunction orphanHelper() { return 2 }\n')
@@ -302,5 +314,15 @@ describe('lean gate proves bloat against the real project tree', () => {
     const report = await leanGate(root)
     expect(report.findings.filter((f) => f.rule === 'dead-code')).toEqual([])
     expect(report.ok).toBe(true)
+  })
+})
+
+describe('porcelainPaths', () => {
+  it('keeps the first path whole when the status output was trimmed', () => {
+    // Seen in a real run: " M src/components/landing/barbell.ts" trimmed to "M src/..." was stored as "rc/...",
+    // so the owner's edit to barbell.ts was blamed on the next task.
+    expect(porcelainPaths('M src/components/landing/barbell.ts\n M src/pages/Landing.tsx\n?? docs/\nR  old.ts -> new.ts\nMM "a b.ts"')).toEqual([
+      'src/components/landing/barbell.ts', 'src/pages/Landing.tsx', 'docs/', 'new.ts', 'a b.ts'
+    ])
   })
 })

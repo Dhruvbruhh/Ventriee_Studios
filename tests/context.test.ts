@@ -123,3 +123,26 @@ describe('context compiler', () => {
     expect(pkg.sections.task).toBeGreaterThan(0)
   })
 })
+
+it('keeps the matched skills even when memory alone would fill the budget', () => {
+  const pkg = compileContext({
+    task: 'Build the fly-by',
+    budget: 600,
+    memory: [doc('projects/prj_1/notes.md', 'a remembered note about the gym\n'.repeat(400))],
+    skills: ['design-taste-frontend', 'threejs-webgl', 'gsap-scrolltrigger'].map((name) => ({ name, description: `${name} guidance for this kind of work. `.repeat(8), path: `.agents/skills/${name}/SKILL.md` }))
+  })
+  expect(pkg.skills.map((s) => s.name)).toEqual(['design-taste-frontend', 'threejs-webgl', 'gsap-scrolltrigger'])
+  expect(pkg.tokens).toBeLessThanOrEqual(600)
+})
+
+it('keeps room for code when a long memory would fill the budget', () => {
+  const pkg = compileContext({
+    task: 'Fix the landing page header.',
+    memory: [doc('projects/prj_1/overview.md', Array.from({ length: 400 }, (_, i) => `- note ${i} about an older run`).join('\n'))],
+    code: [{ path: 'src/pages/Landing.tsx', score: 5, text: Array.from({ length: 40 }, (_, i) => `const line${i} = ${i}`).join('\n') + '\nexport default function Landing() { return null }' }],
+    budget: 1500
+  })
+  // The whole file fits, not a trimmed head of it.
+  expect(pkg.text).toContain('export default function Landing()')
+  expect(pkg.sections.code).toBeGreaterThan(150)
+})

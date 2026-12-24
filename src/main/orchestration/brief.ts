@@ -93,7 +93,9 @@ export function scopeToRole(body: string, role: string): string {
   let current: { name: string; lines: string[] } | null = null
   let sawHeading = false
   const flush = () => {
-    if (current && wanted.has(norm(current.name))) parts.push([`## ${current.name}`, ...current.lines].join('\n').trimEnd())
+    // An unanswered template section carries nothing a worker can use.
+    const empty = current && /^\s*Not specified in the conversation yet\.\s*$/.test(current.lines.join('\n'))
+    if (current && !empty && wanted.has(norm(current.name))) parts.push([`## ${current.name}`, ...current.lines].join('\n').trimEnd())
   }
   for (const line of body.split('\n')) {
     const heading = /^##\s+(\S.*)$/.exec(line.trim())
@@ -122,6 +124,10 @@ function headingOf(line: string): string | null {
 }
 
 export function ensureSections(body: string): string {
+  // Models sometimes open with a line about the brief ("I couldn't save this, so here it is").
+  // Workers would read it as an instruction: keep the document from its first heading on.
+  const first = body.search(/^#{1,6}\s+\S/m)
+  if (first > 0 && first < 800) body = body.slice(first)
   const lines = body.split('\n')
 
   // Promote a known section to a real `##` heading, whatever markdown level it used.
@@ -140,7 +146,8 @@ export function ensureSections(body: string): string {
 
   const text = lines.join('\n').trimEnd()
   const missing = SECTIONS.filter((s) => !present.has(s))
-  if (!missing.length) return text
+  // A brief in its own structure is kept as written: empty template sections would only bury it.
+  if (!missing.length || (!present.size && lines.some((l) => /^#{2,6}\s+\S/.test(l)))) return text
   return `${text}\n\n${missing.map((s) => `## ${s}\n\nNot specified in the conversation yet.`).join('\n\n')}`
 }
 

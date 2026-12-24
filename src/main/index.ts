@@ -1121,21 +1121,6 @@ function registerIpc() {
 
   handle(IPC.screenshots, (event, id: string) => recentScreenshots(projectRoot(event, id)))
   handle(IPC.attachmentSave, (event, id: string, name: string, data: Uint8Array) => saveAttachment(projectRoot(event, id), name, data))
-  handle(IPC.prepGet, (_e, projectId: string) => prepare.get(String(projectId)))
-  handle(IPC.prepAnalyze, (_e, input: { projectId: string; idea: string; answers?: Record<string, string> }) => {
-    if (!store.project(input.projectId)) throw new Error('Project not found')
-    return prepare.analyze(input.projectId, String(input.idea ?? ''), input.answers && typeof input.answers === 'object' ? input.answers : {})
-  })
-  handle(IPC.prepChoose, (_e, input: { projectId: string; layer: string; optionId: string }) =>
-    prepare.choose(String(input.projectId), String(input.layer) as Parameters<PrepareService['choose']>[1], String(input.optionId)))
-  handle(IPC.prepApprove, (_e, projectId: string) => prepare.approve(String(projectId)))
-  handle(IPC.prepDiscover, (_e, projectId: string) => prepare.discover(String(projectId)))
-  handle(IPC.prepInstall, async (_e, input: { projectId: string; refs: string[] }) => {
-    const state = await prepare.install(String(input.projectId), Array.isArray(input.refs) ? input.refs.map(String) : [])
-    debouncedNotify()
-    return state
-  })
-  handle(IPC.prepCheckResources, (_e, projectId: string) => prepare.checkResources(String(projectId)))
   handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {
     await refreshProviders()
     return orchestrator.clarify(input.projectId, input.brief)

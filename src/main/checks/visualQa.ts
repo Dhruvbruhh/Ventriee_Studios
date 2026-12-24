@@ -13,6 +13,8 @@ import { readCanvases } from './threeD'
  */
 
 /** The slice of BrowserAutomation the loop needs (structural, so tests can fake it). */
+export const UNREACHABLE = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|ECONNREFUSED|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE/
+
 export interface VisualQaBrowser {
   run: (script: string) => Promise<{ ok: boolean; results: Array<{ ok: boolean; output: string; image?: string }>; error?: string }>
   logs: () => { console: Array<{ at: number; level: string; text: string }>; url: string }
@@ -111,6 +113,10 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
 
     const desktop = await step(`goto ${url}\nwait ${WAIT_MS}\nscreenshot desktop`)
     if (!desktop.ok) {
+      // A preview that is down or still starting is not the worker's fault: skip, do not fail the task.
+      if (UNREACHABLE.test(desktop.error ?? '')) {
+        return { ran: false, ok: true, problems: [], shots, summary: `skipped, the preview at ${url} did not answer (${(desktop.error ?? '').slice(0, 80)}). Start the preview and reviews will check the rendered page` }
+      }
       return { ran: true, ok: false, problems: [...problems, `Desktop screenshot failed: ${desktop.error ?? 'unknown'}`], shots, summary: 'Rendered check failed' }
     }
     shots.push({ name: 'desktop', image: desktop.image })

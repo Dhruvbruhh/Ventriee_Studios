@@ -1,3 +1,4 @@
+import { ownEnv } from '../engines/cli'
 import { spawn, type IPty } from 'node-pty'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -58,7 +59,7 @@ interface Session { pty: IPty; owner: number }
  */
 export const spawnOptions = (cwd: string, cols: number, rows: number, env: NodeJS.ProcessEnv) => ({
   name: 'xterm-256color', cwd, cols: clamp(cols, 20, 500), rows: clamp(rows, 5, 200), useConptyDll: true,
-  env: { ...(process.env as Record<string, string>), ...(env as Record<string, string>) }
+  env: { ...(ownEnv() as Record<string, string>), ...(env as Record<string, string>) }
 })
 
 /** Interactive terminals owned by one studio window each, always started in the project folder. */

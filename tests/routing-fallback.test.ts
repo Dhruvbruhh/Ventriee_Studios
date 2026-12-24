@@ -101,6 +101,79 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
     expect(store.sessions(project.id).length).toBe(2)
   })
 
+  it('skips the other free models after a free-tier limit, but still tries a paid one', async () => {
+    const seen: string[] = []
+    const server: Server = createServer((req, res) => {
+      let raw = ''
+      req.on('data', (c) => (raw += c))
+      req.on('end', () => {
+        const model = JSON.parse(raw).model as string
+        seen.push(model)
+        if (model === 'alpha') {
+          res.writeHead(400, { 'content-type': 'text/plain' })
+          res.end('Free usage limit reached.')
+          return
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.end(complete('=== FILE: styles.css ===\nbody { margin: 0 }\n=== END FILE ===\n'))
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    const port = typeof address === 'object' && address ? address.port : 0
+    close = () => new Promise<void>((resolve) => server.close(() => resolve()))
+
+    const userData = mkdtempSync(join(tmpdir(), 'ventriee-fb-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'ventriee-fbw-'))
+    const store = new Store(join(userData, 'ventriee.db'))
+    const project = store.createProject({ name: 'p', path: workspace, description: '' })
+    // alpha is derived-weak but forced to rank first; the fallback beta delivers.
+    store.saveSettings({ allowPaidModels: true, modelProfiles: { [`prov1::alpha`]: { codingScore: 100 }, [`prov1::gamma`]: { codingScore: 60 }, [`prov1::beta`]: { codingScore: 10 } } })
+
+    const provider: ProviderConfig = {
+      id: 'prov1', label: 'Test', kind: 'openai', engine: 'api-openai',
+      baseUrl: `http://127.0.0.1:${port}/v1`, models: ['alpha', 'gamma', 'beta'], createdAt: Date.now()
+    }
+    const opts = (model: string): ModelOption => ({ provider: 'prov1', providerLabel: 'Test', model, free: model !== 'beta', configured: true })
+
+    const agent: Agent = {
+      id: 'agt_1', projectId: project.id, role: 'frontend', name: 'Kai', title: 'Frontend',
+      engine: 'api-openai', model: 'alpha', endpoint: `http://127.0.0.1:${port}/v1`,
+      instructions: 'build', autonomy: 'scoped', reasoning: 'none', skills: [], concurrency: 1,
+      budgetUsd: 0, color: '#fff', desk: 0, enabled: true, status: 'idle', currentTaskId: null,
+      lastError: null, createdAt: Date.now()
+    }
+    store.insertAgent(agent)
+    const task: Task = {
+      id: 'tsk_1', projectId: project.id, parentId: null, title: 'Style the page',
+      description: 'Write styles.css', acceptance: 'styles.css exists', role: 'frontend',
+      agentId: agent.id, status: 'running', dependsOn: [], output: '', review: '', attempts: 0,
+      phase: 'build', engine: null, model: null, endpoint: null, routedBy: null,
+      createdAt: Date.now(), updatedAt: Date.now()
+    }
+    store.insertTask(task)
+
+    const orchestrator = new Orchestrator({
+      store,
+      memory: new MemoryService(store, userData),
+      creds: new Credentials(store.db),
+      emit: new EventEmitter(),
+      notify: () => {},
+      models: () => [opts('alpha'), opts('gamma'), opts('beta')],
+      providerConfigs: () => [provider]
+    })
+
+    await (orchestrator as unknown as {
+      runTask: (p: Project, t: Task, a: Agent, context: string) => Promise<void>
+    }).runTask(project, task, agent, '')
+
+    // Free alpha hit the account's free limit, so free gamma was skipped and paid beta delivered.
+    expect(seen).toEqual(['alpha', 'beta'])
+    expect(store.task(task.id)?.status).toBe('done')
+    expect(store.task(task.id)?.model).toBe('beta')
+    expect(readFileSync(join(workspace, 'styles.css'), 'utf8')).toBe('body { margin: 0 }\n')
+  })
+
   it('waits for a spent free allowance instead of failing the task, then finishes it', async () => {
     const seen: string[] = []
     let spent = true
@@ -130,7 +203,7 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
       id: 'prov1', label: 'Test', kind: 'openai', engine: 'api-openai',
       baseUrl: `http://127.0.0.1:${port}/v1`, models: ['alpha', 'beta'], createdAt: Date.now()
     }
-    const opts = (model: string): ModelOption => ({ provider: 'prov1', providerLabel: 'Test', model, free: null, configured: true })
+    const opts = (model: string): ModelOption => ({ provider: 'prov1', providerLabel: 'Test', model, free: true, configured: true })
 
     const agent: Agent = {
       id: 'agt_1', projectId: project.id, role: 'frontend', name: 'Kai', title: 'Frontend',
@@ -165,8 +238,9 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
       const run = (orchestrator as unknown as { runQueue: (j: object, p: Project) => Promise<string> }).runQueue({ id: 'job_1', instruction: 'x' }, project)
       await vi.waitFor(() => expect(store.messages(project.id).some((m) => m.content.startsWith('Waiting for free models'))).toBe(true), 8000)
       await new Promise((r) => setTimeout(r, 1200))
-      // Both were tried once; the task kept its state and its tries, and nobody asks again meanwhile.
-      expect([...seen].sort()).toEqual(['alpha', 'beta'])
+      // The free allowance is per account, so free beta on the same provider is not tried after alpha;
+      // the task kept its state and its tries, and nobody asks again meanwhile.
+      expect(seen).toEqual(['alpha'])
       expect(store.task(task.id)).toMatchObject({ status: 'rework', attempts: 1, review: 'Evidence check failed: No files changed' })
 
       spent = false
