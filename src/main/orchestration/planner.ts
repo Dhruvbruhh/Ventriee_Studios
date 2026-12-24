@@ -655,7 +655,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
     const uncovered = (covered.size && Array.isArray(listed) ? listed : [])
       .flatMap((r, i) => (typeof r === 'string' && !covered.has(i + 1) ? [r.slice(0, 120)] : []))
     // The last task sees everything the others made, so it closes the gaps without another planner call.
-    if (uncovered.length) tasks[tasks.length - 1].description += `\n\nAlso in the owner's brief and in no other task. Do each one, or say plainly what stops you:\n${uncovered.map((u) => `- ${u}`).join('\n')}`
+    if (uncovered.length) tasks[tasks.length - 1].description += `\n\nAlso in the owner's brief and in no other task. Do each one, or say plainly what stops you. Where a line rules something out, check that nobody built it:\n${uncovered.map((u) => `- ${u}`).join('\n')}`
     // One agent handed most of a long brief runs out of time; the planner is asked to split it.
     const wanted = Array.isArray(listed) ? listed.length : 0
     const crowded = parsed.tasks.find((t) => wanted >= 12 && Array.isArray(t.covers) && new Set(t.covers.map(Number).filter((n) => n >= 1 && n <= wanted)).size > wanted * 2 / 3)
