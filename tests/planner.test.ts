@@ -100,6 +100,24 @@ describe('parsePlanAnswer', () => {
     expect(parsePlanAnswer('I would start by reading the brief.', ['frontend'])).toBeNull()
   })
 
+  it('reads a plan with a missing closing bracket, but never half a plan', () => {
+    const task = (key: string) => `{"key":"${key}","title":"Task ${key}","description":"a } in \\"text\\"","role":"frontend","covers":[1]}`
+    // Seen live: the bracket after "requirements" was left out, so everything else sat inside "analysis".
+    const missing = `{"analysis":{"requirements":["Sign-in"],"summary":"Beds","tasks":[${task('a')},${task('b')}],"ideSuggestions":[]}`
+    expect(parsePlanAnswer(missing, ['frontend'])).toMatchObject({ summary: 'Beds', tasks: [{ title: 'Task a' }, { title: 'Task b' }] })
+    expect(parsePlanAnswer(`{"tasks":[${task('a')},{"key":"b","title":"Task b","covers":[2]]}`, ['frontend'])?.tasks).toHaveLength(2)
+    expect(parsePlanAnswer(`{"tasks":[${task('a')},${task('b')}`, ['frontend'])).toBeNull()
+  })
+
+  it('points out a task that was handed most of a long brief', () => {
+    const plan = (covers: number[]) => parsePlanAnswer(JSON.stringify({
+      analysis: { requirements: Array.from({ length: 12 }, (_, i) => `r${i}`) },
+      tasks: [{ title: 'Everything', role: 'frontend', covers }, { title: 'Rest', role: 'frontend', covers: [11, 12] }]
+    }), ['frontend'])
+    expect(plan([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])?.crowded).toBe('Everything')
+    expect(plan([1, 2, 3, 4, 5, 6])?.crowded).toBeUndefined()
+  })
+
   it('drops dependencies on tasks that do not exist', () => {
     const answer = JSON.stringify({
       summary: 's',

@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { git } from './fixtures/git'
 
 let steps = ''
+const answers: string[] = []
+const asked: string[] = []
 const seen: Array<{ engine: string; maxSteps?: number; prompt: string }> = []
 vi.mock('../src/main/engines/engines', () => ({
   isCliEngine: () => true,
@@ -13,6 +15,7 @@ vi.mock('../src/main/engines/engines', () => ({
   connectorEnv: () => ({}),
   detectProviders: async () => [],
   runEngine: async (opts: { cwd: string; engine: string; maxSteps?: number; prompt: string; writes?: boolean }) => {
+    if (answers.length) { asked.push(opts.prompt); return { ok: true, text: answers.shift(), inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' } }
     if (opts.writes) { seen.push(opts); writeFileSync(join(opts.cwd, 'page.html'), '<h1>Bed board</h1>\n')
       if (steps) { mkdirSync(join(opts.cwd, '.ventriee/scratch'), { recursive: true }); writeFileSync(join(opts.cwd, '.ventriee/scratch/browser.txt'), steps) } }
     return { ok: true, text: 'Wrote page.html and verified it by reading it back.', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
@@ -53,6 +56,40 @@ async function runOne(attempts: number, opened: string | null) {
   await o.runQueue(job, project)
   return { store, project, root, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
 }
+
+describe('planning', () => {
+  const plan = (...covers: number[][]) => JSON.stringify({ analysis: { requirements: Array.from({ length: 12 }, (_, i) => `r${i}`) }, tasks: covers.map((c, i) => ({ title: `Task ${i + 1}`, role: 'frontend', covers: c })) })
+  const all = Array.from({ length: 12 }, (_, i) => i + 1)
+  async function planned(...given: string[]) {
+    answers.splice(0, answers.length, ...given); asked.length = 0
+    const data = mkdtempSync(join(tmpdir(), 'ventriee-plan-'))
+    const store = withSquad(new Store(join(data, 'ventriee.db')))
+    const orchestrator = new Orchestrator({ store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {}, models: () => [], providerConfigs: () => [] })
+    const project = store.createProject({ name: 'P', path: data, description: '' })
+    const o = orchestrator as unknown as { planners: unknown; hire: (p: unknown, role: string, roster: Agent[]) => Agent; makePlan: (p: unknown, brief: string, roster: Agent[]) => Promise<{ source: string; tasks: unknown[] }> }
+    o.planners = async () => [{ engine: 'cli-codex', model: '', endpoint: '' }]
+    const result = await o.makePlan(project, 'Build a hospital system', [o.hire(project, 'orchestrator', [])])
+    answers.length = 0
+    return { result, notes: store.messages(project.id).map((m) => m.content).join('\n') }
+  }
+
+  it('asks once more when the answer cannot be read or one task gets everything', async () => {
+    const broken = await planned('{"tasks":[{"title":"x"', plan([1], [2]))
+    expect(broken.result).toMatchObject({ source: 'model', tasks: [{}, {}] })
+    expect(asked[1]).toContain('could not be read as JSON')
+    const split = await planned(plan(all), plan([1, 2], [3], [4]))
+    expect(split.result.tasks).toHaveLength(3)
+    expect(asked[1]).toContain('"Task 1" covers most of the brief')
+  })
+
+  it('keeps the first plan when the second is worse, and says so when only a generic plan is left', async () => {
+    expect((await planned(plan(all, [1]), 'sorry')).result).toMatchObject({ source: 'model', tasks: [{}, {}] })
+    const none = await planned('sorry', 'sorry')
+    expect(asked).toHaveLength(2)
+    expect(none.result.source).toBe('heuristic')
+    expect(none.notes).toContain('generic plan')
+  })
+})
 
 describe('a build run', { timeout: 60_000 }, () => {
   it("looks at the task's own copy of the app and closes it afterwards", async () => {

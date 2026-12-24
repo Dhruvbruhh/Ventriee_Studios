@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stopStrays } from './strays'
 
@@ -69,6 +69,19 @@ export class WorktreeService {
     // shortcut: uncommitted owner work means fall back; stashing it with the owner's approval is not built yet.
     if (await this.dirty(root)) return 'the project has uncommitted changes'
     return null
+  }
+
+  /**
+   * Give a brand-new project folder a repository with one commit, so its tasks get their own
+   * copies from the first run. Only for a folder that was empty: older work stays the owner's to commit.
+   */
+  async start(root: string) {
+    if (await this.unavailable(root) !== 'the project is not a Git repository') return
+    const ignore = join(root, '.gitignore')
+    if (!existsSync(ignore)) writeFileSync(ignore, 'node_modules/\n.env\n.ventriee/\n', 'utf8')
+    await this.git(root, ['init', '--quiet'])
+    await this.git(root, ['add', '-A'])
+    await this.git(root, ['commit', '--quiet', '-m', 'Start'])
   }
 
   async create(projectId: string, root: string, taskId: string): Promise<TaskWorktree> {

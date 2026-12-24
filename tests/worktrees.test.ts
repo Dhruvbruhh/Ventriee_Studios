@@ -61,6 +61,17 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     } finally { holder.kill() }
   })
 
+  it('starts a repository in a new folder, and leaves an existing one alone', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ventriee-new-'))
+    writeFileSync(join(root, 'README.md'), 'hi\n')
+    const service = new WorktreeService(mkdtempSync(join(tmpdir(), 'ventriee-newdata-')))
+    await service.start(root)
+    expect(await service.unavailable(root)).toBeNull()
+    expect(git(root, 'ls-files').trim().split('\n')).toEqual(['.gitignore', 'README.md'])
+    await service.start(root)
+    expect(git(root, 'rev-list', '--count', 'HEAD').trim()).toBe('1')
+  })
+
   it('aborts a conflicting merge, lists the files and leaves the project as it was', async () => {
     const { root, service } = repo()
     const one = await service.create('prj_1', root, 'tsk_1')

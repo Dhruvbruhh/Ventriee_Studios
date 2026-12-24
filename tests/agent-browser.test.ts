@@ -50,6 +50,9 @@ describe('agent browser checks', () => {
     expect(r?.ok).toBe(true)
     expect(browser.scripts).toEqual(['goto http://localhost:5173/\nexpect h1 contains Hi'])
     expect(r?.digest).toMatch(/^ok goto/)
+    const typed = await runAgentBrowser(browser, PREVIEW, '=== BROWSER ===\ntype input[type=password] => Secret123!\n=== END BROWSER ===')
+    expect(browser.scripts.at(-1)).toContain('Secret123!')
+    expect(typed?.digest).toContain('type input[type=password] => ***')
   })
 
   it('reports a failed step, and never runs a refused script', async () => {

@@ -21,6 +21,8 @@ export interface PlannedTask {
 export interface Plan {
   /** Things the owner named that the planner listed but gave to no task; the last task was told to do them. */
   uncovered?: string[]
+  /** The one task that was handed most of a long brief. */
+  crowded?: string
   summary: string
   tasks: PlannedTask[]
   source: 'model' | 'heuristic'
@@ -531,6 +533,43 @@ function plannedSkills(raw: unknown, installed?: string[]): { skills?: string[] 
 
 /** Parse a model's JSON plan defensively: models wrap it in prose or fences. */
 /**
+ * A long answer from a model sometimes misses one closing bracket. Put missing ones back.
+ * Null when the text stops inside a string or a list: that answer was cut off, and half a
+ * plan must not pass for a whole one.
+ */
+function closeJson(text: string): string | null {
+  const open: string[] = []
+  let out = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i]!
+    if (quoted) {
+      if (c === '\\') { out += c + (text[++i] ?? ''); continue }
+      if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '{') open.push('}')
+    else if (c === '[') open.push(']')
+    else if (c === '}' || c === ']') {
+      if (!open.includes(c)) continue
+      while (open.at(-1) !== c) out += open.pop()
+      open.pop()
+    }
+    out += c
+  }
+  return quoted || open.includes(']') ? null : out + open.reverse().join('')
+}
+
+function readPlan(text: string): Record<string, unknown> {
+  try { return JSON.parse(text) as Record<string, unknown> } catch (error) {
+    const closed = closeJson(text)
+    if (!closed) throw error
+    const parsed = JSON.parse(closed) as Record<string, unknown>
+    // With the bracket of "analysis" missing, everything after it lands inside it.
+    return parsed.tasks ? parsed : { ...(parsed.analysis as object | undefined), ...parsed }
+  }
+}
+
+/**
  * `tailorable` are catalogue roles nobody fills yet: the plan may describe its own version of them.
  */
 export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: string[], tailorable: string[] = []): Plan | null {
@@ -540,7 +579,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
   const end = candidate.lastIndexOf('}')
   if (start === -1 || end === -1 || end <= start) return null
   try {
-    const parsed = JSON.parse(candidate.slice(start, end + 1)) as {
+    const parsed = readPlan(candidate.slice(start, end + 1)) as {
       summary?: string
       analysis?: { requirements?: unknown }
       ideSuggestions?: unknown
@@ -617,6 +656,9 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
       .flatMap((r, i) => (typeof r === 'string' && !covered.has(i + 1) ? [r.slice(0, 120)] : []))
     // The last task sees everything the others made, so it closes the gaps without another planner call.
     if (uncovered.length) tasks[tasks.length - 1].description += `\n\nAlso in the owner's brief and in no other task. Do each one, or say plainly what stops you:\n${uncovered.map((u) => `- ${u}`).join('\n')}`
+    // One agent handed most of a long brief runs out of time; the planner is asked to split it.
+    const wanted = Array.isArray(listed) ? listed.length : 0
+    const crowded = parsed.tasks.find((t) => wanted >= 12 && Array.isArray(t.covers) && new Set(t.covers.map(Number).filter((n) => n >= 1 && n <= wanted)).size > wanted * 2 / 3)
     const ideSuggestions = (Array.isArray(parsed.ideSuggestions) ? parsed.ideSuggestions : [])
       .filter((x): x is { url: string; reason?: unknown } => typeof x?.url === 'string' && /^https:\/\/[^\s]+$/.test(x.url))
       .slice(0, 2)
@@ -628,6 +670,7 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
       skipped: [],
       ...(team.length ? { team } : {}),
       ...(uncovered.length ? { uncovered } : {}),
+      ...(crowded ? { crowded: String(crowded.title ?? '').slice(0, 160) } : {}),
       ...(ideSuggestions.length ? { ideSuggestions } : {})
     }
   } catch {

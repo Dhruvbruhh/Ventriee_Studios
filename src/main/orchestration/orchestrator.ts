@@ -650,7 +650,12 @@ export class Orchestrator {
     const fallback = settings.plannerFallback
     const noPlan = (reason: string): Plan => {
       // the fallback names the classic squad's roles; map each onto a role this studio actually has
-      if (fallback) return applyHeuristicRoles(heuristicPlan(instruction, website), validRoles)
+      if (fallback) {
+        const content = 'No model gave a usable plan (the run log says why), so this run uses a generic plan that was not made for your brief. Stop it and start again to have it planned properly.'
+        this.deps.store.addMessage({ projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', content, status: 'unread' })
+        this.log(project.id, null, null, 'plan', content)
+        return applyHeuristicRoles(heuristicPlan(instruction, website), validRoles)
+      }
       throw new Error(
         `${reason}. The fallback planner is switched off, so nothing was queued. Turn "Fallback planner" on in Settings to let the deterministic planner take over.`
       )
@@ -677,14 +682,30 @@ export class Orchestrator {
     const groqPrompt = prompt.length > 10_000 ? this.planningPrompt(project, instruction, roster, '(left out to save space)', research.block, true) : prompt
     let failure = ''
     let groqFailure = ''
-    for (const planner of planners) {
+    // Asked once more when the answer cannot be used: a generic plan costs the owner far more than one more try.
+    let again = ''
+    let spare: { plan: Plan; engine: string } | null = null
+    const accept = (parsed: Plan, engine: string) => {
+      this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${engine} with ${parsed.tasks.length} tasks`)
+      if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task, so the last task gets them: ${parsed.uncovered.join('; ')}`)
+      if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
+      for (const s of parsed.ideSuggestions ?? []) {
+        try {
+          this.deps.proposeTool?.(s.url, s.reason)
+          this.log(project.id, orchestrator.id, null, 'plan', `Suggested for the IDE (review it under Resources, Proposals): ${s.url}`)
+        } catch { /* a bad suggestion never blocks the plan */ }
+      }
+      return parsed
+    }
+    const queue = [...planners]
+    for (const [at, planner] of queue.entries()) {
       const groq = planner.engine === 'api-groq'
       const reasoning = orchestrator.reasoning ?? 'auto'
       const result = await runEngine(
         {
           ...planner,
           system: withRules(orchestrator.instructions, project.path),
-          prompt: groq ? groqPrompt : prompt,
+          prompt: (groq ? groqPrompt : prompt) + again,
           images: this.images.get(project.id),
           cwd: project.path,
           // thinking counts against this too: at 3000 a ten-task plan was cut off mid-JSON
@@ -699,20 +720,20 @@ export class Orchestrator {
       if (result.ok) {
         const parsed = parsePlanAnswer(result.text, validRoles, this.deps.store.skills().filter((s) => s.enabled).map((s) => s.id), this.tailorable(roster))
         if (parsed && parsed.tasks.length) {
-          this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${planner.engine} with ${parsed.tasks.length} tasks`)
-          if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task, so the last task gets them: ${parsed.uncovered.join('; ')}`)
-          if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
-          for (const s of parsed.ideSuggestions ?? []) {
-            try {
-              this.deps.proposeTool?.(s.url, s.reason)
-              this.log(project.id, orchestrator.id, null, 'plan', `Suggested for the IDE (review it under Resources, Proposals): ${s.url}`)
-            } catch { /* a bad suggestion never blocks the plan */ }
-          }
-          return { ...parsed, summary: parsed.summary }
+          if (!parsed.crowded || again) return accept(parsed, planner.engine)
+          this.log(project.id, orchestrator.id, null, 'plan', `The plan gave most of the brief to one task ("${parsed.crowded}"), so ${planner.engine} is asked to split it`)
+          again = `\n\nYour last plan was not used: the task "${parsed.crowded}" covers most of the brief, more than one agent can finish and test in one session. Plan again: first the shared foundation, then one task per area that builds on it. Return the whole plan.`
+          spare = { plan: parsed, engine: planner.engine }
+          queue.splice(at + 1, 0, planner)
+          continue
         }
         this.log(project.id, orchestrator.id, null, 'plan', `Model plan from ${planner.engine} was unusable`)
         if (groq) groqFailure = result.truncated ? 'Groq was not used: its plan was cut off by the token limit. A shorter brief helps.' : 'Groq was not used: its answer was not a usable plan.'
         failure = 'The planner answered, but its reply was not a usable plan'
+        if (!again && !groq) {
+          again = '\n\nYour last answer could not be read as JSON. Return the whole plan again as one valid JSON object, every bracket closed, and nothing else.'
+          queue.splice(at + 1, 0, planner)
+        }
       } else {
         if (groq) groqFailure = groqFailureLine(result.error ?? '')
         this.log(project.id, orchestrator.id, null, 'plan', `Planner ${planner.engine} failed (${this.safe(result.error ?? 'unknown')})`)
@@ -720,6 +741,7 @@ export class Orchestrator {
       }
       if (this.stopping.has(project.id)) break
     }
+    if (spare) return accept(spare.plan, spare.engine)
     if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
     return noPlan(failure)
   }

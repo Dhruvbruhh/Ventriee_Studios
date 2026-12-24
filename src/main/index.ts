@@ -987,7 +987,9 @@ function registerIpc() {
       if (response === 0) path = own
     }
     if (!existsSync(path)) mkdirSync(path, { recursive: true })
+    const empty = !readdirSync(path).length
     const brief = applyTemplate(path, input.template ?? 'empty')
+    if (empty) await new WorktreeService(app.getPath('userData')).start(path).catch((error) => console.error('Git was not started for the new project:', (error as Error).message))
     const description = [input.description?.trim(), brief].filter(Boolean).join('\n\n')
     // A project made while an org workspace is active belongs to that org and sees its memory.
     const orgId = auth.session(event.sender.id)?.activeOrgId ?? null

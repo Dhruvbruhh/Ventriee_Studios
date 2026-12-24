@@ -73,7 +73,7 @@ export async function runAgentBrowser(browser: VisualQaBrowser, previewUrl: stri
   const run = await browser.run(script)
   if (run.error === BROWSER_BUSY) return { ran: false, ok: true, digest: 'skipped, the browser was busy with another check' }
   if (!run.ok && UNREACHABLE.test(run.error ?? '')) return { ran: false, ok: true, digest: `skipped, the preview at ${previewUrl} did not answer` }
-  const lines = run.results.map((r, i) => `${r.ok ? 'ok' : 'FAILED'} ${script.split('\n')[i] ?? ''}: ${r.output.replace(/\s+/g, ' ').slice(0, 200)}`)
+  const lines = run.results.map((r, i) => `${r.ok ? 'ok' : 'FAILED'} ${(script.split('\n')[i] ?? '').replace(/^(type .*pass.*?=>).*/i, '$1 ***')}: ${r.output.replace(/\s+/g, ' ').slice(0, 200)}`)
   if (!run.ok && run.error && !run.results.length) lines.push(run.error)
   return { ran: true, ok: run.ok, digest: lines.join('\n') }
 }
