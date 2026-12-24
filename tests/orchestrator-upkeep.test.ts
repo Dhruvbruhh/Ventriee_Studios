@@ -53,8 +53,9 @@ async function runOne(attempts: number, opened: string | null) {
   const job: Job = { id: 'job_1', projectId: project.id, instruction: 'x', status: 'running', planSource: 'heuristic', createdAt: Date.now(), updatedAt: Date.now(), error: null }
   store.insertJob(job)
   seen.length = 0
+  const review = vi.spyOn(orchestrator as unknown as { reviewTask: (...a: unknown[]) => Promise<void> }, 'reviewTask')
   await o.runQueue(job, project)
-  return { store, project, root, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
+  return { evidence: (review.mock.calls[0]?.[3] as { summary: string } | undefined)?.summary, store, project, root, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
 }
 
 describe('planning', () => {
@@ -97,6 +98,8 @@ describe('a build run', { timeout: 60_000 }, () => {
     expect(run.folders[0]!.startsWith(run.data)).toBe(true)
     expect(run.looked.join('\n')).toContain('goto http://127.0.0.1:45999')
     expect(run.log).toContain('Visual QA: Rendered at desktop')
+    // A reviewer in a read-only sandbox cannot build the project, so it must be told the result.
+    expect(run.evidence).toContain('Project checks: ')
     expect(run.close).toHaveBeenCalledTimes(1)
     expect(run.store.task('tsk_1')?.status).toBe('done')
     expect(seen[0]?.maxSteps).toBeUndefined()

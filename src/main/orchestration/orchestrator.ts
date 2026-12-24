@@ -2062,6 +2062,7 @@ export class Orchestrator {
     }
 
     // Merge before deploy approval, visual QA and review: the preview, the reviewer and the owner all look at the project folder.
+    let checked = ''
     if (workspace) {
       // The project's own checks run in the worktree first, so work that breaks the
       // build is never merged into the folder the owner and the preview use.
@@ -2076,6 +2077,7 @@ export class Orchestrator {
           content: `Your work was not merged because ${checks.reason} in the project's own checks. Output:\n${findings}\n\nFix this in the workspace and deliver again.`, status: 'unread' })
         return
       }
+      checked = `Project checks: ${checks.reason}.`
       const merge = await this.deps.worktrees!.integrate(project.path, workspace, task.title)
       this.log(project.id, agent.id, task.id, merge.ok ? 'task' : 'error', `Worktree ${workspace.branch}: ${merge.detail}`)
       if (merge.ok && merge.merged) this.landed.add(task.id)
@@ -2109,12 +2111,12 @@ export class Orchestrator {
     if (checkUrl && this.deps.browser) {
       try {
         if (extractBrowserChecks(steps)) await this.takeBrowser(task.id)
-        const checked = await runAgentBrowser(this.deps.browser, checkUrl, steps)
-        if (checked) {
-          browserDigest = checked.digest
-          this.log(project.id, agent.id, task.id, 'review', checked.ran ? `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}` : `Browser check ${checked.digest}`)
-          if (!checked.ok && task.attempts < 3) {
-            this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${checked.digest}` })
+        const looked = await runAgentBrowser(this.deps.browser, checkUrl, steps)
+        if (looked) {
+          browserDigest = looked.digest
+          this.log(project.id, agent.id, task.id, 'review', looked.ran ? `Browser check ${looked.ok ? 'passed' : 'failed'}:\n${looked.digest}` : `Browser check ${looked.digest}`)
+          if (!looked.ok && task.attempts < 3) {
+            this.deps.store.updateTask(task.id, { status: 'rework', review: `Browser check failed.\n${looked.digest}` })
             this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
             this.deps.store.addMessage({
               projectId: project.id,
@@ -2122,7 +2124,7 @@ export class Orchestrator {
               sender: 'orchestrator',
               recipient: agent.id,
               type: 'request',
-              content: `Your browser check failed on the running app:\n${checked.digest}\n\nFix the cause in the workspace (or the check, if it was wrong) and deliver again.`,
+              content: `Your browser check failed on the running app:\n${looked.digest}\n\nFix the cause in the workspace (or the check, if it was wrong) and deliver again.`,
               status: 'unread'
             })
             return
@@ -2202,7 +2204,7 @@ export class Orchestrator {
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : ''].filter(Boolean).join(' ')
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, checked, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : ''].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }
@@ -2669,7 +2671,10 @@ Task: ${task.title}
 Requirements: ${task.description}
 Acceptance criteria: ${task.acceptance}
 Worker: ${worker.name} (${worker.role})
-Reported evidence: ${evidence.summary}
+Evidence: ${evidence.summary}
+Ventriee itself ran the project checks, the browser check and the visual check named there, on this work, just now. Take their
+results as given. You may be in a read-only sandbox with no server and no browser: something you could not run yourself is
+never a blocker or a reason to fail. Fail for what you can show in the code or in those results.
 Files this task changed: ${evidence.changed.length ? evidence.changed.join(', ') : 'none'}
 Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ') : 'none'}
 
