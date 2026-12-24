@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FrameReader, LspServer, encodeMessage, findExecutable } from '../src/main/editor/lsp'
 import { fileUrl, relativePath } from '../src/shared/fileurl'
 
@@ -47,12 +47,10 @@ describe('language server client', () => {
     expect(server.capabilities).toEqual({ hoverProvider: true })
     expect(await server.request('textDocument/hover', { position: { line: 4, character: 0 } })).toEqual({ contents: 'hover at 4' })
     server.notify('textDocument/didOpen', { textDocument: { uri: fileUrl(root, 'a.py') } })
-    await new Promise((r) => setTimeout(r, 300))
-    expect(events).toContainEqual(['test/configAnswer', [null, null]])
-    expect(events.find(([m]) => m === 'textDocument/publishDiagnostics')?.[1]).toMatchObject({ diagnostics: [{ message: 'bad' }] })
+    await vi.waitFor(() => expect(events).toContainEqual(['test/configAnswer', [null, null]]), 5000)
+    await vi.waitFor(() => expect(events.find(([m]) => m === 'textDocument/publishDiagnostics')?.[1]).toMatchObject({ diagnostics: [{ message: 'bad' }] }), 5000)
     await server.stop()
-    await new Promise((r) => setTimeout(r, 300))
-    expect(exited).toBe(0)
+    await vi.waitFor(() => expect(exited).toBe(0), 5000)
     await expect(server.request('textDocument/hover', {})).rejects.toThrow('not running')
   })
 
