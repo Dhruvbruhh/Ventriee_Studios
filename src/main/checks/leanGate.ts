@@ -44,6 +44,9 @@ const MAX_ADDED = 6000
 const MAX_FILE_BYTES = 512 * 1024
 const SKIP = /(^|\/)(node_modules|\.ventriee|dist|build|\.next|coverage)\/|\.(png|jpe?g|gif|webp|ico|svgz?|woff2?|ttf|otf|mp4|webm|pdf|zip|gz|min\.js|map)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i
 
+/** Data, prose and generated schema files: repeated lines in them are not copied logic, and their length is not bloat. */
+const DATA = /\.(jsonc?|sql|mdx?|txt|csv|ya?ml|toml|snap)$/i
+
 const TRIVIAL = /^[\s{}()[\];,.:=<>/\\|&!+*'"`~-]*$/
 const KEYWORD = /^(else|try|finally|break|continue|return|default)$/
 /** An exported name is the file's public surface, so nothing inside the diff has to use it. */
@@ -88,6 +91,7 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
   // shared across files, so a helper copy-pasted into a second file is caught too.
   const seen = new Map<string, { path: string; line: number }>()
   for (const file of files) {
+    if (DATA.test(file.path)) continue
     const lines = file.added
       .map((l) => ({ text: significant(l.text), n: l.n }))
       .filter((l): l is { text: string; n: number } => l.text !== null)
@@ -146,16 +150,18 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
   // 4. Oversized: a change far larger than the task's own difficulty is bloat, and blocks
   // when the planner stated a difficulty; otherwise it advises splitting rather than
   // failing work whose size nobody estimated.
-  const expected = options.difficulty ? DIFFICULTY_LINES[options.difficulty] : null
-  if (expected !== null && all.length > expected * 2) {
+  // "high" has no upper size (a whole app foundation is one task), and a worker cannot split its own task.
+  const expected = options.difficulty && options.difficulty !== 'high' ? DIFFICULTY_LINES[options.difficulty] : null
+  const code = files.filter((f) => !DATA.test(f.path)).reduce((n, f) => n + f.added.length, 0)
+  if (expected !== null && code > expected * 2) {
     findings.push({
       rule: 'oversized', severity: 'blocking', path: files[0]?.path ?? '', line: null,
-      message: `this task added ${all.length} lines across ${files.length} file(s), more than twice the ${expected} expected of a ${options.difficulty} task; split it or cut what the task does not need`
+      message: `this task added ${code} lines of code across ${files.length} file(s), more than twice the ${expected} expected of a ${options.difficulty} task; split it or cut what the task does not need`
     })
-  } else if (all.length > OVERSIZE_LINES) {
+  } else if (code > OVERSIZE_LINES) {
     findings.push({
       rule: 'oversized', severity: 'advisory', path: files[0]?.path ?? '', line: null,
-      message: `this task added ${all.length} lines across ${files.length} file(s); split work this size into smaller tasks`
+      message: `this task added ${code} lines of code across ${files.length} file(s); split work this size into smaller tasks`
     })
   }
 

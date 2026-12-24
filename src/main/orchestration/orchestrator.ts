@@ -1484,6 +1484,11 @@ export class Orchestrator {
   private async releaseWorktree(project: Project, workspace: TaskWorktree) {
     await this.closeReview(workspace.taskId)
     try { this.relayMail(project, new Mailbox(workspace.path).collect(), workspace.taskId) } catch { /* mail is best effort */ }
+    try { await this.deps.worktrees!.save(project.path, workspace) } catch (error) {
+      // Better a leftover branch than a lost delivery.
+      workspace.keepBranch = true
+      this.log(project.id, null, workspace.taskId, 'error', `Could not keep this attempt for the next one: ${(error as Error).message}`)
+    }
     try {
       await this.deps.worktrees!.remove(project.path, workspace)
       this.log(project.id, null, workspace.taskId, 'note', workspace.keepBranch ? `Removed worktree; the work stays on branch ${workspace.branch}` : `Removed worktree and branch ${workspace.branch}`)
@@ -1497,6 +1502,11 @@ export class Orchestrator {
     // Where this task's worker reads and writes: its own worktree, or the project folder.
     const cwd = workspace?.path ?? project.path
     if (workspace) this.log(project.id, agent.id, task.id, 'note', `"${task.title}" runs in worktree ${workspace.path} on branch ${workspace.branch}`)
+    if (workspace?.restored) {
+      const { conflicts } = workspace.restored
+      this.log(project.id, agent.id, task.id, 'note', `"${task.title}" continues from its last attempt${conflicts.length ? `; conflicts to resolve in ${conflicts.join(', ')}` : ''}`)
+      dependencyContext = `- Your own work from the last attempt is already in this folder. Fix what was wrong with it; do not start again.${conflicts.length ? ` Newer project work changed the same lines in ${conflicts.join(', ')}: keep what both sides need and remove every conflict marker (<<<<<<<, =======, >>>>>>>).` : ''}\n${dependencyContext}`
+    }
     this.deps.store.updateTask(task.id, {
       status: 'running',
       agentId: agent.id,
@@ -2071,7 +2081,7 @@ export class Orchestrator {
       if (merge.ok && merge.merged) this.landed.add(task.id)
       if (!merge.ok) {
         const review = merge.conflicts.length
-          ? `Merge conflict with work already integrated, in ${merge.conflicts.join(', ')}. Nothing was forced; redo the task on top of the latest project.`
+          ? `Merge conflict with work already integrated, in ${merge.conflicts.join(', ')}. Nothing was forced; the next attempt has your work on top of the latest project with both versions marked, so resolve those files.`
           : `Not merged: ${merge.detail}`
         this.deps.store.updateTask(task.id, { status: merge.conflicts.length ? 'rework' : 'failed', review })
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: merge.conflicts.length ? agent.id : 'owner', type: 'request', content: review, status: 'unread' })

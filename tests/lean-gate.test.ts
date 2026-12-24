@@ -272,6 +272,14 @@ describe('lean-code gate: bloat is proven, not guessed (R25)', () => {
     expect(asked.findings.filter((f) => f.rule === 'new-dependency')).toEqual([])
   })
 
+  it('lets a large foundation and its generated schema through', () => {
+    const table = ['"id": {', '"name": "id",', '"type": "text",', '"primaryKey": true,', '"notNull": true,', '"default": "none",', '"autoincrement": false', '},']
+    const code = Array.from({ length: DIFFICULTY_LINES.high * 2 + 1 }, (_, i) => `export const v${i} = compute(${i})`)
+    const report = leanCheck([file('migrations/meta/0000_snapshot.json', [...table, ...table, ...table]), file('src/app.ts', code)], { difficulty: 'high', project: code.join('\n') })
+    expect(report.ok).toBe(true)
+    expect(report.findings.map((f) => f.rule)).toEqual(['oversized'])
+  })
+
   it('blocks a change far larger than the difficulty the planner stated', () => {
     const lines = Array.from({ length: DIFFICULTY_LINES.low * 2 + 1 }, (_, i) => `const v${i} = compute(${i})`)
     const report = leanCheck([file('src/big.ts', lines)], { difficulty: 'low', project: lines.join('\n') })

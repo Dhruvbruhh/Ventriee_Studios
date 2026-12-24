@@ -89,6 +89,48 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     expect(readFileSync(join(again.path, 'a.txt'), 'utf8')).toBe('from one\n')
   })
 
+  it('gives the next attempt the work that was not merged, and forgets it once it is', async () => {
+    const { root, service } = repo()
+    const first = await service.create('prj_1', root, 'tsk_1')
+    expect(first.restored).toBeUndefined()
+    writeFileSync(join(first.path, 'a.txt'), 'a2\n')
+    mkdirSync(join(first.path, 'src'))
+    writeFileSync(join(first.path, 'src', 'new.ts'), 'one\n')
+    await service.save(root, first); await service.remove(root, first)
+    expect(branches(root)).toBe('')
+    // Other work landed in between.
+    writeFileSync(join(root, 'b.txt'), 'b2\n'); git(root, 'commit', '-qam', 'other')
+
+    const second = await service.create('prj_1', root, 'tsk_1')
+    expect(second.restored).toEqual({ conflicts: [] })
+    expect(readFileSync(join(second.path, 'src', 'new.ts'), 'utf8')).toBe('one\n')
+    expect(readFileSync(join(second.path, 'b.txt'), 'utf8')).toBe('b2\n')
+    // Listed file by file, so the attempt's checks still see all of the task's work.
+    expect(git(second.path, 'status', '--porcelain')).toContain('src/new.ts')
+    expect((await service.create('prj_1', root, 'tsk_2')).restored).toBeUndefined()
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: true, merged: true })
+    await service.save(root, second); await service.remove(root, second)
+    expect(readFileSync(join(root, 'src', 'new.ts'), 'utf8')).toBe('one\n')
+    expect((await service.create('prj_1', root, 'tsk_1')).restored).toBeUndefined()
+  })
+
+  it('hands a clash back with both versions, and never merges the markers', async () => {
+    const { root, service } = repo()
+    const first = await service.create('prj_1', root, 'tsk_1')
+    writeFileSync(join(first.path, 'a.txt'), 'mine\n')
+    writeFileSync(join(root, 'a.txt'), 'theirs\n'); git(root, 'commit', '-qam', 'other')
+    expect(await service.integrate(root, first, 'one')).toMatchObject({ ok: false, conflicts: ['a.txt'] })
+    await service.save(root, first); await service.remove(root, first)
+
+    const second = await service.create('prj_1', root, 'tsk_1')
+    expect(second.restored).toEqual({ conflicts: ['a.txt'] })
+    expect(readFileSync(join(second.path, 'a.txt'), 'utf8')).toMatch(/theirs[\s\S]*mine/)
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: false, conflicts: ['a.txt'] })
+    writeFileSync(join(second.path, 'a.txt'), 'theirs and mine\n')
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: true, merged: true })
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('theirs and mine\n')
+  })
+
   it('never merges over uncommitted owner work: keeps the branch instead', async () => {
     const { root, service } = repo()
     const one = await service.create('prj_1', root, 'tsk_1')

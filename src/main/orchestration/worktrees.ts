@@ -6,8 +6,11 @@ import { stopStrays } from './strays'
 
 const run = promisify(execFile)
 const BRANCH_PREFIX = 'ventriee/task-'
-/** Never committed from a task worktree: studio mail and the linked dependencies folder. */
-const EXCLUDE = [':(exclude).ventriee', ':(exclude)node_modules']
+/** Where the work of an attempt that was not merged waits for the next one. Not a branch, so the owner's list stays clean. */
+const savedRef = (taskId: string) => `refs/ventriee/saved/${taskId}`
+/** Never committed from a task worktree: studio mail, Freebuff's own folder and the linked dependencies folder. */
+const PRIVATE = ['.ventriee', '.freebuff', 'node_modules']
+const EXCLUDE = PRIVATE.map((path) => `:(exclude)${path}`)
 const same = (a: string, b: string) => { const n = (p: string) => realpathSync.native(p); return process.platform === 'win32' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b) }
 
 /** Unlink the node_modules link first, so deleting a worktree can never reach into the project's real dependencies. */
@@ -27,7 +30,11 @@ async function clearTree(path: string) {
   }
 }
 
-export interface TaskWorktree { path: string; branch: string; taskId: string; keepBranch?: boolean }
+export interface TaskWorktree {
+  path: string; branch: string; taskId: string; keepBranch?: boolean
+  /** The last attempt's files are in it, with the files where they clash with newer work. */
+  restored?: { conflicts: string[] }
+}
 export type MergeResult =
   | { ok: true; merged: boolean; detail: string }
   | { ok: false; conflicts: string[]; detail: string }
@@ -99,11 +106,43 @@ export class WorktreeService {
       branch = `${BRANCH_PREFIX}${again}`
       await this.git(root, ['worktree', 'add', '--quiet', '-b', branch, path, 'HEAD'])
     }
+    const restored = await this.restore(path, taskId)
     // Workers run the project's typecheck and tests; reinstalling dependencies per task would take minutes.
     if (existsSync(join(root, 'node_modules')) && !existsSync(join(path, 'node_modules'))) {
       try { symlinkSync(join(root, 'node_modules'), join(path, 'node_modules'), 'junction') } catch { /* the worker can install */ }
     }
-    return { path, branch, taskId }
+    return { path, branch, taskId, ...(restored ? { restored } : {}) }
+  }
+
+  /** Put the last attempt's files into a new worktree, staged, on top of the project as it is now. */
+  private async restore(path: string, taskId: string): Promise<TaskWorktree['restored']> {
+    const saved = await this.git(path, ['rev-parse', '--verify', '--quiet', savedRef(taskId)]).then((sha) => sha.trim(), () => '')
+    if (!saved) return undefined
+    let conflicts: string[] = []
+    try { await this.git(path, ['cherry-pick', '--no-commit', saved]) } catch {
+      conflicts = (await this.git(path, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean)
+      if (!conflicts.length) { await this.git(path, ['reset', '--hard', '--quiet']); return undefined }
+      await this.git(path, ['add', '-A'])
+    }
+    return { conflicts }
+  }
+
+  /** Keep what this attempt wrote for the next one; forget it once it is merged. */
+  async save(root: string, wt: TaskWorktree) {
+    await this.commit(wt, `Unmerged attempt: ${wt.taskId}`)
+    const base = (await this.git(root, ['merge-base', 'HEAD', wt.branch])).trim()
+    if (!(await this.git(root, ['diff', '--name-only', base, wt.branch])).trim()) {
+      await this.git(root, ['update-ref', '-d', savedRef(wt.taskId)])
+      return
+    }
+    const sha = (await this.git(root, ['commit-tree', `${wt.branch}^{tree}`, '-p', base, '-m', `Unmerged attempt: ${wt.taskId}`])).trim()
+    await this.git(root, ['update-ref', savedRef(wt.taskId), sha])
+  }
+
+  private async commit(wt: TaskWorktree, message: string) {
+    await this.git(wt.path, ['add', '-A'])
+    await this.git(wt.path, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...PRIVATE])
+    if ((await this.git(wt.path, ['diff', '--cached', '--name-only'])).trim()) await this.git(wt.path, ['commit', '--quiet', '-m', message])
   }
 
   /** Commit the task's changes on its branch and merge them into the project's current branch. */
@@ -115,10 +154,11 @@ export class WorktreeService {
   }
 
   private async mergeNow(root: string, wt: TaskWorktree, title: string): Promise<MergeResult> {
-    await this.git(wt.path, ['add', '-A'])
-    await this.git(wt.path, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', '.ventriee', 'node_modules'])
-    const staged = await this.git(wt.path, ['diff', '--cached', '--name-only'])
-    if (staged.trim()) await this.git(wt.path, ['commit', '--quiet', '-m', `Ventriee task: ${title.slice(0, 160)}`])
+    if (wt.restored?.conflicts.length) {
+      const open = (await this.git(wt.path, ['grep', '-lE', '^(<<<<<<<|>>>>>>>) ', '--', ...wt.restored.conflicts]).catch(() => '')).split('\n').filter(Boolean)
+      if (open.length) return { ok: false, conflicts: open, detail: `conflict markers are still in ${open.join(', ')}` }
+    }
+    await this.commit(wt, `Ventriee task: ${title.slice(0, 160)}`)
     const ahead = Number((await this.git(root, ['rev-list', '--count', `HEAD..${wt.branch}`])).trim())
     if (!ahead) return { ok: true, merged: false, detail: 'nothing to merge' }
     // An aborted merge can lose uncommitted edits, so never merge over the owner's work: keep the branch instead.
