@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../src/shared/types'
 
 const children = vi.hoisted(() => [] as any[])
-vi.mock('node:child_process', () => ({ spawn: vi.fn(() => {
+vi.mock('node:child_process', async (real) => ({ ...await real<typeof import('node:child_process')>(), spawn: vi.fn(() => {
   const child = new EventEmitter() as any
   child.stdout = new EventEmitter()
   child.stderr = new EventEmitter()
