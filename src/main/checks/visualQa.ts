@@ -21,6 +21,8 @@ export interface VisualQaBrowser {
   logs: () => { console: Array<{ at: number; level: string; text: string }>; url: string }
   /** Optional: read page-context JavaScript, used for the 3D canvas check when present. */
   evaluate?: (code: string) => Promise<string>
+  /** Optional: wait until nobody else uses the browser and get it clean; call the result to hand it on. */
+  turn?: () => Promise<() => void>
 }
 
 export interface VisualQaResult {

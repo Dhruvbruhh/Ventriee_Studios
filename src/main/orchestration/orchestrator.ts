@@ -41,7 +41,7 @@ import { scanComplianceProject } from '../checks/complianceScan'
 import { securityDigest, SECURITY_CHECKLIST, type SecurityReport } from '../../shared/security'
 import { complianceDigest, isJurisdiction } from '../../shared/compliance'
 import { verifyProject, verificationLine } from '../checks/verify'
-import { agentBrowserHelp, runAgentBrowser } from '../checks/agentBrowser'
+import { agentBrowserHelp, BROWSER_FILE, extractBrowserChecks, runAgentBrowser } from '../checks/agentBrowser'
 import { moliFetch } from '../preview/moli'
 import { designKitBlock } from '../../shared/designKit'
 import { methodBlock } from '../../shared/methods'
@@ -126,6 +126,11 @@ const MAX_SPECIALISTS = 4
 const SPECIALIST_MARK = "\n\nYou are the project's "
 export const isSpecialist = (a: Pick<Agent, 'instructions'>) => a.instructions.includes(SPECIALIST_MARK)
 const WORKER_RETRY_TOKENS = 32000
+/** Browser steps a terminal agent left in its scratch folder, as the block an answer would hold. */
+const readSteps = (cwd: string) => {
+  try { return `=== BROWSER ===\n${readFileSync(join(cwd, BROWSER_FILE), 'utf8').trim()}\n=== END BROWSER ===` } catch { return null }
+}
+
 /**
  * The last try may run on the owner's own plan, where every tool step sends the whole conversation
  * again. Work that already landed needs a short repair; work that never landed gets room to be done.
@@ -412,6 +417,8 @@ export class Orchestrator {
   /** Tasks with work already merged into the project, and the app copies open for a review, per task. */
   private landed = new Set<string>()
   private reviewing = new Map<string, ReviewServer>()
+  /** Tasks holding the review browser, with the call that hands it on. */
+  private turns = new Map<string, () => void>()
   /** One compliance screen per run: the reviewer sees it, and it is not recomputed per task. */
   private compliance = new Map<string, string>()
   /** R21: one read-only security scan per folder per run; the reviewer and the post-run report share it. */
@@ -882,7 +889,8 @@ export class Orchestrator {
       let verification = ''
       if (!this.stopping.has(project.id) && allTasks.some((t) => t.status === 'done')) {
         try {
-          verification = verificationLine(await verifyProject(project.path, { browser: this.deps.browser, previewUrl: preview }))
+          await this.takeBrowser(project.id)
+          verification = verificationLine(await verifyProject(project.path, { browser: this.deps.browser, previewUrl: preview }).finally(() => this.releaseBrowser(project.id)))
         } catch (error) {
           this.log(project.id, null, null, 'error', `Verification skipped: ${(error as Error).message}`)
         }
@@ -941,7 +949,8 @@ export class Orchestrator {
         const url = await this.rendered(project)
         if ((outcome.ran && !outcome.ok) || !url || !this.deps.browser) return outcome
         try {
-          const visual = await visualQa(this.deps.browser, url, '')
+          await this.takeBrowser(project.id)
+          const visual = await visualQa(this.deps.browser, url, '').finally(() => this.releaseBrowser(project.id))
           return withVisual(outcome, visual.ran && !visual.ok ? visual.problems : [])
         } catch { return outcome }
       },
@@ -1349,6 +1358,7 @@ export class Orchestrator {
             this.log(project.id, agent.id, task.id, 'error', (error as Error).message)
           })
           .finally(async () => {
+            this.releaseBrowser(task.id)
             this.noteRepeat(task.id)
             if (workspace) await this.releaseWorktree(project, workspace)
             inflight.delete(task.id)
@@ -1424,6 +1434,23 @@ export class Orchestrator {
     }
     for (const task of blocked) this.deps.store.updateTask(task.id, { status: 'failed', review: 'Waits for work that will never finish. Retry it to start it anyway.', dependsOn: [] })
     this.log(project.id, null, null, 'error', `${blocked.length} task(s) were waiting for each other and never started: ${waiting}`)
+  }
+
+  /** Start a task's own copy of the app for its review, or say why it cannot be shown. */
+  private async openReview(taskId: string, root: string): Promise<{ url: string | null; why: string }> {
+    const opened = await this.deps.openForReview?.(root) ?? 'no running preview'
+    if (typeof opened === 'string') return { url: null, why: opened }
+    this.reviewing.set(taskId, opened)
+    return { url: opened.url, why: '' }
+  }
+
+  private async takeBrowser(id: string) {
+    if (this.deps.browser?.turn && !this.turns.has(id)) this.turns.set(id, await this.deps.browser.turn())
+  }
+
+  private releaseBrowser(id: string) {
+    this.turns.get(id)?.()
+    this.turns.delete(id)
   }
 
   private async closeReview(taskId: string) {
@@ -1664,8 +1691,9 @@ export class Orchestrator {
     if (url && run.engine === 'cli-claude' && this.deps.store.settings().mcpServers.some((m) => m.name === 'playwright' && m.enabled)) {
       prompt += `\n\nThe app is running at ${url}. If you change anything visible, open it with the Playwright browser tools, click through what you changed, and take a screenshot of the result before you finish.`
 
-    } else if (url && this.deps.browser && ['frontend', 'designer', 'qa'].includes(agent.role)) {
-      prompt += agentBrowserHelp(url)
+    } else if (this.deps.browser && (url || (workspace && this.deps.openForReview)) && (['frontend', 'designer', 'qa'].includes(agent.role) || (writes && !this.template(agent.role)))) {
+      // Agents the plan hired build whole modules, screens included, so they get it too.
+      prompt += agentBrowserHelp(url ?? null, isCliEngine(run.engine))
     }
     {
       const window = deriveProfile({ provider: run.engine, providerLabel: '', model: run.model || run.engine, free: null, configured: true }).contextWindow
@@ -2038,10 +2066,18 @@ export class Orchestrator {
 
     // The worker's own browser checks (BROWSER block): a failed step sends the task back with the result.
     let browserDigest = ''
-    const checkUrl = this.deps.previewUrl?.(project.id)
+    const steps = readSteps(cwd) ?? text
+    let checkUrl = this.deps.previewUrl?.(project.id) ?? null
+    let notShown = ''
+    if (!checkUrl && workspace && this.deps.browser && extractBrowserChecks(steps)) {
+      const opened = await this.openReview(task.id, workspace.path)
+      checkUrl = opened.url
+      if (opened.why) this.log(project.id, agent.id, task.id, 'review', `Browser check skipped: ${notShown = opened.why}`)
+    }
     if (checkUrl && this.deps.browser) {
       try {
-        const checked = await runAgentBrowser(this.deps.browser, checkUrl, text)
+        if (extractBrowserChecks(steps)) await this.takeBrowser(task.id)
+        const checked = await runAgentBrowser(this.deps.browser, checkUrl, steps)
         if (checked) {
           browserDigest = checked.digest
           this.log(project.id, agent.id, task.id, 'review', checked.ran ? `Browser check ${checked.ok ? 'passed' : 'failed'}:\n${checked.digest}` : `Browser check ${checked.digest}`)
@@ -2069,18 +2105,20 @@ export class Orchestrator {
     let visual: VisualQaResult | null = null
     const rendersPages = agent.role === 'frontend' || evidence.changed.some((file) => /\.(html|css|jsx|tsx|vue|svelte|astro)$/i.test(file))
     if (rendersPages) {
-      let url = await this.rendered(project)
+      let url = this.reviewing.get(task.id)?.url ?? await this.rendered(project)
       let why = 'no running preview, so the look was not checked. Press Start preview on this project and reviews will check the rendered page.'
       if (!url && workspace && this.deps.browser && this.deps.openForReview) {
-        const opened = await this.deps.openForReview(workspace.path)
-        if (typeof opened === 'string') why = `${opened}. The look was not checked.`
-        else { this.reviewing.set(task.id, opened); url = opened.url }
+        const opened = notShown ? { url: null, why: notShown } : await this.openReview(task.id, workspace.path)
+        url = opened.url
+        if (opened.why) why = `${opened.why}. The look was not checked.`
       }
       if (url && this.deps.browser) {
         try {
+          await this.takeBrowser(task.id)
           visual = await visualQa(this.deps.browser, url, '')
           this.log(project.id, agent.id, task.id, 'review', `Visual QA: ${visual.summary}`)
           if (!visual.ok) {
+            this.releaseBrowser(task.id)
             const detail = visual.problems.slice(0, 4).join(' | ')
             // The planner turns the visual problems into a concrete fix list for the retry.
             // At the last attempt no retry happens; don't make the owner wait on a review.
@@ -2114,6 +2152,7 @@ export class Orchestrator {
     let a11y = ''
     if (rendersPages && this.deps.a11yAudit) {
       try {
+        await this.takeBrowser(task.id)
         const report: A11yReport = await this.deps.a11yAudit(project.id, this.reviewing.get(task.id)?.url)
         a11y = a11yDigest(report)
         this.log(project.id, agent.id, task.id, 'review', `Accessibility: ${a11y.split('\n')[0]}`)
@@ -2122,6 +2161,7 @@ export class Orchestrator {
       }
     }
 
+    this.releaseBrowser(task.id)
     await this.closeReview(task.id)
     this.deps.store.updateTask(task.id, { status: 'review', review: visual?.ok ? `Visual QA passed: ${visual.summary}` : undefined })
     // Advisory lean findings are for the reviewer to judge, not to remove: a helper that

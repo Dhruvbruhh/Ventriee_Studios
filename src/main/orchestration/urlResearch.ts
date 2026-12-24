@@ -1,8 +1,12 @@
+import { isLocalHost } from '../preview/browserSteps'
+
 /**
  * §8 URL research gate: when the owner's brief contains reference URLs, fetch
  * them before planning so the planner sees the real page instead of guessing.
  * Never blocks a run: a failed fetch is reported and planning continues.
  */
+
+const isLocal = (url: string) => { try { return isLocalHost(new URL(url).hostname) } catch { return false } }
 
 /** http(s) URLs in the brief, deduplicated, trailing punctuation stripped. */
 export function extractUrls(brief: string): string[] {
@@ -11,7 +15,8 @@ export function extractUrls(brief: string): string[] {
   const urls: string[] = []
   for (const candidate of raw) {
     const url = candidate.replace(/[.,;:]+$/, '')
-    if (!seen.has(url)) {
+    // The address the finished app will run on is not a site to read.
+    if (!seen.has(url) && !isLocal(url)) {
       seen.add(url)
       urls.push(url)
     }

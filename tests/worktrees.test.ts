@@ -49,7 +49,7 @@ describe('task worktrees', { timeout: 60_000 }, () => {
   it.skipIf(process.platform !== 'win32')('gives a task a new folder when a left-over program still holds the old one', async () => {
     const { root, service } = repo()
     const old = await service.create('prj_1', root, 'tsk_1')
-    const holder = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: old.path })
+    const holder = spawn('cmd.exe', ['/k'], { cwd: old.path }) // a terminal may be the owner's, so it is not stopped like a server
     await new Promise((r) => holder.stdout.once('data', r))
     try {
       const next = await service.create('prj_1', root, 'tsk_1')

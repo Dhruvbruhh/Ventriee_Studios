@@ -1,10 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { git } from './fixtures/git'
 
+let steps = ''
 const seen: Array<{ engine: string; maxSteps?: number; prompt: string }> = []
 vi.mock('../src/main/engines/engines', () => ({
   isCliEngine: () => true,
@@ -12,7 +13,8 @@ vi.mock('../src/main/engines/engines', () => ({
   connectorEnv: () => ({}),
   detectProviders: async () => [],
   runEngine: async (opts: { cwd: string; engine: string; maxSteps?: number; prompt: string; writes?: boolean }) => {
-    if (opts.writes) { seen.push(opts); writeFileSync(join(opts.cwd, 'page.html'), '<h1>Bed board</h1>\n') }
+    if (opts.writes) { seen.push(opts); writeFileSync(join(opts.cwd, 'page.html'), '<h1>Bed board</h1>\n')
+      if (steps) { mkdirSync(join(opts.cwd, '.ventriee/scratch'), { recursive: true }); writeFileSync(join(opts.cwd, '.ventriee/scratch/browser.txt'), steps) } }
     return { ok: true, text: 'Wrote page.html and verified it by reading it back.', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
   }
 }))
@@ -49,7 +51,7 @@ async function runOne(attempts: number, opened: string | null) {
   store.insertJob(job)
   seen.length = 0
   await o.runQueue(job, project)
-  return { store, project, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
+  return { store, project, root, data, looked, folders, close, log: store.events(project.id, 300).map((e) => e.message).join('\n') }
 }
 
 describe('a build run', { timeout: 60_000 }, () => {
@@ -61,6 +63,17 @@ describe('a build run', { timeout: 60_000 }, () => {
     expect(run.close).toHaveBeenCalledTimes(1)
     expect(run.store.task('tsk_1')?.status).toBe('done')
     expect(seen[0]?.maxSteps).toBeUndefined()
+  })
+
+  it('runs the sign-in steps a terminal agent left, on its own copy and before the look', async () => {
+    steps = 'goto /\ntype #email => nurse@hospital.test\nclick button\nabsent Asha Rao'
+    const run = await runOne(0, 'http://127.0.0.1:45999')
+    steps = ''
+    expect(seen[0]!.prompt).toContain('.ventriee/scratch/browser.txt')
+    expect(run.looked[0]).toBe('goto http://127.0.0.1:45999/\ntype #email => nurse@hospital.test\nclick button\nabsent Asha Rao')
+    expect(run.folders).toHaveLength(1)
+    expect(run.close).toHaveBeenCalledTimes(1)
+    expect(git(run.root, 'ls-files')).not.toContain('.ventriee')
   })
 
   it('says why the look was not checked, and does not fail the task for it', async () => {

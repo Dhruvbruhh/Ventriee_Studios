@@ -62,9 +62,12 @@ describe('what agents leave running', { timeout: 60_000 }, () => {
       row(4, 'esbuild.exe', 'esbuild --service', 'C:\\Data\\worktrees\\p\\tsk_1\\node_modules\\esbuild.exe'),
       row(5, 'node.exe', 'node C:\\Data\\worktrees\\p\\tsk_10\\server.js'),
       row(6, 'Code.exe', 'Code.exe C:\\Data\\worktrees\\p\\tsk_1\\app.ts'),
-      row(7, 'node.exe', 'node server.js')
+      row(7, 'node.exe', 'node server.js'),
+      { ...row(8, 'node.exe', 'node server.js'), cwd: `${at}\\` },
+      { ...row(9, 'node.exe', 'node server.js'), cwd: `${at}0\\` },
+      { ...row(10, 'pwsh.exe', 'pwsh'), cwd: `${at}\\` }
     ]
-    expect(straysIn(rows, at).map((r) => r.pid)).toEqual([1, 2, 3, 4])
+    expect(straysIn(rows, at).map((r) => r.pid)).toEqual([1, 2, 3, 4, 8])
   })
 
   it('is stopped, so the worktree can be removed', async () => {
@@ -73,8 +76,8 @@ describe('what agents leave running', { timeout: 60_000 }, () => {
     git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'init')
     const service = new WorktreeService(dir())
     const wt = await service.create('p', root, 'tsk_1')
-    const start = () => spawn(process.execPath, [join(wt.path, 'server.js')], { cwd: wt.path, stdio: 'ignore', detached: true, windowsHide: true })
-    const bystander = spawn(process.execPath, [join(root, 'server.js')], { cwd: root, stdio: 'ignore', windowsHide: true })
+    const start = () => spawn(process.execPath, ['server.js'], { cwd: wt.path, stdio: 'ignore', detached: true, windowsHide: true })
+    const bystander = spawn(process.execPath, ['server.js'], { cwd: root, stdio: 'ignore', windowsHide: true })
     try {
       const first = start()
       await new Promise((done) => setTimeout(done, 300))

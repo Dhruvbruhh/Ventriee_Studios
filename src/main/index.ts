@@ -118,6 +118,13 @@ const browser = new BrowserAutomation(
   () => join(app.getPath('downloads'), 'Ventriee browser'),
   (r) => sendToProject(null, IPC.browserEvent, r)
 )
+/** Reviews get their own browser, kept in memory: they never touch the owner's tabs or sign-ins. */
+const reviewBrowser = new BrowserAutomation(
+  () => join(app.getPath('userData'), 'browser', 'screens'),
+  () => join(app.getPath('userData'), 'browser', 'review-downloads'),
+  (r) => sendToProject(null, IPC.browserEvent, r),
+  'ventriee-review'
+)
 /** One entry per open window. The project id lives here, not in global kv. */
 const windows = new Map<number, { win: BrowserWindow; projectId: string | null }>()
 const terminals = new TerminalService()
@@ -711,7 +718,7 @@ function registerIpc() {
   handle(IPC.registryEvaluate, (_e, id: string) => registry.evaluate(String(id)))
   handle(IPC.registryDecide, async (_e, id: string, approve: boolean) => { const r = await registry.decide(String(id), approve === true); if (r.installed) debouncedNotify(); return r })
   handle(IPC.moliStatus, async (_e, fresh?: boolean) => ({ version: await moliVersion(!!fresh), install: process.platform === 'win32' ? MOLI_INSTALL.windows : MOLI_INSTALL.unix, repo: MOLI_INSTALL.repo }))
-  handle(IPC.browserClose, () => browser.close())
+  handle(IPC.browserClose, () => { browser.close(); reviewBrowser.close() })
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
   handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string, cwd?: string) => {
@@ -2072,9 +2079,10 @@ function bootstrapData() {
   const worktrees = new WorktreeService(userData)
   // Agent and verification checks run hidden when the setting is on; the owner's own scripts stay visible.
   const agentBrowser = {
-    run: (script: string) => browser.run(script, '', { headless: store.settings().browserHeadless }),
-    logs: () => browser.logs(),
-    evaluate: (code: string) => browser.evaluate(code)
+    run: (script: string) => reviewBrowser.run(script, '', { headless: store.settings().browserHeadless }),
+    logs: () => reviewBrowser.logs(),
+    evaluate: (code: string) => reviewBrowser.evaluate(code),
+    turn: () => reviewBrowser.turn()
   }
   orchestrator = new Orchestrator({
     store,

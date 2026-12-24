@@ -11,6 +11,7 @@ export type BrowserStep =
   | { action: 'text'; selector: string }
   | { action: 'viewport'; width: number; height: number }
   | { action: 'expect'; selector: string; text: string }
+  | { action: 'absent'; text: string }
   | { action: 'inspect' }
   | { action: 'overflow' }
   | { action: 'tab'; target: string }
@@ -21,7 +22,7 @@ export const BROWSER_BUSY = 'The browser is already running a script'
 export const STEP_HELP = [
   'goto <url>', 'click <css selector>', 'type <css selector> => <text>', 'press <key, e.g. Enter>', 'wait <milliseconds>',
   'waitfor <css selector>', 'scroll top|bottom|<pixels>', 'screenshot [name]', 'text [css selector]',
-  'viewport <width>x<height>', 'expect <css selector> contains <text>', 'inspect', 'overflow', 'tab new|<n>|close'
+  'viewport <width>x<height>', 'expect <css selector> contains <text>', 'absent <text>', 'inspect', 'overflow', 'tab new|<n>|close'
 ]
 
 const KEYS = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Space'])
@@ -79,6 +80,7 @@ export function parseSteps(script: string, input = ''): { steps: Array<BrowserSt
         steps.push({ action: 'expect', selector: rest.slice(0, at).trim(), text: rest.slice(at + 10).trim().replaceAll('{{input}}', input), line })
         return
       }
+      case 'absent': return rest ? void steps.push({ action: 'absent', text: rest.replaceAll('{{input}}', input), line }) : fail('absent needs the text that must not be on the page')
       case 'inspect': return void steps.push({ action: 'inspect', line })
       case 'overflow': return void steps.push({ action: 'overflow', line })
       case 'tab': {

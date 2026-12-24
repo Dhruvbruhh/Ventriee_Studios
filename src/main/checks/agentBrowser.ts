@@ -4,18 +4,23 @@ import { UNREACHABLE, type VisualQaBrowser } from './visualQa'
 const BLOCK = /=== BROWSER ===\r?\n([\s\S]*?)\r?\n=== END BROWSER ===/g
 const MAX_STEPS = 25
 
-/** Prompt section that tells any worker (API or CLI, no MCP needed) how to check the running app. */
-export function agentBrowserHelp(previewUrl: string): string {
+/** Where a terminal agent leaves its steps: Freebuff's screen text loses characters, a file does not. */
+export const BROWSER_FILE = '.ventriee/scratch/browser.txt'
+
+/**
+ * Prompt section that tells any worker (API or CLI, no MCP needed) how to check the running app.
+ * Without a preview address, Ventriee starts the worker's own copy of the app for the check.
+ */
+export function agentBrowserHelp(previewUrl: string | null, toFile = false): string {
   return `\n\n## Check the running app (built-in browser)
-The app is running at ${previewUrl}. To check your change in a real browser, end your answer with one block:
-=== BROWSER ===
-goto /
+${previewUrl ? `The app is running at ${previewUrl}.` : 'Ventriee starts your copy of the app when you are done.'} To check your change in a real browser, ${toFile ? `write the steps to ${BROWSER_FILE}, one per line, like this` : 'end your answer with one block'}:
+${toFile ? '' : '=== BROWSER ===\n'}goto /
 click button.signup
 expect h1 contains Welcome
-overflow
-=== END BROWSER ===
+overflow${toFile ? '' : '\n=== END BROWSER ==='}
 Ventriee runs it after your answer, in a sandboxed browser, and a failed step sends the task back to you with the result.
-Steps: goto <path on this app>, click <css>, type <css> => <text>, press <key>, waitfor <css>, scroll top|bottom, text <css>, viewport <w>x<h>, expect <css> contains <text>, inspect, overflow, screenshot [name]. Only this app's address can be opened. At most ${MAX_STEPS} steps.`
+Steps: goto <path on this app>, click <css>, type <css> => <text>, press <key>, waitfor <css>, scroll top|bottom, text <css>, viewport <w>x<h>, expect <css> contains <text>, absent <text>, inspect, overflow, screenshot [name]. Only this app's address can be opened. At most ${MAX_STEPS} steps.
+Where the app has sign-in, begin by signing in as a demo user, then open what you changed. If you built sign-in or show private data, finish by signing out and in as a user with fewer rights, and use absent to prove the first user's data is gone.`
 }
 
 /** The last BROWSER block in a worker's answer, or null. */

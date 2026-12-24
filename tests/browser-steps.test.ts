@@ -11,13 +11,14 @@ describe('parseSteps', () => {
       press enter
       waitfor .dashboard
       expect h1 contains Welcome
+      absent Asha Rao
       screenshot after login
     `, 'a@b.test')
     expect(errors).toEqual([])
-    expect(steps.map((s) => s.action)).toEqual(['goto', 'viewport', 'type', 'press', 'waitfor', 'expect', 'screenshot'])
+    expect(steps.map((s) => s.action)).toEqual(['goto', 'viewport', 'type', 'press', 'waitfor', 'expect', 'absent', 'screenshot'])
     expect(steps[2]).toMatchObject({ selector: 'input[name=email]', text: 'a@b.test' })
     expect(steps[3]).toMatchObject({ key: 'Enter' })
-    expect(steps[6]).toMatchObject({ name: 'after-login' })
+    expect(steps[7]).toMatchObject({ name: 'after-login' })
   })
 
   it('parses tab steps and bounds the tab number', () => {

@@ -23,7 +23,7 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]/g
 /** Freebuff's idle prompt line, shown at start and again when a task is finished. */
 const READY = /Enter a coding task|Add to the current task/i
 /** Each run gets its own brief file: two runs in one folder once overwrote each other's brief. */
-const BRIEF_GLOB = '.ventriee/freebuff-task-*.md'
+const BRIEF_GLOB = '.ventriee/freebuff-task-*'
 let runs = 0
 /** One Freebuff session at a time: two at once on one login both hung until the time limit. */
 let queue: Promise<unknown> = Promise.resolve()
@@ -49,6 +49,8 @@ export function runFreebuff(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: b
 async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean; text: string; error?: string }> {
   if (run.signal?.aborted) return { ok: false, text: '', error: 'Stopped' }
   const BRIEF = `.ventriee/freebuff-task-${process.pid}-${++runs}.md`
+  // The screen only redraws what changed, so text read from it misses letters. The answer comes from a file.
+  const ANSWER = BRIEF.replace(/md$/, 'answer.md')
   let spawn: SpawnPty
   try { spawn = given ?? await defaultSpawn() } catch (error) { return { ok: false, text: '', error: `Terminal support is unavailable: ${(error as Error).message}` } }
   const brief = join(run.cwd, BRIEF)
@@ -86,20 +88,24 @@ async function runOne(run: FreebuffRun, given?: SpawnPty): Promise<{ ok: boolean
       const quiet = Date.now() - last
       if (!sent && READY.test(raw.replace(ANSI, '')) && quiet > 2_000) {
         sent = true
-        p.write(`Read the file ${BRIEF} in this folder and do everything it asks. When you are done, say what you changed and how you checked it.`)
+        p.write(`Read the file ${BRIEF} in this folder and do everything it asks. When you are done, write your complete final answer (what you changed, how you checked it, and any block the brief asks for) to ${ANSWER}, then stop.`)
         setTimeout(() => p.write('\r'), 400)
         last = Date.now()
       } else if (!sent && Date.now() - started > 90_000) {
         return stop({ ok: false, error: lastLines(raw) || 'Freebuff did not show its prompt (is it signed in? run `freebuff login`)' })
-      } else if (sent && lastBusy && Date.now() - lastBusy > settle && READY.test(after.replace(ANSI, '').slice(-2000))) {
+      } else if (sent && lastBusy && Date.now() - lastBusy > settle && READY.test(after.replace(ANSI, ''))) {
+        // Anywhere since the task was sent: a long final answer is redrawn after the prompt and pushed it out of any tail.
         return stop({ ok: true })
       }
     }, 500)
   })
   try { p.kill() } catch { /* already gone */ }
   rmSync(brief, { force: true })
+  const answer = join(run.cwd, ANSWER)
+  let written = ''
+  try { written = readFileSync(answer, 'utf8').trim(); rmSync(answer, { force: true }) } catch { /* not written: the screen text has to do */ }
   // Drop the terminal frame (box lines), spinner words and its own prompt line.
-  const text = cleanOutput(after.replace(ANSI, '').replace(/[\u2500-\u257F\u2580-\u259F\u2190-\u21FF\u25A0-\u25FF\u2398\u2022]+/g, ' ')).map((l) => l.replace(/\b(thinking|working)\.*|\bthi?n?k?i?n?g?\.\.+/gi, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l && !READY.test(l)).join('\n').trim()
+  const text = written || cleanOutput(after.replace(ANSI, '').replace(/[\u2500-\u257F\u2580-\u259F\u2190-\u21FF\u25A0-\u25FF\u2398\u2022]+/g, ' ')).map((l) => l.replace(/\b(thinking|working)\.*|\bthi?n?k?i?n?g?\.\.+/gi, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l && !READY.test(l)).join('\n').trim()
   return result.ok ? { ok: true, text: text.slice(-8000) } : { ok: false, text: text.slice(-4000), error: result.error }
 }
 
