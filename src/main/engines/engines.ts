@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -383,7 +385,37 @@ export function resolveKey(creds: Credentials, engine: EngineKind, providerId?: 
   return creds.get(engine) ?? ''
 }
 
+/** The host a run could not look up. That is this computer's connection, not the model. */
+export const lostHost = (error: string | undefined) => /getaddrinfo (?:ENOTFOUND|EAI_AGAIN) ([\w.-]+\w)/.exec(error ?? '')?.[1] ?? null
+
+/** Wait until a host can be looked up again. False when it stays away for `forMs`, or the run is stopped. */
+export async function hostBack(host: string, signal?: AbortSignal, forMs = 10 * 60_000, everyMs = 5000): Promise<boolean> {
+  for (const end = Date.now() + forMs; Date.now() < end;) {
+    await sleep(everyMs, undefined, { signal }).catch(() => undefined)
+    if (signal?.aborted) return false
+    if (await lookup(host).then(() => true, () => false)) return true
+  }
+  return false
+}
+
+/**
+ * Run a model. When the internet connection drops, wait for it and run again: failing here made
+ * routing drop every free model and move the work to the owner's paid plan.
+ */
 export async function runEngine(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
+  let result = await runEngineOnce(input, creds)
+  for (let again = 0; again < 2 && !result.ok && !input.signal?.aborted; again++) {
+    // A custom endpoint nobody can look up is most likely a typing mistake.
+    const host = input.engine.endsWith('-custom') ? null : lostHost(result.error)
+    if (!host) break
+    input.onChunk?.(`\nCannot reach ${host}. Waiting for the internet connection.\n`)
+    if (!await hostBack(host, input.signal)) break
+    result = await runEngineOnce(input, creds)
+  }
+  return result
+}
+
+async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
   let model = modelFor(input.engine, input.model)
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
     try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
