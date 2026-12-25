@@ -231,6 +231,8 @@ let claudeTurn = 0
  * leaves the session waiting on stdin forever.
  */
 export function buildCliInvocation(input: EngineRunInput): { bin: string; args: string[]; stdin?: string } {
+  // No CLI takes separate instructions in the same way, so they lead the prompt. Left out, an agent never learns its role or its answer format.
+  if (input.system.trim()) input = { ...input, prompt: `${input.system.trim()}\n\n${input.prompt}` }
   const model = input.model.trim()
   switch (input.engine) {
     case 'cli-opencode': {
