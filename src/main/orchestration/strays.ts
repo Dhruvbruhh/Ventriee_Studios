@@ -43,14 +43,14 @@ return s==null?"":System.Text.Encoding.Unicode.GetString(s);}catch{return "";}fi
 Get-CimInstance Win32_Process | ForEach-Object { $c=''; if ($_.Name -match '^(node|bun|deno|python[\\d.]*|ruby|php|java|dotnet)(\\.exe)?$') { try { $c=[Cwd]::Of($_.ProcessId) } catch {} }
 [pscustomobject]@{ ProcessId=$_.ProcessId; Name=$_.Name; ExecutablePath=$_.ExecutablePath; CommandLine=$_.CommandLine; Cwd=$c } } | ConvertTo-Json -Compress`
 
-async function processes(): Promise<ProcessRow[]> {
+async function processes(timeout: number): Promise<ProcessRow[]> {
   if (process.platform === 'win32') {
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WINDOWS_ROWS, 'utf16le').toString('base64')],
-    { windowsHide: true, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 })
+    { windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024 })
     return (JSON.parse(stdout) as Array<{ ProcessId: number; Name: string | null; ExecutablePath: string | null; CommandLine: string | null; Cwd: string }>)
       .map((p) => ({ pid: p.ProcessId, name: p.Name ?? '', path: p.ExecutablePath ?? '', command: p.CommandLine ?? '', cwd: p.Cwd }))
   }
-  const { stdout } = await run('ps', ['-axww', '-o', 'pid=,args='], { timeout: 20_000, maxBuffer: 32 * 1024 * 1024 })
+  const { stdout } = await run('ps', ['-axww', '-o', 'pid=,args='], { timeout, maxBuffer: 32 * 1024 * 1024 })
   return stdout.split('\n').flatMap((line) => {
     const m = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line)
     return m ? [{ pid: Number(m[1]), name: m[2]!.split('/').pop()!, path: m[2]!, command: m[2]! + m[3]!, cwd: folderOf(m[1]!) }] : []
@@ -66,8 +66,9 @@ const folderOf = (pid: string) => { try { return readlinkSync(`/proc/${pid}/cwd`
  * Only for folders the app owns: in the project folder these could be the owner's own programs.
  * shortcut: on macOS a server whose command line never names its folder (`node server.js`) is not seen; read it with lsof if they leak there.
  */
-export async function stopStrays(folder: string): Promise<string[]> {
-  const found = straysIn(await processes().catch(() => []), folder)
+export async function stopStrays(folder: string, list = processes): Promise<string[]> {
+  // A busy Windows machine can take over 20 seconds to list its processes; giving up there left the servers running.
+  const found = straysIn(await list(20_000).catch(() => list(60_000)).catch(() => []), folder)
   await Promise.all(found.map((p) => process.platform === 'win32'
     ? run('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }).catch(() => undefined) // gone with its parent
     : Promise.resolve().then(() => process.kill(p.pid, 'SIGKILL')).catch(() => undefined)))

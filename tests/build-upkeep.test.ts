@@ -71,7 +71,15 @@ describe('what agents leave running', { timeout: 60_000 }, () => {
     expect(straysIn(rows, at).map((r) => r.pid)).toEqual([1, 2, 3, 4, 8])
   })
 
-  it('is stopped, so the worktree can be removed', async () => {
+  it('is looked for again, with more time, when the first look fails', async () => {
+    const limits: number[] = []
+    const slow = async (ms: number) => { limits.push(ms); if (limits.length === 1) throw new Error('timed out'); return [] }
+    expect(await stopStrays(dir(), slow)).toEqual([])
+    expect(limits).toEqual([20_000, 60_000])
+  })
+
+  // Three looks at the processes, each of which may need its second try on a busy machine.
+  it('is stopped, so the worktree can be removed', { timeout: 240_000 }, async () => {
     const root = dir()
     git(root, 'init', '--quiet'); writeFileSync(join(root, 'server.js'), 'setInterval(() => {}, 1000)\n')
     git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'init')
