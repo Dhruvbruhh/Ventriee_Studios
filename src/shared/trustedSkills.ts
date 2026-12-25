@@ -9,7 +9,6 @@
 const REPOS: Record<string, { commit: string; licence: string }> = {
   'anthropics/skills': { commit: '719bc4d770751e89b8937629f83a2f87bcdef070', licence: 'see LICENSE.txt in the skill' },
   'vercel-labs/agent-skills': { commit: '18e8440f8e9eebe072fe1617bf19af957e942a97', licence: 'none stated' },
-  'shadcn-ui/ui': { commit: '7d685c2bd1f478c9227ccf762c5724d98d15bbcd', licence: 'MIT' },
   'supabase/agent-skills': { commit: 'c9be0e931b7930f7d02126d04774d904c381e7d7', licence: 'MIT' },
   'neondatabase/agent-skills': { commit: '5f2ade383126f871c904c69c166b07026709302a', licence: 'Apache-2.0' },
   'firebase/agent-skills': { commit: '0cda37b501bfe644b95e821bbf872de4f6efe820', licence: 'Apache-2.0' },
@@ -74,7 +73,6 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('firebase/agent-skills', 'skills/firebase-auth-basics', 'Sign-in with Firebase', /\bfirebase\b/i),
   t('better-auth/skills', 'better-auth/best-practices', 'Sign-in with Better Auth', /\bbetter[- ]?auth\b/i, 'better-auth-best-practices'),
   t('wshobson/agents', 'plugins/developer-essentials/skills/auth-implementation-patterns', 'Accounts, sessions and who may do what', /\b(log ?ins?|sign[- ]?(in|up)|(user|customer|member|student|staff|admin)s? accounts?|(create|have|make) (an )?accounts?|authentication|members? area)\b/i),
-  t('shadcn-ui/ui', 'skills/shadcn', 'Ready-made React parts from shadcn/ui', /\bshadcn\b|@radix-ui\b/i),
   t('vercel-labs/agent-skills', 'skills/react-best-practices', 'Fast React and Next.js code', /\b(react(?![ -]native)|next\.?js)\b/i, 'vercel-react-best-practices'),
   t('wshobson/agents', 'plugins/frontend-mobile-development/skills/nextjs-app-router-patterns', 'Next.js pages and data loading', /\bnext\.?js\b/i),
   t('addyosmani/web-quality-skills', 'skills/seo', 'Being found on Google', PUBLIC_SITE),
@@ -87,7 +85,6 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('google-gemini/gemini-skills', 'skills/gemini-api-dev', 'AI features with Gemini', /\bgemini\b/i),
   t('huggingface/skills', 'skills/transformers-js', 'AI models that run in the browser', /\btransformers\.?js\b/i),
   t('anthropics/skills', 'skills/mcp-builder', 'Building MCP servers', /\b(mcp|model context protocol)\b/i),
-  t('wshobson/agents', 'plugins/api-scaffolding/skills/fastapi-templates', 'Python APIs with FastAPI', /\bfastapi\b/i),
   t('wshobson/agents', 'plugins/javascript-typescript/skills/nodejs-backend-patterns', 'Node.js servers with Express or Fastify', /\b(express\.?js|fastify|(express|node(\.?js)?) (server|backend|api))\b|^express$/im),
   t('wshobson/agents', 'plugins/backend-development/skills/api-design-principles', 'Clean, predictable APIs', /\b(rest|graphql|public|http) apis?\b|\bapi (server|backend)\b/i),
   t('resend/resend-skills', 'skills/email-best-practices', 'Emails that reach the inbox', /\b(resend|newsletters?|(send|email) (emails?|reminders?|receipts?|confirmations?)|email (notifications?|reminders?))\b/i),

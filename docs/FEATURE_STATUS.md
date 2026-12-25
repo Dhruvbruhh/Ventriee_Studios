@@ -147,7 +147,7 @@ Last updated: 2026-12-22
 | Assign skills to agents | ✅ | skills[] on agent |
 | Skill editor | ✅ | In-app SKILL.md editor in SkillsPanel (edit icon per skill) |
 | Skill marketplace | ✅ | SkillsPanel → Marketplace tab: the built-in checked list + install from a Git URL or a folder inside a repository |
-| Finds skills by itself | ✅ | `src/shared/trustedSkills.ts`: 40 skills from their makers' repositories, each fixed to one commit. Before planning, a build adds up to 6 that the brief, the stack or `package.json` calls for (`PrepareService.autoInstall`), scanned again on install; one the owner removes stays removed; off switch in the Marketplace tab. The Prepare search also looks through 25 trusted repositories by skill name, and the owner picks from those |
+| Finds skills by itself | ✅ | `src/shared/trustedSkills.ts`: 38 skills from their makers' repositories, each fixed to one commit. Before planning, a build adds up to 6 that the brief, the stack or `package.json` calls for (`PrepareService.autoInstall`), scanned again on install; one the owner removes stays removed; off switch in the Marketplace tab. The Prepare search also looks through 24 trusted repositories by skill name, and the owner picks from those |
 | Custom skill creation UI | ✅ | Create form in SkillsPanel |
 
 ## Phase 7 — Plugin System
