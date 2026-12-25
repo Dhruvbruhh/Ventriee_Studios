@@ -2399,7 +2399,9 @@ body { background: var(--bg-layer); }
 .simple-step.done { color: var(--muted); }
 .simple-step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .simple-step-status { font-size: var(--fs-xs); color: var(--muted); text-transform: lowercase; }
-.simple-progress-actions { margin-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.simple-progress-actions { margin-top: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.simple-progress-actions .put-online { margin: 0; }
+.simple-progress .max-w-sm { max-width: none; }
 
 .simple-preview { position: relative; width: min(var(--simple-preview-w), 70%); min-width: 280px; flex: none; display: flex; flex-direction: column; }
 .simple-preview .preview { height: min(620px, 70vh); }

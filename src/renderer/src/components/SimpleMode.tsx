@@ -414,13 +414,11 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
         {tasks.length ? <AILoadingState steps={steps} /> : null}
 
         {(done || finishedWithIssues) ? (
-          <>
+          <div className="simple-progress-actions">
             {done ? <PutOnline projectId={projectId} onConnect={onConnect} /> : null}
-            <div className="simple-progress-actions">
-              {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Try the rest again</button> : null}
-              <button className="btn" onClick={onNewIdea}>Build something else</button>
-            </div>
-          </>
+            {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Try the rest again</button> : null}
+            <button className="btn" onClick={onNewIdea}>Build something else</button>
+          </div>
         ) : null}
         {children}
       </section>
