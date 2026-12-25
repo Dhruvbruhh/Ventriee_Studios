@@ -1092,7 +1092,7 @@ export class Orchestrator {
         for (const planner of await this.planners(orchestrator)) {
           if (this.stopping.has(project.id)) return
           const result = await runEngine({
-            ...planner, system: PROMPT_SYSTEM, cwd: project.path, maxTokens: 14_000, timeoutMs: PLAN_TIMEOUT_MS, stallMs: PLAN_TIMEOUT_MS, reasoning: orchestrator.reasoning ?? 'auto',
+            ...planner, system: PROMPT_SYSTEM, cwd: project.path, maxTokens: 14_000, timeoutMs: 2 * PLAN_TIMEOUT_MS, stallMs: 2 * PLAN_TIMEOUT_MS, reasoning: orchestrator.reasoning ?? 'auto',
             prompt: `The owner's brief:\n\n${instruction}\n\nThe approved plan. Keep its names, routes and files:\n${tasks}\n\nWrite the development brief for the whole product. The agents build at the same time from this document alone, so settle what they share: every table with its columns and links, what each role may see and change in each module, every route, and the rules and states of each workflow. For an outside service without an account yet, say what stands in for it. Begin every choice the owner's brief does not settle with "Assumed:". Every agent pays to read this, so stay under 4,000 words: tables and short lines, nothing said twice.`
           }, this.deps.creds)
           if (result.ok && !result.truncated) written = writeProjectDocs(project.path, this.safe(result.text))

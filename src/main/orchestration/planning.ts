@@ -48,7 +48,8 @@ Rules:
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
 - Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
-- No preamble, no closing remarks. Output the document only.`
+- Your reply is the document: the app saves it. Never create or look for a file to put it in.
+- No preamble, no closing remarks. Start with "## ${SECTIONS[0]}".`
 
 const ENHANCE_SYSTEM = `You are reviewing a development brief before an engineering team starts work.
 
