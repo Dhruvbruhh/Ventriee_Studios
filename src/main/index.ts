@@ -53,7 +53,7 @@ import { WorktreeService } from './orchestration/worktrees'
 import { summarizeRuns } from './orchestration/runs'
 import { validMcpServers, writeMcpConfig } from './extensions/mcp'
 import { joinMcpServers, SafeStorageSecrets, splitMcpServers, migrateMcpSecrets } from './extensions/mcpSecrets'
-import { normaliseAccent } from '../shared/accent'
+import { normaliseAccent, normaliseScale, stepScale } from '../shared/accent'
 import { GraphifyService } from './knowledge/graphify'
 import { applyTemplate, type TemplateId } from './editor/templates'
 import { Updater } from './core/updater'
@@ -371,6 +371,11 @@ function createTray() {
   refreshTray()
 }
 
+/** Draw every window at the owner's chosen size. */
+function applyScale() {
+  for (const { win } of windows.values()) if (!win.isDestroyed()) win.webContents.setZoomFactor(normaliseScale(store.settings().uiScale))
+}
+
 /** Each window owns its project, so several can run side by side. */
 function createWindow(projectId?: string) {
   const win = new BrowserWindow({
@@ -411,6 +416,16 @@ function createWindow(projectId?: string) {
   })
 
   win.once('ready-to-show', () => win.show())
+  win.webContents.on('did-finish-load', applyScale)
+  // Ctrl + and Ctrl - as in a browser; there is no menu bar to bring them.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || !['+', '=', '-', '0'].includes(input.key)) return
+    event.preventDefault()
+    const now = store.settings().uiScale
+    store.saveSettings({ uiScale: input.key === '0' ? 1 : stepScale(now, input.key === '-' ? -1 : 1) })
+    applyScale()
+    debouncedNotify()
+  })
 
   void win.loadURL(rendererUrl)
 
@@ -1478,9 +1493,11 @@ function registerIpc() {
       patch = { ...patch, mcpServers: pub }
     }
     if (patch && 'accent' in patch) patch = { ...patch, accent: normaliseAccent(patch.accent) }
+    if (patch && 'uiScale' in patch) patch = { ...patch, uiScale: normaliseScale(patch.uiScale) }
     for (const key of ['dailyBudgetUsd', 'projectBudgetUsd'] as const) if (patch && key in patch) patch = { ...patch, [key]: Math.min(100_000, Math.max(0, Number(patch[key]) || 0)) }
     const before = store.settings().companyPack
     const next = store.saveSettings(patch)
+    if (patch && 'uiScale' in patch) applyScale()
     // A preset (non-image) background means the copied custom image is no longer
     // wanted; drop it so the backgrounds folder does not grow.
     if ('background' in patch && !String(patch.background).startsWith('image:')) clearBackgroundFiles(app.getPath('userData'))

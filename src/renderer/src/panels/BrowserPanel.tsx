@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../shell'
+import { PanelEdge } from '../components/Resize'
 import { guard } from '../store'
 import { Globe } from 'lucide-react'
 import StackedEmptyState from '../components/kokonutui/stacked-empty-state'
@@ -40,8 +41,9 @@ export function BrowserPanel({ onClose }: { onClose: () => void }) {
 
   const list = tab === 'console' ? logs.console : logs.network
   return (
-    <Modal title="Browser automation" subtitle="Drive a separate, sandboxed browser window with simple steps: test local apps, check layouts, capture screenshots." onClose={onClose}>
+    <Modal title="Browser tests" subtitle="Drive a separate, sandboxed browser window with simple steps: test local apps, check layouts, capture screenshots." onClose={onClose}>
       <div className="br">
+        <PanelEdge id="browser" panel=".br > :nth-child(2)" cssVar="--browser-w" label="Resize the steps" min={240} max={900} edge="right" />
         <div className="br-edit">
           <textarea className="input mono" value={script} onChange={(e) => setScript(e.target.value)} spellCheck={false} aria-label="Browser steps" />
           <p className="hint">{HELP}</p>

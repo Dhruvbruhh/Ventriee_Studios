@@ -78,7 +78,7 @@ export function ResourcesPanel({ onClose }: { onClose: () => void }) {
   }, [resources, project])
 
   return (
-    <Modal title="Resource Library" subtitle={project ? `Skills, tools and libraries for ${project.name}. Library state is read from this project's package.json.` : 'Open a project to detect installed libraries. Skills, plugins, MCP servers and workers are shown as they are.'} onClose={onClose}>
+    <Modal title="Resources" subtitle={project ? `Skills, tools and libraries for ${project.name}. Library state is read from this project's package.json.` : 'Open a project to detect installed libraries. Skills, plugins, MCP servers and workers are shown as they are.'} onClose={onClose}>
       <div className="resources-toolbar">
         <div className="seg" role="group" aria-label="Which resources">
           <button className={view === 'library' ? 'on' : ''} onClick={() => setView('library')}>Library</button>

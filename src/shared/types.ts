@@ -780,6 +780,8 @@ export interface AppSettings {
   theme: 'dark' | 'light' | 'system' | 'midnight' | `plugin:${string}`
   /** Custom accent colour as a #rrggbb hex; '' keeps the theme's own accent. */
   accent: string
+  /** How big everything is drawn: 1 is normal. One of UI_SCALES. */
+  uiScale: number
   /** Background scene: a preset id ('gradient', 'solid', 'ocean', 'sunset') or `image:<src>`. */
   background: string
   /** API keys for outbound services injected into agent environment. */

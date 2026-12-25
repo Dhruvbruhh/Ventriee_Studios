@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../shell'
+import { PanelEdge } from '../components/Resize'
 import { guard } from '../store'
 import { Server } from 'lucide-react'
 import StackedEmptyState from '../components/kokonutui/stacked-empty-state'
@@ -39,6 +40,7 @@ export function RemotePanel({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Remote agents" subtitle="Run an agent on a machine you control (a cloud VM, a build server) over SSH. It keeps working after you close Ventriee." onClose={onClose}>
       <div className="rm">
+        <PanelEdge id="remote" panel=".rm > :nth-child(2)" cssVar="--remote-w" label="Resize the form" min={280} max={900} edge="right" />
         <section className="rm-form">
           <div className="section-label">New remote run</div>
           <div className="vx-modes" role="radiogroup" aria-label="Remote provider" style={{ maxWidth: 300, marginBottom: 12 }}>

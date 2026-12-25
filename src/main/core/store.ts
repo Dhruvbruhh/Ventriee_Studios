@@ -94,6 +94,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingSeen: false,
   theme: 'dark',
   accent: '',
+  uiScale: 1,
   background: 'gradient',
   connectors: {
     resendKey: '',

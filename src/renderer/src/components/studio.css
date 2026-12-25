@@ -3,7 +3,8 @@
 
 .studio {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 360px;
+  position: relative;
+  grid-template-columns: var(--chat-team-w) minmax(0, 1fr) var(--chat-preview-w);
   min-height: 0;
   overflow: hidden;
 }
@@ -173,12 +174,12 @@
 
 /* ---------------- responsive: drop columns, not behaviour ---------------- */
 @media (max-width: 1279px) {
-  .studio { grid-template-columns: 220px minmax(0, 1fr); }
-  .studio-preview { display: none; }
+  .studio { grid-template-columns: var(--chat-team-w) minmax(0, 1fr); }
+  .studio-preview, .edge-chat-preview { display: none; }
 }
 @media (max-width: 999px) {
   .studio { grid-template-columns: minmax(0, 1fr); }
-  .studio-team { display: none; }
+  .studio-team, .edge-chat-team { display: none; }
 }
 .studio .team-role { display: inline-block; width: fit-content; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 10.5px; line-height: 17px; color: var(--muted); }
 .studio .team-task { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--faint); }

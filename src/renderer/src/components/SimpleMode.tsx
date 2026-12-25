@@ -4,6 +4,7 @@ import { RichText } from './RichText'
 import { plannerModel } from './ModelPicker'
 import { Preview } from './Preview'
 import { PutOnline } from './PutOnline'
+import { PanelEdge } from './Resize'
 import { ForecastLine, Modal, useAutoGrow, useCostForecast } from '../shell'
 import { HostingTab } from '../panels/SettingsPanel'
 import { SetupGuide } from './SetupGuide'
@@ -414,7 +415,7 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
         {children}
       </section>
 
-      {hasPreview ? <aside className="simple-preview"><Preview publish={false} /></aside> : null}
+      {hasPreview ? <aside className="simple-preview"><PanelEdge id="simple-preview" panel=".simple-preview" cssVar="--simple-preview-w" label="Resize the preview" min={280} max={900} edge="left" /><Preview publish={false} /></aside> : null}
     </div>
   )
 }

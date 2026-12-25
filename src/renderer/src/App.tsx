@@ -1,3 +1,4 @@
+import { PanelEdge } from './components/Resize'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { guard, useStore, type Panel } from './store'
 import { Modal, NewProjectDialog, PageMode, Toast } from './shell'
@@ -201,20 +202,21 @@ export function App() {
     <Sidebar onProjects={() => setSwitcher(true)} />
     <div className="app">
       <header className="topbar">
+        <div className="tb-side">
         <button className="tb-title" onClick={() => setSwitcher((v) => !v)} title={project?.path} aria-expanded={switcher} aria-label="Projects and sessions">
-          {project ? <span className="tb-project">{project.name}</span> : null}
           <span className="tb-session">{heading}</span>
           <IconChevron width={12} height={12} aria-hidden />
         </button>
-        <div className="tb-spacer" />
+        </div>
         <CommandPalette onNewProject={() => setNewProject(true)} onProjects={() => setSwitcher(true)} onSideChat={() => setShowAdvisor((v) => !v)} />
-        <div className="tb-spacer" />
+        <div className="tb-side end">
         <UpdateNotice />
         <OrgPicker />
         <button className={`icon-btn${showAdvisor ? ' active' : ''}`} onClick={() => setShowAdvisor((v) => !v)} title="Side chat" aria-label="Side chat">
           <IconSpark />
         </button>
         <UpdateButton />
+        </div>
         {switcher ? <ProjectSwitcher onClose={() => setSwitcher(false)} onNewProject={() => { setSwitcher(false); setNewProject(true) }} /> : null}
       </header>
 
@@ -231,8 +233,10 @@ export function App() {
               <Floor onNewProject={() => setNewProject(true)} />
               {selectedAgentId ? <Inspector agentId={selectedAgentId} /> : null}
             </div>
+            <PanelEdge id="office-side" panel=".main > .side" cssVar="--office-side-w" label="Resize the side column" min={280} max={900} edge="left" />
             <aside className="side">
               <Preview />
+              <PanelEdge id="office-rail" panel=".side > .rail" cssVar="--office-rail-h" label="Resize the task list" min={160} max={900} edge="top" />
               <Rail />
             </aside>
           </div>

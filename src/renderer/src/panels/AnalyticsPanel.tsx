@@ -73,7 +73,7 @@ export function AnalyticsPanel({ onClose }: { onClose: () => void }) {
   }, [range])
 
   return (
-    <Modal title="Usage & Analytics" subtitle="Tokens, cost, and execution stats across all projects." onClose={onClose}>
+    <Modal title="Usage" subtitle="Tokens, cost, and execution stats across all projects." onClose={onClose}>
       <div className="analytics-toolbar">
         <div className="analytics-range-tabs" role="tablist">
           {RANGES.map((r) => (

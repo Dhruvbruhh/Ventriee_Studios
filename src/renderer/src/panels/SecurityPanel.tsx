@@ -40,11 +40,10 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
   const shown = severity === 'all' ? findings : findings.filter((f) => f.severity === severity)
 
   return (
-    <Modal title="Security Review" subtitle={project ? `Read-only scan of ${project.name}. Nothing is changed or fixed automatically.` : 'Open a project to scan it.'} onClose={onClose} wide>
+    <Modal title="Security" subtitle={project ? `Read-only scan of ${project.name}. Nothing is changed or fixed automatically.` : 'Open a project to scan it.'} onClose={onClose} wide actions={project ? <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Scanning…' : 'Scan again'}</button> : null}>
       {!project ? <p className="dim text-sm">Select a project first.</p> : (
         <>
           <div className="resources-toolbar">
-            <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Scanning…' : 'Scan again'}</button>
             {report ? (
               <SeverityFilter value={severity} summary={report.summary} total={findings.length} onChange={setSeverity} />
             ) : null}

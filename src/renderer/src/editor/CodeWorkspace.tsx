@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
+import { PanelEdge, ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
 import { IconBell, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFlow, IconFolder, IconGithub, IconGlobe, IconList, IconPlay, IconPuzzle, IconRefresh, IconSearch, IconSettings, IconSpark, IconTrash, IconUsers } from '../icons'
 import { monaco, languageFor, editorLanguages } from './monaco'
 import { SourceControl } from './SourceControl'
@@ -1049,8 +1049,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const sep = navigator.platform.startsWith('Win') ? '\\' : '/'
   const absOf = (p: string) => project.path.replace(/[\\/]+$/, '') + sep + p.replace(/\//g, sep)
   const gridCols = sidebar
-    ? hasRight ? '48px var(--code-side-w, 260px) minmax(0, 1fr) minmax(280px, 340px)' : '48px var(--code-side-w, 260px) minmax(0, 1fr)'
-    : hasRight ? '48px minmax(0, 1fr) minmax(280px, 340px)' : '48px minmax(0, 1fr)'
+    ? hasRight ? '48px var(--code-side-w, 260px) minmax(0, 1fr) var(--code-right-w)' : '48px var(--code-side-w, 260px) minmax(0, 1fr)'
+    : hasRight ? '48px minmax(0, 1fr) var(--code-right-w)' : '48px minmax(0, 1fr)'
   const onActivity = (id: string) => {
     if (id === 'debug') { setPanel('debug'); setSidebar(null); return }
     if (id === 'manage' || id === 'accounts') { setCommand(''); setPalette(true); return }
@@ -1243,6 +1243,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           </div> : null}
         </span></footer>
     </section>
+    {hasRight ? <PanelEdge id="code-right" panel=".code-workspace > :is(.code-ask, .code-preview)" cssVar="--code-right-w" label="Resize the right panel" min={260} max={1000} edge="left" /> : null}
     {ask ? <aside className="code-ask" aria-label="Ask agent" style={{ gridColumn: hasRight ? (sidebar ? 4 : 3) : undefined }}>
       <div className="code-section-head"><strong>ASK AGENT</strong><button className="tab-close" aria-label="Close Ask agent" onClick={() => setAsk(false)}><IconClose width={12} height={12} aria-hidden /></button></div>
       <p className="tree-note">{tab && active ? `About ${selection ? `lines ${selection[0]}–${selection[1]} of` : 'all of'} ${active}. Select code to narrow it.` : 'Open a file first.'} Answers come from the planner model in Settings; nothing is saved until you save.</p>

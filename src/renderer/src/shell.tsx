@@ -1,3 +1,4 @@
+import { PanelEdge } from './components/Resize'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useStore } from './store'
 import { IconCheck, IconClose } from './icons'
@@ -59,7 +60,7 @@ export function Modal({
             </div>
           </header>
           {tabs}
-          {nav ? <div className="modal-split">{nav}<div className="modal-body page-body">{children}</div></div> : <div className="modal-body page-body">{children}</div>}
+          {nav ? <div className="modal-split">{nav}<PanelEdge id="page-nav" panel=".page .modal-split > :first-child" cssVar="--page-nav-w" label="Resize the section list" min={150} max={420} edge="right" /><div className="modal-body page-body">{children}</div></div> : <div className="modal-body page-body">{children}</div>}
         </section>
       </PageMode.Provider>
     )

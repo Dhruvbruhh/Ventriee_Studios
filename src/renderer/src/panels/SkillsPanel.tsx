@@ -301,7 +301,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Automations"
+      title="Schedules"
       subtitle="A local scheduler. Nothing runs unless you create and enable it here."
       onClose={onClose}
       narrow
@@ -318,7 +318,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
                 instruction: instruction.trim(),
                 intervalMinutes: interval
               }),
-            'Automation scheduled'
+            'Schedule added'
           )
           if (created) {
             setName('')
@@ -342,7 +342,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="form-foot">
           <button type="submit" className="btn primary" disabled={!name.trim() || !instruction.trim() || !snapshot.activeProjectId}>
-            <IconPlus /> Add automation
+            <IconPlus /> Add schedule
           </button>
         </div>
       </form>
@@ -350,9 +350,9 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
       {snapshot.automations.length ? (
         <AISchedule
           className="space-below max-w-none"
-          prompt={`${snapshot.automations.length} automation${snapshot.automations.length === 1 ? '' : 's'} on a schedule`}
+          prompt={`${snapshot.automations.length} instruction${snapshot.automations.length === 1 ? '' : 's'} on a schedule`}
           message="This is when each one runs next."
-          title="Automation run"
+          title="Scheduled runs"
           duration="recurring"
           confirmation={(slot) => `${slot.note} · repeats on that schedule.`}
           with={{ name: 'the scheduler', initials: 'S' }}
@@ -392,7 +392,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
                 </p>
               </div>
               <div className="item-actions">
-                <button className="icon-btn" onClick={() => void guard(() => window.ventriee.deleteAutomation(auto.id), 'Automation removed')} aria-label={`Remove ${auto.name}`}>
+                <button className="icon-btn" onClick={() => void guard(() => window.ventriee.deleteAutomation(auto.id), 'Schedule removed')} aria-label={`Remove ${auto.name}`}>
                   <IconTrash />
                 </button>
                 <Switch on={auto.enabled} onClick={() => void guard(() => window.ventriee.toggleAutomation(auto.id))} label={`Toggle ${auto.name}`} />
@@ -401,7 +401,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       ) : (
-        <p className="settings-empty">No automations yet. Add one above to run an instruction on a schedule.</p>
+        <p className="settings-empty">Nothing scheduled yet. Add one above to run an instruction on a schedule.</p>
       )}
     </Modal>
   )

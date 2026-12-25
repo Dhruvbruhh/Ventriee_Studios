@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
 import { ENGINE_LABELS, type Agent, type AppSettings, type EngineKind, type Difficulty, type ModelProfile } from '../../../shared/types'
-import { ACCENT_PRESETS } from '../../../shared/accent'
+import { ACCENT_PRESETS, normaliseScale, UI_SCALES } from '../../../shared/accent'
 import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
@@ -56,7 +56,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('subscriptions')
   return (
     <Modal
-      title="Studio settings"
+      title="Settings"
       subtitle="Engines, workers and run policy. Keys are stored in the OS keychain."
       onClose={onClose}
       nav={
@@ -1415,6 +1415,7 @@ function GithubTab() {
 function AppearanceTab() {
   const theme = useStore((s) => s.snapshot!.settings.theme)
   const accent = useStore((s) => s.snapshot!.settings.accent) ?? ''
+  const scale = useStore((s) => normaliseScale(s.snapshot!.settings.uiScale))
   const background = useStore((s) => normaliseBackground(s.snapshot!.settings.background))
   const [bgUrl, setBgUrl] = useState('')
   const [pluginThemes, setPluginThemes] = useState<Array<[AppSettings['theme'], string]>>([])
@@ -1431,6 +1432,11 @@ function AppearanceTab() {
         <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
       ))}
     </div>
+    <div className="section-label space-above">Size of text and buttons</div>
+    <div className="vx-modes" role="radiogroup" aria-label="Size of text and buttons" style={{ maxWidth: 480 }}>
+      {UI_SCALES.map((n) => <button key={n} role="radio" aria-checked={scale === n} className={scale === n ? 'on' : ''} onClick={() => void guard(() => window.ventriee.saveSettings({ uiScale: n }))}>{Math.round(n * 100)}%</button>)}
+    </div>
+    <p className="hint">Also Ctrl and +, Ctrl and -, and Ctrl and 0 for normal. Drag the edge of any panel to change its width; double-click the edge to reset it.</p>
     <div className="section-label space-above">Background</div>
     <div className="mk-chips" role="group" aria-label="Background">
       {BACKGROUND_PRESETS.map((p) => <button key={p.id} className="vx-chip" aria-pressed={background === p.id} onClick={() => pickBg(p.id)}>{background === p.id ? '✓ ' : ''}{p.label}</button>)}

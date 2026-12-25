@@ -1,3 +1,4 @@
+import { PanelEdge } from './Resize'
 import './rail.css'
 import { useEffect, useRef, useState } from 'react'
 import { RichText } from './RichText'
@@ -64,6 +65,7 @@ export function SideChat({ onClose }: { onClose: () => void }) {
 
   return (
     <aside className="sidechat" data-glass aria-label="Advisor chat">
+      <PanelEdge id="side-chat" panel=".sidechat" cssVar="--side-chat-w" label="Resize the side chat" min={300} max={900} edge="left" />
       <div className="sidechat-head">
         <div>
           <div className="sidechat-title">Side chat</div>

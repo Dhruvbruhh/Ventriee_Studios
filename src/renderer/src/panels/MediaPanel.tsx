@@ -50,33 +50,15 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
   const configured = providers.filter((p) => p.capabilities.some((c) => c.produces && p.configured))
 
   return (
-    <Modal title="Creative media" subtitle={project ? `Produce an image, video or audio asset for ${project.name}. The brief is checked before anything is sent.` : 'Open a project to produce media for it.'} onClose={onClose} wide>
+    <Modal title="Media" subtitle={project ? `Produce an image, video or audio asset for ${project.name}. The brief is checked before anything is sent.` : 'Open a project to produce media for it.'} onClose={onClose} wide>
       {!project ? <p className="dim text-sm">Select a project first.</p> : (
         <>
-          <div className="section-label">Providers</div>
-          {providers.length === 0 ? <p className="dim text-sm">Reading the provider list…</p> : (
-            <div className="security-list">
-              {providers.map((p) => (
-                <div className="security-finding" key={p.id}>
-                  <div className="security-finding-head">
-                    <span className="resource-card-name">{p.label}</span>
-                    <span className="dim text-xs">{p.configured ? 'key configured' : p.envKey ? `needs ${p.envKey}` : 'no key needed'}</span>
-                  </div>
-                  <div className="dim text-xs">
-                    {p.capabilities.map((c) => `${c.modality}: ${c.produces ? 'produces' : 'not implemented'}${c.aspectRatios.length ? ` (${c.aspectRatios.join(', ')})` : ''}${c.maxWidth ? `, up to ${c.maxWidth}px` : ''}`).join(' · ')}
-                  </div>
-                  {p.note ? <div className="text-xs"><strong>Why not:</strong> {p.note}</div> : null}
-                </div>
-              ))}
-            </div>
-          )}
           {configured.length === 0 ? (
             <p className="dim text-xs section-note">
               No provider can produce anything yet. Add an OpenAI key in Settings → Connectors for images, or set RUNWAY_API_KEY, LUMA_AGENTS_API_KEY, HIGGSFIELD_API_KEY (<code>key id:secret</code>) or MESHY_API_KEY in the environment for video and 3D. The brief below still works and states why it cannot run.
             </p>
           ) : null}
-
-          <div className="section-label space-above">Job</div>
+          <div className="section-label">What to make</div>
           <div className="media-form">
             <div className="field wide">
               <label className="field-label">Output path in the project</label>
@@ -130,6 +112,24 @@ export function MediaPanel({ onClose }: { onClose: () => void }) {
               <pre className="inset-form text-xs media-brief">{result.brief}</pre>
             </>
           ) : null}
+
+          <div className="section-label space-above">Providers</div>
+          {providers.length === 0 ? <p className="dim text-sm">Reading the provider list…</p> : (
+            <div className="security-list">
+              {providers.map((p) => (
+                <div className="security-finding" key={p.id}>
+                  <div className="security-finding-head">
+                    <span className="resource-card-name">{p.label}</span>
+                    <span className="dim text-xs">{p.configured ? 'key configured' : p.envKey ? `needs ${p.envKey}` : 'no key needed'}</span>
+                  </div>
+                  <div className="dim text-xs">
+                    {p.capabilities.map((c) => `${c.modality}: ${c.produces ? 'produces' : 'not implemented'}${c.aspectRatios.length ? ` (${c.aspectRatios.join(', ')})` : ''}${c.maxWidth ? `, up to ${c.maxWidth}px` : ''}`).join(' · ')}
+                  </div>
+                  {p.note ? <div className="text-xs"><strong>Why not:</strong> {p.note}</div> : null}
+                </div>
+              ))}
+            </div>
+          )}
         </>
       )}
     </Modal>
