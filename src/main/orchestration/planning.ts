@@ -1,7 +1,7 @@
 import type { Store } from '../core/store'
 import type { Credentials } from '../core/credentials'
 import type { MemoryService } from '../knowledge/memory'
-import { runEngine, modelFor, defaultEndpoint, testEngine } from '../engines/engines'
+import { runEngine, modelFor, defaultEndpoint, testEngine, withoutBanner } from '../engines/engines'
 import { ENGINE_LABELS, KEYED_API_ENGINES, LOCAL_API_ENGINES } from '../../shared/types'
 import type {
   ChatMessage,
@@ -14,9 +14,20 @@ import type {
 import { redact } from '../core/redact'
 import { ensureSections, SECTIONS } from './brief'
 import { classifyIntent, protocolFor } from './intent'
-import { classifyFailure } from '../../shared/failover'
+import { classifyFailure, LIMIT_REACHED } from '../../shared/failover'
 
 type Choice = { engine: EngineKind; model: string; endpoint: string }
+const modelKey = (c: Choice) => `${c.engine} ${c.endpoint} ${c.model}`
+const SPENT_FOR_MS = 10 * 60_000
+
+/** What of a running answer the owner may see: no colour codes, no tool banner, no error a next model may still fix, no JSON. */
+export function liveText(engine: EngineKind, raw: string): string {
+  if (engine === 'cli-codex' || engine === 'cli-claude') return ''
+  const plain = raw.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b[^a-zA-Z]*$/, '')
+  if (engine !== 'cli-opencode') return plain
+  const text = withoutBanner(plain)
+  return /^\s*(?:>[^\n]*|Error:[\s\S]*)?$/.test(text) ? '' : text
+}
 
 /**
  * Planner chat is deliberately separate from worker execution: nothing here
@@ -85,6 +96,54 @@ export class PlanningService {
   /** The engine/model/endpoint triple every call in this class sends, one endpoint default included. */
   private engine(choice: { engine: EngineKind; model: string; endpoint: string }) {
     return { engine: choice.engine, model: choice.model, endpoint: choice.endpoint || defaultEndpoint(choice.engine) }
+  }
+
+  /** Models whose limit was reached, and when: asking them again straight away only makes the owner wait. */
+  private spent = new Map<string, number>()
+
+  /**
+   * One planner question: the owner's pick first, then up to two routed alternatives when it fails.
+   * Writing the plan needs this as much as the chat does, or the build stops where the chat went on.
+   */
+  private async ask(
+    choice: Choice,
+    input: Omit<Parameters<typeof runEngine>[0], 'engine' | 'model' | 'endpoint' | 'onChunk'>,
+    onText?: (text: string, added: string) => void
+  ): Promise<{ ok: boolean; text: string; error: string; used: Choice; tried: Array<{ choice: Choice; why: string }> }> {
+    const account = (c: Choice) => `${c.engine} ${c.endpoint || defaultEndpoint(c.engine)}`
+    const rested = (c: Choice) => Date.now() - (this.spent.get(modelKey(c)) ?? 0) > SPENT_FOR_MS
+    const tried: Array<{ choice: Choice; why: string }> = []
+    // An empty account or a rejected key fails every model behind the same endpoint.
+    const dead = new Set<string>()
+    const other = () => this.alternatives(choice).find((c) => rested(c) && !dead.has(account(c)) && ![choice, ...tried.map((t) => t.choice)].some((t) => modelKey(t) === modelKey(c)))
+    let used = choice
+    if (!rested(choice)) {
+      dead.add(account(choice))
+      const next = other()
+      if (next) { tried.push({ choice, why: LIMIT_REACHED }); used = next }
+    }
+    for (let calls = 1; ; calls++) {
+      let raw = '', shown = ''
+      const result = await runEngine({
+        ...input,
+        ...this.engine(used),
+        onChunk: onText && ((chunk) => {
+          const text = liveText(used.engine, raw += chunk)
+          if (text === shown) return
+          const added = text.startsWith(shown) ? text.slice(shown.length) : text
+          onText(shown = text, added)
+        })
+      }, this.creds)
+      const text = result.text.trim() ? result.text : shown
+      if (result.ok && text.trim()) return { ok: true, text, error: '', used, tried }
+      const error = result.error ?? 'the model returned nothing', failure = classifyFailure(error)
+      tried.push({ choice: used, why: failure.label })
+      if (failure.kind === 'quota') this.spent.set(modelKey(used), Date.now())
+      if (failure.kind === 'quota' || failure.kind === 'auth') dead.add(account(used))
+      const next = calls < 3 ? other() : undefined
+      if (!next) return { ok: false, text: '', error, used, tried }
+      used = next
+    }
   }
 
   private secrets(): string[] {
@@ -156,66 +215,40 @@ export class PlanningService {
           noShell: true,
           timeoutMs: 30_000
         }, this.creds)
+        if (!r.ok && classifyFailure(r.error).kind === 'quota') this.spent.set(modelKey(choice), Date.now())
         return r.ok ? r.text : null
       }, text)
       protocol = protocolFor(intent, this.store.settings().autopilot !== false)
     }
 
-    let text2 = ''
-    // The owner's pick first; on a hard failure up to two routed alternatives, said out loud in the reply.
-    const tried: Array<{ choice: Choice; why: string }> = []
-    const queue: Choice[] = [choice]
-    let used = choice
-    let result!: Awaited<ReturnType<typeof runEngine>>
-    while (queue.length) {
-      used = queue.shift()!
-      text2 = ''
-      result = await runEngine(
-      {
-        ...this.engine(used),
-        system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
-        prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
-        images,
-        cwd: project.path,
-        noShell: true,
-        maxTokens: 3000,
-        timeoutMs: 6 * 60_000,
-        stallMs: 120_000,
-        onChunk: (chunk) => {
-          text2 += chunk
-          this.store.updateChatMessage(assistant.id, { content: redact(text2, this.secrets()) })
-          this.emitChunk({ projectId: project.id, messageId: assistant.id, chunk })
-        }
-      },
-      this.creds
-      )
-      if (result.ok || tried.length >= 2) break
-      const failure = classifyFailure(result.error)
-      tried.push({ choice: used, why: failure.label })
-      if (!queue.length) {
-        // An empty account or a rejected key fails every model behind the same endpoint.
-        const sameAccount = (c: Choice) => (failure.kind === 'quota' || failure.kind === 'auth') && c.engine === used.engine && c.endpoint === used.endpoint
-        const seen = (c: Choice) => [choice, ...tried.map((t) => t.choice)].some((x) => x.engine === c.engine && x.model === c.model)
-        queue.push(...this.alternatives(used).filter((c) => !seen(c) && !sameAccount(c)).slice(0, 2))
-      }
-    }
+    const { ok, text: answer, error, used, tried } = await this.ask(choice, {
+      system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
+      prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
+      images,
+      cwd: project.path,
+      noShell: true,
+      maxTokens: 3000,
+      timeoutMs: 6 * 60_000,
+      stallMs: 120_000
+    }, (text, chunk) => {
+      this.store.updateChatMessage(assistant.id, { content: redact(text, this.secrets()) })
+      this.emitChunk({ projectId: project.id, messageId: assistant.id, chunk })
+    })
     // A CLI run with no model named has no model name: say which engine it was.
     const name = (c: { engine: EngineKind; model: string }) => modelFor(c.engine, c.model) || ENGINE_LABELS[c.engine]
-    const note = tried.length && result.ok
-      ? `_${tried.map((t) => `${name(t.choice)} failed because ${t.why}`).join('; ')}; answered by ${name(used)}._\n\n`
-      : ''
+    const note = tried.length && ok ? `_${name(used)} answered, because ${tried.map((t) => `${name(t.choice)} could not: ${t.why}`).join('; ')}._\n\n` : ''
 
-    const final = redact(result.ok ? note + (result.text || text2) : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
+    const final = redact(ok ? note + answer : `Conversation failed: ${error}`, this.secrets())
     this.store.updateChatMessage(assistant.id, {
       content: final,
-      status: result.ok ? 'done' : 'error',
+      status: ok ? 'done' : 'error',
       model: modelFor(used.engine, used.model)
     })
     this.store.touchConversation(conversation.id)
     this.notify()
     return {
       owner,
-      assistant: { ...assistant, content: final, status: result.ok ? 'done' : 'error' }
+      assistant: { ...assistant, content: final, status: ok ? 'done' : 'error' }
     }
   }
 
@@ -232,21 +265,16 @@ export class PlanningService {
       .join('\n\n')
     if (!transcript.trim()) throw new Error('Talk through the idea first: the prompt is built from the conversation.')
 
-    const result = await runEngine(
+    const result = await this.ask(choice,
       {
-        ...this.engine(choice),
         system: this.systemPrompt(project, PROMPT_SYSTEM),
         prompt: `Conversation so far:\n\n${transcript}\n\nWrite the development brief.`,
         cwd: project.path,
         maxTokens: 4000,
         timeoutMs: 8 * 60_000,
         stallMs: 150_000
-      },
-      this.creds
-    )
-    if (!result.ok || !result.text.trim()) {
-      throw new Error(`Prompt generation failed: ${result.error ?? 'the model returned nothing'}`)
-    }
+      })
+    if (!result.ok) throw new Error(`Prompt generation failed: ${result.error}`)
     const doc = this.store.addPrompt({
       projectId: project.id,
       conversationId: conversation.id,
@@ -274,21 +302,16 @@ export class PlanningService {
       .map((m) => `${m.role === 'owner' ? 'Owner' : 'Planner'}: ${m.content}`)
       .join('\n\n')
 
-    const result = await runEngine(
+    const result = await this.ask(choice,
       {
-        ...this.engine(choice),
         system: this.systemPrompt(project, ENHANCE_SYSTEM),
         prompt: `Brief to improve:\n\n${base.body}\n\nConversation context, for decisions the brief left loose:\n\n${notes}`,
         cwd: project.path,
         maxTokens: 4500,
         timeoutMs: 8 * 60_000,
         stallMs: 150_000
-      },
-      this.creds
-    )
-    if (!result.ok || !result.text.trim()) {
-      throw new Error(`Enhancement failed: ${result.error ?? 'the model returned nothing'}`)
-    }
+      })
+    if (!result.ok) throw new Error(`Enhancement failed: ${result.error}`)
     const doc = this.store.addPrompt({
       projectId: project.id,
       conversationId: conversation.id,

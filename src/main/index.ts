@@ -2094,7 +2094,7 @@ function bootstrapData() {
     () => {
       const s = store.settings()
       try {
-        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
+        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, freeOnly: !s.allowPaidModels, privateOnly: !s.allowTrainingModels, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
           .map((c) => {
             const cfg = store.providers().find((p) => p.id === c.option.provider)
             return { engine: (cfg?.engine ?? c.option.provider) as EngineKind, model: c.option.model, endpoint: cfg?.baseUrl ?? '' }

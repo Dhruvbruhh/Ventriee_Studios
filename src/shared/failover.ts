@@ -21,8 +21,12 @@ export interface Failure {
   label: string
 }
 
+/** Said of a free allowance or a plan that comes back by itself. */
+export const LIMIT_REACHED = 'it reached its limit for now'
+
 // Order matters: a 429 body often mentions "quota", and quota wins only when it is not a rate limit.
 const RULES: Array<[FailureKind, RegExp, string]> = [
+  ['quota', /usage limit|hit your limit/i, LIMIT_REACHED],
   ['context', /context (length|window)|maximum context|prompt is too long|too many tokens|reduce the length|context_length_exceeded/i, 'the prompt was larger than its context window'],
   ['quota', /insufficient_quota|quota|credit|billing|payment required|\b402\b|exceeded your current/i, 'its account is out of quota or credit'],
   ['rate_limit', /\b429\b|rate.?limit|too many requests|slow down/i, 'it was rate limited'],

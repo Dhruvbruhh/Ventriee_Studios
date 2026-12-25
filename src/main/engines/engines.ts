@@ -502,7 +502,7 @@ async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise
       costUsd: cost,
       externalId,
       command,
-      error: result.error ?? (result.ok ? undefined : exitError(result.code, text || result.output))
+      error: (result.error ?? (result.ok ? undefined : exitError(result.code, text || result.output)))?.replace(/\x1b\[[0-9;]*m/g, '')
     }
   }
 

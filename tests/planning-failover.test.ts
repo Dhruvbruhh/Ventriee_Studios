@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Store } from '../src/main/core/store'
 import { MemoryService } from '../src/main/knowledge/memory'
+import { plainFailure } from '../src/shared/failover'
 import { Credentials } from '../src/main/core/credentials'
-import { PlanningService } from '../src/main/orchestration/planning'
+import { liveText, PlanningService } from '../src/main/orchestration/planning'
 
 const sse = (body: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content: body }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`
@@ -57,8 +58,22 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
     expect(seen).toEqual(['one:alpha', 'two:gamma'])
     expect(assistant.status).toBe('done')
     expect(assistant.content).toContain('Here is the plan.')
-    expect(assistant.content).toContain('alpha failed because its account is out of quota or credit')
-    expect(assistant.content).toContain('answered by gamma')
+    expect(assistant.content).toContain('gamma answered, because alpha could not: its account is out of quota or credit')
+
+    // The plan is written from here on: the empty account is not asked again, and nothing stops.
+    const doc = await planning.createPrompt(project, { engine: 'api-openai', model: 'alpha', endpoint: one })
+    expect(seen.slice(2)).toEqual(['two:gamma'])
+    expect(doc.body).toContain('Here is the plan.')
+  })
+
+  it('shows the answer while it is written, never the tool around it', () => {
+    const banner = '\x1b[0m\n> plan · muse-ember-1.1-free\n\x1b[0m\n'
+    expect(liveText('cli-opencode', '\x1b[0m\n> plan · mu')).toBe('')
+    expect(liveText('cli-opencode', `${banner}You want a site.`)).toBe('You want a site.')
+    expect(liveText('cli-opencode', `${banner}\x1b[91m\x1b[1mError: \x1b[0mFree usage limit reached.`)).toBe('')
+    expect(liveText('cli-codex', '{"type":"thread.started"}')).toBe('')
+    expect(liveText('api-groq', 'Hello')).toBe('Hello')
+    expect(plainFailure('Prompt generation failed: Exit code 1: Error: Free usage limit reached. Connect a provider')).toMatch(/reached its limit for now/)
   })
 
   it('keeps the plain error when no alternative exists', async () => {
