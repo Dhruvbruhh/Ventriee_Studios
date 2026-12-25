@@ -358,7 +358,8 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
   const finishedWithIssues = done === false && !running && failed.length > 0
   const waiting = running && waitingForAi(tasks, events)
   const planOk = useStore((s) => s.snapshot!.settings.planWhenFreeOut)
-  const plans = useStore((s) => s.snapshot!.providers.filter((p) => p.available && FRONTIER_CLI.includes(p.engine)).map((p) => PLAN_NAMES[p.engine]).join(' or '))
+  const plans = useStore((s) => FRONTIER_CLI.filter((e) => s.snapshot!.providers.some((p) => p.engine === e && p.available)).map((e) => PLAN_NAMES[e]).join(' or '))
+  const ownPlan = plans.includes(' or ') ? 'own AI plan' : `${plans} plan`
   // An empty preview panel only raises questions, so it appears with the first thing to look at.
   const hasPreview = useStore((s) => { const p = s.snapshot!.preview; return p.kind !== 'unknown' || Boolean(p.url || p.artifactUrl) })
 
@@ -385,12 +386,12 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
           {waiting ? <p className="dim" role="status">The free AI has reached its limit for now. Nothing is lost. I try again by myself about every 30 minutes, so leave Ventriee open.</p>
             : finishedWithIssues ? <p className="dim">What is done is safe. Press the button below and I try the rest again.</p> : null}
           {waiting && plans && !planOk ? <div className="simple-progress-actions">
-            <button className="btn primary" onClick={() => void guard(() => window.ventriee.saveSettings({ planWhenFreeOut: true }), `Going on with your ${plans} plan`)}>Go on now with my {plans} plan</button>
-            <p className="dim">It uses some of what your plan includes, now and whenever the free AI runs out. You can turn it off in Settings.</p>
+            <button className="btn primary" onClick={() => void guard(() => window.ventriee.saveSettings({ planWhenFreeOut: true }), `Going on with your ${ownPlan}`)}>Go on now with my {ownPlan}</button>
+            <p className="dim">It uses some of what your {plans} plan includes, now and whenever the free AI runs out. You can turn it off in Settings.</p>
           </div> : null}
           <div className="simple-counts">
             <span className="ok">{doneCount} of {total} steps done</span>
-            {running || current ? <span className="accent">{current ? current.title : 'working'}</span> : null}
+            {(running && !waiting) || current ? <span className="accent">{current ? current.title : 'working'}</span> : null}
             {failed.length && !running ? <span className="warn">{failed.length} not finished</span> : null}
           </div>
           <div className="simple-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={total} aria-label="Build progress">
