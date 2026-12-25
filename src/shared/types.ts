@@ -699,6 +699,8 @@ export interface AppSettings {
   requireDeployApproval: boolean
   reducedMotion: boolean
   plannerFallback: boolean
+  /** Let a build add skills from the built-in checked list by itself. */
+  autoSkills: boolean
   /** https Git address of a private team pack (a plugin) kept installed and current; '' for none. */
   companyPack: string
   /** Ask the owner clarifying questions before planning a vague brief. */

@@ -12,6 +12,7 @@ import { execCapture } from '../core/exec'
 import type { SkillService } from './skills'
 import type { SkillScanReport } from './skillsec'
 import type { SkillCandidate, SkillProvenance, VettedCandidate } from '../../shared/types'
+import { SKILL_SOURCES, trustedFor, trustedSkill } from '../../shared/trustedSkills'
 
 export type { SkillCandidate, SkillProvenance, VettedCandidate }
 
@@ -43,6 +44,9 @@ const RISK_NOTE: Record<string, string> = {
 export const CATALOG_INDEX = 'https://raw.githubusercontent.com/sickn33/agentic-awesome-skills/main/skills_index.json'
 const CATALOG = { owner: 'sickn33', repo: 'agentic-awesome-skills' }
 const CATALOG_PATH = /^skills\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
+/** Any plain folder inside a repository: no "..", no leading "-" that git could read as an option. */
+const REPO_PATH = /^(?!-)(?!.*(^|\/)\.\.?(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/
+const SOURCE_REPOS = new Set(SKILL_SOURCES)
 
 const parseCount = (raw: string): number => {
   const m = /^([\d.]+)\s*([KkMm]?)$/.exec(raw.trim())
@@ -76,13 +80,16 @@ export function vetCandidate(c: SkillCandidate): VettedCandidate {
     ok = false
     notes.push('Not a plain GitHub owner/repo; rejected')
   }
+  const known = trustedSkill(c.ref)
+  const source = SOURCE_REPOS.has(`${c.owner}/${c.repo}`)
   const trusted = TRUSTED_OWNERS.has(c.owner.toLowerCase())
-  const curated = CURATED_OWNERS.has(c.owner.toLowerCase())
+  const curated = CURATED_OWNERS.has(c.owner.toLowerCase()) || source
+  if (known) notes.push(`Checked by Ventriee: ${known.about}`)
   if (trusted) notes.push('Published by the technology vendor')
   if (curated) notes.push(c.risk && RISK_NOTE[c.risk] ? RISK_NOTE[c.risk] : 'From a curated catalog; scanned again on install')
-  if (c.path !== undefined && !CATALOG_PATH.test(c.path)) {
+  if (c.path !== undefined && !(source ? REPO_PATH : CATALOG_PATH).test(c.path)) {
     ok = false
-    notes.push('Catalog path is not a plain skills/<name> folder; rejected')
+    notes.push('Skill path is not a plain folder in its repository; rejected')
   }
   if (c.installs < MIN_INSTALLS && !trusted && !curated) {
     ok = false
@@ -92,7 +99,7 @@ export function vetCandidate(c: SkillCandidate): VettedCandidate {
   const words = c.query.split(' ').filter((w) => w.length >= 3)
   const relevant = !words.length || words.some((w) => c.skill.toLowerCase().includes(w))
   if (!relevant) notes.push(`Name does not mention "${c.query}"`)
-  const score = (relevant ? 2000 : 0) + (trusted ? 1000 : 0) + Math.log10(Math.max(1, c.installs)) * 100
+  const score = (known ? 4000 : 0) + (relevant ? 2000 : 0) + (trusted ? 1000 : 0) + Math.log10(Math.max(1, c.installs)) * 100
   return { ...c, ok, score: Math.round(score), notes }
 }
 
@@ -160,6 +167,28 @@ export function findSkillDir(root: string, skill: string): string | null {
 }
 
 /**
+ * Fetch one folder of a repository (or all of it), at an exact commit or branch when `at` is given.
+ * Only that folder's files are downloaded. Returns the folder, or why it could not be fetched.
+ */
+export async function fetchSkillFolder(source: string, repo: string, path: string | undefined, at: string | undefined, exec: Exec = execCapture): Promise<{ dir: string; error?: string }> {
+  const cwd = join(repo, '..')
+  const partial = path ? ['--filter=blob:none', '--sparse'] : []
+  const cloned = await exec('git', ['clone', '--depth', '1', ...partial, '--no-tags', '--', source, repo], cwd, 120_000)
+  if (!cloned.ok) return { dir: repo, error: `git clone failed: ${cloned.out.slice(0, 200)}` }
+  if (path) {
+    const sparse = await exec('git', ['sparse-checkout', 'set', '--no-cone', path, '/LICENSE*'], repo, 120_000)
+    if (!sparse.ok) return { dir: repo, error: `git sparse-checkout failed: ${sparse.out.slice(0, 200)}` }
+  }
+  if (at) {
+    for (const args of [['fetch', '--depth', '1', ...(path ? ['--filter=blob:none'] : []), '--no-tags', 'origin', at], ['checkout', '--quiet', '--detach', 'FETCH_HEAD']]) {
+      const r = await exec('git', args, repo, 120_000)
+      if (!r.ok) return { dir: repo, error: `git ${args[0]} failed: ${r.out.slice(0, 200)}` }
+    }
+  }
+  return { dir: path ? join(repo, path) : repo }
+}
+
+/**
  * Install one vetted skill: clone, locate, scan via SkillService, copy into the
  * project's `.agents/skills/<skill>` (read by OpenCode and the skills CLI), record provenance.
  */
@@ -169,24 +198,21 @@ export async function installSkill(
   projectPath: string | null,
   exec: Exec = execCapture
 ): Promise<{ skillId: string | null; provenance: SkillProvenance | null; report: SkillScanReport; removed: boolean; error?: string }> {
-  const vet = vetCandidate({ ...c, installs: Number.MAX_SAFE_INTEGER, url: '', query: '' })
+  // A skill on the built-in list always comes from the folder and commit that were checked.
+  const known = trustedSkill(c.ref)
+  const path = known?.path ?? c.path
+  const vet = vetCandidate({ ...c, path, installs: Number.MAX_SAFE_INTEGER, url: '', query: '' })
   const empty: SkillScanReport = { score: 0, severity: 'LOW', recommendation: 'SAFE', executable: false, findings: [] }
   if (!vet.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: vet.notes.join('; ') }
   const tmp = mkdtempSync(join(tmpdir(), 'ventriee-skill-'))
   try {
     const source = `https://github.com/${c.owner}/${c.repo}`
     const repo = join(tmp, 'repo')
-    // A catalog of thousands of skills is fetched one folder at a time.
-    const cloned = c.path
-      ? await exec('git', ['clone', '--depth', '1', '--filter=blob:none', '--sparse', '--no-tags', source, repo], tmp, 120_000)
-      : await exec('git', ['clone', '--depth', '1', '--no-tags', source, repo], tmp, 120_000)
-    if (!cloned.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: `git clone failed: ${cloned.out.slice(0, 200)}` }
-    if (c.path) {
-      const sparse = await exec('git', ['sparse-checkout', 'set', '--no-cone', c.path], repo, 120_000)
-      if (!sparse.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: `git sparse-checkout failed: ${sparse.out.slice(0, 200)}` }
-    }
+    const got = await fetchSkillFolder(source, repo, path, known?.commit, exec)
+    if (got.error) return { skillId: null, provenance: null, report: empty, removed: false, error: got.error }
     const commit = (await exec('git', ['rev-parse', 'HEAD'], repo)).out.trim().slice(0, 40)
-    const dir = findSkillDir(repo, c.skill)
+    if (known && commit !== known.commit) return { skillId: null, provenance: null, report: empty, removed: false, error: 'Got a different version from the one that was checked' }
+    const dir = path && existsSync(join(got.dir, 'SKILL.md')) ? got.dir : findSkillDir(repo, c.skill)
     if (!dir) return { skillId: null, provenance: null, report: empty, removed: false, error: `No SKILL.md for ${c.skill} in ${source}` }
     const staged = join(tmp, c.skill)
     cpSync(dir, staged, { recursive: true })
@@ -203,7 +229,7 @@ export async function installSkill(
       ref: c.ref,
       source,
       commit,
-      license: license ? readFileSync(license, 'utf8').split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 80) ?? 'present' : 'none found',
+      license: license ? readFileSync(license, 'utf8').split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 80) ?? 'present' : known?.licence ?? 'none found',
       installedAt: Date.now(),
       scan: result.report.recommendation,
       executable: result.report.executable,
@@ -233,9 +259,10 @@ export function parseCatalogIndex(json: unknown, queries: string[], perQuery = 2
     if (!words.length) continue
     const ranked = items
       .map((x) => {
-        const name = String(x.name ?? x.id).toLowerCase()
-        const text = `${String(x.category ?? '')} ${String(x.description ?? '')}`.toLowerCase()
-        return { x, score: words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0), risk: RISK_ORDER[String(x.risk)] ?? 1 }
+        const name = ` ${String(x.name ?? x.id).toLowerCase().replace(/[^a-z0-9]+/g, ' ')}`
+        const text = ` ${String(x.category ?? '')} ${String(x.description ?? '')}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+        // From the start of a word, so "form" does not match "platform" nor "act" "react".
+        return { x, score: words.reduce((n, w) => n + (name.includes(` ${w}`) ? 3 : 0) + (text.includes(` ${w}`) ? 1 : 0), 0), risk: RISK_ORDER[String(x.risk)] ?? 1 }
       })
       .filter((r) => r.score >= Math.max(2, words.length))
       // Better match first; between equal matches, the lower-risk label.
@@ -264,4 +291,52 @@ export async function searchCatalog(queries: string[], fetcher: typeof fetch = f
   } catch {
     return []
   }
+}
+
+/** Skills on the built-in list that the brief or one of the searches calls for. */
+export function knownCandidates(text: string, queries: string[]): VettedCandidate[] {
+  return trustedFor(`${text}\n${queries.join('\n')}`, 12).map((s) => vetCandidate({
+    ref: s.ref, owner: s.owner, repo: s.repo, skill: s.skill, installs: 0, url: s.url, path: s.path,
+    query: queries.find((q) => s.needs.test(q)) ?? ''
+  }))
+}
+
+/** Folders that hold a repository's own examples and copies for other tools, not its skills. */
+const NOT_A_SKILL = /(^|\/)(tests?|fixtures|evals?|examples|vendor|template)(\/|$)|^\./
+const treeCache = new Map<string, { at: number; paths: string[] }>()
+
+/** Every skill folder in one trusted repository, kept for a day. */
+async function skillPaths(repo: string, fetcher: typeof fetch, now: number): Promise<string[]> {
+  const cached = treeCache.get(repo)
+  if (cached && now - cached.at < 86_400_000) return cached.paths
+  const res = await fetcher(`https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`, { signal: AbortSignal.timeout(20_000) })
+  if (!res.ok) return []
+  const tree = ((await res.json()) as { tree?: Array<{ path?: unknown }> }).tree ?? []
+  const paths = tree.map((f) => String(f.path ?? '')).filter((p) => p.endsWith('/SKILL.md')).map((p) => p.slice(0, -'/SKILL.md'.length)).filter((p) => REPO_PATH.test(p) && !NOT_A_SKILL.test(p))
+  treeCache.set(repo, { at: now, paths })
+  return paths
+}
+
+/** Search the trusted repositories by skill name: every word of the search must be in it. Never throws. */
+export async function searchSources(queries: string[], fetcher: typeof fetch = fetch, now = Date.now(), perQuery = 2): Promise<VettedCandidate[]> {
+  const lists = await Promise.all(SKILL_SOURCES.map(async (repo) => ({ repo, paths: await skillPaths(repo, fetcher, now).catch(() => [] as string[]) })))
+  const out = new Map<string, VettedCandidate>()
+  for (const raw of queries) {
+    const query = safeQuery(raw)
+    const words = query.split(' ').filter((w) => w.length >= 2)
+    if (!words.length) continue
+    const hits = lists.flatMap(({ repo, paths }) => paths.map((path) => ({ repo, path, skill: path.split('/').pop()! })))
+      .filter((h) => words.every((w) => h.skill.toLowerCase().split(/[^a-z0-9.]+/).some((part) => part.replace(/s$/, '') === w.replace(/s$/, ''))))
+      // The closest name first; the same skill copied for several tools counts once.
+      .sort((a, b) => a.skill.length - b.skill.length || a.path.length - b.path.length)
+    let taken = 0
+    for (const h of hits) {
+      const ref = `${h.repo}@${h.skill}`
+      if (out.has(ref)) continue
+      if (taken++ >= perQuery) break
+      const [owner, repo] = h.repo.split('/')
+      out.set(ref, vetCandidate({ ref, owner, repo, skill: h.skill, installs: 0, url: `https://github.com/${h.repo}/tree/HEAD/${h.path}`, query, path: h.path }))
+    }
+  }
+  return [...out.values()].filter((c) => c.ok)
 }

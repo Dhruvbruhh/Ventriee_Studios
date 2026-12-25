@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   requireDeployApproval: true,
   reducedMotion: true,
   plannerFallback: true,
+  autoSkills: true,
   companyPack: '',
   clarifyBrief: true,
   researchUrls: true,

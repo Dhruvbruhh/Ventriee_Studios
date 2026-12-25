@@ -7,6 +7,7 @@
  * shortcut: catalogue is curated by hand and scored by rules; refresh entries
  * when a framework's status changes, or add a model review pass if picks drift.
  */
+import { MAX_AUTO_SKILLS, trustedSkill } from './trustedSkills'
 import type { ProjectSpec } from './projectSpec'
 import type { VettedCandidate } from './types'
 
@@ -548,16 +549,18 @@ const PLATFORM_WORDS = new Set(['cloudflare', 'aws', 'lambda', 'azure', 'gcp', '
 const wordsOf = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/)
 
 /**
- * The skills to tick for the owner: per search, the most installed one that passed vetting and is
+ * The skills to tick for the owner: first the ones on the built-in checked list, then per search, the most installed one that passed vetting and is
  * named after the search and not tied to a platform the project (`context`: brief and stack) does not use. Nothing is installed until the owner presses Install.
  */
 export function suggestedSkills(queries: string[], candidates: VettedCandidate[], context = ''): string[] {
   const uses = new Set(wordsOf(context))
-  return queries.flatMap((query) => {
+  const known = candidates.filter((c) => c.ok && trustedSkill(c.ref)).slice(0, MAX_AUTO_SKILLS).map((c) => c.ref)
+  const found = queries.flatMap((query) => {
     const words = query.split(' ')
     const fits = candidates.filter((c) => c.query === query && c.ok && wordsOf(c.skill).every((w) => !PLATFORM_WORDS.has(w) || uses.has(w)) && words.every((w) => wordsOf(c.skill).some((part) => part.replace(/s$/, '') === w.replace(/s$/, ''))))
     return fits.sort((a, b) => b.installs - a.installs).slice(0, 1).map((c) => c.ref)
-  }).slice(0, MAX_SKILL_INSTALLS)
+  })
+  return [...new Set([...known, ...found])].slice(0, MAX_SKILL_INSTALLS)
 }
 
 /** Markdown architecture document saved into the project on approval. */

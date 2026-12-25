@@ -110,6 +110,9 @@ try {
   check('the tapped answer reached the brief', /How should people join\?\nWhatsApp/.test(seen.briefs[0] ?? ''))
   check('the questions were asked once', seen.clarify === 1, `${seen.clarify}`)
   check('it finishes', await says('All done', 90_000), await ev(`document.querySelector('.simple-progress h1')?.textContent`))
+  // Needs the internet: the skills come from their makers' repositories.
+  const skills = await ev('window.ventriee.snapshot().then((s) => s.skills.map((x) => x.id))')
+  check('it found skills by itself', skills.includes('frontend-design') && skills.includes('seo'), skills.join(', '))
   check('the owner reads what they got', await says('Class times for every day', 3000))
   await shot('6-done')
   // The same screens on a narrow window and in the light theme.

@@ -75,7 +75,7 @@ describe('curated skill catalog (Agentic Awesome Skills)', () => {
     expect(r.error).toBeUndefined()
     expect(r.skillId).toBe('systematic-debugging')
     expect(calls[0]).toEqual(expect.arrayContaining(['--filter=blob:none', '--sparse']))
-    expect(calls[1]).toEqual(['git', 'sparse-checkout', 'set', '--no-cone', 'skills/systematic-debugging'])
+    expect(calls[1]).toEqual(['git', 'sparse-checkout', 'set', '--no-cone', 'skills/systematic-debugging', '/LICENSE*'])
   })
 
   it('adds catalog candidates to project preparation next to skills.sh ones', async () => {

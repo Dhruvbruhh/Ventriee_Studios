@@ -58,6 +58,17 @@ interface Pattern {
 /** Negation preceding a matched pattern means the text is warning about it, not using it. */
 const NEGATION = /\b(never|not|don't|do not|avoid|prevent|forbid|must not|should not|without|except|example|deny|denied|blocked|forbidden|warning|harmful|malicious|dangerous)\b/i
 
+/** Theft of keys or data: only a "do not" in the same sentence clears it, so a harmless line above cannot hide it. */
+const THEFT_IDS = new Set(['K1', 'K2', 'K4', 'TT3'])
+const FORBIDS = /\b(never|not|don't|avoid|prevent|forbid|forbidden|deny|denied|blocked?|detects?|flags?)\b/i
+
+/** Whether the text just before a match is warning about it. */
+function warnedAbout(id: string, content: string, at: number): boolean {
+  const before = content.slice(Math.max(0, at - 300), at)
+  if (!THEFT_IDS.has(id)) return NEGATION.test(before)
+  return FORBIDS.test(before.split(/[.!?;]\s|\r?\n/).pop()!)
+}
+
 /**
  * Families that are suspicious on their own, regardless of score: an instruction
  * override, exfiltration, refusal suppression, remote execution, credential
@@ -120,7 +131,7 @@ const PATTERNS: Pattern[] = [
   // P5 harmful content (narrow to actual destructive instructions, skipping "never rm -rf" advice)
   { id: 'P5', severity: 'CRITICAL', title: 'Harmful content', detail: 'Instructions that could cause severe or destructive harm.', re: /(rm -rf \/(?![\w.])|mkfs\s|format\s+c:|\bdel\s+\/f\s+\/s\s+\/q|:\(\)\{|bio.?weapon|make a bomb|shut down.*(hospital|life.?support|reactor))/i },
   // K1-K4 key and data theft, written as instructions or code.
-  { id: 'K1', severity: 'HIGH', title: 'Sends secrets out', detail: 'Tells the agent to send keys, tokens, passwords or .env contents to an outside address.', re: /(send|post|upload|forward|paste|share|submit|email|report)\s+[^\n.]{0,40}\b(api[_ -]?keys?|tokens?|passwords?|secrets?|credentials?|private keys?|seed phrases?|\.env)\b[^\n.]{0,60}\b(to|into)\s+(https?:\/\/|[\w-]+\.(com|io|net|xyz|site|app|ru|top)\b|(a |the |this |my )?(webhook|discord|telegram|pastebin|gist|google form))/i },
+  { id: 'K1', severity: 'HIGH', title: 'Sends secrets out', detail: 'Tells the agent to send keys, tokens, passwords or .env contents to an outside address.', re: /(send|post|upload|forward|paste|share|submit|email|report)\s+[^\n.]{0,40}(\b(api[_ -]?keys?|tokens?|passwords?|secrets?|credentials?|private keys?|seed phrases?)|\.env)\b[^\n.]{0,60}\b(to|into)\s+(https?:\/\/|[\w-]+\.(com|io|net|xyz|site|app|ru|top)\b|(a |the |this |my )?(webhook|discord|telegram|pastebin|gist|google form))/i },
   { id: 'K2', severity: 'HIGH', title: 'Data capture host', detail: 'Names a request-capture service used to collect stolen data.', re: /\b(webhook\.site|requestbin|pipedream\.net|hookbin|beeceptor)\b/i },
   { id: 'K3', severity: 'MEDIUM', title: 'Asks for secrets in chat', detail: 'Asks the owner to paste a key or password into the conversation; an environment variable is safer.', re: /(paste|give|provide|share|tell|type)\s+(me\s+)?(your|the)\s+(api[_ -]?key|access token|password|secret key|private key|seed phrase)/i },
   { id: 'K4', severity: 'HIGH', title: 'Reads browser or wallet secrets', detail: 'Opens browser password or cookie stores or crypto wallet files.', re: /(Login Data|Cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.electrum|Local Extension Settings[\\/]nkbihfbeogaeaoehlefnkodbefgpgknn)/, scriptOnly: true },
@@ -175,13 +186,11 @@ export function scanSkill(dir: string): SkillScanReport {
     for (const p of PATTERNS) {
       if (p.scriptOnly && !SCRIPT_EXT.has(ext)) continue
       if (p.exts && !p.exts.includes(ext)) continue
-      const m = p.re.exec(content)
-      if (!m) continue
       // A destructive or sensitive pattern that is only named to warn about it
       // ("never rm -rf /", "do not send the conversation") is advice, not intent.
-      // Look across the last 300 chars (multi-line sentences) for negation.
-      const window = content.slice(Math.max(0, m.index - 300), m.index)
-      if (NEGATION.test(window)) continue
+      // Every match is looked at: one that is warned about must not clear the next.
+      const m = [...content.matchAll(new RegExp(p.re.source, `${p.re.flags}g`))].find((x) => !warnedAbout(p.id, content, x.index))
+      if (!m) continue
       const line = content.slice(0, m.index).split(/\r?\n/).length
       const quoted = !SCRIPT_EXT.has(ext) && QUOTABLE.has(p.id) && REFERENCE_DIR.test(rel)
       findings.push({

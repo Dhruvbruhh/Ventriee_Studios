@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, cpSync, rmSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { mergeReports, runSkillSpector, scanSkill, skillSignature, type SkillScanReport } from './skillsec'
 import { findExecutable } from '../editor/lsp'
 import type { Store } from '../core/store'
 import { removeTree } from '../core/paths'
+import { fetchSkillFolder } from './skillsDiscovery'
 import type { SkillRecord } from '../../shared/types'
 
 /** Registry keys for stored scan reports: skillsec:<skillId>. */
@@ -151,21 +153,26 @@ export class SkillService {
 
   /**
    * Install a skill from a Git URL (https://github.com/owner/repo[/tree/branch/path]).
-   * Uses `git clone --depth 1`; if only a sub-path is wanted, we sparse-checkout it.
+   * Only the wanted folder is downloaded, outside the registry, then copied in under its own name.
    */
   async installFromUrl(url: string): Promise<{ skill: SkillRecord | null; report: import('./skillsec').SkillScanReport; removed: boolean }> {
-    const { execFile } = await import('node:child_process')
-    const { promisify } = await import('node:util')
-    const run = promisify(execFile)
-    const tmpDir = join(this.root, `_tmp_${Date.now()}`)
-    mkdirSync(tmpDir, { recursive: true })
+    const tmpDir = mkdtempSync(join(tmpdir(), 'ventriee-skill-'))
     try {
       // Allow simple directory-URL or bare git URL
       const cleanUrl = url.trim()
       // Same rule as plugins.ts: https only, and `--` so a value starting with '-' can never be read as a git option.
       if (!/^https:\/\/[\w.-]+\/[\w./-]+$/.test(cleanUrl)) throw new Error('Use an https:// Git address')
-      await run('git', ['clone', '--depth', '1', '--', cleanUrl, tmpDir], { timeout: 60_000 })
-      return await this.vetImport(this.installFrom(tmpDir))
+      const tree = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/tree\/(\w[\w.-]*)(?:\/([\w./-]+?))?\/?$/.exec(cleanUrl)
+      const path = tree?.[3]
+      if (path && path.split('/').some((p) => !p || p.startsWith('.') && /^\.+$/.test(p) || p.startsWith('-'))) throw new Error('That folder address is not valid')
+      const source = tree?.[1] ?? cleanUrl.replace(/\/+$/, '')
+      const name = basename(path ?? source).replace(/\.git$/, '')
+      const got = await fetchSkillFolder(source, join(tmpDir, 'repo'), path, tree?.[2])
+      if (got.error) throw new Error(got.error)
+      if (!existsSync(join(got.dir, 'SKILL.md'))) throw new Error('There is no SKILL.md in that folder. Paste the address of the skill\'s own folder.')
+      const staged = join(tmpDir, 'skill', name)
+      cpSync(got.dir, staged, { recursive: true, filter: (from) => basename(from) !== '.git' })
+      return await this.vetImport(this.installFrom(staged))
     } catch (e) {
       throw new Error(`Could not install skill from URL: ${(e as Error).message}`)
     } finally {

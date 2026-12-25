@@ -2884,3 +2884,5 @@ body.dragging-size :is(iframe, webview) { pointer-events: none; }
 .prep-skills { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
 .prep-skill { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: var(--fs-sm); }
 .prep-resources { margin: 0; padding-left: 16px; }
+:root[data-ui="native"] a.btn { text-decoration: none; }
+:root[data-ui="native"] .inset-form .row > .btn { flex: none; }

@@ -106,6 +106,8 @@ export interface OrchestratorDeps {
   previewUrl?: (projectId: string) => string | null
   /** Approved architecture, docs and installed skills for the planner; '' when none approved. */
   prepBlock?: (projectId: string) => string
+  /** Add built-in-list skills the work calls for; returns the ids added. */
+  findSkills?: (projectId: string, instruction: string) => Promise<string[]>
   /** Record a tool the Conductor suggests for the IDE itself, as a proposal the owner reviews. */
   proposeTool?: (url: string, reason: string) => void
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
@@ -678,6 +680,10 @@ export class Orchestrator {
     if (!planners.length) {
       this.log(project.id, orchestrator.id, null, 'plan', `Orchestrator engine ${orchestrator.engine} unavailable`)
       return noPlan(`Orchestrator engine ${orchestrator.engine} is unavailable`)
+    }
+    if (settings.autoSkills !== false) {
+      const added = await this.deps.findSkills?.(project.id, instruction).catch(() => []) ?? []
+      if (added.length) this.log(project.id, orchestrator.id, null, 'plan', `Found and added ${added.length === 1 ? 'a skill' : `${added.length} skills`} for this work: ${added.join(', ')}`)
     }
     const memoryDocs = await this.deps.memory.retrieveRanked(project.id, instruction, 5, {
       key: settings.connectors.jevKey,

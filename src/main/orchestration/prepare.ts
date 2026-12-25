@@ -4,17 +4,20 @@
  * State lives in kv (`prep:<projectId>`) so it survives restarts; the approved
  * architecture is also written into the project (docs/ventriee/) for every worker.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { analyzeIdea, applyAnswers, type ProjectSpec } from '../../shared/projectSpec'
+import { trustedFor } from '../../shared/trustedSkills'
 import { architectureMarkdown, MAX_SKILL_INSTALLS, plainRecommendation, recommendStack, skillQueries, type Layer, type PlainRecommendation } from '../../shared/stackAdvisor'
 import type { PrepState, PrepResource, VettedCandidate } from '../../shared/types'
-import { discoverSkills, installSkill, type SkillProvenance } from '../extensions/skillsDiscovery'
+import { discoverSkills, installSkill, knownCandidates, type SkillProvenance } from '../extensions/skillsDiscovery'
 import type { SkillService } from '../extensions/skills'
 import type { Store } from '../core/store'
 
 const key = (projectId: string) => `prep:${projectId}`
 export const provenanceKey = (skillId: string) => `skillsrc:${skillId}`
+/** Set once a build has added a skill by itself, so one the owner removes stays removed. */
+const autoKey = (ref: string) => `autoskill:${ref}`
 const urlKey = (url: string) => `resurl:${url}`
 const WEEK = 7 * 24 * 3600 * 1000
 
@@ -28,6 +31,16 @@ const SPECIALISTS: Partial<Record<Layer, { title: string; base: string; focus: s
   realtime: { title: 'Realtime engineer', base: 'backend', focus: 'live updates, chat and presence' },
   data: { title: 'Data engineer', base: 'backend', focus: 'pipelines, analytics queries and reports' },
   jobs: { title: 'Jobs engineer', base: 'backend', focus: 'scheduled and background jobs with retries' }
+}
+
+/** What an existing project is built with; empty for a new folder. */
+function packageNames(path: string): string[] {
+  try {
+    const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')) as { dependencies?: object; devDependencies?: object }
+    return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+  } catch {
+    return []
+  }
 }
 
 export class PrepareService {
@@ -110,8 +123,8 @@ export class PrepareService {
     const queries = skillQueries(recommendStack(state.spec, state.overrides), state.spec)
     const installedRefs = new Set(state.skills.installed.map((i) => i.ref))
     const [{ candidates, errors }, curated] = await Promise.all([discoverSkills(queries, exec), this.catalog(queries)])
-    const refs = new Set(candidates.map((c) => c.ref))
-    const all = [...candidates, ...curated.filter((c) => !refs.has(c.ref))]
+    const known = knownCandidates(state.spec.idea, queries)
+    const all = [...new Map([...known, ...candidates, ...curated].reverse().map((c) => [c.ref, c])).values()].reverse()
     return this.save({ ...state, skills: { ...state.skills, queries, errors, candidates: all.filter((c) => !installedRefs.has(c.ref)) } })
   }
 
@@ -133,6 +146,34 @@ export class PrepareService {
     const done = new Set(installed.map((i) => i.ref))
     state = { ...state, stage: 'ready', skills: { ...state.skills, installed, errors: [...state.skills.errors.filter((e) => !refs.some((r) => e.startsWith(r))), ...errors], candidates: state.skills.candidates.filter((c) => !done.has(c.ref)) } }
     return this.save(state)
+  }
+
+  /**
+   * Add the skills on the built-in list that this work calls for, before it is planned. Returns the
+   * ids added. Only listed skills, at the commit that was checked, and scanned again here; the
+   * build goes on without any that fail or take too long.
+   */
+  async autoInstall(projectId: string, instruction: string, exec?: Parameters<typeof installSkill>[3], waitMs = 90_000): Promise<string[]> {
+    const project = this.store.project(projectId)
+    if (!project) return []
+    const layers = this.get(projectId)?.recommendation.layers.map((l) => l.pick.name) ?? []
+    const have = new Set(this.store.skills().map((s) => s.id))
+    const added: string[] = []
+    const wanted = trustedFor([instruction, project.name, project.description, ...layers, ...packageNames(project.path)].join('\n'))
+      .filter((s) => !have.has(s.skill) && !this.store.db.kvGet(autoKey(s.ref)))
+    const all = Promise.all(wanted.map(async (s) => {
+      let r = await installSkill(s, this.skills, null, exec)
+      // GitHub drops a connection now and then; one more try, then the build goes on without it.
+      if (r.error?.startsWith('git ')) r = await installSkill(s, this.skills, null, exec)
+      if (!r.skillId || !r.provenance) return
+      this.store.db.kvSet(autoKey(s.ref), String(Date.now()))
+      this.store.db.kvSet(provenanceKey(r.skillId), JSON.stringify(r.provenance))
+      added.push(r.skillId)
+    }).map((p) => p.catch(() => undefined)))
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([all, new Promise((done) => { timer = setTimeout(done, waitMs) })])
+    clearTimeout(timer)
+    return [...added]
   }
 
   /** Reachability check of registry URLs; results are cached a week across projects. */

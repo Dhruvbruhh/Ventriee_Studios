@@ -76,7 +76,7 @@ import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orche
 import { BrowserAutomation } from './preview/browserAutomation'
 import { moliVersion, MOLI_INSTALL } from './preview/moli'
 import { ResourceRegistry, githubTokenSource } from './knowledge/resourceRegistry'
-import { searchCatalog } from './extensions/skillsDiscovery'
+import { searchCatalog, searchSources } from './extensions/skillsDiscovery'
 import { readReviews, saveReview } from './extensions/mcpReviews'
 import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
@@ -2061,8 +2061,8 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
-  prepare = new PrepareService(store, skills, (queries) => searchCatalog(queries))
   const github = githubTokenSource()
+  prepare = new PrepareService(store, skills, async (queries) => (await Promise.all([searchSources(queries, github.fetcher), searchCatalog(queries)])).flat())
   registry = new ResourceRegistry(store.db, skills, github.fetcher, undefined, undefined, () => (github.signedIn() ? 2_100 : 7_000))
   // Hourly; the registry itself decides when discovery (daily) or a recheck batch is due.
   const registryTick = () => { if (store.settings().resourceIntel) void registry.tick().catch((e) => console.warn('[registry]', (e as Error).message)) }
@@ -2139,6 +2139,7 @@ function bootstrapData() {
       const query = [p?.name, p?.description, spec?.category, ...(spec?.capabilities ?? [])].filter(Boolean).join(' ')
       return [prepare.planningBlock(id), registry.planningBlock(query)].filter(Boolean).join('\n\n')
     },
+    findSkills: (id, instruction) => prepare.autoInstall(id, instruction),
     proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser: agentBrowser,
