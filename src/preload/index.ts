@@ -73,6 +73,7 @@ const api: VentrieeApi = {
   tasksList: (id) => ipcRenderer.invoke(IPC.tasksList, id),
   filesReadLarge: (id, path) => ipcRenderer.invoke(IPC.filesReadLarge, id, path),
   toolsDetect: () => ipcRenderer.invoke(IPC.toolsDetect),
+  toolsInstallBuilder: () => ipcRenderer.invoke(IPC.toolsInstallBuilder),
   errorReport: (message, stack) => ipcRenderer.invoke(IPC.errorReport, message, stack),
   errorLog: () => ipcRenderer.invoke(IPC.errorLog),
   errorClear: () => ipcRenderer.invoke(IPC.errorClear),

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { RichText } from './RichText'
 import { plannerModel } from './ModelPicker'
 import { Preview } from './Preview'
 import { PutOnline } from './PutOnline'
-import { ForecastLine, NewProjectDialog, useAutoGrow, useCostForecast } from '../shell'
+import { ForecastLine, Modal, useAutoGrow, useCostForecast } from '../shell'
+import { HostingTab } from '../panels/SettingsPanel'
+import { SetupGuide } from './SetupGuide'
 import { useAttachments } from './Attachments'
 import { useClarify } from './Clarify'
-import { useAutopilot, type AutopilotPick } from './useAutopilot'
+import { useAutopilot } from './useAutopilot'
 import { AutopilotStatus } from './AutopilotStatus'
 import AILoadingState from './kokonutui/ai-loading'
 import type { AgentStep } from './kokonutui/ai-loading'
@@ -15,7 +17,8 @@ import AIToolApproval from './kokonutui/ai-tool-approval'
 import type { ToolCall } from './kokonutui/ai-tool-approval'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
-import type { ChatMessage, Clarification, EngineKind, PrepState, PromptDoc, Task } from '../../../shared/types'
+import { plainFailure } from '../../../shared/failover'
+import type { ChatMessage, Clarification, PrepState, Project, PromptDoc, RunEvent, Task } from '../../../shared/types'
 import { PrepareCard } from './PrepareCard'
 
 /**
@@ -32,11 +35,53 @@ export function simplePhase(args: { tasks: Task[]; prompts: PromptDoc[]; running
   return prompts.length ? 'plan' : 'chat'
 }
 
+/** Ideas to tap, so nobody starts from an empty box. The text goes into the box, where it can be changed. */
+const STARTERS = [
+  { label: 'Gym', idea: 'A website for my gym with class times, prices and a way to join' },
+  { label: 'Shop', idea: 'An online shop where people can see my products and order' },
+  { label: 'School', idea: 'A website for my school with notices, admissions and contact details' },
+  { label: 'Restaurant', idea: 'A website for my restaurant with the menu and table booking' },
+  { label: 'Something else', idea: '' }
+]
+
+/** A short project name out of the first message: "can u make website for my gym" becomes "Website for my gym". */
+export function projectName(idea: string): string {
+  const words = idea.trim().split('\n')[0]
+    .replace(/^(?:(?:hi|hey|hello|please|pls|plz|can|could|you|u|i|we|want|need|to|build|make|create|design|me|us|a|an)\b[\s,]*)+/i, '')
+    .split(/\s+/).filter(Boolean).slice(0, 5).join(' ').replace(/[^\p{L}\p{N}]+$/u, '').slice(0, 50)
+  return words ? words[0].toUpperCase() + words.slice(1) : 'My project'
+}
+
+/** What the owner will get, out of the brief: its Objective and Features, which are written in plain words. */
+export function plainSummary(brief: string): { goal: string; features: string[] } {
+  const section = (name: string) => new RegExp(`^##\\s+${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|$(?![\\s\\S]))`, 'im').exec(brief)?.[1].trim() ?? ''
+  const plain = (text: string) => text.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim()
+  return {
+    goal: plain(section('Objective').split(/\n\s*\n/)[0]),
+    features: section('Features').split('\n').filter((l) => /^(?:[-*]|\d+[.)])\s+/.test(l)).map((l) => plain(l.replace(/^(?:[-*]|\d+[.)])\s+/, ''))).slice(0, 8)
+  }
+}
+
+/** The steps of the latest plan, plus older ones still open: a small change does not show up as "2 of 4". */
+export function currentSteps(tasks: Task[], plannedAt: number): Task[] {
+  const now = tasks.filter((t) => t.createdAt >= plannedAt || t.status !== 'done')
+  return now.length ? now : tasks
+}
+
+/** Whether the run is only waiting for a model with allowance left: said within the last half hour, and nothing is working. */
+export function waitingForAi(tasks: Task[], events: RunEvent[], now = Date.now()): boolean {
+  return !tasks.some((t) => t.status === 'running') && events.some((e) => e.type === 'note' && now - e.createdAt < 35 * 60_000 && /waits: every model that may do it has used up its allowance/.test(e.message))
+}
+
 export function SimpleMode() {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
   const settings = snapshot.settings
-  const [newProject, setNewProject] = useState(false)
+  const [home, setHome] = useState(false)
+  const [setupLater, setSetupLater] = useState(false)
+  const [setup, setSetup] = useState(false)
+  const [accounts, setAccounts] = useState(false)
+  const [technical, setTechnical] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const planner = plannerModel(settings)
@@ -59,7 +104,7 @@ export function SimpleMode() {
   const [prep, setPrep] = useState<PrepState | null>(null)
   const idea = snapshot.chat.filter((m) => m.role === 'owner').map((m) => m.content).join('\n')
   // With a prepared project the stack must be approved first; without one (analysis failed) the preset picker stays.
-  const needsApproval = Boolean(prep && !prep.approvedAt)
+  const needsApproval = technical && Boolean(prep && !prep.approvedAt)
 
   // R11: show the cost of the team that will do this work, before the owner
   // presses build. The orchestrator re-forecasts at dispatch, so this is a preview.
@@ -71,7 +116,8 @@ export function SimpleMode() {
     // The stack rides with the clarifications so the planner sees it as part of the brief.
     const clarifications: Clarification[] = [{
       question: 'Which technology stack should this use?',
-      answer: prep?.approvedAt ? `Approved architecture (docs/ventriee/architecture.md): ${prep.recommendation.summary}` : stackToAnswer(stack)
+      answer: prep?.approvedAt ? `Approved architecture (docs/ventriee/architecture.md): ${prep.recommendation.summary}`
+        : technical ? stackToAnswer(stack) : 'You decide. Pick the simplest stack with a free plan that does everything in the brief.'
     }]
     void clarify.ask(plan.body, async (fromClarify) => {
       setBusy(true)
@@ -84,11 +130,41 @@ export function SimpleMode() {
     })
   }
 
-  const startOver = () => {
-    if (!project) return
-    if (!window.confirm('Start a fresh idea? The finished work stays in the project folder.')) return
-    void guard(() => window.ventriee.chatSessionNew(project.id))
+  const ready = configured > 0
+  const atHome = home || !project
+  const guiding = setup || (!settings.onboardingSeen && !setupLater)
+  const closeSetup = () => { setSetup(false); setSetupLater(true) }
+  const status = !ready ? 'Setup not finished' : snapshot.running || auto.busy ? 'Working' : 'Ready'
+
+  /** At home every idea gets a project and a folder of its own; in a project the message goes to that project. */
+  const send = async (text: string, images: string[]): Promise<boolean> => {
+    let target: Project | null = project
+    if (atHome) {
+      target = await guard(() => window.ventriee.createProject({ name: projectName(text), path: '', description: text.slice(0, 2000) }))
+      if (!target) return false
+      setHome(false)
+      setPrep(null); setTechnical(false)
+    }
+    const projectId = target!.id
+    const sent = await guard(() => window.ventriee.chatSend({ projectId, text, images, ...planner }))
+    if (!sent) return false
+    // Not awaited: the box is free again while the plan is written, which can take minutes.
+    if (settings.autopilot !== false) void auto.run(text, planner, { projectId })
+    return true
   }
+
+  const builtFrom = Math.max(0, ...snapshot.tasks.map((t) => t.createdAt))
+  const autopilotStatus = auto.busy ? (
+    <div className="simple-plan-head" role="status"><span className="spinner" aria-hidden="true" /> Planning your project. This can take a few minutes.</div>
+  ) : auto.view ? (
+    <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} onRetry={() => auto.retry(planner)} onBuild={() => auto.build(planner)} />
+  ) : null
+  const composer = (placeholder: string) => (
+    <Composer key={atHome ? 'home' : project!.id} placeholder={placeholder} projectId={atHome ? undefined : project?.id} busy={busy || auto.busy} send={send}
+      onPlan={!atHome && settings.autopilot === false && phase !== 'done' ? createPlan : null}
+      canPlan={snapshot.chat.some((m) => m.role === 'owner' && m.content.trim())} hasPlan={Boolean(plan)}
+      onSetup={ready ? null : () => setSetup(true)} />
+  )
 
   return (
     <div className="simple">
@@ -96,68 +172,89 @@ export function SimpleMode() {
         <div className="simple-brand">
           <IconSpark width={16} height={16} />
           <div>
-            <div className="simple-title">Ventriee · Simple</div>
-            <div className="simple-sub">{project ? project.name : 'No project yet'}</div>
+            <div className="simple-title">Ventriee</div>
+            <div className="simple-sub">{atHome ? 'Tell me your idea and I build it' : project!.name}</div>
           </div>
         </div>
         <div className="simple-top-right">
-          <span className="health" title={`${configured} of ${snapshot.providers.length} engines ready`}>
-            <span className={`health-dot${snapshot.running ? ' on' : configured > 0 ? ' warn' : ''}`} />
-            <span className="health-label">{snapshot.running ? 'working' : configured > 0 ? `${configured} engines` : 'no engines'}</span>
+          <span className="health">
+            <span className={`health-dot${snapshot.running || auto.busy ? ' on' : ready ? '' : ' warn'}`} />
+            <span className="health-label">{status}</span>
           </span>
-          <button className="btn" onClick={toDeveloper} title="Open the full developer workspace">Developer mode</button>
+          {atHome ? null : <button className="btn" onClick={() => setHome(true)}>New idea</button>}
+          <button className="btn" onClick={toDeveloper} title="Open the full developer workspace">Developer view</button>
         </div>
       </header>
 
-      {!project ? (
+      {atHome ? (
         <div className="simple-stage">
-          <div className="simple-empty">
-            <h1>Let's build something</h1>
-            <p className="dim">Create a project folder first. Then describe what you want in plain words and the studio builds it for you.</p>
-            <button className="btn primary lg" onClick={() => setNewProject(true)}>Create a project</button>
-            {snapshot.projects.length ? (
-              <div className="simple-pick">
-                <span className="faint text-sm">Or open an existing one:</span>
-                {snapshot.projects.map((p) => (
-                  <button key={p.id} className="btn" onClick={() => void guard(() => window.ventriee.selectProject(p.id))}>{p.name}</button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          <Home projects={snapshot.projects} onOpen={(id) => void guard(() => window.ventriee.selectProject(id)).then((ok) => { if (ok !== null) setHome(false) })} />
+          {composer('For example: a website for my gym')}
         </div>
       ) : phase === 'building' || phase === 'done' ? (
-        <BuildView projectId={project.id} tasks={snapshot.tasks} running={snapshot.running} done={phase === 'done'} onStartOver={startOver} />
+        <BuildView projectId={project!.id} tasks={currentSteps(snapshot.tasks, plan?.createdAt ?? 0)} events={snapshot.events} running={snapshot.running} done={phase === 'done'} brief={plan?.body ?? ''}
+          onNewIdea={() => setHome(true)} onConnect={() => setAccounts(true)}>
+          {phase === 'done' || !snapshot.running ? <>
+            {/* Only what was said since this build was planned: the summary above covers the rest. */}
+            <ChatThread chat={snapshot.chat.filter((m) => m.createdAt > builtFrom)} />
+            {auto.busy || auto.view?.reason !== 'done' ? autopilotStatus : null}
+            {composer('Ask for a change, for example: make the buttons green')}
+          </> : null}
+        </BuildView>
       ) : (
         <div className="simple-stage">
           <ChatThread chat={snapshot.chat} />
-          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
-          {plan ? (
+          {autopilotStatus}
+          {plan && !auto.busy ? (
             <section className="simple-plan">
-              <div className="simple-plan-head"><IconCheck width={14} height={14} /> Here's the plan</div>
-              <div className="simple-plan-body"><RichText text={plan.body} /></div>
-              <PrepareCard projectId={project.id} idea={idea || plan.body} onState={setPrep} />
-              {prep ? null : <StackPicker pick={stack} onChange={setStack} />}
+              <Summary brief={plan.body} />
+              {technical ? <>
+                <div className="simple-plan-body"><RichText text={plan.body} /></div>
+                <PrepareCard projectId={project!.id} idea={idea || plan.body} onState={setPrep} />
+                {prep ? null : <StackPicker pick={stack} onChange={setStack} />}
+              </> : null}
+              <button type="button" className="link faint text-sm" aria-expanded={technical} onClick={() => setTechnical(!technical)}>{technical ? 'Let Ventriee choose the technology' : 'See the full plan and choose the technology'}</button>
               <ForecastLine forecast={forecast} />
               {clarify.pending ? null : <div className="simple-plan-actions">
-                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Approve & build'}</button>
-                <span className="faint text-sm">Not quite right? Keep chatting below and press “Update the plan”.</span>
+                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Build it'}</button>
+                <span className="faint text-sm">Not quite right? Say what to change below.</span>
               </div>}
             </section>
           ) : null}
           {clarify.panel}
-          <Composer
-            busy={busy}
-            canPlan={snapshot.chat.some((m) => m.role === 'owner' && m.content.trim())}
-            hasPlan={Boolean(plan)}
-            onPlan={createPlan}
-            noEngine={configured === 0}
-            autopilot={auto.run}
-            planner={planner}
-          />
+          {composer('Tell me more, or ask for a change')}
         </div>
       )}
 
-      {newProject ? <NewProjectDialog onClose={() => setNewProject(false)} /> : null}
+      {guiding ? <SetupGuide simple onDone={() => { void guard(() => window.ventriee.saveSettings({ onboardingSeen: true })); closeSetup() }} onLater={closeSetup} /> : null}
+      {accounts ? <Modal title="Put it online" subtitle="Connect the account your website will live in." onClose={() => setAccounts(false)} narrow><HostingTab /></Modal> : null}
+    </div>
+  )
+}
+
+function Summary({ brief, title = "Here's what you'll get" }: { brief: string; title?: string }) {
+  const { goal, features } = plainSummary(brief)
+  return <>
+    <div className="simple-plan-head"><IconCheck width={14} height={14} /> {title}</div>
+    {goal ? <p className="lh-relaxed">{goal}</p> : null}
+    {features.length ? <ul className="simple-features">{features.map((f) => <li key={f}>{f}</li>)}</ul> : null}
+    {goal || features.length ? null : <p className="dim">The plan is ready.</p>}
+  </>
+}
+
+function Home({ projects, onOpen }: { projects: Project[]; onOpen: (id: string) => void }) {
+  const setDraft = useStore((s) => s.setChatDraft)
+  return (
+    <div className="simple-welcome">
+      <h1>What would you like to build?</h1>
+      <p className="dim">Say it in your own words, in any language. Spelling does not matter. I may ask up to three quick questions, then I build it.</p>
+      <div className="simple-pick" role="group" aria-label="Ideas to start from">
+        {STARTERS.map((s) => <button key={s.label} className="btn lg" onClick={() => { setDraft(s.idea); document.getElementById('owner-input')?.focus() }}>{s.label}</button>)}
+      </div>
+      {projects.length ? <>
+        <div className="faint text-sm">Or go on with</div>
+        <div className="simple-pick">{projects.slice(0, 6).map((p) => <button key={p.id} className="btn" onClick={() => onOpen(p.id)}>{p.name}</button>)}</div>
+      </> : null}
     </div>
   )
 }
@@ -169,14 +266,6 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
   const live = last ? stream[last.id] ?? '' : ''
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, live.length])
 
-  if (!chat.length) {
-    return (
-      <div className="simple-welcome">
-        <h1>What would you like to build?</h1>
-        <p className="dim">Describe it in your own words — a website, an app, a tool. I'll ask a few questions, then show you a plan to approve before any work starts.</p>
-      </div>
-    )
-  }
   return (
     <div className="simple-chat">
       {chat.map((m) => {
@@ -184,9 +273,9 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
         return (
           <article key={m.id} className={`msg ${m.role}`}>
             <div className="msg-head"><span className="msg-who">{m.role === 'owner' ? 'You' : 'Ada'}</span></div>
-            {text ? <div className="msg-body"><RichText text={text} /></div>
+            {text && m.status !== 'error' ? <div className="msg-body"><RichText text={text} /></div>
               : m.status === 'streaming' ? <div className="msg-body typing"><span /><span /><span /></div>
-              : <div className="msg-body error-text">{m.content || 'No reply. Try again, or switch engine in Developer mode.'}</div>}
+              : <div className="msg-body error-text">{plainFailure(m.content.replace(/^Conversation failed: /, ''))}</div>}
           </article>
         )
       })}
@@ -195,38 +284,28 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
   )
 }
 
-function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner }: {
-  busy: boolean; canPlan: boolean; hasPlan: boolean; onPlan: () => void; noEngine: boolean
-  autopilot: (text: string, pick: AutopilotPick) => Promise<unknown>
-  planner: { engine: EngineKind; model: string; endpoint: string }
+function Composer({ projectId, placeholder, busy, send, onPlan, canPlan, hasPlan, onSetup }: {
+  projectId: string | undefined; placeholder: string; busy: boolean; send: (text: string, images: string[]) => Promise<boolean>
+  /** Only without autopilot, which plans by itself. */
+  onPlan: (() => void) | null; canPlan: boolean; hasPlan: boolean
+  onSetup: (() => void) | null
 }) {
-  const snapshot = useStore((s) => s.snapshot)!
-  const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const settings = snapshot.settings
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
   const [sending, setSending] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const attach = useAttachments(project?.id, (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
+  const attach = useAttachments(projectId, (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
 
   useAutoGrow(ref, draft, 180)
 
-  const send = async () => {
-    if (!project || !draft.trim() || sending) return
-    setSending(true)
+  const submit = async () => {
     const text = draft.trim()
-    const sent = await guard(() => window.ventriee.chatSend({
-      projectId: project.id, text, images: attach.paths,
-      engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint
-    }))
-    if (!sent) {
-      setSending(false)
-      return
-    }
-    setDraft(''); attach.clear()
-    // Autopilot carries the same message straight through to a running build. The reply
-    // is already in the chat, so the run reports in a line instead of asking for a click.
-    if (settings.autopilot !== false) await autopilot(text, planner)
+    if (!text || sending || busy) return
+    if (onSetup) return onSetup()
+    setSending(true)
+    setDraft('')
+    if (await send(text, attach.paths)) attach.clear()
+    else if (!useStore.getState().chatDraft) setDraft(text)
     setSending(false)
   }
 
@@ -238,22 +317,22 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
           ref={ref}
           value={draft}
           rows={1}
-          placeholder="Describe what you want to build…"
+          placeholder={placeholder}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }}
-          aria-label="Describe what you want to build"
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }}
+          aria-label="Your message"
           {...attach.handlers}
         />
         {attach.strip}
         <div className="chat-box-foot">
-          {noEngine ? <span className="faint text-sm">No engine is set up yet — switch to Developer mode to add one.</span>
+          {onSetup ? <button className="link text-sm" onClick={onSetup}>Finish setting up first. It takes a few minutes.</button>
             : <span className="chat-hint"><span className="kbd">Enter</span> send</span>}
           <div className="ml-auto flex gap-8">
-            {attach.button}
-            <button className="btn" onClick={onPlan} disabled={!canPlan || busy} title="Turn this conversation into a plan to approve">
+            {projectId ? attach.button : null}
+            {onPlan ? <button className="btn" onClick={onPlan} disabled={!canPlan || busy} title="Turn this conversation into a plan to approve">
               <IconSpark width={12} height={12} /> {busy ? 'Thinking…' : hasPlan ? 'Update the plan' : 'Create the plan'}
-            </button>
-            <button className="btn primary" data-fx="send" onClick={send} disabled={!draft.trim() || sending}>
+            </button> : null}
+            <button className="btn primary" data-fx="send" onClick={() => void submit()} disabled={!draft.trim() || sending || busy}>
               <IconSend width={12} height={12} /> {sending ? 'Sending…' : 'Send'}
             </button>
           </div>
@@ -263,8 +342,9 @@ function Composer({ busy, canPlan, hasPlan, onPlan, noEngine, autopilot, planner
   )
 }
 
-function BuildView({ projectId, tasks, running, done, onStartOver }: {
-  projectId: string; tasks: Task[]; running: boolean; done: boolean; onStartOver: () => void
+function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, onConnect, children }: {
+  projectId: string; tasks: Task[]; events: RunEvent[]; running: boolean; done: boolean; brief: string
+  onNewIdea: () => void; onConnect: () => void; children: ReactNode
 }) {
   const total = tasks.length
   const doneCount = tasks.filter((t) => t.status === 'done').length
@@ -272,11 +352,14 @@ function BuildView({ projectId, tasks, running, done, onStartOver }: {
   const approvals = tasks.filter((t) => t.status === 'approval')
   const current = tasks.find((t) => t.status === 'running') ?? null
   const finishedWithIssues = done === false && !running && failed.length > 0
+  const waiting = running && waitingForAi(tasks, events)
+  // An empty preview panel only raises questions, so it appears with the first thing to look at.
+  const hasPreview = useStore((s) => { const p = s.snapshot!.preview; return p.kind !== 'unknown' || Boolean(p.url || p.artifactUrl) })
 
   const steps: AgentStep[] = tasks.map((t) => ({
     id: t.id,
     label: t.title,
-    status: t.status === 'done' ? 'done' : t.status === 'failed' || t.status === 'rework' ? 'error' : t.status === 'running' ? 'running' : 'pending'
+    status: t.status === 'done' ? 'done' : t.status === 'failed' || (t.status === 'rework' && !running) ? 'error' : t.status === 'running' ? 'running' : 'pending'
   }))
   const approvalCalls: ToolCall[] = approvals.map((t) => ({
     id: t.id,
@@ -291,18 +374,21 @@ function BuildView({ projectId, tasks, running, done, onStartOver }: {
       <section className="simple-progress">
         <div className="simple-progress-head">
           {done ? <h1>All done</h1>
-            : finishedWithIssues ? <h1>Finished — a few steps need a look</h1>
-            : <h1>Building your project…</h1>}
+            : finishedWithIssues ? <h1>Some steps did not finish</h1>
+            : <h1>{waiting ? 'Waiting for the free AI' : running ? 'Building your project…' : 'The build is paused'}</h1>}
+          {waiting ? <p className="dim" role="status">The free AI has reached its limit for now. Nothing is lost. I try again by myself about every 30 minutes, so leave Ventriee open.</p>
+            : finishedWithIssues ? <p className="dim">What is done is safe. Press the button below and I try the rest again.</p> : null}
           <div className="simple-counts">
-            <span className="ok">{doneCount} done</span>
+            <span className="ok">{doneCount} of {total} steps done</span>
             {running || current ? <span className="accent">{current ? current.title : 'working'}</span> : null}
-            {failed.length ? <span className="warn">{failed.length} need attention</span> : null}
-            <span className="faint">of {total}</span>
+            {failed.length && !running ? <span className="warn">{failed.length} not finished</span> : null}
           </div>
           <div className="simple-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={total} aria-label="Build progress">
             <span style={{ transform: `scaleX(${total ? doneCount / total : 0})` }} />
           </div>
         </div>
+
+        {brief ? <section className="simple-plan"><Summary brief={brief} title={done ? 'What you asked for' : undefined} /></section> : null}
 
         {approvalCalls.length ? (
           <div className="simple-approvals">
@@ -318,16 +404,17 @@ function BuildView({ projectId, tasks, running, done, onStartOver }: {
 
         {(done || finishedWithIssues) ? (
           <>
-            <PutOnline projectId={projectId} />
+            {done ? <PutOnline projectId={projectId} onConnect={onConnect} /> : null}
             <div className="simple-progress-actions">
-              {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Resume unfinished steps</button> : null}
-              <button className="btn" onClick={onStartOver}>Build something else</button>
+              {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Try the rest again</button> : null}
+              <button className="btn" onClick={onNewIdea}>Build something else</button>
             </div>
           </>
         ) : null}
+        {children}
       </section>
 
-      <aside className="simple-preview"><Preview /></aside>
+      {hasPreview ? <aside className="simple-preview"><Preview publish={false} /></aside> : null}
     </div>
   )
 }
@@ -367,7 +454,7 @@ function StackPicker({ pick, onChange }: { pick: StackPick; onChange: (next: Sta
           ))}
         </div>
       ) : null}
-      <p className="faint text-sm">Nothing is built until you press “Approve &amp; build”.</p>
+      <p className="faint text-sm">Nothing is built until you press “Build it”.</p>
     </section>
   )
 }

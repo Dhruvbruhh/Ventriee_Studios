@@ -153,6 +153,8 @@ describe('autopilotLine', () => {
   })
 
   it('names the stage and the reason on a stop', () => {
-    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'assign', error: 'no workers' })).toBe('Stopped at assign: no workers')
+    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'assign', error: 'no workers' })).toBe('I stopped while splitting the plan into steps. Something went wrong: no workers')
+    // A code nobody outside software knows becomes what to do next.
+    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'prompt', error: 'HTTP 429 too many requests' })).toBe('I stopped while writing the plan. The AI is getting too many requests right now. Wait a few minutes, then try again.')
   })
 })

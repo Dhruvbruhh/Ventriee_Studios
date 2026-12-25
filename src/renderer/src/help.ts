@@ -424,10 +424,10 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'setup-guide',
     title: 'Setup guide',
-    summary: 'A first-run walkthrough in three steps: the Groq key, a coding tool, and hosting. You can reopen it any time from Settings → Engines.',
+    summary: 'A first-run walkthrough: the free Groq key, a coding tool, and (in the developer view) hosting. You can reopen it any time from Settings → Engines.',
     sections: [
       { heading: 'What is it', points: [
-        'On first launch a modal leads you through: 1. Groq key (required, checked against Groq), 2. Builder (a coding tool), 3. Hosting.',
+        'On first launch a modal leads you through: 1. Groq key (required, checked against Groq), 2. Builder (a coding tool; press Install it for me), 3. Hosting. Simple mode asks for hosting only when you press Put it online.',
         'Closing it before a Groq key is saved brings it back on the next launch.',
       ] },
       { heading: 'When to use', points: [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldClarifications, parseClarifyAnswer } from '../src/main/orchestration/clarify'
+import { clarifyPrompt, foldClarifications, parseClarifyAnswer } from '../src/main/orchestration/clarify'
 
 describe('parseClarifyAnswer', () => {
   it('reads fenced JSON wrapped in prose', () => {
@@ -17,11 +17,23 @@ describe('parseClarifyAnswer', () => {
     expect(parseClarifyAnswer('{"questions":[]}')).toEqual([])
   })
 
-  it('caps at five and drops empty questions', () => {
+  it('caps at three and drops empty questions', () => {
     const qs = Array.from({ length: 8 }, (_, i) => ({ question: `Q${i}`, default: `A${i}` }))
     const parsed = parseClarifyAnswer(JSON.stringify({ questions: [{ question: ' ' }, ...qs] }))
-    expect(parsed).toHaveLength(5)
+    expect(parsed).toHaveLength(3)
     expect(parsed[0]).toEqual({ question: 'Q0', answer: 'A0' })
+  })
+})
+
+describe('questions a beginner can answer', () => {
+  it('keeps short answers to tap, without blanks or repeats', () => {
+    const raw = '{"questions":[{"question":"Who joins?","options":["Members"," ","Members","Trainers","Both","Kids","Staff"],"default":"Members"}]}'
+    expect(parseClarifyAnswer(raw)).toEqual([{ question: 'Who joins?', answer: 'Members', options: ['Members', 'Trainers', 'Both', 'Kids'] }])
+  })
+
+  it('tells the model never to ask about technology', () => {
+    expect(clarifyPrompt('gym site')).toMatch(/Never ask about technology/)
+    expect(clarifyPrompt('gym site')).toMatch(/0 to 3 short questions/)
   })
 })
 

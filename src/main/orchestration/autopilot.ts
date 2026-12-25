@@ -1,4 +1,5 @@
 import type { Clarification } from '../../shared/types'
+import { plainFailure } from '../../shared/failover'
 import type { ChatIntent } from './intent'
 
 /** The stages autopilot runs, in order. Each is one call into a function the caller injects. */
@@ -79,12 +80,19 @@ export async function runAutopilot<T>(deps: AutopilotDeps<T>, input: AutopilotIn
   return { reason: 'done', stages, value: assigned.value }
 }
 
+const DOING: Record<AutopilotStage, string> = {
+  clarify: 'reading your idea',
+  prompt: 'writing the plan',
+  enhance: 'checking the plan',
+  assign: 'splitting the plan into steps'
+}
+
 /** One calm line per outcome, for the chat. No markdown and no jargon. */
 export function autopilotLine(result: AutopilotResult<unknown>): string {
-  if (result.reason === 'done') return 'Ready: the brief, prompt, plan and team are set. Starting the build.'
+  if (result.reason === 'done') return 'The plan is ready. Starting the build.'
   if (result.reason === 'questions') {
     const count = result.questions.length
-    return `${count} question${count === 1 ? '' : 's'} before building. Answer ${count === 1 ? 'it' : 'them'} in the chat and the run continues.`
+    return `${count} question${count === 1 ? '' : 's'} before building. Tap an answer, or let me decide.`
   }
-  return `Stopped at ${result.stoppedAt}: ${result.error}`
+  return `I stopped while ${DOING[result.stoppedAt]}. ${plainFailure(result.error)}`
 }

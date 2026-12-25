@@ -21,8 +21,8 @@ export function freePort() {
   })
 }
 
-export function launchApp({ port, userData, cwd = process.cwd(), env = {} }) {
-  const child = spawn(join(cwd, 'node_modules', 'electron', 'dist', 'electron.exe'), ['.', `--remote-debugging-port=${port}`], {
+export function launchApp({ port, userData, cwd = process.cwd(), env = {}, entry = '.' }) {
+  const child = spawn(join(cwd, 'node_modules', 'electron', 'dist', 'electron.exe'), [entry, `--remote-debugging-port=${port}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd,
     env: { ...process.env, ...env, VENTRIEE_USERDATA: userData }

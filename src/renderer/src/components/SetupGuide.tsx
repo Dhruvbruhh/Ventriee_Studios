@@ -5,24 +5,27 @@ import { Modal } from '../shell'
 import { guard, useStore } from '../store'
 import { Toolchains } from './Toolchains'
 
-const STEPS = ['Groq key', 'Builder', 'Hosting']
+const STEPS = ['Free AI key', 'Builder', 'Hosting']
 const KEYS_URL = 'https://console.groq.com/keys'
+const NODE_URL = 'https://nodejs.org/en/download'
 const INSTALL = 'npm i -g opencode-ai'
 type Check = { ok: boolean; rejected: boolean; detail: string }
 
 const open = (url: string) => void guard(() => window.ventriee.openExternal(url))
 
 /** First run, one step at a time. The Groq key comes first because Groq is the conductor: `onDone` is only reached with one saved. */
-export function SetupGuide({ onDone, onLater }: { onDone: () => void; onLater: () => void }) {
+export function SetupGuide({ onDone, onLater, simple = false }: { onDone: () => void; onLater: () => void; simple?: boolean }) {
+  // Simple mode asks for a hosting account only when there is something to put online.
+  const steps = simple ? STEPS.slice(0, 2) : STEPS
   const [step, setStep] = useState(0)
   const [keyReady, setKeyReady] = useState(false)
-  const last = step === STEPS.length - 1
+  const last = step === steps.length - 1
   return (
-    <Modal title="Get set up" subtitle={`Step ${step + 1} of ${STEPS.length}`} onClose={keyReady ? onDone : onLater} narrow>
+    <Modal title="Get set up" subtitle={`Step ${step + 1} of ${steps.length}. You do this once.`} onClose={keyReady ? onDone : onLater} narrow>
       <ol className="setup-steps">
-        {STEPS.map((name, i) => <li key={name} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{i + 1}. {name}</li>)}
+        {steps.map((name, i) => <li key={name} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{i + 1}. {name}</li>)}
       </ol>
-      {step === 0 ? <GroqStep ready={keyReady} onReady={setKeyReady} /> : step === 1 ? <BuilderStep /> : <HostingTab />}
+      {step === 0 ? <GroqStep simple={simple} ready={keyReady} onReady={setKeyReady} /> : step === 1 ? <BuilderStep simple={simple} /> : <HostingTab />}
       <div className="flex gap-8 space-above">
         {step > 0 ? <button className="btn" onClick={() => setStep(step - 1)}>Back</button> : null}
         <button className="btn primary" disabled={!keyReady} onClick={() => last ? onDone() : setStep(step + 1)}>{last ? 'Finish' : 'Next'}</button>
@@ -32,7 +35,7 @@ export function SetupGuide({ onDone, onLater }: { onDone: () => void; onLater: (
   )
 }
 
-function GroqStep({ ready, onReady }: { ready: boolean; onReady: (ready: boolean) => void }) {
+function GroqStep({ simple, ready, onReady }: { simple: boolean; ready: boolean; onReady: (ready: boolean) => void }) {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [check, setCheck] = useState<Check | null>(null)
@@ -66,12 +69,14 @@ function GroqStep({ ready, onReady }: { ready: boolean; onReady: (ready: boolean
 
   return <>
     <p className="dim text-sm lh-relaxed">
-      Groq is your conductor. It reads the brief, creates the agents and hands out the tasks. Groq has a free plan, and the key is your own.
+      Ventriee thinks with an AI called Groq. It is free to start, and you need your own key: a long password that lets Ventriee use it.
     </p>
     <ol className="setup-list">
-      <li>Open the Groq console and sign in or create an account. <button className="btn tiny" onClick={() => open(KEYS_URL)}>Open Groq console</button></li>
-      <li>Press <b>Create API Key</b>, give it any name, then copy it. Groq shows it only once.</li>
-      <li>Paste it here:</li>
+      <li>Press this button. Groq opens in your browser. <button className="btn tiny" onClick={() => open(KEYS_URL)}>Open Groq</button></li>
+      <li>Sign in there, for example with Google.</li>
+      <li>Press <b>Create API Key</b> and type any name, like &ldquo;Ventriee&rdquo;.</li>
+      <li>Press <b>Copy</b>. The key starts with <span className="mono">gsk_</span> and Groq shows it only once.</li>
+      <li>Come back here and paste it:</li>
     </ol>
     <form className="flex gap-8" onSubmit={(e) => { e.preventDefault(); if (key.trim() && !busy) void save() }}>
       <input className="input mono grow" type="password" autoComplete="off" aria-label="Groq API key" placeholder="gsk_…" value={key} onChange={(e) => setKey(e.target.value)} />
@@ -81,36 +86,52 @@ function GroqStep({ ready, onReady }: { ready: boolean; onReady: (ready: boolean
       {check?.ok ? <span className="badge ok">Groq accepted your key</span>
         : check?.rejected ? <span className="error-text">Groq refused this key. Create a new one and paste it again.</span>
         : check ? `Key saved, but Groq could not be reached to check it (${check.detail}).`
+        : simple ? 'The key stays on this computer. Your ideas are sent to Groq so it can plan them.'
         : 'Stored in your computer\'s keychain. Your briefs are sent to Groq for planning; you can turn this off in Settings → Run policy.'}
     </p>
     {ready && !check?.ok ? <p className="hint">You can continue.</p> : null}
   </>
 }
 
-function BuilderStep() {
+function BuilderStep({ simple }: { simple: boolean }) {
   const tools = useStore((s) => s.snapshot)!.providers.filter((p) => p.kind === 'cli' && p.available)
   const [checking, setChecking] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const [result, setResult] = useState<Awaited<ReturnType<typeof window.ventriee.toolsInstallBuilder>> | null>(null)
+  const install = async () => {
+    setInstalling(true)
+    setResult(await guard(() => window.ventriee.toolsInstallBuilder()))
+    setInstalling(false)
+  }
   const recheck = async () => {
     setChecking(true)
     await guard(() => window.ventriee.testEngine('cli-opencode', '', ''))
     setChecking(false)
   }
   return <>
-    <p className="dim text-sm lh-relaxed">These write the code. OpenCode has free models, so it is the easiest start.</p>
+    <p className="dim text-sm lh-relaxed">This is the tool that writes the code. OpenCode has free AI models, so it is the easiest start.</p>
     <div className="kv-row">
       <div className="kv-row-main">
         <div className="kv-row-title">On this computer</div>
-        <div className="kv-row-sub">{tools.length ? tools.map((t) => <span key={t.engine} className="tool-chip on">✓ {t.label}</span>) : 'No coding tool found yet.'}</div>
+        <div className="kv-row-sub">{tools.length ? tools.map((t) => <span key={t.engine} className="tool-chip on">✓ {t.label}</span>) : 'Nothing here yet. Without one, Ventriee can talk but cannot build.'}</div>
       </div>
       <button className="btn tiny" disabled={checking} onClick={() => void recheck()}>{checking ? 'Checking…' : 'Check again'}</button>
     </div>
     <div className="kv-row">
       <div className="kv-row-main">
-        <div className="kv-row-title">Install OpenCode (free)</div>
-        <div className="kv-row-sub">Run <span className="mono">{INSTALL}</span> in a terminal, then press Check again.</div>
+        <div className="kv-row-title">OpenCode (free)</div>
+        <div className="kv-row-sub" role="status">
+          {installing ? 'Installing. This can take a few minutes.'
+            : tools.some((t) => t.engine === 'cli-opencode') ? 'Installed. You are ready.'
+            : result?.needsNode ? <>First install Node.js: <button className="link" onClick={() => open(NODE_URL)}>open nodejs.org</button>, press the big download button, run the file and keep pressing Next. Then close Ventriee, open it again and come back here.</>
+            : result?.ok ? 'Installed. Close Ventriee and open it again so it can find it.'
+            : result ? <>That did not work. Check your internet and try again.<details><summary>Technical details</summary><span className="mono">{result.detail}</span></details></>
+            : simple ? 'Press the button and Ventriee installs it on this computer.' : <>Or run <span className="mono">{INSTALL}</span> in a terminal, then press Check again.</>}
+        </div>
       </div>
-      <button className="btn tiny" onClick={() => void navigator.clipboard.writeText(INSTALL).catch(() => {})}>Copy command</button>
+      {tools.some((t) => t.engine === 'cli-opencode') ? null : <button className="btn primary" disabled={installing} onClick={() => void install()}>{installing ? 'Installing…' : 'Install it for me'}</button>}
     </div>
+    {simple ? null : <>
     <div className="kv-row">
       <div className="kv-row-main">
         <div className="kv-row-title">Or use something else</div>
@@ -120,5 +141,6 @@ function BuilderStep() {
     </div>
     <div className="section-label space-above">Your coding tools</div>
     <Toolchains />
+    </>}
   </>
 }

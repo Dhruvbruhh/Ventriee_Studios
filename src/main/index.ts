@@ -22,10 +22,12 @@ import { PrepareService } from './orchestration/prepare'
 import { framable, openForReview, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
 import { foldClarifications } from './orchestration/clarify'
+import { npm } from './core/exec'
+import type { Clarification } from '../shared/types'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
 import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
-import { isInside, isTooBroad } from './core/paths'
+import { folderName, freeFolder, isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
 import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
 import { routeModel } from './orchestration/routing'
@@ -514,6 +516,14 @@ function registerIpc() {
       debuggers: c.debuggers.map((d) => ({ id: d.id, name: d.name, found: Boolean(findExecutable(d.command)), install: install(d.install) }))
     }
   })
+  // The owner pressed "Install it for me"; nothing is installed without that click.
+  handle(IPC.toolsInstallBuilder, async () => {
+    if (!findExecutable('npm')) return { ok: false, needsNode: true, detail: '' }
+    const r = await npm(['install', '-g', 'opencode-ai'], app.getPath('home'), 5 * 60_000)
+    await refreshProviders()
+    debouncedNotify()
+    return { ok: r.ok, needsNode: false, detail: r.ok ? '' : r.out.slice(-600) }
+  })
   const history = new HistoryService(join(app.getPath('userData'), 'history'))
   handle(IPC.filesSave, async (event, id: string, file: TextFile) => {
     const root = projectRoot(event, id)
@@ -972,10 +982,9 @@ function registerIpc() {
   })
 
   handle(IPC.createProject, async (event, input: { name: string; path: string; description: string; template?: TemplateId; clientId?: string | null }) => {
-    let path = input.path.trim()
-    if (!path) throw new Error('A project workspace path is required')
+    let path = input.path.trim() || freeFolder(join(app.getPath('home'), 'Ventriee Projects'), input.name, existsSync)
     if (isTooBroad(path, (['home', 'desktop', 'documents', 'downloads'] as const).map((name) => app.getPath(name)))) {
-      const own = join(path, input.name.trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/[. ]+$/, '').trim() || 'New project')
+      const own = join(path, folderName(input.name))
       const options = {
         type: 'warning' as const, buttons: ['Make a new folder', 'Use it anyway', 'Cancel'], defaultId: 0, cancelId: 2,
         message: 'This folder holds your other files',
@@ -1272,19 +1281,26 @@ function registerIpc() {
     return first ? `${said}\n\nAsked earlier: ${first.content.slice(0, 600)}` : said
   }
 
-  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView> => {
+  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; confirmed?: boolean; answers?: Clarification[] }): Promise<AutopilotView> => {
     const project = projectFor(input.projectId)
     // A question is answered in the chat; it is not a build request, so nothing is planned.
-    const intent = guessIntent(input.text)
+    const answers = Array.isArray(input.answers) ? input.answers.slice(0, 5).map((a) => ({ question: String(a?.question ?? '').slice(0, 300), answer: String(a?.answer ?? '').slice(0, 300) })) : null
+    const intent = answers || input.confirmed ? 'feature' : guessIntent(input.text)
     if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
     capCheck(project.id)
     await refreshProviders()
     // A report of something broken is planned for repair, not for a second build of it.
     const brief = autopilotAction(intent) === 'fix' ? `${autopilotBrief(project.id, input.text)}\n\nWhat to do: fix the reported problem in the existing project. Do not rebuild it.` : autopilotBrief(project.id, input.text)
+    // The brief is written from the conversation, so the answers have to be in it.
+    if (answers?.length) {
+      store.addChatMessage({ projectId: project.id, conversationId: store.conversation(project.id).id, role: 'owner', content: answers.map((a) => `${a.question}\n${a.answer}`).join('\n\n'), model: '', status: 'done' })
+      debouncedNotify()
+    }
     let taskCount = 0
     const result = await runAutopilot<PromptDoc>(
       {
-        clarify: () => autopilotClarify(project.id, brief),
+        // Someone in Simple mode asking for a change to what is already built gets the change, not another round of questions.
+        clarify: async () => answers || (store.settings().simpleMode && store.tasks(project.id).length) ? [] : autopilotClarify(project.id, brief),
         createPrompt: () => autopilotCreatePrompt(project.id, input),
         enhance: (doc) => autopilotEnhance(project.id, doc.id, input),
         assign: async (doc) => {
@@ -1297,7 +1313,7 @@ function registerIpc() {
     )
     const line = autopilotLine(result)
     if (result.reason === 'questions') return { reason: 'questions', line, questions: result.questions, brief }
-    if (result.reason === 'error') return { reason: 'error', line, questions: [], brief }
+    if (result.reason === 'error') return { reason: 'error', line, detail: result.error, questions: [], brief }
     return { reason: 'done', line, questions: [], brief, taskCount }
   })
 

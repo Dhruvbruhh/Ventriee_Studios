@@ -202,7 +202,7 @@ export function Workspace() {
             </button>
           </div>
           <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
-          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} onRetry={() => auto.retry(planner)} /> : null}
           <ChatComposer
             editing={Boolean(editingId)}
             onCancelEdit={cancelEdit}

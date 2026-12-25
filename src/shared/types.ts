@@ -411,6 +411,8 @@ export interface AutopilotView {
   /** `skipped` means the message was a question, so nothing was planned. */
   reason: 'done' | 'questions' | 'error' | 'skipped'
   line: string
+  /** The engine's own error text, behind the plain line. */
+  detail?: string
   /** Questions the brief cannot answer; answering them resumes the run. */
   questions: Clarification[]
   /** The staged brief, kept so a resume plans the same text. */
@@ -434,7 +436,10 @@ export interface CostForecastView {
 /** A planner question and the owner's answer (the model's suggested default until edited). */
 export interface Clarification {
   question: string
+  /** The suggested answer, used when the owner lets the studio decide. */
   answer: string
+  /** Short answers the owner can tap instead of typing. */
+  options?: string[]
 }
 
 export type AgentStatus = 'idle' | 'working' | 'waiting' | 'paused' | 'error' | 'offline'

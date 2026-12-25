@@ -5,8 +5,7 @@ import { IconExternal } from '../icons'
 const CONNECT = 'Connect Vercel, and Supabase or Convex if you need a database, so this prototype lives in your own account.'
 
 /** One-click deploy of the finished prototype to the owner's own Vercel account. `compact` fits a toolbar: the prompt moves into the tooltip. */
-export function PutOnline({ projectId, compact }: { projectId: string; compact?: boolean }) {
-  const snapshot = useStore((s) => s.snapshot)!
+export function PutOnline({ projectId, compact, onConnect }: { projectId: string; compact?: boolean; onConnect?: () => void }) {
   const setPanel = useStore((s) => s.setPanel)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,8 +27,8 @@ export function PutOnline({ projectId, compact }: { projectId: string; compact?:
   }
 
   const openSettings = () => {
-    // Simple mode swaps out the whole shell; leave it so the Settings panel can render.
-    if (snapshot.settings.simpleMode) void guard(() => window.ventriee.saveSettings({ simpleMode: false }))
+    // Simple mode has no Settings panel, so it shows the accounts itself.
+    if (onConnect) return onConnect()
     setPanel('settings')
   }
 
@@ -49,7 +48,7 @@ export function PutOnline({ projectId, compact }: { projectId: string; compact?:
           <IconExternal width={12} height={12} aria-hidden /> {url.replace(/^https?:\/\//, '')}
         </button>
       ) : null}
-      <button className="btn tiny" onClick={() => void deploy()} disabled={busy}>{busy ? 'Putting it online…' : url ? 'Update online version' : 'Put it online'}</button>
+      <button className={onConnect ? 'btn primary' : 'btn tiny'} onClick={() => void deploy()} disabled={busy}>{busy ? 'Putting it online…' : url ? 'Update online version' : 'Put it online'}</button>
     </div>
   )
 }

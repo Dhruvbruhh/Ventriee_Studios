@@ -42,6 +42,22 @@ export function classifyFailure(error: string | undefined | null): Failure {
   return { kind: 'unknown', label: 'the engine reported an error' }
 }
 
+const PLAIN: Record<Exclude<FailureKind, 'unknown'>, string> = {
+  quota: 'The AI has reached its limit for now. Wait about 30 minutes, then try again.',
+  rate_limit: 'The AI is getting too many requests right now. Wait a few minutes, then try again.',
+  auth: 'The AI service did not accept your key. Open the setup guide and paste a new one.',
+  outage: 'I could not reach the AI. Check your internet, then try again.',
+  timeout: 'The AI took too long to answer. Try again.',
+  context: 'That was too much for the AI to read at once. Try again with a shorter message.',
+  model_missing: 'The AI model you were using is not available any more. Pick another one in Settings.'
+}
+
+/** What went wrong and what to do next, for someone who has never seen an error code. An unknown error keeps its own words. */
+export function plainFailure(error: string | undefined | null): string {
+  const { kind } = classifyFailure(error)
+  return kind === 'unknown' ? `Something went wrong: ${(error ?? '').trim() || 'no reason was given'}` : PLAIN[kind]
+}
+
 /** Complete `=== FILE: path === ... === END FILE ===` blocks in a (possibly cut off) answer. */
 export function finishedFileBlocks(text: string): Array<{ path: string; block: string }> {
   const out: Array<{ path: string; block: string }> = []

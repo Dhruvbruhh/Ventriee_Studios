@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { simplePhase } from '../src/renderer/src/components/SimpleMode'
-import type { PromptDoc, Task } from '../src/shared/types'
+import { currentSteps, plainSummary, projectName, simplePhase, waitingForAi } from '../src/renderer/src/components/SimpleMode'
+import { QuestionsForm } from '../src/renderer/src/components/Clarify'
+import { Store } from '../src/main/core/store'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { PromptDoc, RunEvent, Task } from '../src/shared/types'
 
 const prompt = { id: 'p1' } as PromptDoc
 const task = (status: Task['status']): Task => ({ id: `t-${status}-${Math.random()}`, status } as Task)
@@ -28,5 +35,56 @@ describe('simplePhase: chat → plan → build → done gate', () => {
 
   it('is not done while a task still waits for approval', () => {
     expect(simplePhase({ tasks: [task('done'), task('approval')], prompts: [prompt], running: false })).toBe('building')
+  })
+})
+
+describe('Simple mode for someone who cannot prompt', () => {
+  it('is the first screen of a new install, and never replaces the screen someone already uses', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'simple-')), 'v.db')
+    const fresh = new Store(file)
+    expect(fresh.settings().simpleMode).toBe(true)
+    fresh.saveSettings({ simpleMode: false })
+    fresh.db.close()
+    const again = new Store(file)
+    expect(again.settings().simpleMode).toBe(false)
+    // An older install saved its settings before Simple mode came first.
+    again.db.kvSet('settings', JSON.stringify({ theme: 'light' }))
+    again.db.close()
+    const old = new Store(file)
+    expect(old.settings()).toMatchObject({ theme: 'light', simpleMode: false })
+    old.db.close()
+  })
+
+  it('names the project after the idea', () => {
+    expect(projectName('can u make website for my gym?')).toBe('Website for my gym')
+    expect(projectName('I want to build an online shop where people order cakes')).toBe('Online shop where people order')
+    expect(projectName('please')).toBe('My project')
+  })
+
+  it('shows only the goal and the features of the brief', () => {
+    const brief = '## Objective\nA **website** for a gym.\n\nMore detail.\n\n## Requirements\n- secret\n\n## Features\n- `Class` times\n1. Prices\n\n## Technology Stack\n- React'
+    expect(plainSummary(brief)).toEqual({ goal: 'A website for a gym.', features: ['Class times', 'Prices'] })
+    expect(plainSummary('no sections')).toEqual({ goal: '', features: [] })
+  })
+
+  it('counts only the steps of the change being made', () => {
+    const at = (createdAt: number, status: Task['status']) => ({ ...task(status), createdAt })
+    const old = at(1, 'done'), open = at(1, 'failed'), fresh = at(5, 'ready')
+    expect(currentSteps([old, open, fresh], 3)).toEqual([open, fresh])
+    // A new plan with no steps yet keeps the finished build on screen.
+    expect(currentSteps([old], 3)).toEqual([old])
+  })
+
+  it('says it is waiting only while nothing works and the limit was hit lately', () => {
+    const note = (ago: number) => ({ type: 'note', message: '"Menu" waits: every model that may do it has used up its allowance', createdAt: 10_000_000 - ago } as RunEvent)
+    expect(waitingForAi([task('ready')], [note(60_000)], 10_000_000)).toBe(true)
+    expect(waitingForAi([task('running')], [note(60_000)], 10_000_000)).toBe(false)
+    expect(waitingForAi([task('ready')], [note(40 * 60_000)], 10_000_000)).toBe(false)
+  })
+
+  it('offers answers to tap, with the studio deciding until one is picked', () => {
+    const html = renderToStaticMarkup(createElement(QuestionsForm, { idPrefix: 'q', answersTitle: '', cancelLabel: 'Not now', questions: [{ question: 'Who is it for?', answer: 'Members', options: ['Members', 'Trainers'] }], onDone: () => {}, onCancel: () => {} }))
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Members</)
+    expect(html).toMatch(/aria-pressed="true"[^>]*>You decide</)
   })
 })

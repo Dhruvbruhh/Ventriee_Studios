@@ -44,6 +44,7 @@ Produce a single structured Markdown document with exactly these sections, in th
 ${SECTIONS.map((s) => `## ${s}`).join('\n')}
 
 Rules:
+- Write Objective and Features in plain words a shop owner understands: the owner reads those two. Technical detail goes in the later sections.
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
@@ -157,7 +158,7 @@ export class PlanningService {
         }, this.creds)
         return r.ok ? r.text : null
       }, text)
-      protocol = protocolFor(intent)
+      protocol = protocolFor(intent, this.store.settings().autopilot !== false)
     }
 
     let text2 = ''

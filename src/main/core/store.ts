@@ -118,6 +118,8 @@ export class Store {
   constructor(file: string, backupsDir?: string) {
     this.backupsDir = backupsDir ?? join(dirname(file), 'deleted-projects')
     this.db = new Db(file)
+    // A new install opens in Simple mode; anyone who already has settings keeps the screen they know.
+    if (!this.db.kvGet('settings')) this.saveSettings({ simpleMode: true })
     // Seed the graphify MCP server once, disabled by default (owner enables it
     // in settings). Queries graphify-out/graph.json relative to the session cwd.
     if (!this.db.kvGet('mcpSeeded')) {

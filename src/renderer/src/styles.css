@@ -2333,12 +2333,19 @@ body { background: var(--bg-layer); }
 .simple-pick { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: center; margin-top: var(--s-2); }
 .btn.lg { padding: var(--s-2) var(--s-4); font-size: var(--fs-md); }
 
+.simple-features { margin: 0; padding-left: 20px; list-style: disc; display: grid; gap: 6px; line-height: 1.5; }
+/* Answers to tap: big enough for a finger, and they wrap instead of shrinking. */
+.ask-question { font-weight: 600; margin-bottom: var(--s-2); }
+.ask-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.ask-options .btn { min-height: 40px; white-space: normal; text-align: left; }
+.ask-options .btn[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+
 .simple-chat { display: flex; flex-direction: column; gap: var(--s-3); }
 .simple-composer { position: sticky; bottom: 0; background: transparent; padding-top: var(--s-2); }
 
 .simple-plan { border: 1px solid var(--accent-line); border-radius: var(--radius-lg);
   background: var(--accent-faint); padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
-.simple-plan-head { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; color: var(--accent-ink); }
+.simple-plan-head { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; color: var(--text); }
 .simple-plan-body { color: var(--text); line-height: 1.6; max-height: 340px; overflow-y: auto; }
 .simple-plan-actions { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
 
@@ -2372,9 +2379,10 @@ body { background: var(--bg-layer); }
 .simple-step.done { color: var(--muted); }
 .simple-step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .simple-step-status { font-size: var(--fs-xs); color: var(--muted); text-transform: lowercase; }
-.simple-progress-actions { margin-top: var(--s-2); }
+.simple-progress-actions { margin-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-2); }
 
 .simple-preview { width: min(460px, 42%); min-width: 300px; display: flex; flex-direction: column; }
+.simple-preview .preview { height: min(620px, 70vh); }
 @media (max-width: 840px) {
   .simple-stage.build { flex-direction: column; }
   .simple-preview { width: 100%; }

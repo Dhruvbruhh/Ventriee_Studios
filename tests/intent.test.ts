@@ -24,6 +24,25 @@ describe('chat intent (W46)', () => {
     expect(guessIntent('Why is the build slow?')).toBe('question')
   })
 
+  it('hears an order in rough, misspelled and Hinglish messages', () => {
+    for (const said of [
+      'can you make website for my shop?', 'can u mak a websit for my shop', 'website for my gym', 'i need app for my school attendance',
+      'pls create simple online store where people order cakes', 'I want a website that is not broken like my old one',
+      'I want an app to report broken street lights', 'mera gym ka website banao', 'mujhe apne dukaan ke liye website chahiye',
+      'kya tum meri shop ka app bana sakte ho?', 'ek website bana do', 'मेरे जिम की वेबसाइट बना दो'
+    ]) expect(guessIntent(said), said).toBe('prototype')
+  })
+
+  it('still answers questions and repairs what exists', () => {
+    for (const asked of ['what is the best web stack for a shop site?', 'website kaise banate hai?', 'how much does a website for my shop cost?', 'Does the app work offline?', 'is my website online?']) expect(guessIntent(asked), asked).toBe('question')
+    for (const broken of ['make the app not crash on save', 'my website is broken', 'I need my website fixed', 'website nahi chal raha', 'Fix the website for my gym']) expect(guessIntent(broken), broken).toBe('fix')
+  })
+
+  it('leaves the questions to the buttons when autopilot builds by itself', () => {
+    expect(protocolFor('prototype', true)).toMatch(/Ask no questions/)
+    expect(protocolFor('question', true)).toBe(protocolFor('question'))
+  })
+
   it('asks the model first and uses its word', async () => {
     const seen: Array<{ system: string; prompt: string }> = []
     const intent = await classifyIntent(async (input) => {
