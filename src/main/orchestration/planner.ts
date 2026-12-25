@@ -774,7 +774,7 @@ Rules:
 - Missing photos or text never mean planning placeholders: the agent makes finished drawings, patterns or type layouts that suit the client, good enough to publish.
 - The task that builds the first page decides how everything looks: difficulty "high", for an agent whose instructions describe the mood the owner asked for and one idea that belongs to this client only.
 - For every form, say where its answers go: a server in this plan, or a ready-written WhatsApp message or email to the owner.
-- verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic). An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
+- verify: true when a mistake would be costly or hard to see (money, sign-in, user data, a contract others build on, tricky logic), and always for a security task that may change code: it does not check itself. An independent reviewer then checks that task before anything builds on it. Otherwise false. Do not plan review tasks yourself.
 - Every task must have testable acceptance criteria.
 - When the brief leaves an interface open, one task defines it first and the agents on both sides wait for it.
 - Cover the whole brief. In "analysis" list under "requirements" every module, feature, integration and safeguard the owner named. Each task's "covers" gives the numbers (1 is the first in that list) of the ones it builds. Every number is covered; a task that only designs, reviews or connects does not cover it.
