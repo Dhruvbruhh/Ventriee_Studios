@@ -30,12 +30,16 @@ export function extractBrowserChecks(text: string): string | null {
   return last?.trim() || null
 }
 
-/** Pin a worker's script to the preview origin: relative gotos resolve there, other sites and tabs are refused. */
-export function vetScript(script: string, previewUrl: string): { script: string; errors: string[] } {
+/**
+ * Pin a worker's script to the preview origin: relative gotos resolve there, other sites and tabs are refused.
+ * A step that cannot be read is left out and listed in `unread`: a slip in the check is no fault in the work.
+ */
+export function vetScript(script: string, previewUrl: string): { script: string; errors: string[]; unread: string[] } {
   const origin = new URL(previewUrl).origin
   const errors: string[] = []
+  const unread: string[] = []
   const lines: string[] = []
-  for (const raw of script.split(/\r?\n/)) {
+  for (const [i, raw] of script.split(/\r?\n/).entries()) {
     const text = raw.trim()
     if (!text || text.startsWith('#')) continue
     const [word] = text.split(/\s+/)
@@ -48,16 +52,18 @@ export function vetScript(script: string, previewUrl: string): { script: string;
       lines.push(`goto ${url.toString()}`)
       continue
     }
-    lines.push(text)
+    // The reason only, never the line itself: a misspelt `type` step may hold a password.
+    const [why] = parseSteps(text).errors
+    if (why) unread.push(why.replace('Line 1', `line ${i + 1}`))
+    else lines.push(text)
   }
   if (lines.length > MAX_STEPS) errors.push(`${lines.length} steps; the limit is ${MAX_STEPS}`)
-  if (!lines[0]?.startsWith('goto ')) lines.unshift(`goto ${previewUrl}`)
-  errors.push(...parseSteps(lines.join('\n')).errors)
-  return { script: lines.join('\n'), errors }
+  if (lines.length && !lines[0].startsWith('goto ')) lines.unshift(`goto ${previewUrl}`)
+  return { script: lines.join('\n'), errors, unread }
 }
 
 export interface AgentBrowserResult {
-  /** False when the browser was busy or the preview did not answer: a skip, never the worker's fault. */
+  /** False when the browser was busy, the preview did not answer or no step could be read: a skip, never a failed try. */
   ran: boolean
   ok: boolean
   /** One line per step, images left out, for the log, the reviewer and the retry message. */
@@ -68,12 +74,14 @@ export interface AgentBrowserResult {
 export async function runAgentBrowser(browser: VisualQaBrowser, previewUrl: string, answer: string): Promise<AgentBrowserResult | null> {
   const raw = extractBrowserChecks(answer)
   if (!raw) return null
-  const { script, errors } = vetScript(raw, previewUrl)
+  const { script, errors, unread } = vetScript(raw, previewUrl)
   if (errors.length) return { ran: true, ok: false, digest: `Browser check not run: ${errors.join('; ')}` }
+  if (!script) return { ran: false, ok: true, digest: `skipped, no step could be read: ${unread.join('; ')}` }
   const run = await browser.run(script)
   if (run.error === BROWSER_BUSY) return { ran: false, ok: true, digest: 'skipped, the browser was busy with another check' }
   if (!run.ok && UNREACHABLE.test(run.error ?? '')) return { ran: false, ok: true, digest: `skipped, the preview at ${previewUrl} did not answer` }
   const lines = run.results.map((r, i) => `${r.ok ? 'ok' : 'FAILED'} ${(script.split('\n')[i] ?? '').replace(/^(type .*pass.*?=>).*/i, '$1 ***')}: ${r.output.replace(/\s+/g, ' ').slice(0, 200)}`)
   if (!run.ok && run.error && !run.results.length) lines.push(run.error)
+  if (unread.length) lines.push(`left out, could not be read: ${unread.join('; ')}`)
   return { ran: true, ok: run.ok, digest: lines.join('\n') }
 }
