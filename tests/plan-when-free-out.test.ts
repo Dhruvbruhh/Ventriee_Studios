@@ -11,7 +11,7 @@ import { allowanceSpent, failureScope } from '../src/shared/routing'
 import type { Agent, AppSettings, ModelOption, ProviderConfig, Task } from '../src/shared/types'
 
 /** One free model and one on the owner's plan ('cli-custom' counts as a plan), both answered by `reply`. */
-function studio(settings: Partial<AppSettings>, reply: (model: string, body: string) => string) {
+function studio(settings: Partial<AppSettings>, reply: (model: string, body: string) => string, moreFree: string[] = []) {
   const work: string[] = [], reviews: string[] = []
   vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
     const sent = JSON.parse(String(init?.body ?? '{}'))
@@ -38,7 +38,7 @@ function studio(settings: Partial<AppSettings>, reply: (model: string, body: str
   } as Task)
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, dir), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
-    models: () => [option('free1', 'free-model', true), option('cli-custom', 'plan-model', null)],
+    models: () => [option('free1', 'free-model', true), ...moreFree.map((m) => option('free1', m, true)), option('cli-custom', 'plan-model', null)],
     providerConfigs: () => [config('free1', 'free-model'), config('cli-custom', 'plan-model')]
   })
   const ended = () => vi.waitFor(() => { if (store.runningJob(project.id)) throw new Error('still running') }, { timeout: 15_000, interval: 50 })
@@ -63,6 +63,17 @@ describe('free models run out', { timeout: 25_000 }, () => {
     await s.ended()
     expect(s.work).toEqual(['free-model', 'plan-model'])
     expect(s.store.task('menu')).toMatchObject({ status: 'done', model: 'plan-model' })
+  })
+
+  it('keeps going through the free models until one works, more of them than one try holds', async () => {
+    const more = ['f2', 'f3', 'f4', 'f5', 'f6', 'f7']
+    let asked = 0
+    const s = studio({ workerEngines: ['free1' as never] }, (_model, body) => body.includes('Review the delivered') ? PASS : ++asked <= 6 ? 'SPENT' : FILE, more)
+    s.orchestrator.resumeRun(s.project.id)
+    await s.ended()
+    expect([...s.work].sort()).toEqual([...more, 'free-model'].sort())
+    expect(s.store.task('menu')).toMatchObject({ status: 'done' })
+    expect(s.store.messages(s.project.id).some((m) => m.content.startsWith('Waiting for free models'))).toBe(false)
   })
 
   it('does not wait at all once the owner has agreed', async () => {

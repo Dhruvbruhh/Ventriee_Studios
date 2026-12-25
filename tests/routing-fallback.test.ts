@@ -101,7 +101,7 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
     expect(store.sessions(project.id).length).toBe(2)
   })
 
-  it('skips the other free models after a free-tier limit, but still tries a paid one', async () => {
+  it('tries the next free model when one has used up its free allowance', async () => {
     const seen: string[] = []
     const server: Server = createServer((req, res) => {
       let raw = ''
@@ -167,10 +167,10 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
       runTask: (p: Project, t: Task, a: Agent, context: string) => Promise<void>
     }).runTask(project, task, agent, '')
 
-    // Free alpha hit the account's free limit, so free gamma was skipped and paid beta delivered.
-    expect(seen).toEqual(['alpha', 'beta'])
+    // Only alpha's own allowance is spent: free gamma delivers, and paid beta is not needed.
+    expect(seen).toEqual(['alpha', 'gamma'])
     expect(store.task(task.id)?.status).toBe('done')
-    expect(store.task(task.id)?.model).toBe('beta')
+    expect(store.task(task.id)?.model).toBe('gamma')
     expect(readFileSync(join(workspace, 'styles.css'), 'utf8')).toBe('body { margin: 0 }\n')
   })
 
@@ -238,9 +238,9 @@ describe('fallback escalation', { timeout: 20_000 }, () => {
       const run = (orchestrator as unknown as { runQueue: (j: object, p: Project) => Promise<string> }).runQueue({ id: 'job_1', instruction: 'x' }, project)
       await vi.waitFor(() => expect(store.messages(project.id).some((m) => m.content.startsWith('Waiting for free models'))).toBe(true), 8000)
       await new Promise((r) => setTimeout(r, 1200))
-      // The free allowance is per account, so free beta on the same provider is not tried after alpha;
-      // the task kept its state and its tries, and nobody asks again meanwhile.
-      expect(seen).toEqual(['alpha'])
+      // Both free models were asked once and both are spent: the task kept its state and its tries,
+      // and nobody asks again meanwhile.
+      expect(seen).toEqual(['alpha', 'beta'])
       expect(store.task(task.id)).toMatchObject({ status: 'rework', attempts: 1, review: 'Evidence check failed: No files changed' })
 
       spent = false

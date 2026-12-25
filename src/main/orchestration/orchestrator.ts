@@ -29,7 +29,7 @@ import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentReques
 import { breakCycles, failureSignature, promotable } from './queue'
 import { freeHint } from './planning'
 import { approvalTransition } from './approval'
-import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, isFreeTier, type RouteChoice } from './routing'
+import { billing, routeModel, routeModels, escalateModels, escalationReason, allowanceSpent, failureScope, type RouteChoice } from './routing'
 import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
@@ -346,12 +346,12 @@ export class Orchestrator {
    * for the same failure on every task.
    */
   private unusable = new Map<string, number>()
-  /** Rest what a failure reaches: one model, the provider's free tier, or the whole provider. */
-  private markUnusable(provider: string, model: string, scope: 'provider' | 'free-tier' | 'model') {
-    const now = Date.now()
-    if (scope === 'provider') return void this.unusable.set(provider, now)
-    this.unusable.set(`${provider}::${model}`, now)
-    if (scope === 'free-tier') for (const m of this.deps.models()) if (m.provider === provider && isFreeTier(m)) this.unusable.set(`${m.provider}::${m.model}`, now)
+  /**
+   * Rest what a failure reaches: one model or the whole provider. A spent free allowance rests only its
+   * own model: in a real run six of OpenCode's eight free models were spent and the other two still worked.
+   */
+  private markUnusable(provider: string, model: string, scope: 'provider' | 'model') {
+    this.unusable.set(scope === 'provider' ? provider : `${provider}::${model}`, Date.now())
   }
 
   private isUnusable(m: { provider: string; model: string }): boolean {
@@ -413,7 +413,7 @@ export class Orchestrator {
     this.resting.set(task.id, until)
     this.deps.store.updateTask(task.id, { status: task.status === 'rework' ? 'rework' : 'ready', attempts: task.attempts, review: task.review })
     this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null, lastError: null })
-    this.log(project.id, agent.id, task.id, 'note', until ? `"${task.title}" waits: every model that may do it has used up its allowance` : `Free models are used up, so "${task.title}" goes on with your own plan`)
+    this.log(project.id, agent.id, task.id, 'note', until ? `"${task.title}" waits: every model that may do it has used up its allowance` : `The models tried so far have used up their allowance, so "${task.title}" goes on with the next one`)
     if (until && (this.restNotice.get(project.id) ?? 0) < Date.now()) {
       this.restNotice.set(project.id, until)
       const at = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -1986,8 +1986,10 @@ export class Orchestrator {
     }
 
     if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) {
-      // With the owner's OK their plan goes on at once: due now, and routing skips what is spent.
-      const onward = settings.planWhenFreeOut && chain.length > 0 && this.deps.models().some((m) => m.configured && billing(m, settings.modelProfiles) === 'plan' && !this.isUnusable(m))
+      // Due now while another free model is left (a chain holds only a few of them), or with the owner's OK
+      // their plan. Routing skips what is spent, and waits by itself when nothing that is left fits the work.
+      const left = (kind: string) => this.deps.models().some((m) => m.configured && billing(m, settings.modelProfiles) === kind && !this.isUnusable(m))
+      const onward = chain.length > 0 && (left('free') || (settings.planWhenFreeOut && left('plan')))
       return this.rest(project, task, agent, onward ? 0 : Date.now() + UNUSABLE_FOR_MS)
     }
     if (!result.ok) {

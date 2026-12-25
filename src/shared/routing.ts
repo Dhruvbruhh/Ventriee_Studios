@@ -274,17 +274,11 @@ export function routeModels(input: RouteInput): RouteChoice[] {
  * model, or one whose allowance is used up) fails only itself. Null for failures worth retrying: rate limits, timeouts,
  * server errors, or a 400 about this one prompt.
  */
-export function failureScope(error: string): 'provider' | 'free-tier' | 'model' | null {
-  // OpenCode's free allowance is one per account, not per model: every other free model fails the
-  // same way, while a paid model on the same provider still works.
-  if (/free usage limit reached/i.test(error)) return 'free-tier'
+export function failureScope(error: string): 'provider' | 'model' | null {
   if (/\(HTTP 40[13]\)|rejected the API key|not logged in|please run \/login|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
   if (/usage limit reached|hit your usage limit|terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
   return null
 }
-
-/** A free-tier model: priced free by its provider, or named so (OpenCode's `*-free` ids). */
-export const isFreeTier = (m: { model: string; free: boolean | null }) => m.free === true || /(^|[-:/])free$/i.test(m.model)
 
 /** The model is fine and the key is fine: its free allowance is spent and comes back by itself. */
 export const allowanceSpent = (error: string) => /usage limit reached|hit your usage limit/i.test(error)
