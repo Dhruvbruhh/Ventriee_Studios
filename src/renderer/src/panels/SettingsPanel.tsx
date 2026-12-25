@@ -1217,6 +1217,13 @@ function RunPolicy() {
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
+          <div className="kv-row-title">Build with my own plan when free models run out</div>
+          <div className="kv-row-sub">Off: the build waits until the free limit is back. On: it goes on at once with your Codex, Claude or Gemini sign-in, which uses up some of that plan. Planning and reviews may use it either way.</div>
+        </div>
+        <Switch on={settings.planWhenFreeOut === true} onClick={() => void update({ planWhenFreeOut: settings.planWhenFreeOut !== true })} label="Build with my own plan when free models run out" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
           <div className="kv-row-title">Also plan with Groq</div>
           <div className="kv-row-sub">Off by default: the lead plans. On, Groq is tried after the lead when your Groq key is saved under Engines.</div>
         </div>

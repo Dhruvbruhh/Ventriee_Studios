@@ -3,6 +3,9 @@
 export interface OutcomeTask {
   title: string
   status: string
+  /** Marked for a second model's review, and what came of it. */
+  verify?: boolean
+  review?: string
 }
 
 export interface OutcomeInput {
@@ -55,6 +58,8 @@ export function outcomeReport(input: OutcomeInput): string {
     const titles = input.done.slice(0, CAP).map((t) => t.title).join('; ')
     lines.push(`\nWhat was built (${input.done.length}): ${titles}${input.done.length > CAP ? `; +${input.done.length - CAP} more` : ''}`)
   }
+  const unread = input.done.filter((t) => t.verify && /^Evidence pass only/.test(t.review ?? ''))
+  if (unread.length) lines.push(`\nNot reviewed by a second model, because the review could not run: ${unread.map((t) => t.title).join('; ')}. The automatic checks passed. Ask me to review ${unread.length === 1 ? 'it' : 'them'} again before real use.`)
   if (input.where) lines.push(`\nSee it: ${input.where}`)
   if (input.needs?.length) lines.push(`\nNeeds you before it fully works:\n${input.needs.map((need) => `- ${need}`).join('\n')}`)
   if (input.skipped.length) lines.push(`\nSkipped: ${input.skipped.join('; ')}`)

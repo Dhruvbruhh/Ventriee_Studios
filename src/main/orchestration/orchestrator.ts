@@ -395,19 +395,31 @@ export class Orchestrator {
     }
   }
 
+  /** The free models are out and the owner has not said their own plan may build instead: that is theirs to decide. */
+  private planNeedsOk(settings: AppSettings): boolean {
+    return !settings.planWhenFreeOut && settings.workerEngines?.length !== 0 &&
+      this.deps.models().some((m) => billing(m, settings.modelProfiles) === 'free' && this.spent.has(`${m.provider}::${m.model}`) && this.isUnusable(m))
+  }
+
+  /** The owner said go on (with their plan, or a new engine): look at every waiting task now. */
+  wakeResting() {
+    this.resting.clear()
+    this.restNotice.clear()
+  }
+
   /** Put a task back as it was, without spending one of its tries: nothing was wrong with the work. */
   private rest(project: Project, task: Task, agent: Agent, until: number) {
     this.runners.delete(agent.id)
     this.resting.set(task.id, until)
     this.deps.store.updateTask(task.id, { status: task.status === 'rework' ? 'rework' : 'ready', attempts: task.attempts, review: task.review })
     this.deps.store.updateAgent(agent.id, { status: 'idle', currentTaskId: null, lastError: null })
-    this.log(project.id, agent.id, task.id, 'note', `"${task.title}" waits: every model that may do it has used up its allowance`)
-    if ((this.restNotice.get(project.id) ?? 0) < Date.now()) {
+    this.log(project.id, agent.id, task.id, 'note', until ? `"${task.title}" waits: every model that may do it has used up its allowance` : `Free models are used up, so "${task.title}" goes on with your own plan`)
+    if (until && (this.restNotice.get(project.id) ?? 0) < Date.now()) {
       this.restNotice.set(project.id, until)
       const at = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       this.deps.store.addMessage({
         projectId: project.id, taskId: null, sender: 'orchestrator', recipient: 'owner', type: 'note', status: 'read',
-        content: `Waiting for free models. Every model I may use has reached its free limit for now. Nothing is lost: I try again at ${at} and keep trying while the app is open. To go on sooner, add another free engine in Settings, then stop and resume this run.`
+        content: `Waiting for free models. Every model I may use has reached its free limit for now. Nothing is lost: I try again at ${at} and keep trying while the app is open. To go on now, turn on "Build with my own plan when free models run out" in Settings, Workers. Or add another free engine there, then stop and resume this run.`
       })
     }
     this.deps.notify()
@@ -1660,6 +1672,7 @@ export class Orchestrator {
       const lastTry = Boolean(trigger) && task.attempts >= (agent.charter?.maxTries ?? MAX_TRIES) - 1
       // Free workers failed: the owner's plan may take the last try, but as a short repair, not a new build.
       rescue = lastTry
+      if (this.planNeedsOk(settings)) routeInput.models = routeInput.models.filter((m) => billing(m, settings.modelProfiles) !== 'plan' || settings.workerEngines?.includes(m.provider as EngineKind))
       if (!lastTry) routeInput.models = workerPool(routeInput.models, settings.workerEngines, routeInput.writesCode)
       else this.log(project.id, agent.id, task.id, 'note', `Last try after ${task.attempts} failed attempts: stronger models than the free workers may take it`)
       try {
@@ -1969,7 +1982,11 @@ export class Orchestrator {
       if (stopped.length) this.log(project.id, agent.id, task.id, 'note', `Stopped what ${agent.name} left running: ${stopped.join(', ')}`)
     }
 
-    if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) return this.rest(project, task, agent, Date.now() + UNUSABLE_FOR_MS)
+    if (!result.ok && !controller.signal.aborted && allowanceSpent(result.error ?? '')) {
+      // With the owner's OK their plan goes on at once: due now, and routing skips what is spent.
+      const onward = settings.planWhenFreeOut && chain.length > 0 && this.deps.models().some((m) => m.configured && billing(m, settings.modelProfiles) === 'plan' && !this.isUnusable(m))
+      return this.rest(project, task, agent, onward ? 0 : Date.now() + UNUSABLE_FOR_MS)
+    }
     if (!result.ok) {
       const error = this.safe(result.error ?? 'Session failed')
       this.deps.store.updateAgent(agent.id, { status: 'error', lastError: error, currentTaskId: null })
@@ -2633,7 +2650,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
    * Who checks this task. A reviewer the owner has checks everything; otherwise one is made
    * only for tasks the Conductor marked, on another model than the one that did the work.
    */
-  private reviewerFor(project: Project, task: Task): Agent | null {
+  private reviewerFor(project: Project, task: Task, tried: string[] = []): Agent | null {
     const roster = this.deps.store.agents(project.id)
     const own = roster.find((a) => a.role === 'reviewer' && a.enabled && !a.charter)
     if (own) return own
@@ -2645,7 +2662,7 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     if (settings.routingMode === 'manual') return reviewer
     try {
       const ranked = routeModels({
-        role: 'reviewer', writesCode: true, difficulty: 'high', models: this.deps.models().filter((m) => !this.isUnusable(m) && !BUILD_ONLY.includes(m.provider as EngineKind)),
+        role: 'reviewer', writesCode: true, difficulty: 'high', models: this.deps.models().filter((m) => !this.isUnusable(m) && !BUILD_ONLY.includes(m.provider as EngineKind) && !tried.includes(`${m.provider}::${m.model}`)),
         costPreference: settings.costPreference, ...routeLimits(settings), profiles: settings.modelProfiles
       })
       const pays = (c: RouteChoice) => billing(c.option, settings.modelProfiles)
@@ -2672,12 +2689,13 @@ ${told.length ? `The owner has already been told the following. Do not say any o
     project: Project,
     taskId: string,
     worker: Agent,
-    evidence: { passed: boolean; summary: string; changed: string[]; removed: string[] }
-  ) {
+    evidence: { passed: boolean; summary: string; changed: string[]; removed: string[] },
+    tried: string[] = []
+  ): Promise<void> {
     const tasks = this.deps.store.tasks(project.id)
     const task = tasks.find((t) => t.id === taskId)
     if (!task) return
-    const reviewer = this.reviewerFor(project, task)
+    const reviewer = this.reviewerFor(project, task, tried)
     const providers = await detectProviders(this.deps.creds)
     const reviewerUsable = reviewer && providers.find((p) => p.engine === reviewer.engine)?.available
     if (!reviewer || !reviewerUsable) {
@@ -2814,6 +2832,14 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       if (broken && reviewer.charter) this.markUnusable(reviewer.engine, reviewer.model, broken)
       if (reviewer.charter && allowanceSpent(result.error ?? '')) this.spent.set(`${reviewer.engine}::${reviewer.model}`, Date.now())
       const reason = !result.ok ? 'the reviewer session failed' : `${reviewer.name} returned no JSON verdict`
+      // Another model may still give the verdict this task was marked for.
+      const seat = (a: Agent) => `${a.providerId ?? a.engine}::${a.model}`
+      const asked = [...tried, seat(reviewer)]
+      const next = reviewer.charter && asked.length < 3 ? this.reviewerFor(project, task, asked) : null
+      if (next && !asked.includes(seat(next))) {
+        this.log(project.id, reviewer.id, taskId, 'review', `No verdict from ${reviewer.model || ENGINE_LABELS[reviewer.engine]} (${reason}), so ${next.model || ENGINE_LABELS[next.engine]} is asked`)
+        return this.reviewTask(project, taskId, worker, evidence, asked)
+      }
       const note = `Evidence pass only — independent review did not run (${reason}). ${evidence.summary}`
       this.deps.store.updateTask(taskId, { status: 'done', review: note.slice(0, 900) })
       this.deps.memory.recordTaskOutcome(task, worker, project, true, evidence.summary)

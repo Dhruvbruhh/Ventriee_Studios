@@ -1498,6 +1498,7 @@ function registerIpc() {
     const before = store.settings().companyPack
     const next = store.saveSettings(patch)
     if (patch && 'uiScale' in patch) applyScale()
+    if (patch?.planWhenFreeOut) orchestrator.wakeResting()
     // A preset (non-image) background means the copied custom image is no longer
     // wanted; drop it so the backgrounds folder does not grow.
     if ('background' in patch && !String(patch.background).startsWith('image:')) clearBackgroundFiles(app.getPath('userData'))

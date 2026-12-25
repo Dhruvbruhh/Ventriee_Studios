@@ -279,7 +279,7 @@ export function failureScope(error: string): 'provider' | 'free-tier' | 'model' 
   // same way, while a paid model on the same provider still works.
   if (/free usage limit reached/i.test(error)) return 'free-tier'
   if (/\(HTTP 40[13]\)|rejected the API key|not logged in|please run \/login|token is invalid or expired|ECONNREFUSED|Connection refused|ENOTFOUND/i.test(error)) return 'provider'
-  if (/usage limit reached|terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
+  if (/usage limit reached|hit your usage limit|terms acceptance|model_not_found|does not exist|is not supported|does not support|\(HTTP 404\)|HTTP 404|not a chat model/i.test(error)) return 'model'
   return null
 }
 
@@ -287,7 +287,7 @@ export function failureScope(error: string): 'provider' | 'free-tier' | 'model' 
 export const isFreeTier = (m: { model: string; free: boolean | null }) => m.free === true || /(^|[-:/])free$/i.test(m.model)
 
 /** The model is fine and the key is fine: its free allowance is spent and comes back by itself. */
-export const allowanceSpent = (error: string) => /usage limit reached/i.test(error)
+export const allowanceSpent = (error: string) => /usage limit reached|hit your usage limit/i.test(error)
 
 export function routeModel(input: RouteInput): RouteChoice | null {
   return routeModels(input)[0] ?? null

@@ -807,6 +807,8 @@ export interface AppSettings {
   leadEngine?: EngineKind | 'auto' | 'off'
   /** Model for a picked lead engine; empty uses that engine's own default. */
   leadModel?: string
+  /** When the free models reach their limit, let the owner's own Codex, Claude or Gemini plan build; undefined or false waits and asks. */
+  planWhenFreeOut?: boolean
   /** Engines that take the build tasks; undefined means OpenCode and local models. Empty means any model. */
   workerEngines?: EngineKind[]
 }

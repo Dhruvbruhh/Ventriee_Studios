@@ -19,7 +19,8 @@ import type { ToolCall } from './kokonutui/ai-tool-approval'
 import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
 import { plainFailure } from '../../../shared/failover'
-import type { ChatMessage, Clarification, PrepState, Project, PromptDoc, RunEvent, Task } from '../../../shared/types'
+import { FRONTIER_CLI } from '../../../shared/team'
+import type { ChatMessage, Clarification, EngineKind, PrepState, Project, PromptDoc, RunEvent, Task } from '../../../shared/types'
 import { PrepareCard } from './PrepareCard'
 
 /**
@@ -73,6 +74,8 @@ export function currentSteps(tasks: Task[], plannedAt: number): Task[] {
 export function waitingForAi(tasks: Task[], events: RunEvent[], now = Date.now()): boolean {
   return !tasks.some((t) => t.status === 'running') && events.some((e) => e.type === 'note' && now - e.createdAt < 35 * 60_000 && /waits: every model that may do it has used up its allowance/.test(e.message))
 }
+
+const PLAN_NAMES: Partial<Record<EngineKind, string>> = { 'cli-codex': 'Codex', 'cli-claude': 'Claude', 'cli-gemini': 'Gemini' }
 
 export function SimpleMode() {
   const snapshot = useStore((s) => s.snapshot)!
@@ -354,6 +357,8 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
   const current = tasks.find((t) => t.status === 'running') ?? null
   const finishedWithIssues = done === false && !running && failed.length > 0
   const waiting = running && waitingForAi(tasks, events)
+  const planOk = useStore((s) => s.snapshot!.settings.planWhenFreeOut)
+  const plans = useStore((s) => s.snapshot!.providers.filter((p) => p.available && FRONTIER_CLI.includes(p.engine)).map((p) => PLAN_NAMES[p.engine]).join(' or '))
   // An empty preview panel only raises questions, so it appears with the first thing to look at.
   const hasPreview = useStore((s) => { const p = s.snapshot!.preview; return p.kind !== 'unknown' || Boolean(p.url || p.artifactUrl) })
 
@@ -379,6 +384,10 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
             : <h1>{waiting ? 'Waiting for the free AI' : running ? 'Building your project…' : 'The build is paused'}</h1>}
           {waiting ? <p className="dim" role="status">The free AI has reached its limit for now. Nothing is lost. I try again by myself about every 30 minutes, so leave Ventriee open.</p>
             : finishedWithIssues ? <p className="dim">What is done is safe. Press the button below and I try the rest again.</p> : null}
+          {waiting && plans && !planOk ? <div className="simple-progress-actions">
+            <button className="btn primary" onClick={() => void guard(() => window.ventriee.saveSettings({ planWhenFreeOut: true }), `Going on with your ${plans} plan`)}>Go on now with my {plans} plan</button>
+            <p className="dim">It uses some of what your plan includes, now and whenever the free AI runs out. You can turn it off in Settings.</p>
+          </div> : null}
           <div className="simple-counts">
             <span className="ok">{doneCount} of {total} steps done</span>
             {running || current ? <span className="accent">{current ? current.title : 'working'}</span> : null}
