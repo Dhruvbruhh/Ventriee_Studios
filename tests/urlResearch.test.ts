@@ -68,4 +68,10 @@ describe('researchBriefUrls', () => {
     await researchBriefUrls('https://a.io https://b.io https://c.io', fetchImpl)
     expect(calls).toBe(2)
   })
+  it('prefers the headless renderer and falls back to fetch when it returns nothing', async () => {
+    const fetchImpl = (async () => new Response('<title>Plain</title><p>fetched</p>')) as unknown as typeof fetch
+    const rendered = await researchBriefUrls('See https://a.io and https://b.io', fetchImpl, async (u) => (u.includes('a.io') ? '# Rendered by JS' : null))
+    expect(rendered.block).toContain('Rendered page (Markdown): # Rendered by JS')
+    expect(rendered.block).toContain('Title: Plain')
+  })
 })

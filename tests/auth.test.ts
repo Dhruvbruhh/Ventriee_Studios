@@ -51,6 +51,18 @@ describe('Supabase main-process authentication', () => {
     expect(request.mock.calls[0][0]).toContain('grant_type=refresh_token')
     expect(stored).toContain('refresh')
   })
+  it('renews the session before it expires while the studio keeps running', async () => {
+    vi.useFakeTimers()
+    const service = auth()
+    await service.signIn(1, { email: user.email, password: 'example-password' })
+    request.mockImplementation(async (input) => new Response(JSON.stringify(String(input).endsWith('/user') ? user : { access_token: jwt(Math.floor(Date.now() / 1000) + 7200), refresh_token: 'rotated' })))
+    await vi.advanceTimersByTimeAsync(56 * 60_000)
+    expect(request).toHaveBeenCalledWith(`${url}/auth/v1/token?grant_type=refresh_token`, expect.anything())
+    expect(stored).toContain('rotated')
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(service.session(1)).not.toBeNull()
+    await service.signOut()
+  })
   it('rejects forged identities even if local JWT claims look valid', async () => {
     request.mockImplementation(async (input) => String(input).endsWith('/user') ? new Response('{}', { status: 401 }) : new Response(JSON.stringify({ access_token: jwt(), refresh_token: 'refresh' })))
     const service = auth()

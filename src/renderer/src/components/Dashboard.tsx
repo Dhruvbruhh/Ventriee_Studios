@@ -12,11 +12,11 @@ import DynamicText from './kokonutui/dynamic-text'
 import SplitFlapText from './kokonutui/split-flap-text'
 
 /** Pipeline lanes, in the order work moves through them. */
-const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[] }> = [
-  { id: 'queued', label: 'Queued', tone: 'idle', statuses: ['todo', 'ready', 'blocked'] },
-  { id: 'active', label: 'In progress', tone: 'accent', statuses: ['running', 'review', 'rework'] },
-  { id: 'needs', label: 'Needs you', tone: 'warn', statuses: ['approval', 'failed'] },
-  { id: 'done', label: 'Done', tone: 'ok', statuses: ['done'] }
+const LANES: Array<{ id: string; label: string; tone: string; statuses: TaskStatus[]; empty: string }> = [
+  { id: 'queued', label: 'Queued', tone: 'idle', statuses: ['todo', 'ready', 'blocked'], empty: 'No work waiting.' },
+  { id: 'active', label: 'In progress', tone: 'accent', statuses: ['running', 'review', 'rework'], empty: 'No one is working right now.' },
+  { id: 'needs', label: 'Needs you', tone: 'warn', statuses: ['approval', 'failed'], empty: 'All clear. Approvals and failures show up here.' },
+  { id: 'done', label: 'Done', tone: 'ok', statuses: ['done'], empty: 'Finished tasks land here.' }
 ]
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
@@ -171,7 +171,7 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
         </div>
       </header>
 
-      <section className="dash-progress" aria-label="Task progress">
+      <section className="dash-progress" data-glass aria-label="Task progress">
         <div className="dash-progress-top">
           <div>
             <div className="dash-progress-headline"><DynamicText text={headline} mode="decode" /></div>
@@ -246,12 +246,12 @@ export function Dashboard({ onNewProject }: { onNewProject: () => void }) {
       ) : null}
 
       <section className="dash-board" aria-label="Pipeline">
-        {lanes.map((lane) => <div key={lane.id} className="dash-lane">
+        {lanes.map((lane) => <div key={lane.id} className="dash-lane" data-glass>
           <div className="dash-lane-head"><span className={`dot tone-${lane.tone}`} />{lane.label}<b>{lane.tasks.length}</b></div>
           <div className="dash-lane-body">
             {lane.tasks.slice(0, 5).map((t) => <TaskCard key={t.id} task={t} snapshot={snapshot} />)}
             {lane.tasks.length > 5 ? <button className="dash-more" onClick={() => openWorker(null)}>+{lane.tasks.length - 5} more in the office</button> : null}
-            {!lane.tasks.length ? <p className="dash-lane-empty">Nothing here</p> : null}
+            {!lane.tasks.length ? <p className="dash-lane-empty">{lane.empty}</p> : null}
           </div>
         </div>)}
       </section>

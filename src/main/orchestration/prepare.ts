@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { analyzeIdea, applyAnswers, type ProjectSpec } from '../../shared/projectSpec'
 import { architectureMarkdown, plainRecommendation, recommendStack, skillQueries, type Layer, type PlainRecommendation } from '../../shared/stackAdvisor'
-import type { PrepState, PrepResource } from '../../shared/types'
+import type { PrepState, PrepResource, VettedCandidate } from '../../shared/types'
 import { discoverSkills, installSkill, type SkillProvenance } from '../extensions/skillsDiscovery'
 import type { SkillService } from '../extensions/skills'
 import type { Store } from '../core/store'
@@ -32,7 +32,12 @@ const SPECIALISTS: Partial<Record<Layer, { title: string; base: string; focus: s
 }
 
 export class PrepareService {
-  constructor(private store: Store, private skills: SkillService) {}
+  constructor(
+    private store: Store,
+    private skills: SkillService,
+    /** Extra curated skill catalogs (the app passes Agentic Awesome Skills); none in tests. */
+    private catalog: (queries: string[]) => Promise<VettedCandidate[]> = async () => []
+  ) {}
 
   get(projectId: string): PrepState | null {
     const raw = this.store.db.kvGet(key(projectId))
@@ -105,8 +110,10 @@ export class PrepareService {
     const state = this.requireApproved(projectId)
     const queries = skillQueries(recommendStack(state.spec, state.overrides), state.spec)
     const installedRefs = new Set(state.skills.installed.map((i) => i.ref))
-    const { candidates, errors } = await discoverSkills(queries, exec)
-    return this.save({ ...state, skills: { ...state.skills, queries, errors, candidates: candidates.filter((c) => !installedRefs.has(c.ref)) } })
+    const [{ candidates, errors }, curated] = await Promise.all([discoverSkills(queries, exec), this.catalog(queries)])
+    const refs = new Set(candidates.map((c) => c.ref))
+    const all = [...candidates, ...curated.filter((c) => !refs.has(c.ref))]
+    return this.save({ ...state, skills: { ...state.skills, queries, errors, candidates: all.filter((c) => !installedRefs.has(c.ref)) } })
   }
 
   /** Install only refs the owner selected, and only vetted ones. */

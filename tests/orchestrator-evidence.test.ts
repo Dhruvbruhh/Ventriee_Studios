@@ -122,3 +122,32 @@ describe('evidence scoping', () => {
     expect(r.changed.length).toBe(2)
   })
 })
+
+describe('evidence in a git workspace', () => {
+  const run = (o: Orchestrator, task: Task, before: Record<string, number>, after: Record<string, number>, git: string) =>
+    (o as unknown as { checkEvidence: (t: Task, b: { files: Map<string, number>; git: string }, a: { files: Map<string, number>; git: string; repo?: boolean }, out: string, w: string[], alone: boolean) => { passed: boolean; changed: string[] } })
+      .checkEvidence(task, { files: new Map(Object.entries(before)), git: '' }, { files: new Map(Object.entries(after)), git, repo: true }, 'did the work and checked it with the build. summary summary', [], true)
+
+  it('leaves out files git ignores, such as a build cache', () => {
+    const r = run(orchestrator(), makeTask('frontend'), { 'a.ts': 1 }, { 'a.ts': 1, '.wrangler/cache.json': 2 }, '')
+    expect(r.passed).toBe(false)
+    expect(r.changed).toEqual([])
+  })
+
+  it('counts what an earlier attempt of the task changed when the retry has nothing left to edit', () => {
+    const o = orchestrator()
+    ;(o as unknown as { dirtyAtStart: Map<string, string[]> }).dirtyAtStart.set('tsk_1', ['docs/'])
+    const r = run(o, makeTask('frontend'), { 'a.ts': 5, [join('src', 'phones.ts')]: 5 }, { 'a.ts': 5, [join('src', 'phones.ts')]: 5, '.wrangler/c.json': 9 }, ' M a.ts\n?? docs/\n?? src/phones.ts')
+    expect(r.passed).toBe(true)
+    expect(r.changed.sort()).toEqual(['a.ts', 'src/phones.ts'])
+  })
+})
+
+it('remembers what was already changed before a task started across a studio restart', () => {
+  const userData = mkdtempSync(join(tmpdir(), 'ventriee-evidence-'))
+  const store = withSquad(new Store(join(userData, 'ventriee.db')))
+  const make = () => new Orchestrator({ store, memory: new MemoryService(store, userData), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {}, models: () => [], providerConfigs: () => [] })
+  type B = { startBaseline: (id: string, git?: string) => string[] }
+  expect((make() as unknown as B).startBaseline('tsk_9', '?? docs/\n M a.ts')).toEqual(['docs/', 'a.ts'])
+  expect((make() as unknown as B).startBaseline('tsk_9', ' M a.ts\n M b.ts')).toEqual(['docs/', 'a.ts'])
+})

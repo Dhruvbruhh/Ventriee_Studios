@@ -22,9 +22,27 @@ export const SKILLS_CLI = 'skills@1.11.0'
 const TRUSTED_OWNERS = new Set([
   'vercel-labs', 'vercel', 'anthropics', 'cloudflare', 'clerk', 'auth0', 'stripe', 'supabase', 'microsoft', 'google',
   'googleapis', 'expo', 'prisma', 'neondatabase', 'better-auth', 'sentry', 'getsentry', 'mongodb', 'redis', 'firebase',
-  'shopify', 'openai', 'langchain-ai', 'tauri-apps', 'electron', 'flutter', 'aws', 'awslabs', 'hashicorp', 'playwright'
+  'shopify', 'openai', 'langchain-ai', 'tauri-apps', 'electron', 'flutter', 'aws', 'awslabs', 'hashicorp', 'playwright', 'greensock'
 ])
 const MIN_INSTALLS = 200
+/** Curated catalogs: no install counts, but each skill is reviewed and labelled; still scanned on install. */
+const CURATED_OWNERS = new Set(['sickn33', 'obra'])
+/**
+ * Every catalog label is allowed; the install scan is the filter (key theft, data sent out,
+ * remote code). The label only orders results and is shown to the owner before install.
+ * "critical" means the skill touches real data, writes or runs commands, which real work needs.
+ */
+const RISK_ORDER: Record<string, number> = { safe: 0, none: 0, unknown: 1, critical: 2, offensive: 3 }
+const RISK_NOTE: Record<string, string> = {
+  critical: 'Catalog label "critical": works with real data, writes files or runs commands. Scanned on install.',
+  offensive: 'Catalog label "offensive": a security testing tool. Use it only on systems you own or may test.',
+  unknown: 'Catalog has not labelled this skill. Scanned on install.'
+}
+
+/** Agentic Awesome Skills (MIT code, CC BY 4.0 text): 3,899 skills, each labelled with a risk level. */
+export const CATALOG_INDEX = 'https://raw.githubusercontent.com/sickn33/agentic-awesome-skills/main/skills_index.json'
+const CATALOG = { owner: 'sickn33', repo: 'agentic-awesome-skills' }
+const CATALOG_PATH = /^skills\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 const parseCount = (raw: string): number => {
   const m = /^([\d.]+)\s*([KkMm]?)$/.exec(raw.trim())
@@ -59,8 +77,14 @@ export function vetCandidate(c: SkillCandidate): VettedCandidate {
     notes.push('Not a plain GitHub owner/repo; rejected')
   }
   const trusted = TRUSTED_OWNERS.has(c.owner.toLowerCase())
+  const curated = CURATED_OWNERS.has(c.owner.toLowerCase())
   if (trusted) notes.push('Published by the technology vendor')
-  if (c.installs < MIN_INSTALLS && !trusted) {
+  if (curated) notes.push(c.risk && RISK_NOTE[c.risk] ? RISK_NOTE[c.risk] : 'From a curated catalog; scanned again on install')
+  if (c.path !== undefined && !CATALOG_PATH.test(c.path)) {
+    ok = false
+    notes.push('Catalog path is not a plain skills/<name> folder; rejected')
+  }
+  if (c.installs < MIN_INSTALLS && !trusted && !curated) {
     ok = false
     notes.push(`Only ${c.installs} installs; below the ${MIN_INSTALLS} floor`)
   }
@@ -140,7 +164,7 @@ export function findSkillDir(root: string, skill: string): string | null {
  * project's `.agents/skills/<skill>` (read by OpenCode and the skills CLI), record provenance.
  */
 export async function installSkill(
-  c: Pick<SkillCandidate, 'owner' | 'repo' | 'skill' | 'ref'>,
+  c: Pick<SkillCandidate, 'owner' | 'repo' | 'skill' | 'ref' | 'path'>,
   skills: SkillService,
   projectPath: string | null,
   exec: Exec = execCapture
@@ -151,9 +175,16 @@ export async function installSkill(
   const tmp = mkdtempSync(join(tmpdir(), 'ventriee-skill-'))
   try {
     const source = `https://github.com/${c.owner}/${c.repo}`
-    const cloned = await exec('git', ['clone', '--depth', '1', '--no-tags', source, join(tmp, 'repo')], tmp, 120_000)
-    if (!cloned.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: `git clone failed: ${cloned.out.slice(0, 200)}` }
     const repo = join(tmp, 'repo')
+    // A catalog of thousands of skills is fetched one folder at a time.
+    const cloned = c.path
+      ? await exec('git', ['clone', '--depth', '1', '--filter=blob:none', '--sparse', '--no-tags', source, repo], tmp, 120_000)
+      : await exec('git', ['clone', '--depth', '1', '--no-tags', source, repo], tmp, 120_000)
+    if (!cloned.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: `git clone failed: ${cloned.out.slice(0, 200)}` }
+    if (c.path) {
+      const sparse = await exec('git', ['sparse-checkout', 'set', '--no-cone', c.path], repo, 120_000)
+      if (!sparse.ok) return { skillId: null, provenance: null, report: empty, removed: false, error: `git sparse-checkout failed: ${sparse.out.slice(0, 200)}` }
+    }
     const commit = (await exec('git', ['rev-parse', 'HEAD'], repo)).out.trim().slice(0, 40)
     const dir = findSkillDir(repo, c.skill)
     if (!dir) return { skillId: null, provenance: null, report: empty, removed: false, error: `No SKILL.md for ${c.skill} in ${source}` }
@@ -181,5 +212,56 @@ export async function installSkill(
     return { skillId: result.skill.id, provenance, report: result.report, removed: false }
   } finally {
     rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+interface CatalogItem { id?: unknown; path?: unknown; name?: unknown; description?: unknown; category?: unknown; risk?: unknown; license?: unknown }
+
+/**
+ * Best catalog skills per query from the Agentic Awesome Skills index. Any risk label, but
+ * only skills that carry a licence; ranked by words in name, category and description, then
+ * lower risk first. The description is the catalog's text: shown, never followed.
+ */
+export function parseCatalogIndex(json: unknown, queries: string[], perQuery = 2): SkillCandidate[] {
+  if (!Array.isArray(json)) return []
+  const items = (json as CatalogItem[]).filter((x) =>
+    typeof x?.id === 'string' && typeof x.path === 'string' && CATALOG_PATH.test(x.path) && SAFE_NAME.test(x.id) && typeof x.license === 'string' && x.license)
+  const out: SkillCandidate[] = []
+  const seen = new Set<string>()
+  for (const query of queries) {
+    const words = safeQuery(query).split(' ').filter((w) => w.length >= 3)
+    if (!words.length) continue
+    const ranked = items
+      .map((x) => {
+        const name = String(x.name ?? x.id).toLowerCase()
+        const text = `${String(x.category ?? '')} ${String(x.description ?? '')}`.toLowerCase()
+        return { x, score: words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0), risk: RISK_ORDER[String(x.risk)] ?? 1 }
+      })
+      .filter((r) => r.score >= Math.max(2, words.length))
+      // Better match first; between equal matches, the lower-risk label.
+      .sort((a, b) => b.score - a.score || a.risk - b.risk)
+    for (const { x } of ranked.slice(0, perQuery)) {
+      const id = x.id as string
+      if (seen.has(id)) continue
+      seen.add(id)
+      out.push({ ref: `${CATALOG.owner}/${CATALOG.repo}@${id}`, owner: CATALOG.owner, repo: CATALOG.repo, skill: id, installs: 0, url: `https://github.com/${CATALOG.owner}/${CATALOG.repo}/tree/main/${x.path as string}`, query: safeQuery(query), path: x.path as string, risk: typeof x.risk === 'string' ? x.risk : 'unknown' })
+    }
+  }
+  return out
+}
+
+let catalogCache: { at: number; json: unknown } | null = null
+
+/** Fetch the catalog index (about 4 MB), cached in memory for a day. Never throws: failures return []. */
+export async function searchCatalog(queries: string[], fetcher: typeof fetch = fetch, now = Date.now()): Promise<VettedCandidate[]> {
+  try {
+    if (!catalogCache || now - catalogCache.at > 86_400_000) {
+      const res = await fetcher(CATALOG_INDEX, { signal: AbortSignal.timeout(30_000) })
+      if (!res.ok) return []
+      catalogCache = { at: now, json: await res.json() }
+    }
+    return parseCatalogIndex(catalogCache.json, queries).map(vetCandidate).filter((c) => c.ok)
+  } catch {
+    return []
   }
 }

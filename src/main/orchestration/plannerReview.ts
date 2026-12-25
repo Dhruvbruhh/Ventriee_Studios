@@ -7,7 +7,8 @@ import { squeezeOutput } from './squeeze'
 
 export const REVIEW_SYSTEM = `You are the planning lead reviewing a worker's failed attempt at a task.
 Write a short, specific follow-up instruction for the SAME worker so the next attempt succeeds.
-Base it only on the evidence given. Name the files to change and what to do in each.
+Base it only on the evidence given. Name the root cause the evidence shows, then the files to change and what to do in each.
+If the evidence shows the same failure as an earlier attempt, tell the worker to drop that approach and say which one to take instead.
 Do not restate the whole task. Do not approve. Reply with the instruction only, at most 6 lines.`
 
 /** The review request: task, acceptance, evidence, what the worker actually said. */

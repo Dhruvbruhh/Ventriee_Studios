@@ -114,6 +114,15 @@ export const CATALOGUE: StackOption[] = [
     why: () => 'Content-heavy sites ship less JavaScript with Svelte.'
   }),
   opt({
+    id: 'plain-html', layer: 'frontend', name: 'Plain HTML, CSS and JavaScript', language: 'HTML / CSS / JavaScript',
+    pros: ['No build step, no dependencies', 'Opens from a file or any static host', 'Fastest possible load'],
+    cons: ['No components; repeated markup across pages'],
+    complexity: 'low', performance: 'high', scalability: 'high', cost: 'free', costNote: 'Free', lockIn: 'low',
+    hosting: 'Any static host', docs: 'https://developer.mozilla.org/en-US/docs/Web', skillQueries: ['html css'],
+    fit: (s) => (on(s, 'web') && s.constraints.staticSite ? 12 : null),
+    why: () => 'The idea asks for a plain static page; a framework would only add build steps.'
+  }),
+  opt({
     id: 'astro', layer: 'frontend', name: 'Astro', language: 'TypeScript',
     pros: ['Zero JS by default, excellent SEO', 'Content collections for blogs/docs'],
     cons: ['Not meant for app-like dashboards'],

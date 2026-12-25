@@ -58,14 +58,18 @@ export interface ResearchOutcome {
 const MAX_URLS = 2
 const FETCH_TIMEOUT_MS = 10_000
 const MAX_HTML_CHARS = 512_000
+const MAX_RENDERED_CHARS = 6000
 
 /** Fetch up to two reference URLs from the brief and turn them into planner context. */
-export async function researchBriefUrls(brief: string, fetchImpl: typeof fetch = fetch): Promise<ResearchOutcome> {
+export async function researchBriefUrls(brief: string, fetchImpl: typeof fetch = fetch, render?: (url: string) => Promise<string | null>): Promise<ResearchOutcome> {
   const urls = extractUrls(brief).slice(0, MAX_URLS)
   if (!urls.length) return { block: '', note: '' }
   const sections: string[] = []
   const problems: string[] = []
   for (const url of urls) {
+    // A headless browser sees what JavaScript renders; plain fetch is the fallback.
+    const rendered = render ? await render(url) : null
+    if (rendered) { sections.push(`## ${url}\nRendered page (Markdown): ${rendered.slice(0, MAX_RENDERED_CHARS)}`); continue }
     try {
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
       if (!res.ok) { problems.push(`${url} answered HTTP ${res.status}`); continue }

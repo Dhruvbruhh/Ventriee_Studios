@@ -104,6 +104,16 @@ describe('model escalation in the dispatch path', { timeout: 30_000 }, () => {
     expect(log[0]!.message).toContain('failed verification twice')
   })
 
+  it('opens the last try to every allowed model, not only the free workers', async () => {
+    const { store, project } = await dispatch(2, null, 'tiny-3b')
+    expect(store.events(project.id).some((e) => e.message.startsWith('Last try after 2 failed attempts'))).toBe(true)
+  })
+
+  it('keeps an earlier retry on the worker pool', async () => {
+    const { store, project } = await dispatch(1, 0.2, 'tiny-3b')
+    expect(store.events(project.id).some((e) => e.message.startsWith('Last try'))).toBe(false)
+  })
+
   it('escalates on a low-confidence review even on the first failure', async () => {
     const { seen, store, project } = await dispatch(1, 0.2, 'tiny-3b')
     expect(seen).toEqual(['mid-8b'])

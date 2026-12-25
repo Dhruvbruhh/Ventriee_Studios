@@ -63,7 +63,7 @@ export function SideChat({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <aside className="sidechat" aria-label="Advisor chat">
+    <aside className="sidechat" data-glass aria-label="Advisor chat">
       <div className="sidechat-head">
         <div>
           <div className="sidechat-title">Side chat</div>

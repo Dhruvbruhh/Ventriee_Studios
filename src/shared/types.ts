@@ -4,6 +4,7 @@ export type EngineKind =
   | 'cli-codex'
   | 'cli-gemini'
   | 'cli-ollama'
+  | 'cli-freebuff'
   | 'cli-custom'
   | 'api-openai'
   | 'api-anthropic'
@@ -27,6 +28,7 @@ export const ENGINE_LABELS: Record<EngineKind, string> = {
   'cli-codex': 'Codex CLI',
   'cli-gemini': 'Gemini CLI',
   'cli-ollama': 'Ollama CLI',
+  'cli-freebuff': 'Freebuff (free)',
   'cli-custom': 'Custom CLI',
   'api-openai': 'OpenAI API',
   'api-anthropic': 'Anthropic API',
@@ -698,6 +700,10 @@ export interface AppSettings {
   clarifyBrief: boolean
   /** Fetch reference URLs from the brief and give the planner the page text. */
   researchUrls: boolean
+  /** Agent and verification browser checks run in hidden windows; the owner's own scripts stay visible. */
+  browserHeadless: boolean
+  /** Discover and recheck developer resources online in the background (GitHub, free-for-dev, Hugging Face, skills.sh). */
+  resourceIntel: boolean
   /** Give planners and workers a graphify code map of the project (needs `pip install graphifyy`). */
   codeGraph: boolean
   /** Write docs/01-Product-Vision.md ... 12-Client-Questions.md from the brief when a real build starts. */
@@ -788,8 +794,14 @@ export interface AppSettings {
   autopilot?: boolean
   /** Mirror projects and tasks to the cloud workspace while signed in; undefined means on. */
   cloudSync?: boolean
-  /** Plan with Groq whenever its key is saved; undefined means on. */
+  /** Also plan with Groq when its key is saved; only when true (a frontier lead plans by default). */
   groqConductor?: boolean
+  /** Who leads: 'auto' (default) picks the first frontier model available (Codex, Claude Code, Gemini CLI, then frontier APIs when paid models are on); 'off' plans with the Conductor's own engine; or one engine. */
+  leadEngine?: EngineKind | 'auto' | 'off'
+  /** Model for a picked lead engine; empty uses that engine's own default. */
+  leadModel?: string
+  /** Engines that take the build tasks; undefined means OpenCode and local models. Empty means any model. */
+  workerEngines?: EngineKind[]
 }
 
 export type ArtifactKind =
@@ -934,6 +946,10 @@ export interface SkillCandidate {
   installs: number
   url: string
   query: string
+  /** Folder inside the repo, for catalogs too large to clone whole (fetched with a sparse checkout). */
+  path?: string
+  /** The catalog's own risk label (safe, critical, offensive, none, unknown), shown before install. */
+  risk?: string
 }
 
 export interface VettedCandidate extends SkillCandidate {
@@ -979,4 +995,12 @@ export interface PrepState {
   }
   resources: PrepResource[]
   updatedAt: number
+}
+
+
+/** The owner's own rating of an MCP server, kept on this desktop (the registry has no reviews). */
+export interface McpReview {
+  stars: number
+  note: string
+  at: number
 }

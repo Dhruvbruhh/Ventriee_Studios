@@ -26,7 +26,9 @@ describe('Groq run fixes', () => {
     expect(failureScope('Exit code 1: API Error: Connection refused (ECONNREFUSED)')).toBe('provider')
     expect(failureScope('HTTP 400: The model `canopylabs/orpheus-v1-english` requires terms acceptance.')).toBe('model')
     expect(failureScope('HTTP 404: model_not_found')).toBe('model')
-    expect(failureScope('Exit code 1: Error: Free usage limit reached. Connect a provider or switch models.')).toBe('model')
+    // Seen in a real run: five OpenCode free models in a row failed with this within 30s, so it is per account.
+    expect(failureScope('Exit code 1: Error: Free usage limit reached. Connect a provider or switch models.')).toBe('free-tier')
+    expect(failureScope('Exit code 1: Error: Usage limit reached for this model.')).toBe('model')
     expect(failureScope('Rate limit or quota reached (HTTP 429): try again in 6s')).toBe(null)
     expect(failureScope('The provider had a server error (HTTP 503)')).toBe(null)
   })

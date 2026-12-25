@@ -165,6 +165,14 @@ export const IPC = {
   workflowEvent: 'workflow:event',
   browserRun: 'browser:run',
   browserLogs: 'browser:logs',
+  moliStatus: 'moli:status',
+  registryView: 'registry:view',
+  mcpReviews: 'mcp:reviews',
+  mcpReview: 'mcp:review',
+  registryRefresh: 'registry:refresh',
+  registryPropose: 'registry:propose',
+  registryEvaluate: 'registry:evaluate',
+  registryDecide: 'registry:decide',
   browserClose: 'browser:close',
   browserEvent: 'browser:event',
   mcpSearch: 'mcp:search',
@@ -210,6 +218,7 @@ export const IPC = {
   mcpToolCalls: 'mcp:tool-calls',
   cloudOrgs: 'cloud:orgs',
   cloudWorkspace: 'cloud:workspace',
+  cloudEntitlements: 'cloud:entitlements',
   remoteStatus: 'remote:status',
   remoteSetEnabled: 'remote:set-enabled',
   cloudSyncStatus: 'cloud:sync-status',
@@ -483,6 +492,20 @@ export interface VentrieeApi {
   browserRun(script: string): Promise<BrowserRunResult>
   browserLogs(): Promise<{ console: BrowserLog[]; network: BrowserLog[]; url: string }>
   browserClose(): Promise<void>
+  /** Optional Moli headless browser for agent research: installed version (null when missing) and how to install it. */
+  moliStatus(fresh?: boolean): Promise<{ version: string | null; install: string; repo: string }>
+  /** Resources discovered online, ranked for the query, plus proposals for the IDE itself. */
+  registryView(query: string): Promise<import('./resourceIntel').RegistryView>
+  /** The owner's own MCP server ratings, by registry name. */
+  mcpReviews(): Promise<Record<string, import('./types').McpReview>>
+  /** Rate a server 1 to 5 with an optional note; 0 stars removes the rating. */
+  mcpReview(name: string, stars: number, note: string): Promise<Record<string, import('./types').McpReview>>
+  /** Run discovery and a recheck batch now (takes about three minutes: GitHub allows 10 searches a minute without a token). */
+  registryRefresh(): Promise<void>
+  registryPropose(url: string, reason: string): Promise<import('./resourceIntel').Proposal>
+  /** Read-only check in a temp clone: licence, install scripts, dependencies, static scan. Runs no code. */
+  registryEvaluate(proposalId: string): Promise<import('./resourceIntel').Evaluation>
+  registryDecide(proposalId: string, approve: boolean): Promise<{ proposal: import('./resourceIntel').Proposal; installed: string | null }>
   onBrowserEvent(cb: (r: BrowserStepResult) => void): () => void
   /** Search the official MCP registry. */
   mcpSearch(query: string, cursor?: string): Promise<{ servers: RegistryServer[]; nextCursor: string }>
@@ -553,6 +576,8 @@ export interface VentrieeApi {
   mcpToolCalls(sessionId: string): Promise<McpToolCall[]>
   /** Proof-of-use for the cloud data layer: the orgs the signed-in user belongs to. */
   cloudOrgs(): Promise<Array<{ id: string; name: string; owner_id: string; created_at: string }>>
+  /** Edition and role for the active workspace, from the server (display only; RLS enforces). */
+  cloudEntitlements(): Promise<import('./edition').Entitlements>
   /** Switch this window between the personal workspace (null) and an org. */
   cloudSetWorkspace(orgId: string | null): Promise<{ userId: string; sessionId: string; email: string; expiresAt: number; activeOrgId: string | null }>
   /** This desktop's remote-control registration, enabled state, and recent commands. */

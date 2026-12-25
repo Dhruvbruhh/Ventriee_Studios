@@ -21,7 +21,7 @@ describe('visualQa', () => {
     const result = await visualQa(fakeBrowser() as never, 'http://localhost:5173', '')
     expect(result.ran).toBe(true)
     expect(result.ok).toBe(true)
-    expect(result.shots.map((s) => s.name)).toEqual(['desktop', 'mobile'])
+    expect(result.shots.map((s) => s.name)).toEqual(['desktop', 'tablet', 'mobile'])
     expect(result.summary).toContain('no console errors')
   })
 
@@ -37,11 +37,46 @@ describe('visualQa', () => {
     expect(result.problems.some((p) => p.includes('Console error'))).toBe(true)
     expect(result.problems.some((p) => p.includes('nearly empty'))).toBe(true)
   })
-  it('fails gracefully when the page cannot be reached', async () => {
+  it('reports sideways scroll at narrow widths with the offending elements', async () => {
+    const browser = fakeBrowser()
+    browser.run = async (script: string) =>
+      script === 'overflow'
+        ? { ok: true, results: [{ line: 1, action: 'overflow', ok: true, output: 'Overflow: page is 1200px wide in a 390px viewport (div.hero)' }] }
+        : script.startsWith('text')
+          ? { ok: true, results: [{ line: 1, action: 'text', ok: true, output: 'Welcome to the app, everything renders.' }] }
+          : okShot('shot')
+    const result = await visualQa(browser as never, 'http://localhost:5173', '')
+    expect(result.ok).toBe(false)
+    expect(result.problems.some((p) => p.startsWith('mobile (390x844): Overflow') && p.includes('div.hero'))).toBe(true)
+    expect(result.problems.some((p) => p.startsWith('tablet (820x1180)'))).toBe(true)
+  })
+
+  it('skips, not fails, when the preview does not answer', async () => {
     const browser = fakeBrowser()
     browser.run = async () => ({ ok: false, results: [], error: 'ERR_CONNECTION_REFUSED' })
     const result = await visualQa(browser as never, 'http://localhost:9999', '')
-    expect(result.ran).toBe(true)
+    // A preview that is down is not the worker's fault, so the task must not go back for rework.
+    expect(result.ran).toBe(false)
+    expect(result.ok).toBe(true)
+    expect(result.summary).toContain('did not answer')
+  })
+
+  it('skips when another script holds the browser, also part way through', async () => {
+    for (const freeRuns of [0, 2]) {
+      const browser = fakeBrowser()
+      const run = browser.run
+      let n = 0
+      browser.run = async (script: string) => n++ < freeRuns ? run(script) : { ok: false, results: [], error: 'The browser is already running a script' }
+      const result = await visualQa(browser as never, 'http://localhost:5173', '')
+      expect(result).toMatchObject({ ran: false, ok: true, problems: [] })
+      expect(result.summary).toContain('busy')
+    }
+  })
+
+  it('still fails when the page answers but the screenshot breaks', async () => {
+    const browser = fakeBrowser()
+    browser.run = async () => ({ ok: false, results: [], error: 'Screenshot timed out' })
+    const result = await visualQa(browser as never, 'http://localhost:9999', '')
     expect(result.ok).toBe(false)
     expect(result.problems[0]).toContain('Desktop screenshot failed')
   })

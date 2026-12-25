@@ -162,6 +162,9 @@ function fits(taskText: string, skill: SkillCandidate): boolean {
 export interface SkillMatchInput {
   /** The task as the worker sees it: title, description and acceptance. */
   task: string
+  /** The task's title. It says what the work is; a long description adds procedure words
+   * ("read", "fix", "docs") that match unrelated skills, so the title weighs most. */
+  title?: string
   /** Every installed skill. Blocked ones are filtered here, never by the caller. */
   skills: SkillRecord[]
   /** Ids forced onto every worker (MANDATORY_SKILLS). Not scored, not dropped. */
@@ -190,6 +193,25 @@ export interface SkillMatch {
  * every task"; it only breaks a tie. Skills come back best first so the token
  * budget keeps the best one when it has to cut.
  */
+/** A skill scoring under this share of the best match is noise, not a fit. */
+export const RELATIVE_FLOOR = 0.4
+
+/** Share of a skill's score that comes from the title once both are scaled to their best match. */
+export const TITLE_WEIGHT = 0.65
+
+function blendTitle(title: number[], full: number[]): number[] {
+  const best = (xs: number[]) => Math.max(0, ...xs.filter(Number.isFinite))
+  const t = best(title)
+  const f = best(full)
+  // A title that matches nothing says nothing: keep the full-text ranking as it was.
+  if (!t) return full
+  return full.map((v, i) => {
+    const fi = Number.isFinite(v) && v > 0 && f ? v / f : 0
+    const ti = Number.isFinite(title[i]) && title[i] > 0 ? title[i] / t : 0
+    return TITLE_WEIGHT * ti + (1 - TITLE_WEIGHT) * fi
+  })
+}
+
 export function matchSkills(input: SkillMatchInput): SkillMatch {
   const mandatory = new Set(input.mandatory ?? [])
   const bound = new Set(input.bound ?? [])
@@ -216,13 +238,16 @@ export function matchSkills(input: SkillMatchInput): SkillMatch {
   // knows synonyms can match where BM25 cannot. A ranker that throws must not cost
   // the worker its skills, so the default scores instead and the log says so.
   let scorer = asked
-  let scores: number[]
-  try {
-    scores = asked.score(input.task, candidates)
-  } catch {
-    scorer = bm25SkillScorer
-    scores = bm25SkillScorer.score(input.task, candidates)
+  const scoreWith = (text: string) => {
+    try {
+      return scorer.score(text, candidates)
+    } catch {
+      scorer = bm25SkillScorer
+      return bm25SkillScorer.score(text, candidates)
+    }
   }
+  let scores = scoreWith(input.task)
+  if (input.title?.trim()) scores = blendTitle(scoreWith(input.title), scores)
 
   const unmatched: string[] = []
   const ranked: Array<{ skill: SkillRecord; score: number; bound: boolean }> = []
@@ -232,7 +257,12 @@ export function matchSkills(input: SkillMatchInput): SkillMatch {
     else unmatched.push(skill.name)
   })
   ranked.sort((a, b) => b.score - a.score || Number(b.bound) - Number(a.bound) || a.skill.name.localeCompare(b.skill.name))
+  // One shared word is enough for a score above 0: a three.js perf task once got
+  // netlify-functions and rag-anything. A skill must come near the best match to be offered.
+  const floor = (ranked[0]?.score ?? 0) * RELATIVE_FLOOR
+  const kept = ranked.filter((r) => r.score >= floor)
+  for (const r of ranked) if (r.score < floor) unmatched.push(r.skill.name)
 
-  const picked = [...always, ...ranked.map((r) => r.skill)].slice(0, limit)
+  const picked = [...always, ...kept.map((r) => r.skill)].slice(0, limit)
   return { picked, unmatched, blocked, scorer: scorer.id }
 }

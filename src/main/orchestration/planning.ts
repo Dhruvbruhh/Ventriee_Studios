@@ -14,6 +14,9 @@ import type {
 import { redact } from '../core/redact'
 import { ensureSections, SECTIONS } from './brief'
 import { classifyIntent, protocolFor } from './intent'
+import { classifyFailure } from '../../shared/failover'
+
+type Choice = { engine: EngineKind; model: string; endpoint: string }
 
 /**
  * Planner chat is deliberately separate from worker execution: nothing here
@@ -27,6 +30,7 @@ The owner is describing something they want built. Your job in this conversation
 
 Rules:
 - Never claim you have created files, run commands, or started work. You have not; this is conversation only.
+- You may read the workspace, never change it. When the owner says "build it", do not look for a way to write files (shell, redirects, scripts): reply with the plan and tell them to press Create prompt. Once the owner approves, Ventriee turns this chat into a brief and its own workers build it, so do not say the workspace is read-only or that you cannot hand off work.
 - Ask the smallest set of high-value questions that would change the design. Do not interrogate.
 - When the owner is vague, say what is missing in one line, then propose a concrete default so they can just agree.
 - Be concrete about technology, data model, auth and deployment when the owner's idea already implies them.
@@ -42,6 +46,7 @@ Rules:
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
+- Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
 - No preamble, no closing remarks. Output the document only.`
 
 const ENHANCE_SYSTEM = `You are reviewing a development brief before an engineering team starts work.
@@ -69,7 +74,9 @@ export class PlanningService {
     private creds: Credentials,
     private memory: MemoryService,
     private notify: () => void,
-    private emitChunk: (payload: { projectId: string; messageId: string; chunk: string }) => void
+    private emitChunk: (payload: { projectId: string; messageId: string; chunk: string }) => void,
+    /** Other models to try, best first, when the picked one fails. Optional so tests can omit it. */
+    private alternatives: (failed: Choice) => Choice[] = () => []
   ) {}
 
   /** The engine/model/endpoint triple every call in this class sends, one endpoint default included. */
@@ -143,6 +150,7 @@ export class PlanningService {
           prompt: input.prompt,
           maxTokens: input.maxTokens,
           cwd: project.path,
+          noShell: true,
           timeoutMs: 30_000
         }, this.creds)
         return r.ok ? r.text : null
@@ -151,13 +159,22 @@ export class PlanningService {
     }
 
     let text2 = ''
-    const result = await runEngine(
+    // The owner's pick first; on a hard failure up to two routed alternatives, said out loud in the reply.
+    const tried: Array<{ choice: Choice; why: string }> = []
+    const queue: Choice[] = [choice]
+    let used = choice
+    let result!: Awaited<ReturnType<typeof runEngine>>
+    while (queue.length) {
+      used = queue.shift()!
+      text2 = ''
+      result = await runEngine(
       {
-        ...this.engine(choice),
+        ...this.engine(used),
         system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
         prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
         images,
         cwd: project.path,
+        noShell: true,
         maxTokens: 3000,
         timeoutMs: 6 * 60_000,
         stallMs: 120_000,
@@ -168,13 +185,28 @@ export class PlanningService {
         }
       },
       this.creds
-    )
+      )
+      if (result.ok || tried.length >= 2) break
+      const failure = classifyFailure(result.error)
+      tried.push({ choice: used, why: failure.label })
+      if (!queue.length) {
+        // An empty account or a rejected key fails every model behind the same endpoint.
+        const sameAccount = (c: Choice) => (failure.kind === 'quota' || failure.kind === 'auth') && c.engine === used.engine && c.endpoint === used.endpoint
+        const seen = (c: Choice) => [choice, ...tried.map((t) => t.choice)].some((x) => x.engine === c.engine && x.model === c.model)
+        queue.push(...this.alternatives(used).filter((c) => !seen(c) && !sameAccount(c)).slice(0, 2))
+      }
+    }
+    // A CLI run with no model named has no model name: say which engine it was.
+    const name = (c: { engine: EngineKind; model: string }) => modelFor(c.engine, c.model) || ENGINE_LABELS[c.engine]
+    const note = tried.length && result.ok
+      ? `_${tried.map((t) => `${name(t.choice)} failed because ${t.why}`).join('; ')}; answered by ${name(used)}._\n\n`
+      : ''
 
-    const final = redact(result.ok ? result.text || text2 : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
+    const final = redact(result.ok ? note + (result.text || text2) : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
     this.store.updateChatMessage(assistant.id, {
       content: final,
       status: result.ok ? 'done' : 'error',
-      model: modelFor(choice.engine, choice.model)
+      model: modelFor(used.engine, used.model)
     })
     this.store.touchConversation(conversation.id)
     this.notify()
@@ -509,6 +541,7 @@ export class PlanningService {
         provider: engine,
         providerLabel: label,
         model: '',
+        // These CLIs bill through their own sign-in.
         free: null,
         configured: true,
         note: 'CLI default model'

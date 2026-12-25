@@ -24,6 +24,10 @@ import type { CredentialInfo } from '../../../shared/ipc'
 
 type Tab = 'subscriptions' | 'engines' | 'workers' | 'run' | 'tools' | 'data' | 'connectors' | 'hosting' | 'appearance' | 'github' | 'account'
 
+// Must match claudeAccountDir(2) in the main process. shortcut: assumes PowerShell on Windows; a cmd-only machine needs `set` syntax.
+const CLAUDE_SECOND_LOGIN = navigator.userAgent.includes('Windows')
+  ? '$env:CLAUDE_CONFIG_DIR="$HOME\\.claude-account-2"; claude'
+  : 'CLAUDE_CONFIG_DIR="$HOME/.claude-account-2" claude'
 /** Subscriptions reach the studio through each vendor's own CLI login; the studio never sees the password. */
 const SUBSCRIPTIONS: Array<{ engine: EngineKind; name: string; plan: string; install: string; login: string; hint: string }> = [
   { engine: 'cli-claude', name: 'Claude', plan: 'Claude Pro / Max', install: 'npm install -g @anthropic-ai/claude-code', login: 'claude', hint: 'Claude Code opens (if it asks to trust the folder, choose Yes). Type /login, choose your Claude subscription and finish in the browser, then type /exit.' },
@@ -157,7 +161,7 @@ function McpTools() {
 function Subscriptions() {
   const snapshot = useStore((s) => s.snapshot)!
   const project = snapshot.projects.find((p) => p.id === snapshot.activeProjectId) ?? null
-  const [running, setRunning] = useState<{ engine: EngineKind; action: 'install' | 'login' } | null>(null)
+  const [running, setRunning] = useState<{ engine: EngineKind; action: 'install' | 'login' | 'login2' } | null>(null)
   const [checking, setChecking] = useState<EngineKind | null>(null)
   const [checked, setChecked] = useState<Record<string, { ok: boolean; detail: string }>>({})
   const sub = running ? SUBSCRIPTIONS.find((s) => s.engine === running.engine)! : null
@@ -185,6 +189,7 @@ function Subscriptions() {
         <div className="sub-actions">
           {!provider?.available ? <button className="btn tiny primary" disabled={!project} onClick={() => setRunning({ engine: s.engine, action: 'install' })}>Install</button> : null}
           <button className="btn tiny" disabled={!project || !provider?.available} onClick={() => setRunning({ engine: s.engine, action: 'login' })}>Sign in</button>
+          {s.engine === 'cli-claude' ? <button className="btn tiny" disabled={!project || !provider?.available} title="A second Claude subscription. When one account hits its limit, work moves to the other." onClick={() => setRunning({ engine: s.engine, action: 'login2' })}>Sign in 2nd account</button> : null}
           <button className="btn tiny" disabled={!provider?.available || checking === s.engine} onClick={async () => {
             setChecking(s.engine)
             const r = await guard(() => window.ventriee.testEngine(s.engine, '', ''))
@@ -200,7 +205,7 @@ function Subscriptions() {
     {running && sub && project ? <div className="subscription-terminal">
       <p className="hint"><b>{running.action === 'install' ? `Installing ${sub.name} (needs Node.js)` : `Signing in to ${sub.name}`}.</b> {running.action === 'install' ? 'When it finishes, close this and press Sign in.' : sub.hint}
         {' '}<button className="ghost-link" onClick={() => setRunning(null)}>Close terminal</button></p>
-      <TerminalView key={`${running.engine}-${running.action}`} projectId={project.id} slot={`connect-${running.engine}-${running.action}`} label={running.action === 'install' ? `Install ${sub.name}` : `${sub.name} sign-in`} command={running.action === 'install' ? sub.install : sub.login} closeOnUnmount />
+      <TerminalView key={`${running.engine}-${running.action}`} projectId={project.id} slot={`connect-${running.engine}-${running.action}`} label={running.action === 'install' ? `Install ${sub.name}` : `${sub.name} sign-in`} command={running.action === 'install' ? sub.install : running.action === 'login2' ? CLAUDE_SECOND_LOGIN : sub.login} closeOnUnmount />
     </div> : null}
   </>
 }
@@ -1187,11 +1192,73 @@ function RunPolicy() {
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
-          <div className="kv-row-title">Plan with Groq</div>
-          <div className="kv-row-sub">When your Groq key is saved under Engines, Groq reads the brief, picks the team and hands out the tasks. Your planner engine takes over if Groq is busy. Not used when you plan on a local model.</div>
+          <div className="kv-row-title">Lead model</div>
+          <div className="kv-row-sub">The lead reads the brief, plans, picks the team and hands out the tasks. Automatic uses the first frontier model you have: Codex, then Claude Code, then Gemini CLI (through your own sign-in), then a frontier API key if paid models are on. Off plans with the Conductor's own engine.</div>
         </div>
-        <Switch on={settings.groqConductor !== false} onClick={() => void update({ groqConductor: settings.groqConductor === false })} label="Plan with Groq" />
+        <select aria-label="Lead model" className="select" value={settings.leadEngine ?? 'auto'} onChange={(e) => void update({ leadEngine: e.target.value as AppSettings['leadEngine'] })}>
+          <option value="auto">Automatic (frontier)</option>
+          <option value="off">Off: Conductor's engine</option>
+          {(['cli-codex', 'cli-claude', 'cli-gemini', 'api-anthropic', 'api-openai', 'api-gemini'] as EngineKind[]).map((e) => <option key={e} value={e}>{ENGINE_LABELS[e]}</option>)}
+        </select>
       </div>
+      {settings.leadEngine && settings.leadEngine !== 'auto' && settings.leadEngine !== 'off' ? <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Lead model name</div>
+          <div className="kv-row-sub">Leave empty for that engine's own default.</div>
+        </div>
+        <input className="input" aria-label="Lead model name" defaultValue={settings.leadModel ?? ''} onBlur={(e) => void update({ leadModel: e.target.value.trim() })} placeholder="engine default" />
+      </div> : null}
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Workers do the building</div>
+          <div className="kv-row-sub">Build tasks go to OpenCode and models running on this computer first. When none of them is available, any model may take the task. Off lets automatic routing use every model.</div>
+        </div>
+        <Switch on={settings.workerEngines === undefined || settings.workerEngines.length > 0} onClick={() => void update({ workerEngines: settings.workerEngines === undefined || settings.workerEngines.length > 0 ? [] : undefined })} label="Workers do the building" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Also plan with Groq</div>
+          <div className="kv-row-sub">Off by default: the lead plans. On, Groq is tried after the lead when your Groq key is saved under Engines.</div>
+        </div>
+        <Switch on={settings.groqConductor === true} onClick={() => void update({ groqConductor: settings.groqConductor !== true })} label="Also plan with Groq" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Headless agent browser</div>
+          <div className="kv-row-sub">Agents check the running app in a hidden browser, so no window pops up during a run. Turn off to watch every check. Headless runs only act on local addresses.</div>
+        </div>
+        <Switch on={settings.browserHeadless} onClick={() => void update({ browserHeadless: !settings.browserHeadless })} label="Headless agent browser" />
+      </div>
+      <MoliRow />
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Resource discovery</div>
+          <div className="kv-row-sub">Reads GitHub, free-for-dev, Hugging Face and skills.sh once a day and rechecks links, releases and licences every hour, so planners see current tools. Nothing is installed without your approval (Resources, Proposals).</div>
+        </div>
+        <Switch on={settings.resourceIntel !== false} onClick={() => void update({ resourceIntel: settings.resourceIntel === false })} label="Resource discovery" />
+      </div>
+    </div>
+  )
+}
+
+/** Optional Moli: detected on PATH, never installed by the app (the owner runs the installer). */
+function MoliRow() {
+  const [status, setStatus] = useState<{ version: string | null; install: string; repo: string } | null>(null)
+  const check = async (fresh: boolean) => { const s = await guard(() => window.ventriee.moliStatus(fresh)); if (s) setStatus(s) }
+  useEffect(() => { void check(false) }, [])
+  if (!status) return null
+  return (
+    <div className="kv-row">
+      <div className="kv-row-main">
+        <div className="kv-row-title">Moli research browser {status.version ? `(${status.version})` : '(not installed)'}</div>
+        <div className="kv-row-sub">
+          {status.version
+            ? 'Agents use Moli to render JavaScript pages to Markdown for reference-URL and design research. Plain fetch is the fallback.'
+            : <>Optional lightweight headless browser for agent research. To install it, run this in a terminal, then press Recheck: <code>{status.install}</code></>}
+        </div>
+      </div>
+      <button className="btn tiny" onClick={() => void window.ventriee.openExternal(status.repo)}>About</button>
+      <button className="btn tiny" onClick={() => void check(true)}>Recheck</button>
     </div>
   )
 }

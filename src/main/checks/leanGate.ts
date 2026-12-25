@@ -230,7 +230,15 @@ export function parseDiff(raw: string): LeanFile[] {
  * never asked to stage, so those are read whole. Not a git repository, or no text change
  * at all, comes back as ran:false with the reason, never as a pass.
  */
-export async function leanGate(root: string, options: { difficulty?: Difficulty | null; task?: string } = {}): Promise<LeanReport> {
+/** Paths in `git status --porcelain` output; an untracked folder keeps its trailing slash. */
+export function porcelainPaths(status: string): string[] {
+  // The status code is one or two characters and a space. Output that was trimmed has lost the
+  // first line's leading space, so a fixed slice(3) cut "src/a.ts" to "rc/a.ts".
+  return status.split(/\r?\n/).map((l) => /^[ MTADRCU?!]{1,2} (.+)$/.exec(l)?.[1]).filter((p): p is string => !!p?.trim())
+    .map((p) => p.split(' -> ').pop()!.replace(/^"|"$/g, '').replace(/\\/g, '/'))
+}
+
+export async function leanGate(root: string, options: { difficulty?: Difficulty | null; task?: string; preexisting?: string[] } = {}): Promise<LeanReport> {
   const empty = (reason: string): LeanReport => ({ ran: false, ok: true, findings: [], summary: `lean check skipped: ${reason}`, reason })
   if (!existsSync(root)) return empty('the workspace does not exist')
   const git = (args: string[]) => run('git', args, { cwd: root, windowsHide: true, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
@@ -259,6 +267,11 @@ export async function leanGate(root: string, options: { difficulty?: Difficulty 
       } catch { /* an unreadable file is not a finding */ }
     }
   } catch { /* a repository without an index still has the diff above */ }
+
+  // Changes that were in the workspace before the task started are the owner's, not the task's.
+  // Filtered before the size cap, so they cannot crowd out the task's own lines either.
+  const mine = (path: string) => !(options.preexisting ?? []).some((p) => p.endsWith('/') ? path.startsWith(p) : path === p)
+  files = files.filter((f) => mine(f.path))
 
   // The old and new manifest, so a dependency already present is not reported as new.
   for (const file of files) {

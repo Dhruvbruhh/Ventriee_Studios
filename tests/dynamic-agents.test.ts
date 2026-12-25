@@ -79,7 +79,7 @@ function studio(script: { decide?: (body: string) => object; work: (body: string
   const dir = mkdtempSync(join(tmpdir(), 'ventriee-dyn-'))
   const store = new Store(join(dir, 'v.db'))
   const endpoint = 'http://127.0.0.1:9/v1'
-  store.saveSettings({ routingMode: 'manual', orchestratorEngine: 'api-custom', orchestratorModel: 'm', plannerEngine: 'api-custom', plannerModel: 'm', plannerEndpoint: endpoint, selfRepair: false, promptImprove: false, codeGraph: false, autoExtractLessons: false, isolateCodeTasks: false, groqConductor: false })
+  store.saveSettings({ leadEngine: 'off', routingMode: 'manual', orchestratorEngine: 'api-custom', orchestratorModel: 'm', plannerEngine: 'api-custom', plannerModel: 'm', plannerEndpoint: endpoint, selfRepair: false, promptImprove: false, codeGraph: false, autoExtractLessons: false, isolateCodeTasks: false, groqConductor: false })
   const project = store.createProject({ name: 'Shop', path: mkdtempSync(join(tmpdir(), 'ventriee-dynw-')), description: 'A small shop' })
   const agent = (id: string, role: string): Agent => ({ id, projectId: project.id, role, name: id, title: role, engine: 'api-custom', model: 'm', endpoint, instructions: 'work', autonomy: 'scoped', reasoning: 'none', skills: [], mcpServers: [], concurrency: 1, budgetUsd: 0, color: '#fff', desk: 0, enabled: true, status: 'idle', currentTaskId: null, lastError: null, createdAt: Date.now() })
   store.insertAgent(agent('planner', 'orchestrator'))

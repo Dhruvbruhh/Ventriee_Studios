@@ -10,7 +10,7 @@ import { Orchestrator } from '../src/main/orchestration/orchestrator'
 import { SkillService } from '../src/main/extensions/skills'
 import { PrepareService } from '../src/main/orchestration/prepare'
 import { bestDefaultModel } from '../src/shared/routing'
-import type { ModelOption } from '../src/shared/types'
+import type { EngineKind, ModelOption } from '../src/shared/types'
 
 /**
  * Live build with Groq as conductor and workers: idea -> spec -> approved stack ->
@@ -28,12 +28,17 @@ const files = (dir: string): string[] =>
     return statSync(p).isDirectory() ? files(p) : [p]
   })
 
-describe.skipIf(!process.env.LIVE_GROQ || !process.env.GROQ_API_KEY)('groq live build', { timeout: 30 * 60_000 }, () => {
-  it('builds the idea end to end on Groq', async () => {
-    const list = await (await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}` } })).json() as { data: Array<{ id: string }> }
-    const ids = list.data.map((m) => m.id)
-    const model = process.env.LIVE_GROQ_MODEL ?? bestDefaultModel(ids)
-    console.log('GROQ MODELS', ids.join(', '), '\nCONDUCTOR', model)
+// LIVE_ENGINE picks a signed-in CLI instead of Groq, e.g. cli-claude with LIVE_MODEL=opus.
+const ENGINE = (process.env.LIVE_ENGINE ?? 'api-groq') as EngineKind
+const live = ENGINE === 'api-groq' ? !!process.env.LIVE_GROQ && !!process.env.GROQ_API_KEY : !!process.env.LIVE_GROQ
+
+describe.skipIf(!live)('live build', { timeout: 30 * 60_000 }, () => {
+  it(`builds the idea end to end on ${ENGINE}`, async () => {
+    const ids = ENGINE === 'api-groq'
+      ? ((await (await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}` } })).json()) as { data: Array<{ id: string }> }).data.map((m) => m.id)
+      : [process.env.LIVE_MODEL ?? '']
+    const model = process.env.LIVE_MODEL ?? process.env.LIVE_GROQ_MODEL ?? bestDefaultModel(ids)
+    console.log('MODELS', ids.join(', '), '\nCONDUCTOR', model)
     expect(model).toBeTruthy()
 
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-groq-'))
@@ -41,14 +46,14 @@ describe.skipIf(!process.env.LIVE_GROQ || !process.env.GROQ_API_KEY)('groq live 
     const dir = join(userData, 'site')
     mkdirSync(dir)
     const project = store.createProject({ name: 'Gym site', path: dir, description: '' })
-    store.saveSettings({ orchestratorEngine: 'api-groq', orchestratorModel: model!, plannerEngine: 'api-groq', plannerModel: model!, runMode: 'parallel', researchUrls: false, autoExtractLessons: false })
+    store.saveSettings({ orchestratorEngine: ENGINE, orchestratorModel: model!, plannerEngine: ENGINE, plannerModel: model!, runMode: 'parallel', researchUrls: false, autoExtractLessons: false })
 
     const prep = new PrepareService(store, new SkillService(store, userData))
     prep.analyze(project.id, IDEA)
     const approved = prep.approve(project.id)
     console.log('STACK', approved.recommendation.layers.map((l) => `${l.layer}=${l.pick.id}`).join(' '))
 
-    const models: ModelOption[] = ids.map((id) => ({ provider: 'api-groq', providerLabel: 'Groq', model: id, free: true, configured: true }))
+    const models: ModelOption[] = ids.map((id) => ({ provider: ENGINE, providerLabel: ENGINE, model: id, free: ENGINE === 'api-groq', configured: true }))
     const o = new Orchestrator({
       store,
       memory: new MemoryService(store, userData),

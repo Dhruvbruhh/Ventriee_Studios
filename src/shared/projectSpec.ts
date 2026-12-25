@@ -43,7 +43,7 @@ export interface ProjectSpec {
   security: string[]
   performance: string[]
   integrations: string[]
-  constraints: { budget: 'free' | 'low' | 'any'; localFirst: boolean; noVendorLockIn: boolean }
+  constraints: { budget: 'free' | 'low' | 'any'; localFirst: boolean; noVendorLockIn: boolean; staticSite: boolean }
   /** Only questions whose answer changes the stack. Each has a default. */
   questions: Array<{ id: string; question: string; default: string }>
 }
@@ -132,14 +132,17 @@ export function extractFeatures(idea: string): string[] {
 export function analyzeIdea(raw: string): ProjectSpec {
   const idea = clean(raw).slice(0, 4000)
   const has = (re: RegExp) => re.test(idea)
-  const capabilities = CAPABILITY_RULES.filter(([, re]) => has(re)).map(([c]) => c)
+  // "Plain HTML, one page" means no server, whatever the business is (a gym site is not gym SaaS).
+  const staticSite = has(/\b(plain html|vanilla (js|javascript)|static (site|page|website)|one-?page|single[- ]page (site|website)|no backend|html,? css)\b/i) &&
+    !has(/\b(log ?in|sign ?up|accounts?|checkout|database|dashboard|backend|api)\b/i)
+  const capabilities = CAPABILITY_RULES.filter(([, re]) => has(re)).map(([c]) => c).filter((c) => !staticSite || (c !== 'multiTenant' && c !== 'auth'))
   if (capabilities.includes('subscriptions') && !capabilities.includes('payments')) capabilities.push('payments')
   if (capabilities.includes('payroll') && !capabilities.includes('admin')) capabilities.push('admin')
-  if ((capabilities.includes('payments') || capabilities.includes('community') || capabilities.includes('multiTenant')) && !capabilities.includes('auth')) capabilities.push('auth')
+  if (!staticSite && (capabilities.includes('payments') || capabilities.includes('community') || capabilities.includes('multiTenant')) && !capabilities.includes('auth')) capabilities.push('auth')
 
   let platforms = PLATFORM_RULES.filter(([, re]) => has(re)).map(([p]) => p)
   // A product with a dashboard, payments or accounts needs a server even when "API" is never said.
-  if (!platforms.includes('api') && (platforms.includes('data') || capabilities.includes('auth') || capabilities.includes('payments') || capabilities.includes('realtime'))) platforms.push('api')
+  if (!staticSite && !platforms.includes('api') && (platforms.includes('data') || capabilities.includes('auth') || capabilities.includes('payments') || capabilities.includes('realtime'))) platforms.push('api')
   if (!platforms.some((p) => p !== 'api')) platforms = ['web', ...platforms]
 
   const category = CATEGORY_RULES.find(([, re]) => has(re))?.[0] ?? (platforms.includes('mobile') ? 'mobile app' : 'web application')
@@ -170,7 +173,8 @@ export function analyzeIdea(raw: string): ProjectSpec {
   const constraints = {
     budget,
     localFirst: has(/\b(local-?first|offline|self-?host\w*|on-?prem\w*|private)\b/i),
-    noVendorLockIn: has(/\b(no (vendor )?lock-?in|portable|self-?host\w*|open source)\b/i)
+    noVendorLockIn: has(/\b(no (vendor )?lock-?in|portable|self-?host\w*|open source)\b/i),
+    staticSite
   }
 
   const questions: ProjectSpec['questions'] = []

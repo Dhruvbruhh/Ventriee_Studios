@@ -320,6 +320,7 @@ function BuildView({ projectId, tasks, running, done, onStartOver }: {
           <>
             <PutOnline projectId={projectId} />
             <div className="simple-progress-actions">
+              {finishedWithIssues ? <button className="btn primary" onClick={() => void guard(() => window.ventriee.resumeRun(useStore.getState().snapshot!.activeProjectId!), 'Resumed')}>Resume unfinished steps</button> : null}
               <button className="btn" onClick={onStartOver}>Build something else</button>
             </div>
           </>

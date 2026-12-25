@@ -271,6 +271,34 @@ export class MemoryService {
     }, taskId)
   }
 
+  /** Owner-approved technical decisions, so no worker re-litigates them. */
+  appendDecision(projectId: string, line: string) {
+    this.appendProjectLog(projectId, 'decisions.md', 'Decision log', 'decisions', 'owner', line)
+  }
+
+  /** A task the team gave up on, so later plans and the owner see what is still broken. */
+  appendKnownIssue(projectId: string, line: string) {
+    this.appendProjectLog(projectId, 'known-issues.md', 'Known issues', 'known-issues', 'orchestrator', line)
+  }
+
+  private appendProjectLog(projectId: string, file: string, title: string, tag: string, source: string, line: string) {
+    const path = `projects/${projectId}/${file}`
+    const current = this.store.memories(projectId).find((m) => m.path === path)
+    // The bootstrap placeholder goes away once a real entry exists.
+    const body = (current?.body.trim() ?? `# ${title}`).replace(/\n+_Empty\. Updated as work proceeds\._/, '')
+    const stamp = new Date().toISOString().slice(0, 10)
+    this.save({
+      path,
+      title: current?.title ?? title,
+      body: `${body}\n\n- ${stamp} — ${line}`,
+      scope: 'project',
+      projectId,
+      pinned: true,
+      tags: [tag],
+      source
+    })
+  }
+
   appendLesson(agent: Agent, line: string, projectId: string | null, taskId: string | null = null) {
     const path = `agents/${agent.id}/lessons.md`
     const current = this.store.memories().find((m) => m.path === path)
@@ -287,9 +315,34 @@ export class MemoryService {
     }, taskId)
   }
 
+  /**
+   * Lessons every project can use (the cross-session memory idea from thedotmack/claude-mem):
+   * what failed before something passed, and what the team gave up on. Not pinned, so a
+   * project only gets it when its words match. Keeps the newest 40 entries.
+   */
+  appendGlobalLesson(line: string, tags: string[] = []) {
+    const path = 'global/lessons.md'
+    const current = this.store.memories().find((m) => m.path === path)
+    const entries = (current?.body ?? '').split('\n').filter((l) => l.startsWith('- '))
+    const stamp = new Date().toISOString().slice(0, 10)
+    const next = [...entries, `- ${stamp} — ${line.replace(/\s+/g, ' ').slice(0, 400)}`].slice(-40)
+    this.save({
+      path,
+      title: 'Lessons from earlier projects',
+      body: `# Lessons from earlier projects\n\nWhat went wrong before and what fixed it. Check before repeating an approach.\n\n${next.join('\n')}`,
+      scope: 'global',
+      tags: [...new Set(['lessons', ...(current?.tags ?? []), ...tags])].slice(0, 30),
+      source: 'orchestrator'
+    })
+  }
+
   recordTaskOutcome(task: Task, agent: Agent | null, project: Project, accepted: boolean, evidence: string) {
     const line = `Task "${task.title}" ${accepted ? 'accepted' : 'returned for rework'}${evidence ? ` (evidence: ${evidence.slice(0, 160)})` : ''}`
     this.appendProgress(project.id, line, task.id)
+    // A task that passed only after a failed attempt taught something worth carrying to other projects.
+    if (accepted && task.attempts > 1 && task.review.trim()) {
+      this.appendGlobalLesson(`${task.role}: "${task.title}" passed on attempt ${task.attempts} after: ${task.review.slice(0, 200)}. Worked: ${evidence.slice(0, 120) || 'review'}`, [task.role])
+    }
     if (agent && accepted) {
       this.appendLesson(agent, `Reusable approach for "${task.title}": ${task.acceptance.slice(0, 200)} — verified by ${evidence || 'review'}`.replace(/\s+/g, ' '), project.id, task.id)
     }

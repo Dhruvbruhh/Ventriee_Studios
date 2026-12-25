@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { extname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { extname, join } from 'node:path'
 import { which } from '../core/exec'
 import { runCli } from './cli'
+import { claudeDenyList } from '../../shared/commandGuard'
+import { holdOpenCodeGuard } from './opencodeGuard'
 import { bestDefaultModel } from '../../shared/routing'
 import type { Credentials } from '../core/credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../../shared/types'
@@ -46,6 +49,8 @@ export interface EngineRunInput {
   mcpConfig?: string
   /** This run delivers work, so it may change files in `cwd`. Left out, a CLI agent only reads. */
   writes?: boolean
+  /** Planning chat: no shell either, so a "build it" message cannot be carried out through redirects. */
+  noShell?: boolean
   /** Absolute paths of images the owner attached (screenshots, mockups). */
   images?: string[]
   /** Extra environment for CLI agents, such as connector keys. */
@@ -98,7 +103,7 @@ export interface EngineRunOutput {
   truncated?: boolean
 }
 
-const CLI_ENGINES: EngineKind[] = ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama', 'cli-custom']
+const CLI_ENGINES: EngineKind[] = ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama', 'cli-freebuff', 'cli-custom']
 
 /** Anthropic only takes a thinking budget in tokens, so the levels map to one. */
 const THINKING_BUDGET: Partial<Record<ReasoningEffort, number>> = { low: 2048, medium: 8192, high: 16384 }
@@ -113,6 +118,7 @@ const CLI_BIN: Partial<Record<EngineKind, string>> = {
   'cli-codex': 'codex',
   'cli-gemini': 'gemini',
   'cli-ollama': 'ollama',
+  'cli-freebuff': 'freebuff',
   'cli-custom': ''
 }
 
@@ -205,6 +211,17 @@ let openCodeDefault = () => ''
  */
 export function setOpenCodeDefault(pick: () => string) { openCodeDefault = pick }
 
+/** Extra Claude subscriptions: each one signs in once into its own folder, ~/.claude-account-2, -3 and so on. */
+export const claudeAccountDir = (n: number) => join(homedir(), `.claude-account-${n}`)
+export function claudeAccounts(): string[] {
+  const out = [''] // '' is the normal `claude` login
+  for (let n = 2; existsSync(claudeAccountDir(n)); n++) out.push(claudeAccountDir(n))
+  return out
+}
+/** A failed Claude run that another account could do: this one hit its limit or is signed out. */
+export const claudeAccountSpent = (output: string) => /usage limit|hit your limit|limit reached|out of (extra )?usage|not logged in|\/login|credit balance/i.test(output)
+let claudeTurn = 0
+
 /**
  * CLI adapters differ per tool: each has its own non-interactive entrypoint and flags.
  * The prompt always goes over stdin. Passing a multi-line brief as an argument means
@@ -228,6 +245,9 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       if (input.mcpConfig) args.push('--mcp-config', input.mcpConfig)
       // Nobody can answer a permission prompt in -p mode, so without this every edit is refused.
       if (input.writes) args.push('--permission-mode', 'acceptEdits')
+      // A planning or review run only reads, as Codex (read-only sandbox) and OpenCode (plan agent) do.
+      // Without this Claude saves the answer to a file and replies "the brief is written".
+      args.push('--disallowedTools', [...claudeDenyList(), ...(input.writes ? [] : ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']), ...(input.noShell ? ['Bash', 'PowerShell'] : [])].join(','))
       return { bin: 'claude', args, stdin: input.prompt }
     }
     case 'cli-codex': {
@@ -318,7 +338,7 @@ function parseCodexJson(raw: string) {
       if (type === 'thread.started') externalId = String(ev.thread_id ?? '') || null
       if (type === 'item.completed') {
         const item = ev.item as { type?: string; text?: string } | undefined
-        if (item?.type === 'agent_message' && item.text) text += item.text
+        if (item?.type === 'agent_message' && item.text) text += (text ? '\n\n' : '') + item.text // separate messages, or sentences run together
       }
       const usage = ev.usage as { input_tokens?: number; output_tokens?: number } | undefined
       if (usage) {
@@ -350,6 +370,10 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
     try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
   }
+  if (input.engine === 'cli-freebuff') {
+    // Its server refuses scripted use and counts strikes against the owner's account, so no agent may run it.
+    return fail('Freebuff does not allow automated use, so agents cannot run it. Open it yourself from the Code view, or give this agent another engine.', 'freebuff')
+  }
   if (isCliEngine(input.engine)) {
     // CLI agents open files themselves, so attached images are named by path.
     const images = loadImages(input.images)
@@ -357,19 +381,35 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     const { bin, args, stdin } = buildCliInvocation({ ...input, model })
     if (input.engine === 'cli-opencode' && await openCodeStandalone()) args.splice(1, 0, '--standalone')
     const command = `${bin} ${args.map((a) => (a.length > 80 ? `${a.slice(0, 77)}...` : a)).join(' ')}`
-    const result = await runCli({
-      executable: bin,
-      args,
-      cwd: input.cwd,
-      timeoutMs: input.timeoutMs,
-      // A silent CLI is wedged, not thinking: fail it in a quarter of the budget
-      // instead of burning the whole session window.
-      stallMs: input.stallMs ?? Math.max(60_000, Math.round(input.timeoutMs / 4)),
-      signal: input.signal,
-      onChunk: input.onChunk,
-      input: stdin,
-      env: input.env
-    })
+    // A writing OpenCode run gets the destructive-command rules as a project config file.
+    const releaseGuard = input.engine === 'cli-opencode' && input.writes ? holdOpenCodeGuard(input.cwd) : () => undefined
+    // Claude runs on the account whose turn it is; one that is spent hands the task to the next.
+    const accounts = input.engine === 'cli-claude' ? claudeAccounts() : ['']
+    let result!: Awaited<ReturnType<typeof runCli>>
+    try {
+      const start = claudeTurn
+      for (let i = 0; i < accounts.length; i++) {
+        const at = (start + i) % accounts.length
+        const dir = accounts[at]
+        result = await runCli({
+          executable: bin,
+          args,
+          cwd: input.cwd,
+          timeoutMs: input.timeoutMs,
+          // A silent CLI is wedged, not thinking: fail it in a quarter of the budget
+          // instead of burning the whole session window. Claude's JSON mode prints only when it
+          // is done, so silence proves nothing there: only the time limit applies.
+          stallMs: input.engine === 'cli-claude' ? input.timeoutMs : input.stallMs ?? Math.max(60_000, Math.round(input.timeoutMs / 4)),
+          signal: input.signal,
+          onChunk: input.onChunk,
+          input: stdin,
+          env: dir ? { ...input.env, CLAUDE_CONFIG_DIR: dir } : input.env
+        })
+        const spent = (!result.ok || /"is_error":\s*true/.test(result.output)) && claudeAccountSpent(`${result.output}\n${result.error ?? ''}`)
+        if (!spent || input.signal?.aborted) { if (accounts.length > 1) claudeTurn = at; break }
+        if (accounts.length > 1) claudeTurn = (at + 1) % accounts.length
+      }
+    } finally { releaseGuard() }
     let text = result.output
     let inTok = 0
     let outTok = 0

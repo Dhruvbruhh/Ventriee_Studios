@@ -17,7 +17,7 @@ export function Rail() {
   const unread = snapshot.messages.filter((m) => m.status === 'unread' && m.type !== 'handover').length
 
   return (
-    <aside className="rail">
+    <aside className="rail" data-glass>
       <div className="rail-tabs" role="tablist" aria-label="Run details">
         <button className={`rail-tab${railTab === 'plan' ? ' on' : ''}`} onClick={() => setRailTab('plan')} role="tab" aria-selected={railTab === 'plan'}>
           Plan
@@ -73,6 +73,7 @@ function Plan({ tasks, agents, sessions, onSelect }: { tasks: Task[]; agents: Ag
         </span>
         <span data-fx-anchor="tasks">{tasks.filter((t) => t.status === 'done').length}/{tasks.length}</span>
       </div>
+      <div className="metric-bar rail-progress" role="progressbar" aria-label="Tasks done" aria-valuenow={Math.round((tasks.filter((t) => t.status === 'done').length / tasks.length) * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${(tasks.filter((t) => t.status === 'done').length / tasks.length) * 100}%` }} /></div>
       {view === 'graph' ? (
         <>
           <TaskGraph tasks={tasks} agents={agents} sessions={sessions} openId={expanded} onOpen={(id) => setExpanded(expanded === id ? null : id)} />

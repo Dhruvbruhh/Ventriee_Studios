@@ -72,12 +72,18 @@ import { mediaProviders, MEDIA_ADAPTERS, type MediaJobRequest } from '../shared/
 import { RemoteJobs, E2BProvider } from './cloud/remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orchestration/workflows'
 import { BrowserAutomation } from './preview/browserAutomation'
+import { moliVersion, MOLI_INSTALL } from './preview/moli'
+import { ResourceRegistry, githubTokenSource } from './knowledge/resourceRegistry'
+import { searchCatalog } from './extensions/skillsDiscovery'
+import { readReviews, saveReview } from './extensions/mcpReviews'
 import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { createRateLimiter } from './cloud/webhookRateLimit'
 import { WEBHOOK_PORT } from '../shared/types'
+import { routeModels } from '../shared/routing'
+import { entitlementsFor } from '../shared/edition'
 import { NotebookService } from './editor/notebook'
 import { hostStatus, deployPreview } from './cloud/hosting'
 import type { GithubAction, CodeAskInput, CodeChangeInput, CodeCompleteInput, DebugBreakpoint, DebugEvent, DebugStartInput } from '../shared/workspace'
@@ -144,6 +150,8 @@ let errors: ErrorLog | null = null
 let memory: MemoryService
 let skills: SkillService
 let prepare: PrepareService
+let registry: ResourceRegistry
+let registryTimer: NodeJS.Timeout | null = null
 let plugins: PluginService
 let remoteJobs: RemoteJobs
 let preview: PreviewService
@@ -695,6 +703,14 @@ function registerIpc() {
   })
   handle(IPC.browserRun, (_e, script: string) => browser.run(String(script ?? '')))
   handle(IPC.browserLogs, () => browser.logs())
+  handle(IPC.mcpReviews, () => readReviews(store.db))
+  handle(IPC.mcpReview, (_e, name: string, stars: number, note: string) => saveReview(store.db, name, stars, note))
+  handle(IPC.registryView, (_e, query: string) => registry.view(typeof query === 'string' ? query.slice(0, 200) : ''))
+  handle(IPC.registryRefresh, () => registry.refreshNow())
+  handle(IPC.registryPropose, (_e, url: string, reason: string) => registry.propose(String(url).trim(), String(reason ?? ''), 'owner'))
+  handle(IPC.registryEvaluate, (_e, id: string) => registry.evaluate(String(id)))
+  handle(IPC.registryDecide, async (_e, id: string, approve: boolean) => { const r = await registry.decide(String(id), approve === true); if (r.installed) debouncedNotify(); return r })
+  handle(IPC.moliStatus, async (_e, fresh?: boolean) => ({ version: await moliVersion(!!fresh), install: process.platform === 'win32' ? MOLI_INSTALL.windows : MOLI_INSTALL.unix, repo: MOLI_INSTALL.repo }))
   handle(IPC.browserClose, () => browser.close())
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
@@ -847,6 +863,16 @@ function registerIpc() {
     return result
   })
   handle(IPC.cloudOrgs, () => cloud.listOrganizations())
+  handle(IPC.cloudEntitlements, async (event) => {
+    const session = auth.requireSession(event.sender.id)
+    if (!session.activeOrgId) return entitlementsFor(null)
+    // Role comes from the server under RLS; a network failure shows Basic, never a guessed role.
+    const [role, orgs] = await Promise.all([
+      cloud.myRole(session.activeOrgId, session.userId).catch(() => null),
+      cloud.listOrganizations().catch(() => [])
+    ])
+    return entitlementsFor({ role, orgName: orgs.find((o) => o.id === session.activeOrgId)?.name ?? null })
+  })
   handle(IPC.cloudWorkspace, (event, orgId: string | null) => {
     const session = auth.setWorkspace(event.sender.id, orgId === null ? null : String(orgId))
     cloudSync.setSession(session)
@@ -1095,6 +1121,10 @@ function registerIpc() {
 
   handle(IPC.screenshots, (event, id: string) => recentScreenshots(projectRoot(event, id)))
   handle(IPC.attachmentSave, (event, id: string, name: string, data: Uint8Array) => saveAttachment(projectRoot(event, id), name, data))
+  handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {
+    await refreshProviders()
+    return orchestrator.clarify(input.projectId, input.brief)
+  })
   handle(IPC.prepGet, (_e, projectId: string) => prepare.get(String(projectId)))
   handle(IPC.prepAnalyze, (_e, input: { projectId: string; idea: string; answers?: Record<string, string> }) => {
     if (!store.project(input.projectId)) throw new Error('Project not found')
@@ -1102,7 +1132,12 @@ function registerIpc() {
   })
   handle(IPC.prepChoose, (_e, input: { projectId: string; layer: string; optionId: string }) =>
     prepare.choose(String(input.projectId), String(input.layer) as Parameters<PrepareService['choose']>[1], String(input.optionId)))
-  handle(IPC.prepApprove, (_e, projectId: string) => prepare.approve(String(projectId)))
+  handle(IPC.prepApprove, (_e, projectId: string) => {
+    const state = prepare.approve(String(projectId))
+    // The approved stack goes into the project's decision log, pinned, so every later plan sees it.
+    memory.appendDecision(state.projectId, `Approved stack: ${state.recommendation.layers.map((l) => `${l.layer} ${l.pick.name}`).join(', ')}. Requirements in docs/ventriee/prd.md.`)
+    return state
+  })
   handle(IPC.prepDiscover, (_e, projectId: string) => prepare.discover(String(projectId)))
   handle(IPC.prepInstall, async (_e, input: { projectId: string; refs: string[] }) => {
     const state = await prepare.install(String(input.projectId), Array.isArray(input.refs) ? input.refs.map(String) : [])
@@ -1110,10 +1145,6 @@ function registerIpc() {
     return state
   })
   handle(IPC.prepCheckResources, (_e, projectId: string) => prepare.checkResources(String(projectId)))
-  handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {
-    await refreshProviders()
-    return orchestrator.clarify(input.projectId, input.brief)
-  })
   handle(IPC.startRun, async (_e, input: StartRunInput) => {
     await refreshProviders()
     const project = store.project(input.projectId)
@@ -1986,7 +2017,13 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
-  prepare = new PrepareService(store, skills)
+  prepare = new PrepareService(store, skills, (queries) => searchCatalog(queries))
+  const github = githubTokenSource()
+  registry = new ResourceRegistry(store.db, skills, github.fetcher, undefined, undefined, () => (github.signedIn() ? 2_100 : 7_000))
+  // Hourly; the registry itself decides when discovery (daily) or a recheck batch is due.
+  const registryTick = () => { if (store.settings().resourceIntel) void registry.tick().catch((e) => console.warn('[registry]', (e as Error).message)) }
+  setTimeout(registryTick, 3 * 60_000)
+  registryTimer = setInterval(registryTick, 60 * 60_000)
   skills.onChange = debouncedNotify
   plugins = new PluginService(store, skills, userData, app.getVersion(), {
     // Plugin-supplied MCP env/header values get the same encrypted-at-rest
@@ -2008,6 +2045,19 @@ function bootstrapData() {
     debouncedNotify,
     (payload) => {
       sendToProject(payload.projectId, IPC.chatChunk, payload)
+    },
+    // Chat failover candidates: the same ranked router the agents use, as planner-grade work.
+    () => {
+      const s = store.settings()
+      try {
+        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
+          .map((c) => {
+            const cfg = store.providers().find((p) => p.id === c.option.provider)
+            return { engine: (cfg?.engine ?? c.option.provider) as EngineKind, model: c.option.model, endpoint: cfg?.baseUrl ?? '' }
+          })
+      } catch {
+        return []
+      }
     }
   )
 
@@ -2019,6 +2069,12 @@ function bootstrapData() {
   if (activeProject) preview.rescan(activeProject)
 
   const worktrees = new WorktreeService(userData)
+  // Agent and verification checks run hidden when the setting is on; the owner's own scripts stay visible.
+  const agentBrowser = {
+    run: (script: string) => browser.run(script, '', { headless: store.settings().browserHeadless }),
+    logs: () => browser.logs(),
+    evaluate: (code: string) => browser.evaluate(code)
+  }
   orchestrator = new Orchestrator({
     store,
     memory,
@@ -2031,14 +2087,20 @@ function bootstrapData() {
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     openStatic: (p) => preview.openStatic(p),
-    prepBlock: (id) => prepare.planningBlock(id),
+    prepBlock: (id) => {
+      const p = store.project(id)
+      const spec = prepare.get(id)?.spec
+      const query = [p?.name, p?.description, spec?.category, ...(spec?.capabilities ?? [])].filter(Boolean).join(' ')
+      return [prepare.planningBlock(id), registry.planningBlock(query)].filter(Boolean).join('\n\n')
+    },
+    proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
-    browser,
+    browser: agentBrowser,
     a11yAudit: (id) => {
       const p = store.project(id)
       const s = p ? preview.stateForProject(p) : null
       const url = s?.status === 'ready' || s?.status === 'external' ? s.url : null
-      return runA11yAudit(browser, url ?? '')
+      return runA11yAudit(agentBrowser, url ?? '')
     }
   })
 
@@ -2149,6 +2211,7 @@ app.on('before-quit', () => {
   notebooks.closeAll()
   tests?.stopAll()
   if (scheduler) clearInterval(scheduler)
+  if (registryTimer) clearInterval(registryTimer)
   tray?.destroy()
   for (const project of store?.projects?.() ?? []) {
     orchestrator?.stopRun(project.id)

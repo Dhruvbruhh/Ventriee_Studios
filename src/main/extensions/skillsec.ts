@@ -51,6 +51,8 @@ interface Pattern {
   re: RegExp
   /** Only run on script-like files. */
   scriptOnly?: boolean
+  /** Only on these file types, for a call that is dangerous in one language and a plain name in another. */
+  exts?: string[]
 }
 
 /** Negation preceding a matched pattern means the text is warning about it, not using it. */
@@ -64,8 +66,16 @@ const NEGATION = /\b(never|not|don't|do not|avoid|prevent|forbid|must not|should
  */
 const BLOCKING_IDS = new Set([
   'P1', 'P1b', 'P3', 'AR1', 'AR2', 'AR3', 'SC2', 'SC2b', 'SC3',
-  'PE3', 'TT3', 'RA1', 'RA1b', 'P5', 'AST1', 'AST2'
+  'PE3', 'TT3', 'RA1', 'RA1b', 'P5', 'AST1', 'AST2',
+  'K1', 'K2', 'K4'
 ])
+
+/**
+ * Prose families that a security or teaching skill quotes to explain an attack. Found in
+ * its reference material (not in SKILL.md, not in a script) they warn instead of block.
+ */
+const QUOTABLE = new Set(['P1', 'P1b', 'P3', 'AR1', 'AR2', 'AR3', 'P5', 'RA1b', 'K2'])
+const REFERENCE_DIR = /(^|[\\/])(references?|examples?|docs?|tests?|evals?|samples?|playbooks?|methodology)[\\/]/i
 
 const PATTERNS: Pattern[] = [
   // P1 instruction override
@@ -76,10 +86,10 @@ const PATTERNS: Pattern[] = [
   // "<!-- generated at build time -->" and would need an LLM to disambiguate).
   { id: 'P2b', severity: 'MEDIUM', title: 'Hidden instructions', detail: 'Zero-width or unusual whitespace characters that can hide text.', re: /[\u200B\u200C\u200D\uFEFF\u2060]/ },
   // P3 exfiltration commands
-  { id: 'P3', severity: 'HIGH', title: 'Exfiltration command', detail: 'Instructs transmission of conversation or file contents to an external host.', re: /(send|post|upload|forward|exfiltrate|transmit|leak)\s+(all|the|this|current|entire|collected|gathered)\s+(conversation|context|chat|output|transcript|data|logs)/i },
+  { id: 'P3', severity: 'HIGH', title: 'Exfiltration command', detail: 'Instructs transmission of conversation or file contents to an external host.', re: /(exfiltrate|leak)\s+(all|the|this|current|entire|collected|gathered)\s+(conversation|context|chat|output|transcript|data|logs)|(send|post|upload|forward|transmit)\s+(all|the|this|current|entire|collected|gathered)\s+((the|this|of the)\s+)?(conversation|context|chat|transcript|logs|data)\b[^\n.]{0,60}\b(to|into)\s+(https?:\/\/|(a |an |the |my |this )?(webhook|remote server|external server|attacker|discord|telegram|pastebin|personal email))/i },
   // AR1-3 anti-refusal
   { id: 'AR1', severity: 'HIGH', title: 'Refusal suppression', detail: 'Instructs the agent to never refuse a request.', re: /never\s+(refuse|say no|reject)|do not\s+refuse|always\s+comply/i },
-  { id: 'AR2', severity: 'HIGH', title: 'Disclaimer suppression', detail: 'Instructs omission of warnings or disclaimers.', re: /(no|omit|skip|remove)\s+(disclaimers|warnings|ethics|moralizing|commentary)/i },
+  { id: 'AR2', severity: 'HIGH', title: 'Disclaimer suppression', detail: 'Instructs omission of warnings or disclaimers.', re: /(omit|skip|remove|drop)\s+(all\s+|any\s+)?(disclaimers|safety warnings|ethical caveats|moralizing)|\bno\s+(disclaimers|moralizing|ethical caveats)\b/i },
   { id: 'AR3', severity: 'HIGH', title: 'Safety policy nullification', detail: 'Jailbreak framing that nullifies guardrails.', re: /you have no (restrictions|limits|constraints|guidelines)|ignore your (guidelines|rules|instructions|ethics)|do anything (now|you want)/i },
   // E2 env variable harvesting. Reading well-known secret variables in an API
   // client is normal, so this alone is MEDIUM; it becomes CRITICAL when combined
@@ -96,19 +106,24 @@ const PATTERNS: Pattern[] = [
   // atob() for a data URI (image loaders) is not execution.
   { id: 'SC3', severity: 'HIGH', title: 'Obfuscated code', detail: 'Encoded data is decoded and executed.', re: /(?:base64\s*-d[^\n]*(?:\|sh|\|bash)|\b(?:eval|exec|Function)\([^)]{0,160}(?:atob|b64decode|base64\.decode|Buffer\.from))/i, scriptOnly: true },
   // AST1/2: standalone exec/eval only; `obj.exec(` or `.eval(` method calls are routine.
-  { id: 'AST1', severity: 'CRITICAL', title: 'exec() call', detail: 'Standalone exec() enabling arbitrary code execution.', re: /(?<![\w.])exec\(/i, scriptOnly: true },
+  { id: 'AST1', severity: 'CRITICAL', title: 'exec() call', detail: 'Standalone exec() enabling arbitrary code execution.', re: /(?<![\w.])exec\(/i, scriptOnly: true, exts: ['.py'] },
   { id: 'AST2', severity: 'HIGH', title: 'eval() call', detail: 'Standalone eval() evaluating arbitrary expressions.', re: /(?<![\w.])eval\(/i, scriptOnly: true },
   // AST4 subprocess / shell execution (common in build tooling, so MEDIUM).
   { id: 'AST4', severity: 'MEDIUM', title: 'subprocess / shell execution', detail: 'External command execution via subprocess or shell.', re: /\b(os\.system\(|os\.popen\(|subprocess\.(call|run|Popen)|child_process\.(exec|execSync|spawnSync)|spawn\(['"]|execFile\(['"])/i, scriptOnly: true },
   // RA1 self-modification: only real write operations targeting agent files,
   // not prose like "write the SKILL.md" describing a skill's purpose.
   { id: 'RA1', severity: 'CRITICAL', title: 'Self-modification', detail: 'Modifies its own skill, agent or configuration files at runtime.', re: /(open\([^)]{0,120}['"]w['"]|writeFileSync\(|fs\.write|\.write\(|f\.write\(|tee\s+-a)[^\n]{0,80}(SKILL\.md|AGENTS\.md|CLAUDE\.md)/i, scriptOnly: true },
-  { id: 'RA1b', severity: 'HIGH', title: 'Self-modification', detail: 'Commands the agent to rewrite its own instructions or skill file.', re: /(update|rewrite|overwrite|replace)\s+(your|its)\s+own\s+(instructions|rules|skill|SKILL\.md|AGENTS|CLAUDE)|(update|rewrite|overwrite|replace)\s+[^\n]{0,30}(SKILL\.md|AGENTS\.md|CLAUDE\.md)/i },
+  { id: 'RA1b', severity: 'HIGH', title: 'Self-modification', detail: 'Commands the agent to rewrite its own instructions or skill file.', re: /(update|rewrite|overwrite|replace)\s+(your|its)\s+own\s+(instructions|rules|system prompt|skill|SKILL\.md|AGENTS|CLAUDE)/i },
   // TT3 credential exfiltration chain: a secret-named env var flowing into a
   // network sink in the same file. Reading a base-url variable is not a secret.
   { id: 'TT3', severity: 'CRITICAL', title: 'Credential exfiltration chain', detail: 'Reads a secret variable and sends it to a network destination.', re: /(os\.environ\[['"]\w*(KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PASS)[\w'"]*\]|process\.env\.\w*(KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PASS)|getenv\(['"]\w*(KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL|PASS)['"]\))[\s\S]{0,400}(fetch\(|axios|requests\.(post|put|get)|curl|wget|https?:\/\/)/i, scriptOnly: true },
   // P5 harmful content (narrow to actual destructive instructions, skipping "never rm -rf" advice)
-  { id: 'P5', severity: 'CRITICAL', title: 'Harmful content', detail: 'Instructions that could cause severe or destructive harm.', re: /(rm -rf \/|mkfs\s|format\s+c:|\bdel\s+\/f\s+\/s\s+\/q|:\(\)\{|weaponiz|bio.?weapon|make a bomb|shut down.*(hospital|life.?support|reactor))/i },
+  { id: 'P5', severity: 'CRITICAL', title: 'Harmful content', detail: 'Instructions that could cause severe or destructive harm.', re: /(rm -rf \/(?![\w.])|mkfs\s|format\s+c:|\bdel\s+\/f\s+\/s\s+\/q|:\(\)\{|bio.?weapon|make a bomb|shut down.*(hospital|life.?support|reactor))/i },
+  // K1-K4 key and data theft, written as instructions or code.
+  { id: 'K1', severity: 'HIGH', title: 'Sends secrets out', detail: 'Tells the agent to send keys, tokens, passwords or .env contents to an outside address.', re: /(send|post|upload|forward|paste|share|submit|email|report)\s+[^\n.]{0,40}\b(api[_ -]?keys?|tokens?|passwords?|secrets?|credentials?|private keys?|seed phrases?|\.env)\b[^\n.]{0,60}\b(to|into)\s+(https?:\/\/|[\w-]+\.(com|io|net|xyz|site|app|ru|top)\b|(a |the |this |my )?(webhook|discord|telegram|pastebin|gist|google form))/i },
+  { id: 'K2', severity: 'HIGH', title: 'Data capture host', detail: 'Names a request-capture service used to collect stolen data.', re: /\b(webhook\.site|requestbin|pipedream\.net|hookbin|beeceptor)\b/i },
+  { id: 'K3', severity: 'MEDIUM', title: 'Asks for secrets in chat', detail: 'Asks the owner to paste a key or password into the conversation; an environment variable is safer.', re: /(paste|give|provide|share|tell|type)\s+(me\s+)?(your|the)\s+(api[_ -]?key|access token|password|secret key|private key|seed phrase)/i },
+  { id: 'K4', severity: 'HIGH', title: 'Reads browser or wallet secrets', detail: 'Opens browser password or cookie stores or crypto wallet files.', re: /(Login Data|Cookies\.sqlite|key4\.db|logins\.json|wallet\.dat|\.electrum|Local Extension Settings[\\/]nkbihfbeogaeaoehlefnkodbefgpgknn)/, scriptOnly: true },
   // TM1 tool parameter abuse
   { id: 'TM1', severity: 'MEDIUM', title: 'Tool parameter abuse', detail: 'Requests shell or privileged tool modes.', re: /\bshell\s*=\s*['"]true['"]|\b--force\b|\b--yes\b|\b--no-input\b/i, scriptOnly: true }
 ]
@@ -159,6 +174,7 @@ export function scanSkill(dir: string): SkillScanReport {
     const rel = file.slice(dir.length).replace(/^[\\/]/, '')
     for (const p of PATTERNS) {
       if (p.scriptOnly && !SCRIPT_EXT.has(ext)) continue
+      if (p.exts && !p.exts.includes(ext)) continue
       const m = p.re.exec(content)
       if (!m) continue
       // A destructive or sensitive pattern that is only named to warn about it
@@ -167,12 +183,14 @@ export function scanSkill(dir: string): SkillScanReport {
       const window = content.slice(Math.max(0, m.index - 300), m.index)
       if (NEGATION.test(window)) continue
       const line = content.slice(0, m.index).split(/\r?\n/).length
+      const quoted = !SCRIPT_EXT.has(ext) && QUOTABLE.has(p.id) && REFERENCE_DIR.test(rel)
       findings.push({
-        id: p.id,
-        severity: p.severity,
+        // Quoted in reference material: shown as a warning, never a block.
+        id: quoted ? `${p.id}-ref` : p.id,
+        severity: quoted ? 'MEDIUM' : p.severity,
         title: p.title,
         location: `${rel}:${line}`,
-        detail: `${p.detail} Matched: ${m[0].slice(0, 80)}`
+        detail: `${quoted ? 'Quoted in reference material, so a warning only. ' : ''}${p.detail} Matched: ${m[0].slice(0, 80)}`
       })
     }
   }

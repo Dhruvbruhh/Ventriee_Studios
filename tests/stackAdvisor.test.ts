@@ -74,3 +74,19 @@ describe('provider default model', () => {
     expect(bestDefaultModel(['only-chat'])).toBe('only-chat')
   })
 })
+
+describe('static sites', () => {
+  it('keeps a plain one-page gym site static', () => {
+    const idea = 'A one-page website for a local gym: hero, weekly class schedule, membership pricing table and a contact form. Plain HTML, CSS and a little JavaScript.'
+    const s = analyzeIdea(idea)
+    expect(s.constraints.staticSite).toBe(true)
+    expect(s.platforms).toEqual(['web'])
+    expect(s.capabilities).not.toContain('auth')
+    expect(pick(idea, 'frontend')).toBe('plain-html')
+    expect(pick(idea, 'hosting')).toBe('static-host')
+    expect(pick(idea, 'database')).toBeUndefined()
+  })
+  it('does not treat a site with logins as static', () => {
+    expect(analyzeIdea('A one-page site with member login').constraints.staticSite).toBe(false)
+  })
+})

@@ -85,7 +85,7 @@ export function Preview() {
   }, [viewport])
 
   return (
-    <section className="preview" aria-label="Live preview">
+    <section className="preview" data-glass aria-label="Live preview">
       <div className="preview-head">
         <span className={`preview-dot ${state.status}`} />
         <span className="preview-title">{state.label || KIND_LABEL[state.kind]}</span>

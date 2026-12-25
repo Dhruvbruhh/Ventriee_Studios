@@ -109,3 +109,5 @@
   background: color-mix(in srgb, var(--accent) 18%, var(--panel));
   border-color: var(--accent-line);
 }
+
+.rail-progress { margin: 0 0 10px; }

@@ -27,6 +27,18 @@ describe('development brief sections', () => {
     expect(out).toContain('Only this one was written.')
   })
 
+  it('keeps a brief in its own structure whole, for every role', () => {
+    const body = '# Brief: /receipt page\n\n## Goal\n\nA receipt page.\n\n## Scope\n\nsrc/pages/Receipt.tsx'
+    const out = ensureSections(body)
+    expect(out).not.toContain('Not specified')
+    expect(scopeToRole(out, 'frontend')).toContain('A receipt page.')
+  })
+
+  it('does not hand a role only unanswered sections', () => {
+    const out = ensureSections('## Objective\n\nA receipt page.')
+    expect(scopeToRole(out, 'frontend')).toContain('A receipt page.')
+  })
+
   it('does not add a section twice when the model used the exact heading', () => {
     const body = SECTIONS.map((s) => `## ${s}\n\ncontent`).join('\n\n')
     const out = ensureSections(body)
@@ -97,4 +109,11 @@ describe('naming the deliverable', () => {
     expect(DELIVERABLE_BY_ROLE.designer).toBe('docs/design-system.md')
   })
 
+})
+
+it('drops a model\'s note before the brief, so workers never read it as a task', async () => {
+  const { ensureSections } = await import('../src/main/orchestration/brief')
+  const out = ensureSections("I couldn't save this as a file, so the brief is below. Save it as docs/x.md.\n\n---\n\n# Brief\n\n## Overview\nBuild it.")
+  expect(out.startsWith('# Brief')).toBe(true)
+  expect(out).not.toContain("couldn't save")
 })

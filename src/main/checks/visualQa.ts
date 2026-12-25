@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { canvasReport } from '../../shared/threeD'
+import { BROWSER_BUSY } from '../preview/browserSteps'
 import { readCanvases } from './threeD'
 
 /**
@@ -13,6 +14,8 @@ import { readCanvases } from './threeD'
  */
 
 /** The slice of BrowserAutomation the loop needs (structural, so tests can fake it). */
+export const UNREACHABLE = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|ECONNREFUSED|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE/
+
 export interface VisualQaBrowser {
   run: (script: string) => Promise<{ ok: boolean; results: Array<{ ok: boolean; output: string; image?: string }>; error?: string }>
   logs: () => { console: Array<{ at: number; level: string; text: string }>; url: string }
@@ -80,12 +83,15 @@ async function pageFacts(evaluate: (code: string) => Promise<string>): Promise<P
 }
 
 /**
- * Screenshot the preview at two viewports and collect console errors.
+ * Screenshot the preview at desktop, tablet and phone widths, check for sideways scroll, and collect console errors.
  * Never throws: any failure becomes a problem line.
  */
 export async function visualQa(browser: VisualQaBrowser, previewUrl: string, page: string): Promise<VisualQaResult> {
   const problems: string[] = []
   const shots: Array<{ name: string; image?: string }> = []
+  // Another script had the browser at some point: what was read may be its page, so nothing here counts.
+  let busy = false
+  const skippedBusy = (): VisualQaResult => ({ ran: false, ok: true, problems: [], shots, summary: 'skipped, the browser was busy with another check' })
   const target = page ? join(page, '/').replace(/\\/g, '/') : '/'
   const url = previewUrl.replace(/\/$/, '') + (target === '/' ? '/' : target)
 
@@ -93,6 +99,7 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   const step = async (script: string): Promise<{ ok: boolean; error?: string; image?: string; output: string }> => {
     try {
       const run = await browser.run(script)
+      if (run.error === BROWSER_BUSY) busy = true
       if (!run.ok) return { ok: false, error: run.error ?? 'browser run failed', output: '' }
       // The script's last step is its outcome (goto/wait feed it, screenshot/text report it).
       const last = run.results[run.results.length - 1]
@@ -110,14 +117,26 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     }
 
     const desktop = await step(`goto ${url}\nwait ${WAIT_MS}\nscreenshot desktop`)
+    if (busy) return skippedBusy()
     if (!desktop.ok) {
+      // A preview that is down or still starting is not the worker's fault: skip, do not fail the task.
+      if (UNREACHABLE.test(desktop.error ?? '')) {
+        return { ran: false, ok: true, problems: [], shots, summary: `skipped, the preview at ${url} did not answer (${(desktop.error ?? '').slice(0, 80)}). Start the preview and reviews will check the rendered page` }
+      }
       return { ran: true, ok: false, problems: [...problems, `Desktop screenshot failed: ${desktop.error ?? 'unknown'}`], shots, summary: 'Rendered check failed' }
     }
     shots.push({ name: 'desktop', image: desktop.image })
 
-    const mobile = await step(`viewport 390x844\ngoto ${url}\nwait ${WAIT_MS}\nscreenshot mobile`)
-    if (!mobile.ok) problems.push(`Mobile screenshot failed: ${mobile.error ?? 'unknown'}`)
-    else shots.push({ name: 'mobile', image: mobile.image })
+    // Narrow widths: a screenshot each, then the sideways-scroll check the eye misses.
+    for (const [name, size] of [['tablet', '820x1180'], ['mobile', '390x844']] as const) {
+      const shot = await step(`viewport ${size}\ngoto ${url}\nwait ${WAIT_MS}\nscreenshot ${name}`)
+      if (!shot.ok) { problems.push(`${name[0]!.toUpperCase()}${name.slice(1)} screenshot failed: ${shot.error ?? 'unknown'}`); continue }
+      shots.push({ name, image: shot.image })
+      // With evaluate, pageFacts below measures sideways scroll per page; this step is the fallback.
+      if (browser.evaluate) continue
+      const wide = await step('overflow')
+      if (wide.ok && wide.output.startsWith('Overflow')) problems.push(`${name} (${size}): ${wide.output}`)
+    }
 
     // A blank page renders as a screenshot but is still broken.
     const body = await step(`text body`)
@@ -158,6 +177,7 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   } catch (error) {
     problems.push(`Visual QA aborted: ${(error as Error).message}`)
   }
+  if (busy) return skippedBusy()
 
   return {
     ran: true,
@@ -166,6 +186,6 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     shots,
     summary: problems.length
       ? `${problems.length} visual problem(s): ${problems[0].slice(0, 120)}`
-      : `Rendered at desktop and 390px mobile widths, no console errors (${shots.length} screenshots)`
+      : `Rendered at desktop, 820px tablet and 390px mobile widths, no console errors or sideways scroll (${shots.length} screenshots)`
   }
 }

@@ -12,12 +12,16 @@ export type BrowserStep =
   | { action: 'viewport'; width: number; height: number }
   | { action: 'expect'; selector: string; text: string }
   | { action: 'inspect' }
+  | { action: 'overflow' }
   | { action: 'tab'; target: string }
+
+/** The one shared browser is taken: the script never ran, so this says nothing about the page. */
+export const BROWSER_BUSY = 'The browser is already running a script'
 
 export const STEP_HELP = [
   'goto <url>', 'click <css selector>', 'type <css selector> => <text>', 'press <key, e.g. Enter>', 'wait <milliseconds>',
   'waitfor <css selector>', 'scroll top|bottom|<pixels>', 'screenshot [name]', 'text [css selector]',
-  'viewport <width>x<height>', 'expect <css selector> contains <text>', 'inspect', 'tab new|<n>|close'
+  'viewport <width>x<height>', 'expect <css selector> contains <text>', 'inspect', 'overflow', 'tab new|<n>|close'
 ]
 
 const KEYS = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Space'])
@@ -76,6 +80,7 @@ export function parseSteps(script: string, input = ''): { steps: Array<BrowserSt
         return
       }
       case 'inspect': return void steps.push({ action: 'inspect', line })
+      case 'overflow': return void steps.push({ action: 'overflow', line })
       case 'tab': {
         if (rest === 'new' || rest === 'close') return void steps.push({ action: 'tab', target: rest, line })
         const n = Number(rest)

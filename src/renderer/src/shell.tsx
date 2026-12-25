@@ -67,7 +67,7 @@ export function Modal({
 
   return (
     <div className="scrim" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}${nav ? ' with-nav' : ''}`}>
+      <div className={`modal${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}${nav ? ' with-nav' : ''}`} data-glass>
         <div className="modal-head">
           <div className="grow">
             <div className="modal-title">{title}</div>
