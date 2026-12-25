@@ -2222,7 +2222,8 @@ export class Orchestrator {
       if (url && this.deps.browser) {
         try {
           await this.takeBrowser(task.id)
-          visual = await visualQa(this.deps.browser, url, '')
+          const unfinished = this.deps.store.tasks(project.id).some((t) => t.id !== task.id && t.status !== 'done' && t.status !== 'failed')
+          visual = await visualQa(this.deps.browser, url, '', unfinished)
           this.log(project.id, agent.id, task.id, 'review', `Visual QA: ${visual.summary}`)
           if (!visual.ok) {
             this.releaseBrowser(task.id)

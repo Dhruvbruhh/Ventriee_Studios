@@ -224,6 +224,9 @@ export function claudeAccounts(): string[] {
 export const claudeAccountSpent = (output: string) => /usage limit|hit your limit|limit reached|out of (extra )?usage|not logged in|\/login|credit balance/i.test(output)
 let claudeTurn = 0
 
+/** OpenCode opens with colour codes and a "> plan · model" line, which are not part of its answer. */
+export const withoutBanner = (output: string) => output.replace(/^(?:\x1b\[[0-9;]*m|\s)*> \w[\w-]* · [^\r\n]*(?:\x1b\[[0-9;]*m|\s)*/, '')
+
 /**
  * CLI adapters differ per tool: each has its own non-interactive entrypoint and flags.
  * The prompt always goes over stdin. Passing a multi-line brief as an argument means
@@ -457,7 +460,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       inTok = parsed.inTok
       outTok = parsed.outTok
       externalId = parsed.externalId
-    }
+    } else if (input.engine === 'cli-opencode') text = withoutBanner(result.output)
 
     return {
       ok: result.ok,
