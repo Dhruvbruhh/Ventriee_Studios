@@ -2336,6 +2336,14 @@ body { background: var(--bg-layer); }
 .simple-title { font-weight: 600; color: var(--text); font-size: var(--fs-md); }
 .simple-sub { font-size: var(--fs-xs); color: var(--muted); }
 .simple-top-right { margin-left: auto; display: flex; align-items: center; gap: var(--s-3); }
+.simple-brand > div { min-width: 0; }
+.simple-title, .simple-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.simple-brand { min-width: 0; }
+.simple-top-right { flex: none; }
+@media (max-width: 520px) {
+  .simple-top, .simple-top-right { gap: var(--s-2); }
+  .simple-top .btn { height: var(--ctl-sm); padding: 0 8px; font-size: var(--fs-xs); }
+}
 .simple-stage { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
   width: min(760px, 100%); margin: 0 auto; padding: var(--s-4); gap: var(--s-4); }
 .simple-stage.build { width: min(1100px, 100%); flex-direction: row; align-items: stretch; gap: var(--s-4); }
