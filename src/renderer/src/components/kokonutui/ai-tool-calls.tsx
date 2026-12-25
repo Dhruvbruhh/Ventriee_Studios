@@ -374,7 +374,7 @@ export default function AIToolCalls({
               </motion.span>
             </AnimatePresence>
             {total === undefined ? null : (
-              <span className="font-mono text-[11.5px] text-zinc-400 tabular-nums dark:text-zinc-500">
+              <span className="font-mono text-[12px] text-zinc-400 tabular-nums dark:text-zinc-500">
                 {seconds(total)}
               </span>
             )}
@@ -504,7 +504,7 @@ function CallRow({ call, elapsed }: { call: ToolCallItem; elapsed?: number }) {
           {running ? runningLabel(call) : (call.done ?? runningLabel(call))}
         </span>
         {call.detail ? (
-          <span className="min-w-0 truncate font-mono text-[11.5px] text-zinc-400 dark:text-zinc-500">
+          <span className="min-w-0 truncate font-mono text-[12px] text-zinc-400 dark:text-zinc-500">
             {call.detail}
           </span>
         ) : null}
@@ -515,7 +515,7 @@ function CallRow({ call, elapsed }: { call: ToolCallItem; elapsed?: number }) {
               className={cn(
                 "block",
                 running &&
-                  "font-mono text-[11.5px] text-zinc-400 dark:text-zinc-500",
+                  "font-mono text-[12px] text-zinc-400 dark:text-zinc-500",
                 !running && error && "text-rose-600 dark:text-rose-400",
                 !(running || error) && "text-zinc-600 dark:text-zinc-300"
               )}

@@ -273,7 +273,7 @@ export default function AIHandoff({
                 </div>
 
                 <div className="rounded-[18px] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/[0.08]">
-                  <p className="px-3.5 pt-3 font-medium text-[11.5px] text-zinc-400 dark:text-zinc-500">
+                  <p className="px-3.5 pt-3 font-medium text-[12px] text-zinc-400 dark:text-zinc-500">
                     They’ll see this, so you won’t repeat yourself
                   </p>
                   <ul className="space-y-1.5 px-3.5 pt-2 pb-3 text-[13px]">
@@ -293,7 +293,7 @@ export default function AIHandoff({
                         <motion.span
                           animate={{ opacity: picking && i > 0 ? 0.25 : 1 }}
                           className={cn(
-                            "relative -ml-1 flex size-6 items-center justify-center rounded-full font-semibold text-[10px] ring-2 transition-[box-shadow] duration-200 first:ml-0",
+                            "relative -ml-1 flex size-6 items-center justify-center rounded-full font-semibold text-[12px] ring-2 transition-[box-shadow] duration-200 first:ml-0",
                             picking && i === 0
                               ? "ring-zinc-900 dark:ring-zinc-100"
                               : "ring-white dark:ring-zinc-900",
@@ -370,7 +370,7 @@ export default function AIHandoff({
                 <span className="flex items-center gap-2">
                   <motion.span
                     className={cn(
-                      "relative flex size-5 items-center justify-center overflow-hidden rounded-full font-semibold text-[9px]",
+                      "relative flex size-5 items-center justify-center overflow-hidden rounded-full font-semibold text-[12px]",
                       agent.tone
                     )}
                     // Shared only for the flight in; once landed it stays put
@@ -403,7 +403,7 @@ export default function AIHandoff({
               >
                 <span
                   className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full font-semibold text-[11px]",
+                    "flex size-7 shrink-0 items-center justify-center rounded-full font-semibold text-[12px]",
                     agent.tone
                   )}
                 >

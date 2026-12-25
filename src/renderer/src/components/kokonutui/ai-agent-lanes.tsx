@@ -269,7 +269,7 @@ export default function AIAgentLanes({
     >
       <header className="flex items-start justify-between gap-4 border-black/[0.06] border-b px-4 py-3 dark:border-white/[0.08]">
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
             {statusLine(done, running, now, total, endedLabel)}
           </p>
           <h2 className="mt-0.5 font-medium text-sm text-zinc-900 leading-snug dark:text-zinc-100">
@@ -548,7 +548,7 @@ function StepTip({
       style={{ ...anchor, top: top + 4 }}
       transition={{ duration: 0.14, ease: EASE_OUT }}
     >
-      <p className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+      <p className="flex items-center justify-between gap-2 text-[12px] text-zinc-400">
         <span>{TOOL_NAME[step.tool]}</span>
         <span className="font-mono tabular-nums">
           {formatTime(Math.min(now, step.end) - step.start)}
@@ -665,7 +665,7 @@ function Scrubber({
   for (let t = 0; t <= total; t += step) ticks.push(t);
   return (
     <div className="relative min-w-0 flex-1 pt-1 pb-3">
-      <div className="relative h-4 text-[10px] text-zinc-400 tabular-nums dark:text-zinc-500">
+      <div className="relative h-4 text-[12px] text-zinc-400 tabular-nums dark:text-zinc-500">
         {ticks.map((t) => (
           <span
             className="absolute -translate-x-1/2 font-mono first:translate-x-0"
@@ -699,7 +699,7 @@ function Scrubber({
 
 function Legend() {
   return (
-    <ul className="hidden shrink-0 items-center gap-3 text-[10px] text-zinc-500 sm:flex dark:text-zinc-400">
+    <ul className="hidden shrink-0 items-center gap-3 text-[12px] text-zinc-500 sm:flex dark:text-zinc-400">
       {(["search", "read", "think", "write"] as const).map((tool) => (
         <li className="flex items-center gap-1" key={tool}>
           <span
@@ -750,7 +750,7 @@ function Transcript({
   return (
     <div className="min-h-[148px] border-black/[0.06] border-t px-4 py-3 dark:border-white/[0.08]">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
           {lane.name}
           {lane.summary && now >= laneEnd(lane) && (
             <span className="text-zinc-900 dark:text-zinc-100">

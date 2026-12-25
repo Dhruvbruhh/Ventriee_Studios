@@ -656,7 +656,7 @@ export default function LiquidSlider({
                 y2={y}
               />
               <text
-                className="fill-zinc-400 text-[10px] tabular-nums dark:fill-zinc-500"
+                className="fill-zinc-400 text-[12px] tabular-nums dark:fill-zinc-500"
                 dominantBaseline="middle"
                 x={RIGHT + 8}
                 y={y}

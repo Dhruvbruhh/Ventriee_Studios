@@ -137,7 +137,7 @@ function rubberBand(raw: number, last: number): number {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-zinc-100 px-3 py-2.5 dark:bg-zinc-900">
-      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{label}</p>
+      <p className="text-[12px] text-zinc-500 dark:text-zinc-400">{label}</p>
       <p className="mt-0.5 font-medium text-sm text-zinc-900 tabular-nums dark:text-zinc-100">
         {value}
       </p>
@@ -217,7 +217,7 @@ const DEFAULT_TABS: SwipeTabItem[] = [
       <ul className="flex flex-col gap-3">
         {MEMBERS.map(([initials, name, role]) => (
           <li className="flex items-center gap-3" key={name}>
-            <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-100 font-medium text-[11px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+            <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-100 font-medium text-[12px] text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
               {initials}
               <span
                 aria-hidden="true"

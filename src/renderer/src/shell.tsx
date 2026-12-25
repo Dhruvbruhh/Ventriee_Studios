@@ -194,12 +194,12 @@ export function FindingCard({
   onChange: (severity: string) => void
 }) {
   return (
-    <div className="seg" role="group" aria-label="Filter by severity">
+    total ? <div className="seg" role="group" aria-label="Filter by severity">
       <button className={value === 'all' ? 'on' : ''} onClick={() => onChange('all')}>All {total}</button>
       {SEVERITY_ORDER.filter((s) => summary[s] > 0).map((s) => (
         <button key={s} className={value === s ? `on sev-${s}` : `sev-${s}`} onClick={() => onChange(s)}>{s} {summary[s]}</button>
       ))}
-    </div>
+    </div> : null
   )
 }
 

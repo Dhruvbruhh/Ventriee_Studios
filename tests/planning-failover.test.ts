@@ -43,7 +43,7 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
 
     const userData = mkdtempSync(join(tmpdir(), 'ventriee-pf-'))
     const store = new Store(join(userData, 'ventriee.db'))
-    store.saveSettings({ clarifyBrief: false, allowPaidModels: true })
+    store.saveSettings({ clarifyBrief: false, allowPaidModels: true, simpleMode: false })
     const project = store.createProject({ name: 'p', path: mkdtempSync(join(tmpdir(), 'ventriee-pfw-')), description: '' })
     const one = `http://127.0.0.1:${port}/one`
     const two = `http://127.0.0.1:${port}/two`
@@ -64,6 +64,11 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
     const doc = await planning.createPrompt(project, { engine: 'api-openai', model: 'alpha', endpoint: one })
     expect(seen.slice(2)).toEqual(['two:gamma'])
     expect(doc.body).toContain('Here is the plan.')
+
+    // Someone in Simple mode does not know the engines, so only the answer is shown.
+    store.saveSettings({ simpleMode: true })
+    const plain = await planning.sendChat(project, 'Add a price list', { engine: 'api-openai', model: 'alpha', endpoint: one })
+    expect(plain.assistant.content).toBe('Here is the plan.')
   })
 
   it('shows the answer while it is written, never the tool around it', () => {

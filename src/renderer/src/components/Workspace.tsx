@@ -339,7 +339,7 @@ function ChatThread({ chat, stream, busy, editingId, onEdit, onRegenerate, onBra
           return (
             <article key={m.id} className={`msg ${m.role}${m.id === editingId ? ' editing' : ''}`}>
               <div className="msg-head">
-                <span className="msg-who">{m.role === 'owner' ? 'You' : 'Ada'}</span>
+                <span className="msg-who">{m.role === 'owner' ? 'You' : 'Ventriee'}</span>
                 {m.role === 'assistant' && m.model ? <span className="msg-model">{m.model}</span> : null}
                 <span className="msg-time">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 {idle && m.role === 'owner' ? (

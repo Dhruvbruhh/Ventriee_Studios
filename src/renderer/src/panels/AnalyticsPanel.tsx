@@ -77,7 +77,7 @@ export function AnalyticsPanel({ onClose }: { onClose: () => void }) {
       <div className="analytics-toolbar">
         <div className="analytics-range-tabs" role="tablist">
           {RANGES.map((r) => (
-            <button key={r.id} className={`analytics-range-tab${range === r.id ? ' on' : ''}`} role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}>
+            <button key={r.id} className={`${range === r.id ? ' on' : ''}`} role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}>
               {r.label}
             </button>
           ))}

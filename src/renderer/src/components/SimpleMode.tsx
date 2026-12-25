@@ -276,7 +276,7 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
         const text = m.status === 'streaming' ? stream[m.id] ?? '' : m.content
         return (
           <article key={m.id} className={`msg ${m.role}`}>
-            <div className="msg-head"><span className="msg-who">{m.role === 'owner' ? 'You' : 'Ada'}</span></div>
+            <div className="msg-head"><span className="msg-who">{m.role === 'owner' ? 'You' : 'Ventriee'}</span></div>
             {text && m.status !== 'error' ? <div className="msg-body"><RichText text={text} /></div>
               : m.status === 'streaming' ? <div className="msg-body typing"><span /><span /><span /></div>
               : <div className="msg-body error-text">{plainFailure(m.content.replace(/^Conversation failed: /, ''))}</div>}

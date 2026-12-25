@@ -140,7 +140,7 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
           {report ? (
             <>
               <p className="dim text-xs section-note">
-                {report.files} files read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
+                {report.files} {report.files === 1 ? 'file' : 'files'} read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
               </p>
               {findings.length === 0 ? (
                 <p className="text-sm section-note">

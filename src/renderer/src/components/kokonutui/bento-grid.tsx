@@ -533,7 +533,7 @@ function Bars({
       <div className="flex gap-1">
         {labels.map((label, i) => (
           <span
-            className={cn(MUTED, "flex-1 text-center text-[10px] leading-3")}
+            className={cn(MUTED, "flex-1 text-center text-[12px] leading-3")}
             key={keys[i]}
           >
             {label}

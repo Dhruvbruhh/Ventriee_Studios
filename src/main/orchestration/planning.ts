@@ -236,7 +236,8 @@ export class PlanningService {
     })
     // A CLI run with no model named has no model name: say which engine it was.
     const name = (c: { engine: EngineKind; model: string }) => modelFor(c.engine, c.model) || ENGINE_LABELS[c.engine]
-    const note = tried.length && ok ? `_${name(used)} answered, because ${tried.map((t) => `${name(t.choice)} could not: ${t.why}`).join('; ')}._\n\n` : ''
+    // A beginner does not know the engines, so Simple mode leaves this out.
+    const note = tried.length && ok && !this.store.settings().simpleMode ? `_${name(used)} answered, because ${tried.map((t) => `${name(t.choice)} could not: ${t.why}`).join('; ')}._\n\n` : ''
 
     const final = redact(ok ? note + answer : `Conversation failed: ${error}`, this.secrets())
     this.store.updateChatMessage(assistant.id, {

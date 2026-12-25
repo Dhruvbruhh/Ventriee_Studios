@@ -1299,7 +1299,7 @@ function registerIpc() {
   handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; confirmed?: boolean; answers?: Clarification[] }): Promise<AutopilotView> => {
     const project = projectFor(input.projectId)
     // A question is answered in the chat; it is not a build request, so nothing is planned.
-    const answers = Array.isArray(input.answers) ? input.answers.slice(0, 5).map((a) => ({ question: String(a?.question ?? '').slice(0, 300), answer: String(a?.answer ?? '').slice(0, 300) })) : null
+    const answers = Array.isArray(input.answers) ? input.answers.slice(0, 5).map((a) => ({ question: String(a?.question ?? '').slice(0, 300), answer: String(a?.answer ?? '').slice(0, 300).trim() || 'You decide.' })) : null
     const intent = answers || input.confirmed ? 'feature' : guessIntent(input.text)
     if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
     capCheck(project.id)

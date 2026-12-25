@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
 import { ENGINE_LABELS, type Agent, type AppSettings, type EngineKind, type Difficulty, type ModelProfile } from '../../../shared/types'
-import { ACCENT_PRESETS, normaliseScale, UI_SCALES } from '../../../shared/accent'
+import { ACCENT_NAMES, ACCENT_PRESETS, normaliseScale, UI_SCALES } from '../../../shared/accent'
 import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
@@ -1434,13 +1434,13 @@ function AppearanceTab() {
   const applyImage = () => { const v = bgUrl.trim(); if (v) pickBg(`image:${v}`) }
   return <>
     <PaneHead title="Appearance">The studio's colours. The code editor keeps its own theme (Code → editor theme).</PaneHead>
-    <div className="vx-modes" role="radiogroup" aria-label="Theme" style={{ maxWidth: 360 }}>
+    <div className="vx-modes" role="radiogroup" aria-label="Theme">
       {options.map(([id, label]) => (
         <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
       ))}
     </div>
     <div className="section-label space-above">Size of text and buttons</div>
-    <div className="vx-modes" role="radiogroup" aria-label="Size of text and buttons" style={{ maxWidth: 480 }}>
+    <div className="vx-modes" role="radiogroup" aria-label="Size of text and buttons">
       {UI_SCALES.map((n) => <button key={n} role="radio" aria-checked={scale === n} className={scale === n ? 'on' : ''} onClick={() => void guard(() => window.ventriee.saveSettings({ uiScale: n }))}>{Math.round(n * 100)}%</button>)}
     </div>
     <p className="hint">Also Ctrl and +, Ctrl and -, and Ctrl and 0 for normal. Drag the edge of any panel to change its width; double-click the edge to reset it.</p>
@@ -1455,7 +1455,7 @@ function AppearanceTab() {
     </div> : null}
     <div className="section-label space-above">Accent colour</div>
     <div className="mk-chips" role="group" aria-label="Accent colour">
-      {ACCENT_PRESETS.map((hex) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{hex}</button>)}
+      {ACCENT_PRESETS.map((hex, i) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{ACCENT_NAMES[i]}</button>)}
       <label className="vx-chip" title="Pick any colour">
         <input type="color" aria-label="Custom accent colour" value={accent || ACCENT_PRESETS[0]} onChange={(e) => pickAccent(e.target.value)} style={{ width: 16, height: 16, padding: 0, border: 'none', background: 'none', marginRight: 6, verticalAlign: -3 }} />
         Custom

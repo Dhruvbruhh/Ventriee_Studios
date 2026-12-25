@@ -62,7 +62,7 @@ export function SecurityPanel({ onClose }: { onClose: () => void }) {
           {report ? (
             <>
               <p className="dim text-xs" style={{ margin: '8px 0' }}>
-                {report.files} files scanned{report.truncated ? ' (cap reached, report is partial)' : ''}. Ran: {report.tools.map((t) => `${t.tool} (${t.status})`).join(', ')}.
+                {report.files} {report.files === 1 ? 'file' : 'files'} scanned{report.truncated ? ' (cap reached, report is partial)' : ''}. Ran: {report.tools.map((t) => `${t.tool} (${t.status})`).join(', ')}.
               </p>
               {findings.length === 0 ? (
                 <p className="text-sm" style={{ padding: '8px 0' }}>
