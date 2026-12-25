@@ -122,8 +122,6 @@ const STAR = '*'
 
 /** Worker output cap, the larger cap a continuation gets, and how many are allowed. */
 const WORKER_MAX_TOKENS = 16000
-/** Most dedicated specialist workers one project may gain from plans. */
-const MAX_SPECIALISTS = 4
 /** Specialists are marked in their persisted instructions, so no schema change is needed. */
 const SPECIALIST_MARK = "\n\nYou are the project's "
 export const isSpecialist = (a: Pick<Agent, 'instructions'>) => a.instructions.includes(SPECIALIST_MARK)
@@ -647,7 +645,6 @@ export class Orchestrator {
 
   // ------------------------------------------------------------------ planning
   private planningPrompt(project: Project, instruction: string, roster: Agent[], memoryBlock: string, researchBlock = '', short = false) {
-    const prepBlock = this.deps.prepBlock?.(project.id) ?? ''
     const website = this.profiles.get(project.id) === 'website'
     const roles = this.plannableRoles(roster, website).filter((role) => role !== 'orchestrator')
       .map((role) => `${role} (${roster.find((a) => a.role === role)?.title ?? this.template(role)?.title ?? role})`).join(', ')
