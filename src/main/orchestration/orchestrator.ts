@@ -348,7 +348,7 @@ export class Orchestrator {
   private unusable = new Map<string, number>()
   /**
    * Rest what a failure reaches: one model or the whole provider. A spent free allowance rests only its
-   * own model: in a real run six of OpenCode's eight free models were spent and the other two still worked.
+   * own model: tried by hand, five of OpenCode's eight free models were spent while two others still worked.
    */
   private markUnusable(provider: string, model: string, scope: 'provider' | 'model') {
     this.unusable.set(scope === 'provider' ? provider : `${provider}::${model}`, Date.now())
