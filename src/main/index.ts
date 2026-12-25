@@ -1402,7 +1402,7 @@ function registerIpc() {
     const active = projectOf(event)
     const local = store.searchMemory(query, active)
     if (local.length) return local
-    return memory.retrieve(active ?? '', query, 8)
+    return memory.retrieve(active ?? '', query, 8, true)
   })
 
   handle(IPC.importSkill, async (event) => {

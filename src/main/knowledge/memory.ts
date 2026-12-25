@@ -24,6 +24,8 @@ const RETIRED_SEEDS: Array<[string, string, string]> = [
   ['global/conventions.md', `# Conventions\n\n- TypeScript strict everywhere.\n- Small focused modules; no premature abstraction.\n- Tests for non-trivial logic.\n- Never commit secrets; keys live in the OS keychain.\n`, CONVENTIONS]
 ]
 
+const EMPTY_NOTE = '_Empty. Updated as work proceeds._'
+
 export class MemoryService {
   readonly root: string
 
@@ -148,7 +150,7 @@ export class MemoryService {
         scope: 'project',
         projectId: project.id,
         tags: [file.replace('.md', '')],
-        body: `# ${title}\n\n_Empty. Updated as work proceeds._\n`
+        body: `# ${title}\n\n${EMPTY_NOTE}\n`
       })
     }
   }
@@ -184,12 +186,16 @@ export class MemoryService {
     })
   }
 
-  /** Retrieve memory relevant to a task, ranked by keyword overlap, pinned status and recency. */
-  retrieve(projectId: string, query: string, limit = 6): MemoryDoc[] {
+  /**
+   * Retrieve memory relevant to a task, ranked by keyword overlap, pinned status and recency.
+   * Notes nobody has written in yet say nothing, and an agent gets its own instructions with every
+   * run, so neither takes a place in a prompt. `all` keeps them, for the owner's own search.
+   */
+  retrieve(projectId: string, query: string, limit = 6, all = false): MemoryDoc[] {
     const words = new Set(
       query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3)
     )
-    const docs = this.store.memories(projectId)
+    const docs = this.store.memories(projectId).filter((d) => all || !(d.source === 'bootstrap' && (d.scope === 'agent' || d.body.includes(EMPTY_NOTE))))
     const scored = docs.map((doc) => {
       const hay = `${doc.title} ${doc.body} ${doc.tags.join(' ')}`.toLowerCase()
       let score = 0

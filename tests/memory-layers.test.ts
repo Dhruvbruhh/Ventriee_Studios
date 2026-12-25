@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { Store } from '../src/main/core/store'
 import { MemoryService } from '../src/main/knowledge/memory'
 import { MIN_OUTCOME_SAMPLES, routeModel } from '../src/main/orchestration/routing'
-import type { ModelOption, ModelOutcomeStat, Task } from '../src/shared/types'
+import type { Agent, ModelOption, ModelOutcomeStat, Task } from '../src/shared/types'
 
 function setup() {
   const userData = mkdtempSync(join(tmpdir(), 'ventriee-w18-'))
@@ -31,6 +31,19 @@ describe('shipped notes', () => {
     memory.bootstrap(null)
     expect(store.memories().map((m) => m.body).join()).not.toMatch(/graphite|dark/i)
   })
+})
+
+it('sends no blank notes and no copy of agent instructions, but still finds them in a search', () => {
+  const { store, memory, userData } = setup()
+  const project = store.createProject({ name: 'Shop', path: userData, description: 'A shop' })
+  memory.bootstrap(project)
+  memory.bootstrapAgent({ id: 'agt_1', name: 'Ana', title: 'Database engineer', role: 'database', engine: 'cli-opencode', model: '', instructions: 'Design the shop database.' } as Agent, project)
+  const paths = (all?: boolean) => memory.retrieve(project.id, 'design the shop database architecture decisions', 30, all).map((d) => d.path)
+  expect(paths().filter((p) => /identity|architecture|decisions/.test(p))).toEqual([])
+  expect(paths()).toContain(`projects/${project.id}/overview.md`)
+  expect(paths(true)).toContain('agents/agt_1/identity.md')
+  memory.appendDecision(project.id, 'Use SQLite')
+  expect(paths()).toContain(`projects/${project.id}/decisions.md`)
 })
 
 describe('organization memory layer', () => {
