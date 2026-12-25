@@ -37,7 +37,8 @@ Rules:
 - Keep replies short and dense. No filler, no restating their message back to them.
 - Markdown is fine; use it sparingly (short lists, bold labels).`
 
-const PROMPT_SYSTEM = `You are a senior technical planner writing a development brief for an engineering team.
+/** Also used by the orchestrator, to turn a big brief into the project docs. */
+export const PROMPT_SYSTEM = `You are a senior technical planner writing a development brief for an engineering team.
 
 Produce a single structured Markdown document with exactly these sections, in this order:
 ${SECTIONS.map((s) => `## ${s}`).join('\n')}

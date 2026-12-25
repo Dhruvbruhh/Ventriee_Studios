@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -26,6 +26,7 @@ import { MemoryService } from '../src/main/knowledge/memory'
 import { Credentials } from '../src/main/core/credentials'
 import { Orchestrator } from '../src/main/orchestration/orchestrator'
 import { WorktreeService } from '../src/main/orchestration/worktrees'
+import { SECTIONS } from '../src/main/orchestration/brief'
 import type { Agent, Job, ModelOption, Task } from '../src/shared/types'
 import { withSquad } from './fixtures/squad'
 
@@ -89,6 +90,58 @@ describe('planning', () => {
     expect(asked).toHaveLength(2)
     expect(none.result.source).toBe('heuristic')
     expect(none.notes).toContain('generic plan')
+  })
+})
+
+describe('project docs before a big build', { timeout: 60_000 }, () => {
+  const spec = SECTIONS.map((s) => `## ${s}\n\n${s} settled here.`).join('\n\n')
+  async function documented(tasks: number, brief: string, ...given: string[]) {
+    const data = mkdtempSync(join(tmpdir(), 'ventriee-docs-')), root = mkdtempSync(join(tmpdir(), 'ventriee-docsroot-'))
+    writeFileSync(join(root, 'readme.txt'), 'hi\n')
+    git(root, 'init', '--quiet'); git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'init')
+    const store = withSquad(new Store(join(data, 'ventriee.db'))), worktrees = new WorktreeService(data)
+    const orchestrator = new Orchestrator({ store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {}, models: () => [], providerConfigs: () => [], worktrees })
+    const project = store.createProject({ name: 'Hospital', path: root, description: '' })
+    const o = orchestrator as unknown as { planners: unknown; hire: (p: unknown, role: string, roster: Agent[]) => Agent; documentBuild: (p: unknown, brief: string, plan: unknown, roster: Agent[]) => Promise<void> }
+    o.planners = async () => [{ engine: 'cli-codex', model: '', endpoint: '' }, { engine: 'cli-claude', model: '', endpoint: '' }]
+    answers.splice(0, answers.length, ...given); asked.length = 0
+    const plan = { source: 'model', summary: 'One platform', skipped: [], tasks: Array.from({ length: tasks }, (_, i) => ({ key: `t${i + 1}`, title: `Part ${i + 1}`, description: `builds /api/part${i + 1}`, acceptance: 'a', role: 'frontend', phase: 'build', dependsOnKeys: i ? ['t1'] : [] })) }
+    await o.documentBuild(project, brief, plan, [o.hire(project, 'orchestrator', [])])
+    const left = answers.splice(0).length
+    return { root, data, worktrees, left, calls: [...asked], log: store.events(project.id, 50).map((e) => e.message).join('\n') }
+  }
+
+  const plain = 'A plain sales brief for a hospital'
+
+  it('turns a plain brief into committed docs that each task copy has', async () => {
+    const run = await documented(4, plain, spec)
+    expect(run.calls[0]).toContain('builds /api/part2')
+    expect(run.log).toContain('Wrote 14 project docs')
+    expect(git(run.root, 'status', '--porcelain')).toBe('')
+    // Uncommitted docs used to switch separate copies off for the whole run.
+    expect(await run.worktrees.unavailable(run.root)).toBeNull()
+    const copy = await run.worktrees.create('p', run.root, 'tsk_1')
+    expect(readFileSync(join(copy.path, 'docs/07-Database-ERD.md'), 'utf8')).toContain('Database Requirements settled here')
+    expect(existsSync(join(copy.path, 'AGENTS.md'))).toBe(true)
+  })
+
+  it('asks the next planner when the first answer is no use, and goes on without docs when none is', async () => {
+    expect((await documented(4, plain, 'sorry', spec)).log).toContain('Wrote 14 project docs')
+    const none = await documented(4, plain, 'sorry', 'sorry')
+    expect(none.log).toContain('No project docs from cli-claude: too few sections were answered')
+    expect(existsSync(join(none.root, 'docs'))).toBe(false)
+  })
+
+  it('costs a small build nothing', async () => {
+    const run = await documented(3, plain, spec)
+    expect(run.calls).toEqual([])
+    expect(run.left).toBe(1)
+  })
+
+  it('needs no model for a brief already written in sections', async () => {
+    const run = await documented(4, spec, 'not asked')
+    expect(run.calls).toEqual([])
+    expect(run.log).toContain('Wrote 14 project docs')
   })
 })
 

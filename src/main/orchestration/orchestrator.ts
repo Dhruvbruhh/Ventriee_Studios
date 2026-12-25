@@ -34,7 +34,8 @@ import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
 import { CodeGraph } from '../knowledge/codegraph'
-import { writeProjectDocs } from './projectDocs'
+import { projectDocsBlock, writeBuildGuide, writeProjectDocs } from './projectDocs'
+import { PROMPT_SYSTEM } from './planning'
 import { tickChangeSpec, writeChangeSpec } from './changeSpec'
 import { scanProject } from '../checks/securityScan'
 import { scanComplianceProject } from '../checks/complianceScan'
@@ -295,6 +296,8 @@ export function playbook(skills: Array<{ name: string; path: string }>): string 
 }
 
 const BRIEF_CHARS = 6000
+/** Plans with this many tasks are big enough for project docs. */
+const BIG_PLAN = 4
 /** The brief as a prompt shows it: a long one is cut, and says so and where the whole text is, so nobody works from half of it. */
 export function cutBrief(brief: string, file: string | null): string {
   if (brief.length <= BRIEF_CHARS) return brief
@@ -639,7 +642,7 @@ export class Orchestrator {
     const usable = this.deps.store.skills().filter((s) => !skillBlocked(s) && !mandatory.includes(s.id))
     const specialists = (short ? pickSpecialists(instruction, usable) : skillMenu(instruction, usable))
       .map((s) => `- ${s.id}: ${s.description.slice(0, 140)}`).join('\n')
-    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock: [researchBlock, this.deps.prepBlock?.(project.id) ?? ''].filter(Boolean).join('\n\n'), hosting: this.hostingLine(), website })
+    return planningPromptText({ name: project.name, path: project.path, instruction, roles, specialists, memoryBlock, researchBlock: [researchBlock, projectDocsBlock(project.path, true).trim(), this.deps.prepBlock?.(project.id) ?? ''].filter(Boolean).join('\n\n'), hosting: this.hostingLine(), website })
   }
 
   private async makePlan(project: Project, instruction: string, roster: Agent[]): Promise<Plan> {
@@ -875,8 +878,9 @@ export class Orchestrator {
         this.refuseRun(job, project, plan.summary, forecast)
         return
       }
+      await this.documentBuild(project, instruction, plan, roster)
       const assigned = this.persistPlan(project, plan, roster)
-      const change = this.recordChange(project, instruction, plan)
+      const change = await this.recordChange(project, instruction, plan)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
@@ -888,7 +892,7 @@ export class Orchestrator {
       })
       const ended = await this.runQueue(job, project)
       const allTasks = this.deps.store.tasks(project.id)
-      if (change) tickChangeSpec(project.path, change, allTasks)
+      if (change) await this.closeChange(project, change, allTasks)
       const failed = allTasks.filter(needsAttention)
       // R18: repair the delivered project before reporting it finished.
       const repair = failed.length || ended !== 'done' ? null : await this.repairProject(job, project)
@@ -1044,15 +1048,65 @@ export class Orchestrator {
    * Work on a project that already had a run gets a change record in docs/changes.
    * A first build has the project docs instead. Never blocks the run.
    */
-  private recordChange(project: Project, instruction: string, plan: Plan): string | null {
+  private async recordChange(project: Project, instruction: string, plan: Plan): Promise<string | null> {
     if (this.deps.store.settings().projectDocs === false || this.deps.store.jobs(project.id).length < 2 || !plan.tasks.length) return null
     try {
       const rel = writeChangeSpec(project.path, instruction, plan.tasks, plan.summary)
-      if (rel) this.log(project.id, null, null, 'plan', `Recorded this change in ${rel}`)
+      if (rel) {
+        this.log(project.id, null, null, 'plan', `Recorded this change in ${rel}`)
+        await this.commitOwn(project, [rel], 'Record the planned change')
+      }
       return rel
     } catch (error) {
       this.log(project.id, null, null, 'note', `Change record skipped: ${(error as Error).message}`)
       return null
+    }
+  }
+
+  private async closeChange(project: Project, rel: string, tasks: Task[]) {
+    tickChangeSpec(project.path, rel, tasks)
+    await this.commitOwn(project, [rel], 'Update the change record')
+  }
+
+  /** Commit what the studio wrote itself, so it does not look like the owner's unfinished work. Best effort. */
+  private async commitOwn(project: Project, files: string[], message: string) {
+    if (!files.length || !this.deps.worktrees) return
+    try { await this.deps.worktrees.record(project.path, files, message) } catch (error) {
+      this.log(project.id, null, null, 'note', `Left uncommitted: ${files.join(', ')} (${this.safe((error as Error).message).split('\n')[0]})`)
+    }
+  }
+
+  /**
+   * The first build of something big gets its docs before any agent starts: agents working side by
+   * side otherwise each invent their own tables, roles and routes. One call to the planner, after
+   * the plan so both use the same names. Never blocks the run.
+   */
+  private async documentBuild(project: Project, instruction: string, plan: Plan, roster: Agent[]) {
+    const orchestrator = roster.find((a) => a.role === 'orchestrator' && a.enabled)
+    if (this.deps.store.settings().projectDocs === false || !orchestrator || plan.source !== 'model' || plan.tasks.length < BIG_PLAN || this.deps.store.tasks(project.id).length) return
+    try {
+      // A brief already in the docs' own sections needs no model.
+      let written = writeProjectDocs(project.path, instruction)
+      if (!written.length && !projectDocsBlock(project.path, true)) {
+        const tasks = plan.tasks.map((t) => `- ${t.title}: ${t.description}`).join('\n')
+        for (const planner of await this.planners(orchestrator)) {
+          if (this.stopping.has(project.id)) return
+          const result = await runEngine({
+            ...planner, system: PROMPT_SYSTEM, cwd: project.path, maxTokens: 8000, timeoutMs: PLAN_TIMEOUT_MS, stallMs: PLAN_TIMEOUT_MS, reasoning: orchestrator.reasoning ?? 'auto',
+            prompt: `The owner's brief:\n\n${instruction}\n\nThe approved plan. Keep its names, routes and files:\n${tasks}\n\nWrite the development brief for the whole product. The agents build at the same time from this document alone, so settle what they share: every table with its columns and links, what each role may see and change in each module, every route, and the rules and states of each workflow. For an outside service without an account yet, say what stands in for it. Begin every choice the owner's brief does not settle with "Assumed:".`
+          }, this.deps.creds)
+          if (result.ok && !result.truncated) written = writeProjectDocs(project.path, this.safe(result.text))
+          if (written.length) break
+          this.log(project.id, orchestrator.id, null, 'plan', `No project docs from ${planner.engine}: ${this.safe(result.error ?? (result.truncated ? 'the answer was cut off' : 'too few sections were answered'))}`)
+        }
+      }
+      // An approved prompt has its docs by now; only the plan's part is missing.
+      if (projectDocsBlock(project.path, true)) written.push(...writeBuildGuide(project.path, project.name, plan.summary, orderTasks(plan.tasks)))
+      if (!written.length) return
+      this.log(project.id, null, null, 'plan', `Wrote ${written.length} project docs: ${written.join(', ')}`)
+      await this.commitOwn(project, written, 'Add project docs')
+    } catch (error) {
+      this.log(project.id, null, null, 'note', `Project docs skipped: ${this.safe((error as Error).message)}`)
     }
   }
 
@@ -2374,7 +2428,7 @@ ${reviewNotes(task.status, task.review)}
 ## Phase
 ${task.phase}
 
-${this.briefBlock(project.id)}## Prior deliverables
+${this.briefBlock(project.id)}${projectDocsBlock(project.path, cli)}## Prior deliverables
 ${dependencyContext || '(this is the first task in the chain)'}
 
 ## Teammates (use them instead of guessing)
@@ -2699,7 +2753,7 @@ never a blocker or a reason to fail. Fail for what you can show in the code or i
 Files this task changed: ${evidence.changed.length ? evidence.changed.join(', ') : 'none'}
 Files this task removed: ${evidence.removed.length ? evidence.removed.join(', ') : 'none'}
 
-${this.briefBlock(project.id)}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
+${this.briefBlock(project.id)}${projectDocsBlock(project.path, isCliEngine(reviewer.engine))}${complianceBlock}${isCliEngine(reviewer.engine) ? '' : `\nYou cannot open files, so here they are:\n${this.fileText(project.path, evidence.changed)}\n`}
 Judge only what this task was asked to deliver, but fail it when its part differs from what the owner
 specified above (a renamed route, field, file or status, another number), or when something only
 pretends to work: a form that says "sent" or "we will confirm" without sending or saving anything
@@ -3015,6 +3069,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
       try {
         const written = writeProjectDocs(project.path, stored.body, input.clarifications)
         if (written.length) this.log(project.id, null, null, 'plan', `Wrote ${written.length} project docs: ${written.join(', ')}`)
+        await this.commitOwn(project, written, 'Add project docs')
       } catch (error) {
         this.log(project.id, null, null, 'note', `Project docs skipped: ${(error as Error).message}`)
       }
@@ -3125,8 +3180,9 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         plan.skipped.push(...left.map((t) => `${t.title} (${t.role} is not in the selected team)`))
         if (!plan.tasks.length) throw new Error('The plan has no work for the workers you picked. Add more workers and try again.')
       }
+      await this.documentBuild(project, brief, plan, roster)
       const assigned = this.persistPlan(project, plan, roster)
-      const change = this.recordChange(project, note ? `${brief}\n\nOwner note: ${note}` : brief, plan)
+      const change = await this.recordChange(project, note ? `${brief}\n\nOwner note: ${note}` : brief, plan)
       this.deps.store.addMessage({
         projectId: project.id,
         taskId: null,
@@ -3137,7 +3193,7 @@ Confidence is your own certainty in the verdict. State it honestly: a low value 
         status: 'read'
       })
       await this.runQueue(job, project)
-      if (change) tickChangeSpec(project.path, change, this.deps.store.tasks(project.id))
+      if (change) await this.closeChange(project, change, this.deps.store.tasks(project.id))
       await this.closeAssignedRun(job, project, { skipped: plan.skipped, forecast })
     } catch (error) {
       this.deps.store.updateJob(job.id, { status: 'failed', error: (error as Error).message })

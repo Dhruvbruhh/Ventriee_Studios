@@ -1186,7 +1186,7 @@ function RunPolicy() {
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Project docs</div>
-          <div className="kv-row-sub">When a full build starts, write the brief into docs/ as 12 files (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions). Small edits are skipped and existing files are never overwritten.</div>
+          <div className="kv-row-sub">Before the first big build, turn the brief into 12 files in docs/ (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions), a build order and an AGENTS.md, and commit them, so all agents work from the same tables, roles and routes. Takes one extra planner call. Small builds are skipped and existing files are never overwritten.</div>
         </div>
         <Switch on={settings.projectDocs !== false} onClick={() => void update({ projectDocs: settings.projectDocs === false })} label="Project docs" />
       </div>

@@ -91,6 +91,16 @@ export class WorktreeService {
     await this.git(root, ['commit', '--quiet', '-m', 'Start'])
   }
 
+  /**
+   * Commit files the studio itself wrote, and only those. Left uncommitted they count as the
+   * owner's changes: tasks then share one folder, and a task's own copy would not have them.
+   */
+  async record(root: string, files: string[], message: string) {
+    if (!same((await this.git(root, ['rev-parse', '--show-toplevel'])).trim(), root)) return
+    await this.git(root, ['add', '--', ...files])
+    await this.git(root, ['commit', '--quiet', '-m', message, '--only', '--', ...files])
+  }
+
   async create(projectId: string, root: string, taskId: string): Promise<TaskWorktree> {
     let path = this.dir(projectId, taskId)
     let branch = `${BRANCH_PREFIX}${taskId}`
