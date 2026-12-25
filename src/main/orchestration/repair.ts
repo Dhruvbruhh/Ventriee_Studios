@@ -63,6 +63,7 @@ const EVIDENCE_CAP = 2000
 
 /** Which gate a failing check belongs to, from the label the project gave it. */
 export function gateOf(label: string): string {
+  if (label === PAGES_CHECK) return 'pages'
   if (/visual/i.test(label)) return 'visual'
   if (/test/i.test(label)) return 'tests'
   if (/build/i.test(label)) return 'build'
@@ -87,6 +88,20 @@ export function withVisual(outcome: CheckOutcome, problems: readonly string[]): 
   }
 }
 
+export const PAGES_CHECK = 'planned pages'
+
+/** Pages the plan names that nobody built join the same loop; see checks/plannedPages.ts. */
+export function withPages(outcome: CheckOutcome, missing: readonly string[]): CheckOutcome {
+  if (!missing.length) return outcome
+  return {
+    ...outcome,
+    ran: true,
+    ok: false,
+    runs: [...outcome.runs, { label: PAGES_CHECK, ok: false, detail: missing.join('\n') }],
+    reason: outcome.ok ? `the plan names ${missing.length} page${missing.length === 1 ? '' : 's'} that nobody built` : outcome.reason
+  }
+}
+
 /** The failing checks, each with its own evidence. A passing check yields nothing. */
 export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
   return outcome.runs
@@ -102,7 +117,7 @@ export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
     })
 }
 
-const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', a11y: 'frontend' }
+const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', a11y: 'frontend', pages: 'frontend' }
 
 /** The best real worker for a failure: the mapped role, else the general agent, else whatever exists. */
 export function repairRole(label: string, available: string[]): string {
@@ -118,7 +133,20 @@ export function repairRole(label: string, available: string[]): string {
  * repair rather than an invitation to redesign the project.
  */
 export function tasksFromFindings(findings: RepairFinding[], remaining: number, available: string[]): RepairTask[] {
-  return findings.map((finding, i) => ({
+  return findings.map((finding, i) => finding.label === PAGES_CHECK ? {
+    key: `fix${i + 1}`,
+    title: 'Build the pages the plan names',
+    description: [
+      'docs/03-Sitemap.md names these pages and no code serves them:',
+      finding.evidence,
+      '',
+      'Build each one completely: its route, what each role may see and do there (docs/04-User-Roles-Permissions.md), its saved data, a link in the menu, and a test. Follow the structure of the pages that are there.',
+      'When a page already exists under another address, or the owner ruled it out, build nothing for it and correct that line of docs/03-Sitemap.md.'
+    ].join('\n'),
+    acceptance: 'Every page listed opens for the roles allowed to use it, refuses the others, does what the project documents say, and is covered by a test. The project\'s own checks pass.',
+    role: repairRole(finding.label, available),
+    phase: 'fix'
+  } : ({
     key: `fix${i + 1}`,
     title: `Fix: ${finding.label} fails`,
     description: [

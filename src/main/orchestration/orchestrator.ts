@@ -35,6 +35,7 @@ import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
 import { CodeGraph } from '../knowledge/codegraph'
 import { projectDocsBlock, writeBuildGuide, writeProjectDocs } from './projectDocs'
+import { unbuiltPages } from '../checks/plannedPages'
 import { PROMPT_SYSTEM } from './planning'
 import { tickChangeSpec, writeChangeSpec } from './changeSpec'
 import { scanProject } from '../checks/securityScan'
@@ -60,7 +61,7 @@ import { checkFailure, execCaptureTool, runChecks } from '../checks/checkGate'
 import { ensurePackages } from '../checks/dependencies'
 import { stopStrays } from './strays'
 import type { ReviewCrash, ReviewServer } from '../preview/preview'
-import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
+import { selfRepair, withPages, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, porcelainPaths, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
 import { threeDGuidance, wants3D } from '../../shared/threeD'
@@ -968,7 +969,7 @@ export class Orchestrator {
     const roster = () => this.plannableRoles(this.deps.store.agents(project.id)).filter((r) => r !== 'orchestrator' && this.writesCode(r, project.id))
     const ports: RepairPorts = {
       check: async () => {
-        const outcome = await runChecks(project.path, undefined, 300_000, 'repair')
+        const outcome = withPages(await runChecks(project.path, undefined, 300_000, 'repair'), unbuiltPages(project.path))
         // Visual QA joins the same fold, but only when there is a rendered app to look at
         // and the command checks have nothing left to report. One failing check is enough
         // to know the project is not finished.
