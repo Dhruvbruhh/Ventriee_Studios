@@ -11,8 +11,8 @@ export const FRONTIER_CLI: EngineKind[] = ['cli-codex', 'cli-claude', 'cli-gemin
 /** Frontier APIs, billed per use: a lead only when paid models are on or the owner picked one. */
 export const FRONTIER_API: EngineKind[] = ['api-anthropic', 'api-openai', 'api-gemini']
 
-/** Default worker engines: OpenCode's free models, Freebuff, and anything running on this computer. */
-export const DEFAULT_WORKERS: EngineKind[] = ['cli-opencode', 'cli-freebuff', 'cli-ollama', 'api-ollama', 'api-lmstudio', 'api-vllm']
+/** Default worker engines: OpenCode's free models and anything running on this computer. Not Freebuff: its usage policy refuses automated use and gives the owner's account strikes. */
+export const DEFAULT_WORKERS: EngineKind[] = ['cli-opencode', 'cli-ollama', 'api-ollama', 'api-lmstudio', 'api-vllm']
 
 /** Engines that cannot answer a read-only prompt (planning, review). */
 export const BUILD_ONLY: EngineKind[] = ['cli-freebuff']

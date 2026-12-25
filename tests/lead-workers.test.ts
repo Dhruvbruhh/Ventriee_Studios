@@ -27,8 +27,8 @@ describe('frontier lead', () => {
 describe('worker pool', () => {
   const models = [m('cli-codex'), m('cli-opencode', 'opencode/deepseek-free'), m('cli-freebuff'), m('api-ollama', 'qwen2.5-coder:14b'), m('api-groq', 'llama')]
 
-  it('sends build tasks to OpenCode, Freebuff and local models by default', () => {
-    expect(workerPool(models, undefined, true).map((x) => x.provider)).toEqual(['cli-opencode', 'cli-freebuff', 'api-ollama'])
+  it('sends build tasks to OpenCode and local models by default, never to Freebuff', () => {
+    expect(workerPool(models, undefined, true).map((x) => x.provider)).toEqual(['cli-opencode', 'api-ollama'])
   })
 
   it('keeps Freebuff out of read-only work, and falls back to every model when no worker is there', () => {
@@ -113,9 +113,9 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(r.error).toMatch(/freebuff login/)
   })
 
-  it('refuses planning and review prompts, which Freebuff cannot answer', async () => {
-    const r = await runEngine({ engine: 'cli-freebuff', model: '', endpoint: '', system: '', prompt: 'plan', cwd: dir(), writes: false, maxTokens: 10, timeoutMs: 1000 } as never, {} as never)
+  it('never starts Freebuff for an agent, not even for a build task', async () => {
+    const r = await runEngine({ engine: 'cli-freebuff', model: '', endpoint: '', system: '', prompt: 'Build the page', cwd: dir(), writes: true, maxTokens: 10, timeoutMs: 1000 } as never, {} as never)
     expect(r.ok).toBe(false)
-    expect(r.error).toMatch(/only takes build tasks/)
+    expect(r.error).toMatch(/does not allow automated use/)
   })
 })

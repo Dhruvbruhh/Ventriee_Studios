@@ -1485,7 +1485,7 @@ export class Orchestrator {
       const failedModel = (task.model ?? '').trim() || agent.model.trim()
       // Without this the task would run on a model known to be spent, or on an engine's own, perhaps billed, default.
       const back = routeInput.models.length < this.deps.models().length ? this.allowanceBack(routeInput) : null
-      // Build work goes to the worker engines (OpenCode, Freebuff, local models) when any is available.
+      // Build work goes to the worker engines (OpenCode, local models) when any is available.
       // The last try after free workers failed may use every allowed model, the lead's included:
       // a third free model in a row only fails the task and blocks what depends on it.
       const lastTry = Boolean(trigger) && task.attempts >= (agent.charter?.maxTries ?? MAX_TRIES) - 1

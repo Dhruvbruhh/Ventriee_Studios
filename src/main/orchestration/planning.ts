@@ -333,7 +333,7 @@ export class PlanningService {
     for (const config of configs) {
       probes.push(this.listProviderModels(config))
     }
-    for (const engine of ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama', 'cli-freebuff'] as EngineKind[]) {
+    for (const engine of ['cli-opencode', 'cli-claude', 'cli-codex', 'cli-gemini', 'cli-ollama'] as EngineKind[]) {
       probes.push(this.cliModels(engine, projectRoot))
     }
     for (const engine of LOCAL_API_ENGINES) {
@@ -541,10 +541,10 @@ export class PlanningService {
         provider: engine,
         providerLabel: label,
         model: '',
-        // Freebuff is free by design; the other CLIs bill through their own sign-in.
-        free: engine === 'cli-freebuff' ? true : null,
+        // These CLIs bill through their own sign-in.
+        free: null,
         configured: true,
-        note: engine === 'cli-freebuff' ? 'Free coding agent, build tasks only' : 'CLI default model'
+        note: 'CLI default model'
       }
     ]
   }

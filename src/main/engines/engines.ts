@@ -5,7 +5,6 @@ import { which } from '../core/exec'
 import { runCli } from './cli'
 import { claudeDenyList } from '../../shared/commandGuard'
 import { holdOpenCodeGuard } from './opencodeGuard'
-import { runFreebuff } from './freebuff'
 import { bestDefaultModel } from '../../shared/routing'
 import type { Credentials } from '../core/credentials'
 import { ENGINE_LABELS, ENGINE_ENDPOINTS, type AppSettings, type EngineKind, type ProviderStatus, type ReasoningEffort } from '../../shared/types'
@@ -372,11 +371,8 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
   }
   if (input.engine === 'cli-freebuff') {
-    // Freebuff only works as a terminal app and only builds: planning and reviews go elsewhere.
-    if (!input.writes) return fail('Freebuff only takes build tasks; it cannot answer a planning or review prompt', 'freebuff')
-    const prompt = input.system ? `${input.system}\n\n${input.prompt}` : input.prompt
-    const r = await runFreebuff({ prompt, cwd: input.cwd, timeoutMs: input.timeoutMs, signal: input.signal, onChunk: input.onChunk })
-    return r.ok ? answered(r.text, 'freebuff (terminal)') : { ...fail(r.error ?? 'Freebuff failed', 'freebuff (terminal)'), text: r.text }
+    // Its server refuses scripted use and counts strikes against the owner's account, so no agent may run it.
+    return fail('Freebuff does not allow automated use, so agents cannot run it. Open it yourself from the Code view, or give this agent another engine.', 'freebuff')
   }
   if (isCliEngine(input.engine)) {
     // CLI agents open files themselves, so attached images are named by path.
