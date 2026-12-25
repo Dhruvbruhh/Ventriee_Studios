@@ -46,9 +46,11 @@ const STARTERS = [
   { label: 'Something else', idea: '' }
 ]
 
-/** A short project name out of the first message: "can u make website for my gym" becomes "Website for my gym". */
+/** A short project name out of the first message: "can u make website for my gym" becomes "Website for my gym", and "its called iron house" wins over that. */
 export function projectName(idea: string): string {
-  const words = idea.trim().split('\n')[0]
+  const own = /\b(?:called|named|name is)\s+["“']?(\p{L}[^,.!?\n"”]*?)["']?(?=\s+(?:in|at|for|with|and|which|that|where|near|on|from|it)\b|[,.!?\n"”]|$)/iu.exec(idea)?.[1].trim()
+  if (own) return own.split(/\s+/).slice(0, 5).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 50)
+  const words = idea.trim().split(/\n|[.!?]\s/)[0]
     .replace(/^(?:(?:hi|hey|hello|please|pls|plz|can|could|you|u|i|we|want|need|to|build|make|create|design|me|us|a|an)\b[\s,]*)+/i, '')
     .split(/\s+/).filter(Boolean).slice(0, 5).join(' ').replace(/[^\p{L}\p{N}]+$/u, '').slice(0, 50)
   return words ? words[0].toUpperCase() + words.slice(1) : 'My project'

@@ -58,6 +58,9 @@ describe('Simple mode for someone who cannot prompt', () => {
   it('names the project after the idea', () => {
     expect(projectName('can u make website for my gym?')).toBe('Website for my gym')
     expect(projectName('I want to build an online shop where people order cakes')).toBe('Online shop where people order')
+    expect(projectName('can u make website for my gym? its called iron house in pune')).toBe('Iron House')
+    expect(projectName('website for my cafe named "Chai & Co", with menu')).toBe('Chai & Co')
+    expect(projectName('make a todo app. it should be blue')).toBe('Todo app')
     expect(projectName('please')).toBe('My project')
   })
 

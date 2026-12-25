@@ -115,6 +115,8 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
     if (!/(^|\/)package\.json$/.test(file.path) || file.after == null) continue
     for (const name of addedDependencies(file.before ?? null, file.after)) {
       if (haystack.includes(name) || task.includes(name)) continue
+      // Used by the compiler, never imported.
+      if (/^(@types\/|typescript$)/.test(name)) continue
       const unused = project !== null && mentions(name) === 0
       findings.push({
         rule: 'new-dependency', severity: unused ? 'blocking' : 'advisory', path: file.path, line: null,

@@ -68,34 +68,33 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('stripe/ai', 'skills/stripe-best-practices', 'Taking card payments with Stripe', /\bstripe\b/i),
   t('wshobson/agents', 'plugins/payment-processing/skills/paypal-integration', 'Taking payments with PayPal', /\bpaypal\b/i),
   t('wshobson/agents', 'plugins/payment-processing/skills/billing-automation', 'Subscriptions, invoices and renewals', /\b(subscriptions?|recurring (payments?|billing)|invoic(es?|ing)|billing)\b/i),
-  t('supabase/agent-skills', 'skills/supabase', 'Database, sign-in and storage on Supabase', /\bsupabase\b/i),
   t('supabase/agent-skills', 'skills/supabase-postgres-best-practices', 'Fast and safe Postgres tables', /\b(supabase|postgres(ql)?|drizzle|prisma)\b/i),
   t('neondatabase/agent-skills', 'skills/neon-postgres', 'Postgres on Neon', /\bneon (postgres|database|db)\b|@neondatabase\b/i),
   t('firebase/agent-skills', 'skills/firebase-firestore', 'Firestore data and its rules', /\b(firebase|firestore)\b/i),
   t('firebase/agent-skills', 'skills/firebase-auth-basics', 'Sign-in with Firebase', /\bfirebase\b/i),
   t('better-auth/skills', 'better-auth/best-practices', 'Sign-in with Better Auth', /\bbetter[- ]?auth\b/i, 'better-auth-best-practices'),
-  t('wshobson/agents', 'plugins/developer-essentials/skills/auth-implementation-patterns', 'Accounts, sessions and who may do what', /\b(log ?ins?|sign[- ]?(in|up)|accounts?|authentication|roles?|permissions?|members? area)\b/i),
+  t('wshobson/agents', 'plugins/developer-essentials/skills/auth-implementation-patterns', 'Accounts, sessions and who may do what', /\b(log ?ins?|sign[- ]?(in|up)|(user|customer|member|student|staff|admin)s? accounts?|(create|have|make) (an )?accounts?|authentication|members? area)\b/i),
   t('shadcn-ui/ui', 'skills/shadcn', 'Ready-made React parts from shadcn/ui', /\bshadcn\b|@radix-ui\b/i),
   t('vercel-labs/agent-skills', 'skills/react-best-practices', 'Fast React and Next.js code', /\b(react(?![ -]native)|next\.?js)\b/i, 'vercel-react-best-practices'),
   t('wshobson/agents', 'plugins/frontend-mobile-development/skills/nextjs-app-router-patterns', 'Next.js pages and data loading', /\bnext\.?js\b/i),
-  t('greensock/gsap-skills', 'skills/gsap-core', 'Smooth animation with GSAP', /\b(gsap|animat(ed|ions?)|motion|parallax)\b/i),
-  t('greensock/gsap-skills', 'skills/gsap-scrolltrigger', 'Things that move as you scroll', /\b(scroll(ing|trigger)?|parallax)\b/i),
+  t('addyosmani/web-quality-skills', 'skills/seo', 'Being found on Google', PUBLIC_SITE),
+  t('addyosmani/web-quality-skills', 'skills/accessibility', 'Pages everyone can use', SITE),
+  t('wshobson/agents', 'plugins/ui-design/skills/responsive-design', 'Pages that fit phones and big screens', SITE),
+  t('greensock/gsap-skills', 'skills/gsap-core', 'Smooth animation with GSAP', /\b(gsap|animat(ed|ions?)|parallax)\b/i),
+  t('greensock/gsap-skills', 'skills/gsap-scrolltrigger', 'Things that move as you scroll', /\b(scroll[- ]?(trigger|animations?|effects?|driven|story(telling)?)|parallax|(as|when|while) (you|they|people|visitors|users) scroll)\b/i),
   t('wshobson/agents', 'plugins/business-analytics/skills/kpi-dashboard-design', 'Dashboards that show the right numbers', /\b(dashboards?|analytics|kpis?|reports? and charts?)\b/i),
   t('wshobson/agents', 'plugins/llm-application-dev/skills/rag-implementation', 'AI that answers from your own documents', /\b(rag|knowledge base|(chat|ask|answers?) .{0,30}\b(documents?|docs|pdfs?|files))\b/i),
   t('google-gemini/gemini-skills', 'skills/gemini-api-dev', 'AI features with Gemini', /\bgemini\b/i),
   t('huggingface/skills', 'skills/transformers-js', 'AI models that run in the browser', /\btransformers\.?js\b/i),
   t('anthropics/skills', 'skills/mcp-builder', 'Building MCP servers', /\b(mcp|model context protocol)\b/i),
   t('wshobson/agents', 'plugins/api-scaffolding/skills/fastapi-templates', 'Python APIs with FastAPI', /\bfastapi\b/i),
-  t('wshobson/agents', 'plugins/javascript-typescript/skills/nodejs-backend-patterns', 'Node.js servers with Express or Fastify', /\b(express(\.?js)?|fastify|node\.?js)\b/i),
+  t('wshobson/agents', 'plugins/javascript-typescript/skills/nodejs-backend-patterns', 'Node.js servers with Express or Fastify', /\b(express\.?js|fastify|(express|node(\.?js)?) (server|backend|api))\b|^express$/im),
   t('wshobson/agents', 'plugins/backend-development/skills/api-design-principles', 'Clean, predictable APIs', /\b(rest|graphql|public|http) apis?\b|\bapi (server|backend)\b/i),
   t('resend/resend-skills', 'skills/email-best-practices', 'Emails that reach the inbox', /\b(resend|newsletters?|(send|email) (emails?|reminders?|receipts?|confirmations?)|email (notifications?|reminders?))\b/i),
   t('cloudflare/skills', 'skills/workers-best-practices', 'Code that runs on Cloudflare', /\b(cloudflare|wrangler)\b/i),
   t('netlify/context-and-tools', 'skills/netlify-forms', 'Contact forms on Netlify', /\bnetlify\b/i),
   t('github/awesome-copilot', 'skills/multi-stage-dockerfile', 'Small, safe Docker images', /\bdocker(file)?\b/i),
   t('wshobson/agents', 'plugins/hr-legal-compliance/skills/gdpr-data-handling', 'Handling personal data by the rules', /\b(gdpr|patients?|medical records?|health records?|personal data)\b/i),
-  t('addyosmani/web-quality-skills', 'skills/seo', 'Being found on Google', PUBLIC_SITE),
-  t('addyosmani/web-quality-skills', 'skills/accessibility', 'Pages everyone can use', SITE),
-  t('wshobson/agents', 'plugins/ui-design/skills/responsive-design', 'Pages that fit phones and big screens', SITE),
   t('addyosmani/web-quality-skills', 'skills/performance', 'Pages that load fast', /\b(slow|speed up|load(s|ing)? fast(er)?|performance|core web vitals)\b/i),
   t('wshobson/agents', 'plugins/developer-essentials/skills/e2e-testing-patterns', 'Testing the whole app like a user', /\b(playwright|cypress|end[- ]to[- ]end tests?|e2e)\b/i)
 ]
@@ -108,7 +107,16 @@ export const MAX_AUTO_SKILLS = 6
 
 export const trustedSkill = (ref: string): TrustedSkill | undefined => TRUSTED_SKILLS.find((s) => s.ref === ref)
 
+/**
+ * A brief also lists what the build must not have ("no login, no analytics", "without an account").
+ * Those words call for nothing, so each such part is cut: to the end of the sentence in a written
+ * brief, only to the next comma in a short message ("not sure what i need, website for my cafe").
+ */
+export const wantedText = (text: string) =>
+  text.replace(new RegExp(String.raw`\b(?:no|not|never|without|exclud(?:e[sd]?|ing)|cannot|(?:do|does|should|must|is|are|wo|ca)n['’]?t)\b(?:(?!\bbut\b|[.!?](?:\s|$)|[;\n${text.length < 600 ? ',' : ''}]).)*`, 'gi'), ' ')
+
 /** The known skills a text (brief, stack, package names) calls for, best first. */
 export function trustedFor(text: string, limit = MAX_AUTO_SKILLS): TrustedSkill[] {
-  return TRUSTED_SKILLS.filter((s) => s.needs.test(text)).slice(0, limit)
+  const wanted = wantedText(text)
+  return TRUSTED_SKILLS.filter((s) => s.needs.test(wanted)).slice(0, limit)
 }

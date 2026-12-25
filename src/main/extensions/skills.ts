@@ -78,12 +78,17 @@ export class SkillService {
     const exe = findExecutable('skillspector')
     if (!exe) return Promise.resolve()
     this.deep = (async () => {
-      for (const skill of this.store.skills()) {
-        if (!existsSync(skill.path)) continue
-        const sig = skillSignature(skill.path)
-        if (this.spector(skill.id)?.sig === sig) continue
-        // A failed run is stored too (report null) so it is not retried until the files change.
-        this.store.db.kvSet(spectorKey(skill.id), JSON.stringify({ sig, report: await runSkillSpector(exe, skill.path) }))
+      // Again until nothing is left: a skill added while this runs must not slip past it.
+      for (let found = true; found;) {
+        found = false
+        for (const skill of this.store.skills()) {
+          if (!existsSync(skill.path)) continue
+          const sig = skillSignature(skill.path)
+          if (this.spector(skill.id)?.sig === sig) continue
+          found = true
+          // A failed run is stored too (report null) so it is not retried until the files change.
+          this.store.db.kvSet(spectorKey(skill.id), JSON.stringify({ sig, report: await runSkillSpector(exe, skill.path) }))
+        }
       }
     })().finally(() => { this.deep = null; this.scan(); this.onChange?.() })
     return this.deep

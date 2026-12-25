@@ -277,7 +277,10 @@ const HARM_IDS = new Set([
 ])
 const HARM_YARA = /credential|exfiltration|bootstrap|destructive/i
 
-export const isHarm = (f: SkillFinding) => HARM_IDS.has(f.id) || (f.id === 'YR4' && HARM_YARA.test(f.title))
+/** PE3 also fires on the bare words "access token", which every guide to sign-in or payments uses; a file or path still blocks. */
+const ONLY_WORDS = /Matched: access (tokens?|secrets?)$/i
+
+export const isHarm = (f: SkillFinding) => (HARM_IDS.has(f.id) && !(f.id === 'PE3' && ONLY_WORDS.test(f.detail))) || (f.id === 'YR4' && HARM_YARA.test(f.title))
 
 /**
  * One verdict from both scanners: blocked when the built-in rules block, or when SkillSpector

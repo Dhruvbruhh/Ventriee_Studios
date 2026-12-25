@@ -58,6 +58,19 @@ describe('the built-in skill list', () => {
     expect(names('React Native app')).not.toContain('vercel-react-best-practices')
   })
 
+  it('does not take what a brief rules out for what it wants', () => {
+    // Lines of a real brief, written from "can u make website for my gym?"
+    const brief = `Build a public website for Iron House gym in Pune. A visitor should not need to create an account, fill in a long form or read many pages.
+- R7. Load fast as a static website. Version 1 has no login, booking system, payments, database, membership purchase, CRM, analytics or first-party server code.
+- Sections: each section has \`scroll-margin-top: 88px\`. No autoplay, parallax or scroll effects.
+- Excluded from version 1 by default: payment gateways, analytics scripts and live chat. Use React with Vite.
+`.padEnd(700, ' ')
+    expect(names(brief)).toEqual(['frontend-design', 'vercel-react-best-practices', 'seo', 'accessibility', 'responsive-design', 'performance'])
+    expect(names('not sure what i need, website for my cafe')).toContain('seo')
+    expect(names("i don't know, make a landing page with cool animations")).toContain('gsap-core')
+    expect(names('No login for visitors, but staff log in to edit the menu')).toEqual(['auth-implementation-patterns'])
+  })
+
   it('never adds more than a build should read', () => {
     expect(trustedFor(TRUSTED_SKILLS.map((s) => `${s.skill} ${s.about}`).join(' ')).length).toBeLessThanOrEqual(MAX_AUTO_SKILLS)
   })
@@ -69,7 +82,7 @@ describe('adding skills before a build', { timeout: 30_000 }, () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { '@supabase/supabase-js': '2' } }))
     const { exec, calls } = fakeGit()
     const added = await prep.autoInstall(project.id, 'make me website for my gym', exec)
-    expect(added).toEqual(expect.arrayContaining(['frontend-design', 'supabase', 'seo']))
+    expect(added).toEqual(expect.arrayContaining(['frontend-design', 'supabase-postgres-best-practices', 'seo']))
     expect(existsSync(join(dir, '.agents'))).toBe(false)
     expect(calls.filter((c) => c[0] === 'fetch').every((c) => /^[0-9a-f]{40}$/.test(c.at(-1)!))).toBe(true)
 

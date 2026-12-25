@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { stripVTControlCharacters } from 'node:util'
 import { dirname, extname, join, normalize, relative, resolve } from 'node:path'
 import { profileProject, SERVERS, type ArtifactProfile } from './artifact'
 import { npm } from '../core/exec'
@@ -18,7 +19,9 @@ const PORT_PATTERNS = [
 const NOT_THE_APP = /debugger|inspector|devtools|chrome:\/\/|:(9229|9222)\b/i
 
 /** The app's address in one line of dev-server output, or null when the line names none. */
-export function serverUrl(line: string): string | null {
+export function serverUrl(printed: string): string | null {
+  // Vite colours the port on its own, which hides it from every pattern below.
+  const line = stripVTControlCharacters(printed)
   if (NOT_THE_APP.test(line)) return null
   for (const pattern of PORT_PATTERNS) {
     const match = pattern.exec(line)
@@ -50,7 +53,8 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   const seed = ['seed', 'db:seed'].find((name) => pkg.scripts?.[name])
   if (seed) await npm(['run', seed], root, 60_000)
   const port = await freePort()
-  const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', FORCE_COLOR: '0' }, true)
+  // Vite's colour library reads FORCE_COLOR=0 as "on", so NO_COLOR has to be there as well.
+  const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', NO_COLOR: '1', FORCE_COLOR: '0' }, true)
   let ended = false
   let failed = false
   let log = ''
@@ -77,7 +81,7 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   const why = ended ? `"${command}" stopped by itself` : `"${command}" did not answer within ${Math.round(timeoutMs / 1000)} seconds`
   await close()
   // The error itself stands above its stack trace, which would fill the message on its own.
-  const said = log.split('\n').map((line) => line.trim()).filter((line) => line && !/^at /.test(line)).slice(-8).join(' ').slice(-600)
+  const said = stripVTControlCharacters(log).split('\n').map((line) => line.trim()).filter((line) => line && !/^at /.test(line)).slice(-8).join(' ').slice(-600)
   const message = `${why}: ${said || 'no output'}`
   return failed ? { crash: message } : message
 }
@@ -345,7 +349,7 @@ export class PreviewService {
       ...(port ? { PORT: String(port) } : {}),
       BROWSER: 'none',
       CI: '0',
-      FORCE_COLOR: '0'
+      NO_COLOR: '1', FORCE_COLOR: '0'
     })
     const entry: Running = { child, command: profile.runCommand, url: null, server: null }
     this.running.set(project.id, entry)
@@ -429,7 +433,7 @@ export class PreviewService {
     const child = shellRun(command, project.path, {
       ...process.env,
       CI: '1',
-      FORCE_COLOR: '0',
+      NO_COLOR: '1', FORCE_COLOR: '0',
       npm_config_yes: 'true'
     })
     child.stdout?.on('data', (chunk: Buffer) => this.pushLog(project.id, chunk))
@@ -487,7 +491,7 @@ export class PreviewService {
     const child = shellRun(command, project.path, {
       ...process.env,
       PYTHONUNBUFFERED: '1',
-      FORCE_COLOR: '0'
+      NO_COLOR: '1', FORCE_COLOR: '0'
     })
     const running: Running = { child, command, url: null, server: null }
     this.running.set(project.id, running)
