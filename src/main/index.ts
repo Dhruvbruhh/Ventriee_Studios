@@ -29,7 +29,8 @@ import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
 import { folderName, freeFolder, isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
-import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
+import { plainFailure } from '../shared/failover'
+import { detectProviders, testEngine, defaultEndpoint, setOpenCodeDefault } from './engines/engines'
 import { routeModel } from './orchestration/routing'
 import { IPC } from '../shared/ipc'
 import { TerminalService, shells } from './editor/terminal'
@@ -166,6 +167,8 @@ let remoteJobs: RemoteJobs
 let preview: PreviewService
 let orchestrator: Orchestrator
 let planning: PlanningService
+/** A question to the planner's model that goes on to another one when it is at its limit. */
+const askAny: PlanningService['ask'] = (...args) => planning.ask(...args)
 let checkpoints: CheckpointService
 const updater = new Updater(
   (state) => { for (const { win } of windows.values()) if (!win.isDestroyed()) win.webContents.send(IPC.updateChanged, state) },
@@ -517,8 +520,8 @@ function registerIpc() {
   /** Editor AI calls stop at the spending caps too; they are not metered themselves. */
   const capCheck = (id: string) => { const cap = spendBlock((p) => store.spendSince(startOfToday(), p), store.settings(), id); if (cap) throw new Error(cap) }
   handle(IPC.spendToday, (event, id: string) => { projectRoot(event, id); const s = store.settings(); return { all: store.spendSince(startOfToday()), project: store.spendSince(startOfToday(), id), dailyBudgetUsd: s.dailyBudgetUsd, projectBudgetUsd: s.projectBudgetUsd } })
-  handle(IPC.codeChange, (event, id: string, input: CodeChangeInput) => { projectRoot(event, id); capCheck(id); return changeFiles(store.project(id)!, input, store.settings(), creds, files) })
-  handle(IPC.codeAsk,(event, id: string, input: CodeAskInput) => { projectRoot(event, id); capCheck(id); return askCode(store.project(id)!, input, store.settings(), creds) })
+  handle(IPC.codeChange, (event, id: string, input: CodeChangeInput) => { projectRoot(event, id); capCheck(id); return changeFiles(store.project(id)!, input, store.settings(), creds, files, askAny) })
+  handle(IPC.codeAsk,(event, id: string, input: CodeAskInput) => { projectRoot(event, id); capCheck(id); return askCode(store.project(id)!, input, store.settings(), creds, askAny) })
   handle(IPC.filesRead, (event, id: string, path: string) => files.read(projectRoot(event, id), path))
   handle(IPC.filesReadLarge, (event, id: string, path: string) => files.readLarge(projectRoot(event, id), path))
   handle(IPC.toolsDetect, () => {
@@ -838,7 +841,7 @@ function registerIpc() {
     const diff = String(await github(root, { kind: 'diff', number }))
     const clipped = diff.length > 59_000 ? `${diff.slice(0, 59_000)}\n… (diff cut at 59,000 characters)` : diff
     return askCode(store.project(id)!, { path: `pull request #${Number(number)}`, code: clipped, mode: 'ask',
-      question: 'Review this pull request diff. List real problems first (bugs, security, data loss, missing tests), each with file and line, then smaller suggestions. Say plainly if it looks good.' }, store.settings(), creds)
+      question: 'Review this pull request diff. List real problems first (bugs, security, data loss, missing tests), each with file and line, then smaller suggestions. Say plainly if it looks good.' }, store.settings(), creds, askAny)
   })
   // Tests run the owner's project code with their permissions, like a terminal, only when they press Run.
   handle(IPC.testsRunners, (event, id: string) => detectRunners(projectRoot(event, id), catalog()).map((r) => ({ id: r.id, name: r.name })))
@@ -1674,11 +1677,9 @@ Current project state:
 
 Answer the owner's question directly.`
     const settings = store.settings()
-    const result = await runEngine(
+    const result = await askAny(
+      { engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint },
       {
-        engine: settings.plannerEngine,
-        model: settings.plannerModel,
-        endpoint: settings.plannerEndpoint,
         system,
         prompt: [...(Array.isArray(input.history) ? input.history.slice(-12) : []).map((m) => `${m.role === 'user' ? 'Owner' : 'You'}: ${String(m.text).slice(0, 4000)}`), `Owner: ${input.text}`].join('\n\n') + '\n\nReply to the Owner\'s last message.',
         cwd: project.path,
@@ -1686,11 +1687,10 @@ Answer the owner's question directly.`
         timeoutMs: 120_000,
         reasoning: 'auto',
         images: attachmentPaths(project.path, input.images)
-      },
-      creds
+      }
     )
-    if (!result.ok) throw new Error(result.error ?? 'Advisor request failed')
-    return { reply: result.text, model: settings.plannerModel || 'default' }
+    if (!result.ok) throw new Error(plainFailure(result.error))
+    return { reply: result.text, model: result.used.model || 'default' }
   })
 
   handle(IPC.modelsDiscover, async (_e, projectId: string | null) => {
@@ -1807,8 +1807,8 @@ function startWorkflow(id: string, input = '', depth = 0): { runId: string; done
       return r.results.map((x) => x.output).join('\n')
     },
     ai: async (prompt, system) => {
-      const r = await runEngine({ engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint, system: system || 'You are a step in an automated workflow. Answer with the result only.', prompt, cwd, maxTokens: 4000, timeoutMs: 5 * 60_000, signal: controller.signal }, creds)
-      if (!r.ok) throw new Error(r.error ?? 'The model did not answer')
+      const r = await askAny({ engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint }, { system: system || 'You are a step in an automated workflow. Answer with the result only.', prompt, cwd, maxTokens: 4000, timeoutMs: 5 * 60_000, signal: controller.signal })
+      if (!r.ok) throw new Error(r.error)
       return r.text
     },
     agent: async (instruction) => {

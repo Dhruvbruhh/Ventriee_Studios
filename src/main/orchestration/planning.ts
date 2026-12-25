@@ -19,6 +19,8 @@ import { classifyFailure, LIMIT_REACHED } from '../../shared/failover'
 type Choice = { engine: EngineKind; model: string; endpoint: string }
 const modelKey = (c: Choice) => `${c.engine} ${c.endpoint} ${c.model}`
 const SPENT_FOR_MS = 10 * 60_000
+/** The model runs on this computer, so what it is asked never leaves it. */
+const onThisComputer = (c: Choice) => c.engine === 'cli-ollama' || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(`${c.endpoint || defaultEndpoint(c.engine)}/`)
 
 /** What of a running answer the owner may see: no colour codes, no tool banner, no error a next model may still fix, no JSON. */
 export function liveText(engine: EngineKind, raw: string): string {
@@ -104,8 +106,9 @@ export class PlanningService {
   /**
    * One planner question: the owner's pick first, then up to two routed alternatives when it fails.
    * Writing the plan needs this as much as the chat does, or the build stops where the chat went on.
+   * A question put to a model on this computer is never passed on to one online.
    */
-  private async ask(
+  async ask(
     choice: Choice,
     input: Omit<Parameters<typeof runEngine>[0], 'engine' | 'model' | 'endpoint' | 'onChunk'>,
     onText?: (text: string, added: string) => void
@@ -115,7 +118,7 @@ export class PlanningService {
     const tried: Array<{ choice: Choice; why: string }> = []
     // An empty account or a rejected key fails every model behind the same endpoint.
     const dead = new Set<string>()
-    const other = () => this.alternatives(choice).find((c) => rested(c) && !dead.has(account(c)) && ![choice, ...tried.map((t) => t.choice)].some((t) => modelKey(t) === modelKey(c)))
+    const other = () => this.alternatives(choice).find((c) => (!onThisComputer(choice) || onThisComputer(c)) && rested(c) && !dead.has(account(c)) && ![choice, ...tried.map((t) => t.choice)].some((t) => modelKey(t) === modelKey(c)))
     let used = choice
     if (!rested(choice)) {
       dead.add(account(choice))
@@ -140,7 +143,7 @@ export class PlanningService {
       tried.push({ choice: used, why: failure.label })
       if (failure.kind === 'quota') this.spent.set(modelKey(used), Date.now())
       if (failure.kind === 'quota' || failure.kind === 'auth') dead.add(account(used))
-      const next = calls < 3 ? other() : undefined
+      const next = calls < 3 && !input.signal?.aborted ? other() : undefined
       if (!next) return { ok: false, text: '', error, used, tried }
       used = next
     }

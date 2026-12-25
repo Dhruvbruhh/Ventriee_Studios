@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 const reply = vi.hoisted(() => ({ text: '' }))
+const modelSeen = vi.hoisted(() => [] as string[])
 vi.mock('../src/main/engines/engines', () => ({
   runEngine: async () => ({ ok: true, text: reply.text }),
-  modelFor: () => 'test-model',
+  modelFor: (engine: string, model: string) => { modelSeen.push(`${engine} ${model}`); return 'test-model' },
   defaultEndpoint: () => ''
 }))
-import { changeFiles } from '../src/main/engines/code-agent'
+import { askCode, changeFiles } from '../src/main/engines/code-agent'
 import { FileService } from '../src/main/editor/files'
 import type { AppSettings, Project } from '../src/shared/types'
 
@@ -32,6 +33,18 @@ describe('multi-file change agent', () => {
       { path: 'src/b.ts', original: '', text: 'export const b = 1\n', created: true }
     ])
     expect(readFileSync(join(root, 'src', 'a.ts'), 'utf8')).toBe('export const a = 1\n')
+  })
+
+  it('names the model that really answered when the first one was at its limit', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ventriee-change-'))
+    const used = { engine: 'api-groq' as const, model: 'spare', endpoint: '' }
+    const asked: unknown[] = []
+    modelSeen.length = 0
+    const result = await askCode({ id: 'p', name: 'P', path: root } as Project, { path: 'a.ts', code: 'x', mode: 'ask', question: 'What is x?' } as never, settings, creds,
+      async (choice) => { asked.push(choice.model); return { ok: true, text: 'A letter.', error: '', used, tried: [] } })
+    expect(asked).toEqual(['m'])
+    expect(result.answer).toBe('A letter.')
+    expect(modelSeen).toEqual(['api-groq spare'])
   })
 
   it('says so when the reply contains no file changes', async () => {

@@ -81,6 +81,21 @@ describe('planning chat failover', { timeout: 20_000 }, () => {
     expect(plainFailure('Prompt generation failed: Exit code 1: Error: Free usage limit reached. Connect a provider')).toMatch(/reached its limit for now/)
   })
 
+  it('never passes a question for a model on this computer to one online', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'ventriee-pl-'))
+    const store = new Store(join(userData, 'ventriee.db'))
+    const planning = new PlanningService(store, new Credentials(store.db), new MemoryService(store, userData), () => {}, () => {}, () => [
+      { engine: 'api-openai', model: 'online', endpoint: 'https://example.invalid/v1' }
+    ])
+    const input = { system: '', prompt: 'my private code', cwd: userData, maxTokens: 10, timeoutMs: 5000 }
+    const local = await planning.ask({ engine: 'api-openai', model: 'here', endpoint: 'http://127.0.0.1:9' }, input)
+    expect(local.ok).toBe(false)
+    expect(local.tried.map((t) => t.choice.model)).toEqual(['here'])
+    // One that was online to begin with does go on.
+    const online = await planning.ask({ engine: 'api-openai', model: 'first', endpoint: 'https://first.invalid/v1' }, input)
+    expect(online.tried.map((t) => t.choice.model)).toEqual(['first', 'online'])
+  })
+
   it('keeps the plain error when no alternative exists', async () => {
     const server: Server = createServer((_req, res) => {
       res.writeHead(500, { 'content-type': 'text/plain' })
