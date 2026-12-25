@@ -104,7 +104,7 @@ describe('the app during a review', { timeout: 60_000 }, () => {
 
   it('runs until it is closed', async () => {
     const opened = await openForReview(app('require("http").createServer((q, r) => r.end("hello")).listen(process.env.PORT)'))
-    if (typeof opened === 'string') throw new Error(opened)
+    if (typeof opened === 'string' || 'crash' in opened) throw new Error(JSON.stringify(opened))
     expect(await (await fetch(opened.url)).text()).toBe('hello')
     await opened.close()
     await expect(fetch(opened.url)).rejects.toThrow()
@@ -115,13 +115,14 @@ describe('the app during a review', { timeout: 60_000 }, () => {
       { scripts: { start: 'node server.js', seed: 'node seed.js' } })
     writeFileSync(join(root, 'seed.js'), 'require("fs").writeFileSync("users.txt", "nurse")')
     const opened = await openForReview(root)
-    if (typeof opened === 'string') throw new Error(opened)
+    if (typeof opened === 'string' || 'crash' in opened) throw new Error(JSON.stringify(opened))
     expect(await (await fetch(opened.url)).text()).toBe('nurse')
     await opened.close()
   })
 
   it('says why when it cannot be shown', async () => {
-    expect(await openForReview(app('throw new Error("no database")'))).toMatch(/stopped by itself.*/s)
+    expect(await openForReview(app('throw new Error("no database")'))).toEqual({ crash: expect.stringMatching(/stopped by itself.*no database/s) })
+    expect(await openForReview(app('console.log("all done")'))).toMatch(/stopped by itself.*all done/s)
     expect(await openForReview(app('', { devDependencies: { electron: '1' } }))).toContain('own window')
     expect(await openForReview(dir())).toContain('no page')
   })

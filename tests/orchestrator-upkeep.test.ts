@@ -39,7 +39,7 @@ async function runOne(attempts: number, opened: string | null) {
   const orchestrator = new Orchestrator({
     store, memory: new MemoryService(store, data), creds: new Credentials(store.db), emit: new EventEmitter(), notify: () => {},
     models: () => [codex], providerConfigs: () => [], worktrees: new WorktreeService(data),
-    openForReview: async (folder) => { folders.push(folder); return opened ? { url: opened, close } : '"npm run start" stopped by itself' },
+    openForReview: async (folder) => { folders.push(folder); return opened === 'crash' ? { crash: '"npm run start" stopped by itself: no such table' } : opened ? { url: opened, close } : '"npm run start" stopped by itself' },
     browser: {
       run: async (script) => { looked.push(script); return { ok: true, results: [{ ok: true, output: 'Bed board with every ward and bed' }] } },
       logs: () => ({ console: [], url: '' })
@@ -119,6 +119,14 @@ describe('a build run', { timeout: 60_000 }, () => {
   it('says why the look was not checked, and does not fail the task for it', async () => {
     const run = await runOne(0, null)
     expect(run.log).toContain('Visual QA skipped: "npm run start" stopped by itself')
+    expect(run.store.task('tsk_1')?.status).toBe('done')
+  })
+
+  it('sends an app that crashes on start back once, then tells the reviewer it never ran', async () => {
+    const run = await runOne(0, 'crash')
+    expect(seen).toHaveLength(2)
+    expect(run.store.messages(run.project.id).map((m) => m.content).join()).toContain('no such table')
+    expect(run.evidence).toContain('The app was not seen running: "npm run start" stopped by itself: no such table')
     expect(run.store.task('tsk_1')?.status).toBe('done')
   })
 

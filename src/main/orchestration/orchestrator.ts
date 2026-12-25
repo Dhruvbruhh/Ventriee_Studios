@@ -58,7 +58,7 @@ import { matchSkills, MAX_TASK_SKILLS, skillBlocked } from '../extensions/skillM
 import { checkFailure, execCaptureTool, runChecks } from '../checks/checkGate'
 import { ensurePackages } from '../checks/dependencies'
 import { stopStrays } from './strays'
-import type { ReviewServer } from '../preview/preview'
+import type { ReviewCrash, ReviewServer } from '../preview/preview'
 import { selfRepair, withVisual, type RepairPorts, type RepairReport } from './repair'
 import { leanGate, leanFailure, porcelainPaths, type LeanReport } from '../checks/leanGate'
 import { findModels } from '../checks/threeD'
@@ -109,7 +109,7 @@ export interface OrchestratorDeps {
   /** Serve the project when it is a plain static site; does nothing for anything that must run code. */
   openStatic?: (project: Project) => Promise<void>
   /** Run a task's own copy of the app while its pages are reviewed, or say why it cannot be shown. */
-  openForReview?: (root: string) => Promise<ReviewServer | string>
+  openForReview?: (root: string) => Promise<ReviewServer | ReviewCrash | string>
   /** Sandboxed browser for the visual QA loop; optional so tests can run without Electron. */
   browser?: VisualQaBrowser
   /** Runtime accessibility audit of the rendered preview; optional for the same reason. */
@@ -1459,11 +1459,12 @@ export class Orchestrator {
   }
 
   /** Start a task's own copy of the app for its review, or say why it cannot be shown. */
-  private async openReview(taskId: string, root: string): Promise<{ url: string | null; why: string }> {
+  private async openReview(taskId: string, root: string): Promise<{ url: string | null; why: string; crashed: boolean }> {
     const opened = await this.deps.openForReview?.(root) ?? 'no running preview'
-    if (typeof opened === 'string') return { url: null, why: opened }
+    if (typeof opened === 'string') return { url: null, why: opened, crashed: false }
+    if ('crash' in opened) return { url: null, why: opened.crash, crashed: true }
     this.reviewing.set(taskId, opened)
-    return { url: opened.url, why: '' }
+    return { url: opened.url, why: '', crashed: false }
   }
 
   private async takeBrowser(id: string) {
@@ -2022,7 +2023,7 @@ export class Orchestrator {
       // The planner reads the failed attempt and writes a specific instruction,
       // so the retry fixes what was wrong instead of repeating the brief.
       // At the last attempt no retry happens; don't make the owner wait on a review.
-      const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, evidence, text) : null
+      const followUp = task.attempts + 1 < tries ? await this.plannerFollowUp(project, task, evidence, text) : null
       this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nEvidence: ${evidence.summary}` : `Evidence check failed: ${evidence.summary}` })
       this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
       this.deps.store.addMessage({
@@ -2049,7 +2050,7 @@ export class Orchestrator {
         this.log(project.id, agent.id, task.id, lean.ok ? 'review' : 'error', lean.summary)
         if (!lean.ok) {
           const findings = leanFailure(lean)
-          const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
+          const followUp = task.attempts + 1 < tries ? await this.plannerFollowUp(project, task, { summary: `Lean-code gate failed: ${findings}`, changed: evidence.changed }, text) : null
           this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nLean-code gate failed:\n${findings}` : `Lean-code gate failed; nothing was merged:\n${findings}` })
           this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
           this.deps.store.addMessage({
@@ -2072,7 +2073,7 @@ export class Orchestrator {
       this.log(project.id, agent.id, task.id, checks.ok ? 'review' : 'error', `Integration check: ${checks.ok ? checks.reason : checkFailure(checks).slice(0, 400)}`)
       if (!checks.ok) {
         const findings = checkFailure(checks)
-        const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
+        const followUp = task.attempts + 1 < tries ? await this.plannerFollowUp(project, task, { summary: `Integration check failed: ${findings.slice(0, 500)}`, changed: evidence.changed }, text) : null
         this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nIntegration check failed:\n${findings}` : `Integration check failed; nothing was merged:\n${findings}` })
         this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
         this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
@@ -2105,10 +2106,21 @@ export class Orchestrator {
     const steps = readSteps(cwd) ?? text
     let checkUrl = this.deps.previewUrl?.(project.id) ?? null
     let notShown = ''
+    // An app that ends with an error on start goes back once. Once only: it may need a key that just the
+    // owner has, and then the reviewer judges it knowing that it never ran.
+    const crashed = (why: string): boolean => {
+      if (task.attempts > 0 || tries < 2) return false
+      this.deps.store.updateTask(task.id, { status: 'rework', review: `The app does not start.\n${why}` })
+      this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
+      this.deps.store.addMessage({ projectId: project.id, taskId: task.id, sender: 'orchestrator', recipient: agent.id, type: 'request',
+        content: `The app ended with an error when it was started for the review:\n${why}\n\nStart it the same way, fix the cause and deliver again. If it needs a value only the owner has, make it start without it and say what is missing.`, status: 'unread' })
+      return true
+    }
     if (!checkUrl && workspace && this.deps.browser && extractBrowserChecks(steps)) {
       const opened = await this.openReview(task.id, workspace.path)
       checkUrl = opened.url
       if (opened.why) this.log(project.id, agent.id, task.id, 'review', `Browser check skipped: ${notShown = opened.why}`)
+      if (opened.crashed && crashed(opened.why)) return
     }
     if (checkUrl && this.deps.browser) {
       try {
@@ -2144,9 +2156,14 @@ export class Orchestrator {
       let url = this.reviewing.get(task.id)?.url ?? await this.rendered(project)
       let why = 'no running preview, so the look was not checked. Press Start preview on this project and reviews will check the rendered page.'
       if (!url && workspace && this.deps.browser && this.deps.openForReview) {
-        const opened = notShown ? { url: null, why: notShown } : await this.openReview(task.id, workspace.path)
+        const opened = notShown ? { url: null, why: notShown, crashed: false } : await this.openReview(task.id, workspace.path)
         url = opened.url
+        notShown = opened.why
         if (opened.why) why = `${opened.why}. The look was not checked.`
+        if (opened.crashed && crashed(opened.why)) {
+          this.log(project.id, agent.id, task.id, 'review', `Visual QA skipped: ${why}`)
+          return
+        }
       }
       if (url && this.deps.browser) {
         try {
@@ -2158,7 +2175,7 @@ export class Orchestrator {
             const detail = visual.problems.slice(0, 4).join(' | ')
             // The planner turns the visual problems into a concrete fix list for the retry.
             // At the last attempt no retry happens; don't make the owner wait on a review.
-            const followUp = task.attempts < tries ? await this.plannerFollowUp(project, task, { summary: `Visual QA failed: ${detail}. ${evidence.summary}`, changed: evidence.changed }, text) : null
+            const followUp = task.attempts + 1 < tries ? await this.plannerFollowUp(project, task, { summary: `Visual QA failed: ${detail}. ${evidence.summary}`, changed: evidence.changed }, text) : null
             this.deps.store.updateTask(task.id, { status: 'rework', review: followUp ? `Planner follow-up: ${followUp}\n\nVisual QA failed: ${detail}. ${evidence.summary}` : `Visual QA failed: ${detail}. ${evidence.summary}` })
             this.deps.store.recordModelOutcome(task.id, agent.id, 'rework')
             this.deps.store.addMessage({
@@ -2206,7 +2223,7 @@ export class Orchestrator {
     await this.reviewTask(project, task.id, agent, {
       ...evidence,
       // The reviewer judges the rendered app too, not just the diff.
-      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, checked, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : ''].filter(Boolean).join(' ')
+      summary: [visual?.ran ? `${evidence.summary} Visual QA: ${visual.summary}` : evidence.summary, checked, a11y, leanNote, browserDigest ? `Browser check: ${browserDigest.replace(/\n/g, ' | ')}` : '', notShown ? `The app was not seen running: ${notShown}` : ''].filter(Boolean).join(' ')
     })
     this.deps.notify()
   }

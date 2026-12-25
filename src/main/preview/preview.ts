@@ -28,13 +28,15 @@ export function serverUrl(line: string): string | null {
 }
 
 export interface ReviewServer { url: string; close: () => Promise<void> }
+/** The app was started and ended with an error: a fault in the work, unlike an app that has nothing to show. */
+export interface ReviewCrash { crash: string }
 
 /**
  * Run the app from a task's worktree for as long as a review looks at it, or say why it cannot be
  * shown. The checks already ran this project's scripts there; the owner's own preview still waits
  * for their first Start.
  */
-export async function openForReview(root: string, timeoutMs = 60_000): Promise<ReviewServer | string> {
+export async function openForReview(root: string, timeoutMs = 60_000): Promise<ReviewServer | ReviewCrash | string> {
   const { kind, runCommand } = profileProject(root)
   let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {}
   try { pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) } catch { /* no manifest: nothing to run */ }
@@ -50,9 +52,10 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   const port = await freePort()
   const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', FORCE_COLOR: '0' }, true)
   let ended = false
+  let failed = false
   let log = ''
   let url: string | null = null
-  const over = new Promise<void>((done) => { const end = () => { ended = true; done() }; child.on('close', end); child.on('error', (error) => { log += error.message; end() }) })
+  const over = new Promise<void>((done) => { const end = () => { ended = true; done() }; child.on('close', (code) => { failed = Boolean(code); end() }); child.on('error', (error) => { log += error.message; end() }) })
   const read = (chunk: Buffer) => {
     log = (log + String(chunk)).slice(-4000)
     if (!url) for (const line of log.split(/\r?\n/)) if ((url = serverUrl(line))) break
@@ -73,7 +76,10 @@ export async function openForReview(root: string, timeoutMs = 60_000): Promise<R
   }
   const why = ended ? `"${command}" stopped by itself` : `"${command}" did not answer within ${Math.round(timeoutMs / 1000)} seconds`
   await close()
-  return `${why}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 300) || 'no output'}`
+  // The error itself stands above its stack trace, which would fill the message on its own.
+  const said = log.split('\n').map((line) => line.trim()).filter((line) => line && !/^at /.test(line)).slice(-8).join(' ').slice(-600)
+  const message = `${why}: ${said || 'no output'}`
+  return failed ? { crash: message } : message
 }
 
 interface Running {
