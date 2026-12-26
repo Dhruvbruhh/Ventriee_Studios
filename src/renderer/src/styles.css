@@ -282,7 +282,10 @@
   .agent-changes { flex: 1; min-height: 0; overflow: auto; }
   .graph-panel { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
   .graph-query { display: flex; gap: 8px; padding: 8px 12px; }
-  .graph-answer { margin: 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font: var(--fs-xs) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .graph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 12px 4px; }
+  .graph-found { list-style: none; margin: 0; padding: 4px 12px; user-select: text; }
+  .graph-found li { display: grid; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .graph-found span { color: var(--text-dim); font-size: var(--fs-xs); }
   .agent-changes-by { display: block; padding: 0 12px 4px; font-size: var(--fs-xs); }
   .mcp-add { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 8px; margin-top: 12px; }
   .run-card { border: 1px solid var(--line-soft); border-radius: var(--radius-lg); margin-bottom: 8px; overflow: hidden; background: var(--surface-1); transition: border-color 120ms; }
@@ -2270,7 +2273,7 @@ body { background: var(--bg-layer); }
 .drawer, .sidechat { background: color-mix(in srgb, var(--bg-raised) 88%, transparent); box-shadow: var(--shadow-pop), var(--glass-edge); }
 .task-card, .run-card, .sidechat-box, .settings-list, .dash-lane, .dash-panel, .crm-card, .profile-card, .resource-card,
 .analytics-tile, .security-finding, .finding, .inset-form, .item-list, .session-item, .sub-card, .project-form, .mcp-inspect,
-.gh-diff, .nb-source, .code-ask, .code-ask-reply, .graph-answer {
+.gh-diff, .nb-source, .code-ask, .code-ask-reply {
   background: var(--panel); border-color: var(--line); backdrop-filter: blur(16px) saturate(150%);
   box-shadow: var(--glass-edge), 0 10px 30px -22px rgb(80 40 110 / 0.35);
 }
@@ -2765,7 +2768,7 @@ body.dragging-size :is(iframe, webview) { pointer-events: none; }
 /* surfaces: one card recipe everywhere */
 :root[data-ui="native"] :is(.task-card, .run-card, .sidechat-box, .settings-list, .dash-lane, .dash-panel, .crm-card, .profile-card, .resource-card,
 .analytics-tile, .security-finding, .finding, .inset-form, .item-list, .session-item, .sub-card, .project-form, .mcp-inspect,
-.gh-diff, .nb-source, .code-ask, .code-ask-reply, .graph-answer, .chat-box, .metrics, .dash-progress, .glass-l1, .glass-l2) {
+.gh-diff, .nb-source, .code-ask, .code-ask-reply, .chat-box, .metrics, .dash-progress, .glass-l1, .glass-l2) {
   background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
 }
 :root[data-ui="native"] .dash-terrain > div { background: var(--panel); border-color: var(--line); box-shadow: var(--shadow); }

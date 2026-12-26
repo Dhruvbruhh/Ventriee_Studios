@@ -34,6 +34,7 @@ import { newId } from '../core/store'
 import { redact } from '../core/redact'
 import { IntelligenceEngine } from '../knowledge/intelligence'
 import { CodeGraph } from '../knowledge/codegraph'
+import { checklistBlock } from '../../shared/checklists'
 import { projectDocsBlock, writeBuildGuide, writeProjectDocs } from './projectDocs'
 import { unbuiltPages } from '../checks/plannedPages'
 import { PROMPT_SYSTEM } from './planning'
@@ -89,6 +90,7 @@ const exec = promisify(execFile)
 
 export interface OrchestratorDeps {
   store: Store
+  codeGraph?: CodeGraph
   memory: MemoryService
   creds: Credentials
   emit: EventEmitter
@@ -343,7 +345,7 @@ export class Orchestrator {
 
   /** Incremental code index + retrieval; stateless across projects, keyed by project path. */
   private intel = new IntelligenceEngine()
-  private codeGraph = new CodeGraph()
+  private codeGraph: CodeGraph
   /**
    * Providers (key "provider") and models (key "provider::model") that just failed in a way
    * a retry cannot fix (see failureScope): routing skips them for a while instead of paying
@@ -466,7 +468,9 @@ export class Orchestrator {
     })
   }
 
-  constructor(private deps: OrchestratorDeps) {}
+  constructor(private deps: OrchestratorDeps) {
+    this.codeGraph = deps.codeGraph ?? new CodeGraph()
+  }
 
   private secrets(): string[] {
     const now = Date.now()
@@ -2476,7 +2480,7 @@ ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`)
 ${designKitBlock(agent.role)}
 ${designResearchBlock(agent.role, `${project.name} ${project.description} ${task.description}`)}
 ${methodBlock({ role: agent.role, status: task.status, text: `${task.title} ${task.description}`, writes })}
-## Context for this task
+${writes && agent.role !== 'security' ? checklistBlock(`${task.title}. ${task.description}`) : ''}## Context for this task
 ${memoryBlock || '(nothing stored is relevant to this task)'}
 
 ## Unread messages addressed to you

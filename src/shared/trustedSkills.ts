@@ -24,7 +24,10 @@ const REPOS: Record<string, { commit: string; licence: string }> = {
   'huggingface/skills': { commit: 'a36995947892afcd42e27f168c9d9962f54ff273', licence: 'Apache-2.0' },
   'addyosmani/web-quality-skills': { commit: 'afa8da942115f2961fdbfa80807ea0b232ff6c00', licence: 'MIT' },
   'github/awesome-copilot': { commit: '72b50b3a8e3730d0d4f715cb8202740894414f74', licence: 'MIT' },
-  'wshobson/agents': { commit: 'd9eccf7799950541315c3dfc164cdd31da736e5b', licence: 'MIT' }
+  'wshobson/agents': { commit: 'd9eccf7799950541315c3dfc164cdd31da736e5b', licence: 'MIT' },
+  'leonxlnx/taste-skill': { commit: '033b4aa63209158a6a8dd90c8a20bc2e782efbca', licence: 'MIT' },
+  'freshtechbro/claudedesignskills': { commit: '1da73febff0c3e1dfefc07f8a5ef8f7d1dfdb6cd', licence: 'MIT' },
+  'patch-gg/pixelfx': { commit: '5294518ce7c72e48b6100a744596e0acf57f2826', licence: 'MIT' }
 }
 
 export interface TrustedSkill {
@@ -60,6 +63,9 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('github/awesome-copilot', 'skills/game-engine', 'Browser games with canvas, physics and collisions', /\b(browser|web|html5|canvas|2d|arcade|puzzle|platformer|snake|chess)\b.{0,40}\bgames?\b|\b(phaser|pixi)\b/i),
   t('wshobson/agents', 'plugins/game-development/skills/godot-gdscript-patterns', 'Godot games', /\b(godot|gdscript)\b/i),
   t('wshobson/agents', 'plugins/game-development/skills/unity-ecs-patterns', 'Unity games', /\bunity ?(3d|engine|game|ecs|dots)\b/i),
+  t('patch-gg/pixelfx', 'skills/pixelfx', 'Pixel art effects and sprite animations', /\b(pixel[- ]?art|sprites?|8[- ]?bit|retro game)\b/i),
+  t('freshtechbro/claudedesignskills', '.claude/skills/threejs-webgl', '3D scenes in the browser', /\b(three\.?js|webgl|3d (web ?sites?|pages?|scenes?|models?|hero|viewer|product|animations?))\b/i),
+  t('freshtechbro/claudedesignskills', '.claude/skills/react-three-fiber', '3D scenes in React', /\b(react[- ]three[- ]fiber|r3f)\b|@react-three\//i),
   t('expo/skills', 'plugins/expo/skills/expo-native-ui', 'Phone app screens that feel native', /\b(expo|react[ -]native|(mobile|phone|ios|android) apps?|app for (ios|android|phones?))\b/i),
   t('expo/skills', 'plugins/expo/skills/expo-router', 'Moving between screens in a phone app', /\b(expo|react[ -]native|(mobile|phone|ios|android) apps?)\b/i),
   t('flutter/agent-plugins', 'skills/flutter-apply-architecture-best-practices', 'How to structure a Flutter app', /\bflutter\b/i),
@@ -80,6 +86,7 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('wshobson/agents', 'plugins/ui-design/skills/responsive-design', 'Pages that fit phones and big screens', SITE),
   t('greensock/gsap-skills', 'skills/gsap-core', 'Smooth animation with GSAP', /\b(gsap|animat(ed|ions?)|parallax)\b/i),
   t('greensock/gsap-skills', 'skills/gsap-scrolltrigger', 'Things that move as you scroll', /\b(scroll[- ]?(trigger|animations?|effects?|driven|story(telling)?)|parallax|(as|when|while) (you|they|people|visitors|users) scroll)\b/i),
+  t('greensock/gsap-skills', 'skills/gsap-react', 'GSAP animation inside React', /\bgsap\b(?=[^]*\breact|[^]*\bnext\.?js)|\b(react|next\.?js)\b[^]*\bgsap\b|@gsap\/react/i),
   t('wshobson/agents', 'plugins/business-analytics/skills/kpi-dashboard-design', 'Dashboards that show the right numbers', /\b(dashboards?|analytics|kpis?|reports? and charts?)\b/i),
   t('wshobson/agents', 'plugins/llm-application-dev/skills/rag-implementation', 'AI that answers from your own documents', /\b(rag|knowledge base|(chat|ask|answers?) .{0,30}\b(documents?|docs|pdfs?|files))\b/i),
   t('google-gemini/gemini-skills', 'skills/gemini-api-dev', 'AI features with Gemini', /\bgemini\b/i),
@@ -93,6 +100,7 @@ export const TRUSTED_SKILLS: TrustedSkill[] = [
   t('github/awesome-copilot', 'skills/multi-stage-dockerfile', 'Small, safe Docker images', /\bdocker(file)?\b/i),
   t('wshobson/agents', 'plugins/hr-legal-compliance/skills/gdpr-data-handling', 'Handling personal data by the rules', /\b(gdpr|patients?|medical records?|health records?|personal data)\b/i),
   t('addyosmani/web-quality-skills', 'skills/performance', 'Pages that load fast', /\b(slow|speed up|load(s|ing)? fast(er)?|performance|core web vitals)\b/i),
+  t('leonxlnx/taste-skill', 'skills/taste-copywriting', 'Clear, honest words on the page', PUBLIC_SITE),
   t('wshobson/agents', 'plugins/developer-essentials/skills/e2e-testing-patterns', 'Testing the whole app like a user', /\b(playwright|cypress|end[- ]to[- ]end tests?|e2e)\b/i)
 ]
 

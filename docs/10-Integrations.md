@@ -12,7 +12,7 @@
 | Vercel, Supabase, Convex | Hosting what was built, in the owner's account | No |
 | MCP servers | Extra tools for agents | No |
 | skills.sh, the MCP registry | Finding skills and tools | No |
-| graphify | A map of the code | No |
+| graphify | A map of the code for planners and workers. Ventriee sets up its own copy | No |
 | Resend, PostHog, Sentry, Firecrawl, Stripe, E2B, Jev | Optional connectors, by key | No |
 
 ## Rules

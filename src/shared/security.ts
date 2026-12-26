@@ -251,8 +251,11 @@ export function securityDigest(report: SecurityReport): string {
   ].join('\n')
 }
 
+/** Also given to whoever builds the login (shared/checklists.ts). */
+export const LOGIN_CHECKS = 'prefer a proven auth library; OTPs rate-limited, expiring, never returned by the API; same error for unknown email and wrong password; lockout after repeated failures; check auth on the server, never only in the UI; verify JWTs (strong secret, fixed algorithm), never just decode; no tokens in localStorage; rotate refresh tokens; logout and password reset end every session; single-use, unguessable reset links; password needed to change email; roles decided on the server (never an isAdmin flag from the client); OAuth state checked; no default admin accounts; 2FA for admins.'
+
 /** What scanners cannot see: the hardening and login checks a security worker walks by hand (OWASP-aligned). */
 export const SECURITY_CHECKLIST = `## Manual checklist (scanners miss these)
 Hardening: rate limits on public endpoints (graceful 429); schema validation on every input, reject unknown fields, escape output; no key in client code, secrets only in server env vars; authorisation on every endpoint, so a user reads and changes only their own data (try another user's id: IDOR); CORS locked to known origins; security headers (CSP, frame-ancestors, HSTS, X-Content-Type-Options, Referrer-Policy); no source maps in production; vet each new dependency.
-Login: prefer a proven auth library; OTPs rate-limited, expiring, never returned by the API; same error for unknown email and wrong password; lockout after repeated failures; check auth on the server, never only in the UI; verify JWTs (strong secret, fixed algorithm), never just decode; no tokens in localStorage; rotate refresh tokens; logout and password reset end every session; single-use, unguessable reset links; password needed to change email; roles decided on the server (never an isAdmin flag from the client); OAuth state checked; no default admin accounts; 2FA for admins.
+Login: ${LOGIN_CHECKS}
 Report each item as fixed, already fine, or not applicable.`

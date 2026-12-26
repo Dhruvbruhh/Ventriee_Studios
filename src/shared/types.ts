@@ -711,7 +711,7 @@ export interface AppSettings {
   browserHeadless: boolean
   /** Discover and recheck developer resources online in the background (GitHub, free-for-dev, Hugging Face, skills.sh). */
   resourceIntel: boolean
-  /** Give planners and workers a graphify code map of the project (needs `pip install graphifyy`). */
+  /** Give planners and workers a graphify code map of the project (Ventriee installs graphify itself). */
   codeGraph: boolean
   /** Write docs/01-Product-Vision.md ... 12-Client-Questions.md from the brief when a real build starts. */
   projectDocs: boolean

@@ -993,6 +993,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'View: Extensions', keys: scKeys('extensions'), run: () => setSidebar('extensions') },
     { label: 'View: Tests', run: () => setSidebar('tests') },
     { label: 'View: Outline', run: () => setSidebar('outline') },
+    { label: 'View: Code map', run: () => setSidebar('graph') },
     { label: 'View: Local history', run: () => setSidebar('history') },
     { label: 'View: GitHub pull requests and issues', run: () => setSidebar('github') },
     { label: 'Go to symbol in workspace', keys: 'Ctrl+T', run: () => { setSymbolQuery(''); setSymbolPick(true) } },
@@ -1115,7 +1116,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         : sidebar === 'github' ? <GitHubPanel projectId={project.id} />
         : sidebar === 'tests' ? <TestsPanel tests={tests} onOpen={(path, line) => void openAt(path, line, 1)} onFix={(r) => void fixTest(r)} />
         : sidebar === 'agents' ? <AgentChanges projectId={project.id} onDiff={(path) => void openDiff(path, false)} onOpen={(path) => void open(path)} />
-        : sidebar === 'graph' ? <GraphPanel projectId={project.id} />
+        : sidebar === 'graph' ? <GraphPanel projectId={project.id} path={project.path} />
         : <SourceControl projectId={project.id} refreshKey={revision} onDiff={(path, staged) => void openDiff(path, staged)} onOpen={(path) => void open(path)} />}
     </aside> : null}
     {sidebar ? <ResizeHandle axis="x" label="Resize the file sidebar" size={sideW} dragging={sideDragging} onPointerDown={sideDown} onNudge={sideNudge} onReset={sideReset} /> : null}

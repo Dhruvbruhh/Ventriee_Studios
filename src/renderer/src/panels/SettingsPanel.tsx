@@ -1179,7 +1179,7 @@ function RunPolicy() {
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Code map (graphify)</div>
-          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Needs Python and <code>pip install graphifyy</code>; without it this does nothing.</div>
+          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Ventriee sets up graphify by itself the first time a build needs it (about 210 MB, on this computer only).</div>
         </div>
         <Switch on={settings.codeGraph !== false} onClick={() => void update({ codeGraph: settings.codeGraph === false })} label="Code map" />
       </div>

@@ -49,12 +49,16 @@ describe('the built-in skill list', () => {
   })
 
   it('finds the right skills from what a beginner types', () => {
-    expect(names('make me website for my gym')).toEqual(['frontend-design', 'seo', 'accessibility', 'responsive-design'])
+    expect(names('make me website for my gym')).toEqual(['frontend-design', 'seo', 'accessibility', 'responsive-design', 'taste-copywriting'])
     expect(names('a snake game in the browser')).toContain('game-engine')
     expect(names('app for android to track my habits')).toContain('expo-native-ui')
     expect(names('online shop with stripe and customer accounts')).toEqual(expect.arrayContaining(['frontend-design', 'stripe-best-practices', 'auth-implementation-patterns']))
     expect(names('a page where things fly in as you scroll')).toContain('gsap-scrolltrigger')
     expect(names('rename my photos by date')).toEqual([])
+    expect(names('a pixel art game')).toContain('pixelfx')
+    expect(names('a 3d website for my car shop')).toContain('threejs-webgl')
+    expect(names('Next.js page animated with GSAP')).toContain('gsap-react')
+    expect(names('a page animated with GSAP')).not.toContain('gsap-react')
     expect(names('React Native app')).not.toContain('vercel-react-best-practices')
   })
 

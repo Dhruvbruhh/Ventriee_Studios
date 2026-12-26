@@ -55,7 +55,8 @@ import { summarizeRuns } from './orchestration/runs'
 import { validMcpServers, writeMcpConfig } from './extensions/mcp'
 import { joinMcpServers, SafeStorageSecrets, splitMcpServers, migrateMcpSecrets } from './extensions/mcpSecrets'
 import { normaliseAccent, normaliseScale, stepScale } from '../shared/accent'
-import { GraphifyService } from './knowledge/graphify'
+import { CodeGraph } from './knowledge/codegraph'
+import { GraphifyTool } from './knowledge/graphifyTool'
 import { applyTemplate, type TemplateId } from './editor/templates'
 import { Updater } from './core/updater'
 import { spendBlock, startOfToday } from './orchestration/spend'
@@ -454,9 +455,11 @@ function createWindow(projectId?: string) {
   return win
 }
 
+/** Set before the IPC handlers are registered; the build and the Code view share one map. */
+let codeGraph: CodeGraph
+
 function registerIpc() {
   const files = new FileService()
-  const graphify = new GraphifyService()
   const git = new GitService()
   tests = new TestService(files)
   const projectRoot = (event: Electron.IpcMainInvokeEvent, id: string) => {
@@ -562,9 +565,9 @@ function registerIpc() {
   handle(IPC.gitLineChanges, (event, id: string, path: string) => git.lineChanges(projectRoot(event, id), path))
   handle(IPC.gitBlame, (event, id: string, path: string, line: number) => git.blame(projectRoot(event, id), path, Number(line)))
   handle(IPC.gitAction, (event, id: string, action: GitAction, path?: string, value?: string) => git.action(projectRoot(event, id), action, path, value))
-  handle(IPC.graphifyStatus, (event, id: string) => graphify.status(projectRoot(event, id)))
-  handle(IPC.graphifyBuild, (event, id: string) => graphify.build(projectRoot(event, id)))
-  handle(IPC.graphifyQuery, (event, id: string, question: string) => graphify.query(projectRoot(event, id), String(question ?? '')))
+  handle(IPC.graphifyStatus, (event, id: string) => codeGraph.status(projectRoot(event, id)))
+  handle(IPC.graphifyBuild, (event, id: string) => codeGraph.build(projectRoot(event, id)))
+  handle(IPC.graphifyQuery, (event, id: string, question: string) => codeGraph.query(projectRoot(event, id), String(question ?? '')))
   handle(IPC.clientList, () => store.clients())
   handle(IPC.clientCreate, (_e, input: { name: string; url: string; niche: string; notes: string }) => { const c = store.createClient(input); debouncedNotify(); return c })
   handle(IPC.clientUpdate, (_e, id: string, patch: Partial<import('../shared/types').Client>) => { const c = store.updateClient(id, patch); debouncedNotify(); return c })
@@ -2038,6 +2041,7 @@ function startScheduler() {
 
 function bootstrapData() {
   const userData = app.getPath('userData')
+  codeGraph = new CodeGraph(undefined, process.env.VENTRIEE_NO_DOWNLOADS ? undefined : new GraphifyTool(userData))
   mkdirSync(userData, { recursive: true })
   store = new Store(join(userData, 'ventriee.db'))
   creds = new Credentials(store.db)
@@ -2122,6 +2126,7 @@ function bootstrapData() {
   }
   orchestrator = new Orchestrator({
     store,
+    codeGraph,
     memory,
     creds,
     emit: bus,

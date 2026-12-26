@@ -25,7 +25,8 @@ export function launchApp({ port, userData, cwd = process.cwd(), env = {}, entry
   const child = spawn(join(cwd, 'node_modules', 'electron', 'dist', 'electron.exe'), [entry, `--remote-debugging-port=${port}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd,
-    env: { ...process.env, ...env, VENTRIEE_USERDATA: userData }
+    // A check on a throwaway profile must not fetch the 200 MB code map tool each time.
+    env: { ...process.env, VENTRIEE_NO_DOWNLOADS: '1', ...env, VENTRIEE_USERDATA: userData }
   })
   // Keep the full main-process output: a silent renderer disconnect is usually a main-process crash.
   const logPath = join(cwd, 'artifacts', `app-${port}.log`)

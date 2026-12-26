@@ -71,7 +71,10 @@ export const SEEDS = [
   // Agent methods and skill libraries the owner pointed to, and the closest ones found next to them.
   'obra/superpowers', 'open-gsd/gsd-core', 'sickn33/agentic-awesome-skills', 'anthropics/skills',
   'Fission-AI/OpenSpec', 'bmad-code-org/BMAD-METHOD', 'garrytan/gstack', 'wshobson/agents',
-  'VoltAgent/awesome-claude-code-subagents', 'headroomlabs-ai/headroom', 'thedotmack/claude-mem'
+  'VoltAgent/awesome-claude-code-subagents', 'headroomlabs-ai/headroom', 'thedotmack/claude-mem',
+  // From the owner's resource library.
+  'Graphify-Labs/graphify', 'github/spec-kit', 'HKUDS/RAG-Anything', 'promptfoo/promptfoo', 'D4Vinci/Scrapling',
+  'heygen-com/hyperframes', 'mattpocock/skills', 'pbakaus/impeccable', 'nextlevelbuilder/ui-ux-pro-max-skill', 'VoltAgent/awesome-design-md'
 ]
 
 /** GitHub allows 10 searches a minute without a token. */

@@ -147,7 +147,9 @@ Last updated: 2026-12-22
 | Assign skills to agents | ✅ | skills[] on agent |
 | Skill editor | ✅ | In-app SKILL.md editor in SkillsPanel (edit icon per skill) |
 | Skill marketplace | ✅ | SkillsPanel → Marketplace tab: the built-in checked list + install from a Git URL or a folder inside a repository |
-| Finds skills by itself | ✅ | `src/shared/trustedSkills.ts`: 38 skills from their makers' repositories, each fixed to one commit. Before planning, a build adds up to 6 that the brief, the stack or `package.json` calls for (`PrepareService.autoInstall`), scanned again on install; one the owner removes stays removed; off switch in the Marketplace tab. The Prepare search also looks through 24 trusted repositories by skill name, and the owner picks from those |
+| Finds skills by itself | ✅ | `src/shared/trustedSkills.ts`: 43 skills from their makers' repositories, each fixed to one commit. Before planning, a build adds up to 6 that the brief, the stack or `package.json` calls for (`PrepareService.autoInstall`), scanned again on install; one the owner removes stays removed; off switch in the Marketplace tab. The Prepare search also looks through 27 trusted repositories by skill name, and the owner picks from those |
+| Code map built in | ✅ | `src/main/knowledge/graphifyTool.ts` sets up a private graphify the first time a build needs it: fixed versions, checked download, no Python needed. `codegraph.ts` refreshes the map before each plan and task and gives the related files to the agent. Switch in Settings; map and questions in Code, Code map |
+| Checklists while building | ✅ | `src/shared/checklists.ts`: login, forms and server routes, public pages, personal data and AI features. An agent gets only the ones its task calls for |
 | Custom skill creation UI | ✅ | Create form in SkillsPanel |
 
 ## Phase 7 — Plugin System
