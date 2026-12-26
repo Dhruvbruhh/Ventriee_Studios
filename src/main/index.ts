@@ -1279,14 +1279,6 @@ function registerIpc() {
     debouncedNotify()
     return doc
   }
-  const autopilotEnhance = async (projectId: string, promptId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
-    const project = projectFor(projectId)
-    const s = store.settings()
-    const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : choice
-    const doc = await planning.enhancePrompt(project, promptId, optimizer)
-    debouncedNotify()
-    return doc
-  }
   const autopilotAssign = async (projectId: string, promptId: string) => {
     // The planner's own build path: it splits the brief, picks roles and models, forecasts
     // the cost and refuses over budget before anything is queued.
@@ -1324,7 +1316,6 @@ function registerIpc() {
         // Someone in Simple mode asking for a change to what is already built gets the change, not another round of questions.
         clarify: async () => answers || (store.settings().simpleMode && store.tasks(project.id).length) ? [] : autopilotClarify(project.id, brief),
         createPrompt: () => autopilotCreatePrompt(project.id, input),
-        enhance: (doc) => autopilotEnhance(project.id, doc.id, input),
         assign: async (doc) => {
           taskCount = (await autopilotAssign(project.id, doc.id)).taskCount
           return doc

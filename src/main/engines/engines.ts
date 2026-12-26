@@ -202,6 +202,12 @@ export function providerModel(engine: EngineKind, endpoint: string, key: string 
  * stopped. `--standalone` ties the work to our process. Older versions lack the flag and do not need it.
  */
 let standalone: Promise<boolean> | null = null
+/**
+ * The owner's own Codex skills and plugins are described to it on every call: about 6,000 tokens of
+ * 28,000 for a one-word answer (measured, Codex 0.164). Ventriee sends the skills a task needs itself.
+ * Set for this call only; a version that does not know one of these ignores it.
+ */
+const CODEX_LEAN = ['skills.include_instructions', 'features.plugins', 'features.apps', 'features.multi_agent', 'features.image_generation'].flatMap((key) => ['--config', `${key}=false`])
 const openCodeStandalone = () => standalone ??= runCli({ executable: 'opencode', args: ['run', '--help'], cwd: process.cwd(), timeoutMs: 15_000 })
   .then((r) => {
     if (!r.ok) standalone = null // ask again next time
@@ -262,7 +268,7 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
     }
     case 'cli-codex': {
       // `codex exec` is read-only unless told otherwise; workspace-write still keeps it inside cwd.
-      const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', input.writes ? 'workspace-write' : 'read-only']
+      const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', input.writes ? 'workspace-write' : 'read-only', ...CODEX_LEAN]
       // Codex takes its thinking budget as a config override, not a flag.
       // 'none' is OpenAI's own "do not think" value; the flag is the same, so no special case.
       const effort = input.reasoning && input.reasoning !== 'auto' ? input.reasoning : ''

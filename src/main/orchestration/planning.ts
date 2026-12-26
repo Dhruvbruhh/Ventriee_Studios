@@ -61,6 +61,7 @@ Rules:
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
 - A fact only the owner knows (phone, email, street address, opening hours, prices, staff) is never made up to look real: a visitor would call it. Use a sample nobody can mistake or reach, such as 00000 00000 or hello@example.com, and list it as something the owner must give.
+- Plan the smallest version that does everything the owner asked. No sign-in, admin area, database or server of its own unless they asked for one or a requested feature cannot work without it, and then say which. A message, booking or join form on a small business site opens a ready-written WhatsApp message or email to the owner, unless they asked to keep the entries. An answer such as "All of these" covers only what the question listed.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
 - Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
 - Your reply is the document: the app saves it. Never create or look for a file to put it in.

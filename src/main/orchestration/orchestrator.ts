@@ -23,7 +23,7 @@ import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEsti
 import { onlyChecks, outcomeReport, ownerNeeds } from './outcome'
 import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
-import { applyHeuristicRoles, foundationFirst, heuristicPlan, orderTasks, dropTasks, NO_SKILL, parsePlanAnswer, pickSpecialists, planningPromptText, skillMenu, type Plan } from './planner'
+import { applyHeuristicRoles, designFirst, foundationFirst, heuristicPlan, orderTasks, dropTasks, NO_SKILL, parsePlanAnswer, pickSpecialists, planningPromptText, skillMenu, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, mostNeededFirst, promotable, verifiedOutput } from './queue'
@@ -722,6 +722,7 @@ export class Orchestrator {
       this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${engine} with ${parsed.tasks.length} tasks`)
       if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task, so the last task gets them: ${parsed.uncovered.join('; ')}`)
       const first = hasCode(project.path) ? null : foundationFirst(parsed, (role) => parsed.team?.find((m) => m.role === role)?.writesCode ?? this.writesCode(role, project.id))
+      if (!hasCode(project.path) && designFirst(parsed, instruction)) this.log(project.id, orchestrator.id, null, 'plan', 'Added a design step first: the plan had nobody deciding the look')
       if (first) this.log(project.id, orchestrator.id, null, 'plan', `"${first.title}" goes first: it sets up the project the other tasks build on`)
       if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
       for (const s of parsed.ideSuggestions ?? []) {
@@ -2524,7 +2525,7 @@ ${REQUEST_HELP}
 ${skills.length ? skills.map((s) => `- ${s.name}: ${s.description} (${s.path})`).join('\n') + (cli ? '\n\nRead a skill\'s SKILL.md before you rely on it. It holds the rules and examples; this line is only a pointer.' : playbook(skills)) : '(none installed)'}
 
 ${designKitBlock(agent.role)}
-${designResearchBlock(agent.role, `${project.name} ${project.description} ${task.description}`)}
+${designResearchBlock(this.template(agent.role) || agent.role === 'designer' || !this.writesCode(agent.role, project.id) ? agent.role : 'frontend', `${project.name} ${project.description} ${task.description}`)}
 ${methodBlock({ role: agent.role, status: task.status, text: `${task.title} ${task.description}`, writes })}
 ${writes && agent.role !== 'security' ? checklistBlock(`${task.title}. ${task.description}`) : ''}## Context for this task
 ${memoryBlock || '(nothing stored is relevant to this task)'}

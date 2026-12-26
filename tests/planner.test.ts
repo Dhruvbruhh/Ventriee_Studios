@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyHeuristicRoles, classifyBrief, foundationFirst, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
+import { applyHeuristicRoles, classifyBrief, designFirst, foundationFirst, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -246,6 +246,30 @@ describe('role fallback with a small team', () => {
     const { normalizeRole } = await import('../src/main/orchestration/planner')
     expect(normalizeRole('frontend', ['orchestrator', 'assistant'])).toBe('assistant')
     expect(normalizeRole('qa engineer', ['orchestrator', 'assistant'])).toBe('assistant')
+  })
+})
+
+describe('designFirst', () => {
+  const task = (key: string, role: string, dependsOnKeys: string[] = []) => ({ key, title: key, description: '', acceptance: '', role, phase: 'build' as const, dependsOnKeys })
+  const plan = (tasks: ReturnType<typeof task>[]) => ({ summary: '', tasks, source: 'model' as const, skipped: [] as string[], team: [] as Array<{ role: string; name: string; title: string; instructions: string; skills: string[]; tier: 'low'; writesCode: boolean }> })
+
+  it('puts a designer in front of a website plan that has none', () => {
+    const p = plan([task('base', 'foundation'), task('pages', 'frontend', ['base'])])
+    expect(designFirst(p, 'website for my gym')).toBe(true)
+    expect(p.tasks.map((t) => [t.role, t.dependsOnKeys])).toEqual([['designer', []], ['foundation', ['design-system']], ['frontend', ['base']]])
+    expect(p.team.map((m) => m.role)).toEqual(['designer'])
+  })
+
+  it('uses the designer the plan made, under the name the checks know', () => {
+    const p = plan([task('base', 'foundation'), task('look', 'visual-design')])
+    p.team.push({ role: 'visual-design', name: 'Vi', title: 'Visual designer', instructions: 'x', skills: [], tier: 'low', writesCode: true })
+    expect(designFirst(p, 'website for my gym')).toBe(false)
+    expect(p.tasks.map((t) => [t.role, t.dependsOnKeys])).toEqual([['foundation', ['look']], ['designer', []]])
+    expect(p.team[0]!.role).toBe('designer')
+  })
+
+  it('adds nobody to work without a face', () => {
+    expect(designFirst(plan([task('a', 'backend')]), 'a script to rename files')).toBe(false)
   })
 })
 

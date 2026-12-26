@@ -126,7 +126,7 @@ export function SimpleMode() {
   const forecast = useCostForecast(plan ? project?.id : undefined, roles)
 
   const build = () => {
-    if (!project || !plan || busy || clarify.checking || forecast?.refusal || needsApproval) return
+    if (!project || !plan || busy || snapshot.running || clarify.checking || forecast?.refusal || needsApproval) return
     // The stack rides with the clarifications so the planner sees it as part of the brief.
     const clarifications: Clarification[] = [{
       question: 'Which technology stack should this use?',
@@ -230,7 +230,7 @@ export function SimpleMode() {
               <button type="button" className="link faint text-sm" aria-expanded={technical} onClick={() => setTechnical(!technical)}>{technical ? 'Let Ventriee choose the technology' : 'See the full plan and choose the technology'}</button>
               <ForecastLine forecast={forecast} />
               {clarify.pending ? null : <div className="simple-plan-actions">
-                <button className="btn primary lg" onClick={build} disabled={busy || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Build it'}</button>
+                <button className="btn primary lg" onClick={build} disabled={busy || snapshot.running || clarify.checking || Boolean(forecast?.refusal) || needsApproval} title={needsApproval ? 'Approve the architecture first' : undefined}>{busy || snapshot.running ? 'Starting…' : clarify.checking ? 'Checking…' : forecast?.refusal ? 'Over budget' : 'Build it'}</button>
                 <span className="faint text-sm">Not quite right? Say what to change below.</span>
               </div>}
             </section>

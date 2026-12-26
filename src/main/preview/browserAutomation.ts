@@ -259,9 +259,10 @@ export class BrowserAutomation {
         return { output: `Switched to tab ${n} (${t.webContents.getURL() || 'empty'})` }
       }
       case 'expect': {
-        const text = await this.settled<string | null>(`(() => { const el = document.querySelector(${sel(s.selector)}); return el ? el.innerText : null })()`, (v) => v !== null && showsText(v, s.text))
-        if (text == null) throw new Error(`Expected ${s.selector} to exist, but nothing matches`)
-        if (!showsText(text, s.text)) throw new Error(`Expected ${s.selector} to contain "${s.text}", found "${text.trim().slice(0, 200)}"`)
+        const text = await this.settled<string[]>(`[...document.querySelectorAll(${sel(s.selector)})].slice(0, 300).map((el) => el.innerText ?? '')`, (v) => v.some((t) => showsText(t, s.text)))
+        if (!text?.length) throw new Error(`Expected ${s.selector} to exist, but nothing matches`)
+        // Any match will do: "a contains Book now" means one of the links, and the first is often "Skip to content".
+        if (!text.some((t) => showsText(t, s.text))) throw new Error(`Expected ${s.selector} to contain "${s.text}", found ${text.map((t) => t.trim()).filter(Boolean).slice(0, 5).map((t) => `"${t.slice(0, 80)}"`).join(', ') || 'no text'}`)
         return { output: `${s.selector} contains "${s.text}"` }
       }
       case 'absent': {

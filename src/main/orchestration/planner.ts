@@ -1,6 +1,7 @@
 import type { Phase } from './roles'
 import type { Difficulty } from '../../shared/types'
 import { checkTeam, type TeamMember } from './team'
+import { DESIGN_SYSTEM_PATH } from '../../shared/designResearch'
 
 export interface PlannedTask {
   key: string
@@ -684,11 +685,58 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
  * Returns the task that goes first, or null when nothing had to change.
  */
 export function foundationFirst(plan: Plan, writes: (role: string) => boolean): PlannedTask | null {
-  const starts = plan.tasks.filter((t) => !t.dependsOnKeys.length && writes(t.role))
+  const starts = plan.tasks.filter((t) => !t.dependsOnKeys.length && !isDesignRole(t.role) && writes(t.role))
   if (starts.length < 2) return null
   const base = starts.find((t) => /\b(foundation|scaffold\w*|skeleton|runnable|set ?up the (project|app|repo)|package\.json)\b/i.test(`${t.title} ${t.description}`)) ?? starts[0]
   for (const t of starts) if (t !== base) t.dependsOnKeys = [base.key]
   return base
+}
+
+const isDesignRole = (role: string) => /(^|-)design(er)?(-|$)/.test(role)
+
+const DESIGNER: TeamMember = {
+  role: 'designer',
+  name: 'Designer',
+  title: 'Visual Designer',
+  objective: 'Decide how this brand looks before anyone builds a page.',
+  instructions: `You decide the look and write it down in ${DESIGN_SYSTEM_PATH}; you do not build pages. Pick one clear idea that belongs to this business and let type, colour, spacing and layout follow from it. Name the layout of each page section, and say which stock patterns to avoid (three equal cards, a small capitals line above every heading, one centred column all the way down). Invent no facts about the business.`,
+  skills: [],
+  tier: 'medium',
+  writesCode: true
+}
+
+/**
+ * A new product people look at gets its look decided first. Left to the planner this was often
+ * skipped, and the first builder made up a stock template that every later page then copied.
+ * Returns true when a design task was added.
+ */
+export function designFirst(plan: Plan, brief: string): boolean {
+  const theirs = plan.tasks.find((t) => isDesignRole(t.role))
+  if (theirs) {
+    const named = theirs.role
+    // One name for the job, so its research, its check and its document apply whatever the planner called it.
+    if (named !== 'designer' && !plan.tasks.some((t) => t.role === 'designer')) {
+      for (const t of plan.tasks) if (t.role === named) t.role = 'designer'
+      for (const m of plan.team ?? []) if (m.role === named) m.role = 'designer'
+    }
+    if (!theirs.dependsOnKeys.length) for (const t of plan.tasks) if (t !== theirs && !t.dependsOnKeys.length) t.dependsOnKeys = [theirs.key]
+    return false
+  }
+  if (plan.source !== 'model' || !classifyBrief(brief).visual) return false
+  const key = 'design-system'
+  for (const t of plan.tasks) if (!t.dependsOnKeys.length) t.dependsOnKeys = [key]
+  plan.tasks.unshift({
+    key,
+    title: 'Decide the look and write the design system',
+    description: `Write ${DESIGN_SYSTEM_PATH} for this project: the visual idea, colours, type, spacing, components with their states, and how each page is laid out on a phone and on a computer. The others build from it.`,
+    acceptance: `${DESIGN_SYSTEM_PATH} settles colours, fonts, a spacing scale, button states (hover, focus, disabled), phone and desktop layout, and a reduced-motion rule.`,
+    role: 'designer',
+    phase: 'design',
+    dependsOnKeys: [],
+    difficulty: 'medium'
+  })
+  if (!plan.team?.some((m) => m.role === 'designer')) plan.team = [...(plan.team ?? []), DESIGNER]
+  return true
 }
 
 /** Topological order with a stable tie-break so the UI never flickers. */
