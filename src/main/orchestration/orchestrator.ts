@@ -2415,7 +2415,7 @@ export class Orchestrator {
 4. Never include secrets.`
       : cli
       ? `1. Work inside ${project.path}. Do not touch anything outside it.
-2. Actually create or modify files. Do not describe what you would do.
+2. Actually create or modify files. Do not describe what you would do. Add a package by running the package manager without a version (npm install <name>), so you get the current release: a version from memory is old and may have known security holes.
 3. Verify your own work by running the project's typecheck, build or tests when they exist. Stop every server or watcher you start before you finish.
 4. Never print, log or commit secrets. Never run destructive commands (rm -rf, format, force push).
 5. When finished, answer with: what you changed (file paths), how you verified it, and anything the next worker needs.`
