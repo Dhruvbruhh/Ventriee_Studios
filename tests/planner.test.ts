@@ -257,6 +257,7 @@ describe('designFirst', () => {
     const p = plan([task('base', 'foundation'), task('pages', 'frontend', ['base'])])
     expect(designFirst(p, 'website for my gym')).toBe(true)
     expect(p.tasks.map((t) => [t.role, t.dependsOnKeys])).toEqual([['designer', []], ['foundation', ['design-system']], ['frontend', ['base']]])
+    expect(p.tasks[0]!.description).toContain('under 1,800 words')
     expect(p.team.map((m) => m.role)).toEqual(['designer'])
   })
 

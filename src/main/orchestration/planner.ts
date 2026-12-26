@@ -732,7 +732,7 @@ export function designFirst(plan: Plan, brief: string): boolean {
   plan.tasks.unshift({
     key,
     title: 'Decide the look and write the design system',
-    description: `Write ${DESIGN_SYSTEM_PATH} for this project: the visual idea, colours, type, spacing, components with their states, and how each page is laid out on a phone and on a computer. The others build from it.`,
+    description: `Write ${DESIGN_SYSTEM_PATH} for this project: the visual idea, colours, type, spacing, components with their states, and how each page is laid out on a phone and on a computer. The others build from it and read all of it, so keep it under 1,800 words: give each value once, put states in one table, and describe a layout in a few lines, without finished markup or CSS beyond one block of tokens.`,
     acceptance: `${DESIGN_SYSTEM_PATH} settles colours, fonts, a spacing scale, button states (hover, focus, disabled), phone and desktop layout, and a reduced-motion rule.`,
     role: 'designer',
     phase: 'design',
