@@ -269,6 +269,17 @@ describe('lean-code gate: bloat is proven, not guessed (R25)', () => {
     expect(report.findings.find((f) => f.rule === 'new-dependency')).toMatchObject({ severity: 'blocking' })
   })
 
+  it('never orders out a package the framework, a build tool or another package needs', () => {
+    const manifest = JSON.stringify({ dependencies: { next: '15', 'react-dom': '19', 'peer-lib': '1', lodash: '4' }, devDependencies: { postcss: '8', eslint: '9' } })
+    const report = leanCheck([pkgFile('{}', manifest)], { project: "import Link from 'next/link'", peers: ['peer-lib'] })
+    expect(report.findings.filter((f) => f.severity === 'blocking').map((f) => f.message.split('"')[1])).toEqual(['lodash'])
+  })
+
+  it('does not call the same icon attributes in two files copied logic', () => {
+    const icon = ['width="18"', 'height={18}', 'viewBox="0 0 24 24"', 'fill="none"', 'stroke="currentColor"', 'strokeWidth="1.8"', 'strokeLinecap="round"', 'aria-hidden="true"']
+    expect(leanCheck([file('src/A.tsx', icon), file('src/B.tsx', icon)]).findings).toEqual([])
+  })
+
   it('does not block a dependency a file in the project imports, or one the task names', () => {
     const imported = leanCheck(
       [pkgFile('{}', '{"dependencies":{"zod":"^3.0.0"}}'), file('src/schema.ts', ["import { z } from 'zod'"])],

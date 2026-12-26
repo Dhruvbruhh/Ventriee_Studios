@@ -33,6 +33,8 @@ export interface LeanOptions {
   project?: string | null
   /** The task's own text, so a dependency the owner asked for is not called bloat. */
   task?: string
+  /** Packages the installed ones need beside them (peer dependencies), used without an import. */
+  peers?: string[]
 }
 
 /** Six significant consecutive lines repeated is a copy, not a coincidence. */
@@ -51,6 +53,8 @@ const DATA = /\.(jsonc?|sql|mdx?|txt|csv|ya?ml|toml|snap)$/i
 const TEST = /(^|\/)(tests?|__tests__|e2e)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i
 
 const TRIVIAL = /^[\s{}()[\];,.:=<>/\\|&!+*'"`~-]*$/
+/** One attribute with a fixed value, such as strokeWidth="1.8": markup every icon repeats, not logic. */
+const ATTRIBUTE = /^[A-Za-z][\w:-]*=("[^"]*"|\{[\d.]+\})$/
 const KEYWORD = /^(else|try|finally|break|continue|return|default)$/
 /** An exported name is the file's public surface, so nothing inside the diff has to use it. */
 const DECL = /^(\s*)(export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/
@@ -58,8 +62,13 @@ const DECL = /^(\s*)(export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|co
 /** A line worth comparing for duplication: real content, not a brace or a stray keyword. */
 function significant(text: string): string | null {
   const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length < 6 || TRIVIAL.test(t) || KEYWORD.test(t)) return null
+  if (t.length < 6 || TRIVIAL.test(t) || KEYWORD.test(t) || ATTRIBUTE.test(t)) return null
   return t
+}
+
+/** Packages the product itself ships with. */
+function runtime(manifest: string): string[] {
+  try { return Object.keys((JSON.parse(manifest) as { dependencies?: object }).dependencies ?? {}) } catch { return [] }
 }
 
 const identifiers = (text: string) => new Map((text.match(/[A-Za-z_$][\w$]*/g) ?? []).map((w) => [w, 1] as const).reduce((m, [w]) => m.set(w, (m.get(w) ?? 0) + 1), new Map<string, number>()))
@@ -118,9 +127,10 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
     if (!/(^|\/)package\.json$/.test(file.path) || file.after == null) continue
     for (const name of addedDependencies(file.before ?? null, file.after)) {
       if (haystack.includes(name) || task.includes(name)) continue
-      // Used by the compiler, never imported.
-      if (/^(@types\/|typescript$)/.test(name)) continue
-      const unused = project !== null && mentions(name) === 0
+      // Used by the compiler or the framework, never imported.
+      if (/^(@types\/|(typescript|react-dom|sharp)$)/.test(name) || options.peers?.includes(name)) continue
+      // A build tool is run, not imported, so only a package the product ships can be proven unused.
+      const unused = project !== null && mentions(name) === 0 && runtime(file.after).includes(name)
       findings.push({
         rule: 'new-dependency', severity: unused ? 'blocking' : 'advisory', path: file.path, line: null,
         message: unused
@@ -311,7 +321,13 @@ export async function leanGate(root: string, options: { difficulty?: Difficulty 
   const walk = collectFiles(root)
   // The manifests are left out: a package naming itself in package.json is not a use.
   const project = walk.truncated ? null : walk.files.filter((f) => !/(^|\/)package\.json$/.test(f.path)).map((f) => f.text).join('\n')
-  const report = leanCheck(files, { difficulty: options.difficulty ?? null, task: options.task ?? '', project })
+  // Installed packages say which others they need beside them; those are used without an import.
+  const peers = files.flatMap((f) => addedDependencies(f.before ?? null, f.after ?? null)).flatMap((name) => {
+    try {
+      return Object.keys((JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { peerDependencies?: object }).peerDependencies ?? {})
+    } catch { return [] }
+  })
+  const report = leanCheck(files, { difficulty: options.difficulty ?? null, task: options.task ?? '', project, peers })
   const capped = before > MAX_ADDED ? ` (screened the first ${MAX_ADDED} added lines)` : ''
   const partial = project === null ? ' (the project is too large to read whole, so unused code is advisory)' : ''
   return capped || partial ? { ...report, summary: `${report.summary}${capped}${partial}` } : report
