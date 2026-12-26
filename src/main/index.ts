@@ -19,15 +19,18 @@ import { Credentials } from './core/credentials'
 import { MemoryService } from './knowledge/memory'
 import { SkillService } from './extensions/skills'
 import { PrepareService } from './orchestration/prepare'
-import { framable, PreviewService } from './preview/preview'
+import { framable, openForReview, PreviewService } from './preview/preview'
 import { Orchestrator } from './orchestration/orchestrator'
 import { foldClarifications } from './orchestration/clarify'
+import { npm } from './core/exec'
+import type { Clarification } from '../shared/types'
 import { runAutopilot, autopilotLine, autopilotAction } from './orchestration/autopilot'
 import { guessIntent } from './orchestration/intent'
 import { PlanningService } from './orchestration/planning'
-import { isInside, isTooBroad } from './core/paths'
+import { folderName, freeFolder, isInside, isTooBroad } from './core/paths'
 import { chatTranscriptMarkdown } from '../shared/transcript'
-import { detectProviders, testEngine, defaultEndpoint, runEngine, setOpenCodeDefault } from './engines/engines'
+import { plainFailure } from '../shared/failover'
+import { detectProviders, testEngine, defaultEndpoint, setOpenCodeDefault } from './engines/engines'
 import { routeModel } from './orchestration/routing'
 import { IPC } from '../shared/ipc'
 import { TerminalService, shells } from './editor/terminal'
@@ -51,12 +54,13 @@ import { WorktreeService } from './orchestration/worktrees'
 import { summarizeRuns } from './orchestration/runs'
 import { validMcpServers, writeMcpConfig } from './extensions/mcp'
 import { joinMcpServers, SafeStorageSecrets, splitMcpServers, migrateMcpSecrets } from './extensions/mcpSecrets'
-import { normaliseAccent } from '../shared/accent'
-import { GraphifyService } from './knowledge/graphify'
+import { normaliseAccent, normaliseScale, stepScale } from '../shared/accent'
+import { CodeGraph } from './knowledge/codegraph'
+import { GraphifyTool } from './knowledge/graphifyTool'
 import { applyTemplate, type TemplateId } from './editor/templates'
 import { Updater } from './core/updater'
 import { spendBlock, startOfToday } from './orchestration/spend'
-import { attachmentPaths, recentScreenshots, saveAttachment } from './core/attachments'
+import { attachmentPaths, documentText, recentScreenshots, saveAttachment } from './core/attachments'
 import { inspectMcp } from './extensions/mcpInspect'
 import { installServer, searchRegistry } from './extensions/mcpRegistry'
 import { PluginService } from './extensions/plugins'
@@ -73,8 +77,9 @@ import { RemoteJobs, E2BProvider } from './cloud/remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orchestration/workflows'
 import { BrowserAutomation } from './preview/browserAutomation'
 import { moliVersion, MOLI_INSTALL } from './preview/moli'
+import { studyReferences } from './orchestration/referenceStudy'
 import { ResourceRegistry, githubTokenSource } from './knowledge/resourceRegistry'
-import { searchCatalog } from './extensions/skillsDiscovery'
+import { searchCatalog, searchSources } from './extensions/skillsDiscovery'
 import { readReviews, saveReview } from './extensions/mcpReviews'
 import { exec, execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
@@ -118,6 +123,13 @@ const browser = new BrowserAutomation(
   () => join(app.getPath('downloads'), 'Ventriee browser'),
   (r) => sendToProject(null, IPC.browserEvent, r)
 )
+/** Reviews get their own browser, kept in memory: they never touch the owner's tabs or sign-ins. */
+const reviewBrowser = new BrowserAutomation(
+  () => join(app.getPath('userData'), 'browser', 'screens'),
+  () => join(app.getPath('userData'), 'browser', 'review-downloads'),
+  (r) => sendToProject(null, IPC.browserEvent, r),
+  'ventriee-review'
+)
 /** One entry per open window. The project id lives here, not in global kv. */
 const windows = new Map<number, { win: BrowserWindow; projectId: string | null }>()
 const terminals = new TerminalService()
@@ -157,6 +169,8 @@ let remoteJobs: RemoteJobs
 let preview: PreviewService
 let orchestrator: Orchestrator
 let planning: PlanningService
+/** A question to the planner's model that goes on to another one when it is at its limit. */
+const askAny: PlanningService['ask'] = (...args) => planning.ask(...args)
 let checkpoints: CheckpointService
 const updater = new Updater(
   (state) => { for (const { win } of windows.values()) if (!win.isDestroyed()) win.webContents.send(IPC.updateChanged, state) },
@@ -362,6 +376,11 @@ function createTray() {
   refreshTray()
 }
 
+/** Draw every window at the owner's chosen size. */
+function applyScale() {
+  for (const { win } of windows.values()) if (!win.isDestroyed()) win.webContents.setZoomFactor(normaliseScale(store.settings().uiScale))
+}
+
 /** Each window owns its project, so several can run side by side. */
 function createWindow(projectId?: string) {
   const win = new BrowserWindow({
@@ -402,6 +421,16 @@ function createWindow(projectId?: string) {
   })
 
   win.once('ready-to-show', () => win.show())
+  win.webContents.on('did-finish-load', applyScale)
+  // Ctrl + and Ctrl - as in a browser; there is no menu bar to bring them.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || !['+', '=', '-', '0'].includes(input.key)) return
+    event.preventDefault()
+    const now = store.settings().uiScale
+    store.saveSettings({ uiScale: input.key === '0' ? 1 : stepScale(now, input.key === '-' ? -1 : 1) })
+    applyScale()
+    debouncedNotify()
+  })
 
   void win.loadURL(rendererUrl)
 
@@ -427,9 +456,11 @@ function createWindow(projectId?: string) {
   return win
 }
 
+/** Set before the IPC handlers are registered; the build and the Code view share one map. */
+let codeGraph: CodeGraph
+
 function registerIpc() {
   const files = new FileService()
-  const graphify = new GraphifyService()
   const git = new GitService()
   tests = new TestService(files)
   const projectRoot = (event: Electron.IpcMainInvokeEvent, id: string) => {
@@ -476,7 +507,7 @@ function registerIpc() {
   handle(IPC.updateInstall, () => updater.install())
   handle(IPC.runsList, async (event, id: string) => {
     const root = projectRoot(event, id)
-    const runs = summarizeRuns(store.jobs(id), store.sessions(id, 5000), store.agents(id))
+    const runs = summarizeRuns(store.jobs(id), store.sessions(id, 5000), store.agents(id), store.tasks(id))
     for (const run of runs) run.checkpoint = await checkpoints.has(id, root, run.jobId).catch(() => false)
     return runs
   })
@@ -493,8 +524,8 @@ function registerIpc() {
   /** Editor AI calls stop at the spending caps too; they are not metered themselves. */
   const capCheck = (id: string) => { const cap = spendBlock((p) => store.spendSince(startOfToday(), p), store.settings(), id); if (cap) throw new Error(cap) }
   handle(IPC.spendToday, (event, id: string) => { projectRoot(event, id); const s = store.settings(); return { all: store.spendSince(startOfToday()), project: store.spendSince(startOfToday(), id), dailyBudgetUsd: s.dailyBudgetUsd, projectBudgetUsd: s.projectBudgetUsd } })
-  handle(IPC.codeChange, (event, id: string, input: CodeChangeInput) => { projectRoot(event, id); capCheck(id); return changeFiles(store.project(id)!, input, store.settings(), creds, files) })
-  handle(IPC.codeAsk,(event, id: string, input: CodeAskInput) => { projectRoot(event, id); capCheck(id); return askCode(store.project(id)!, input, store.settings(), creds) })
+  handle(IPC.codeChange, (event, id: string, input: CodeChangeInput) => { projectRoot(event, id); capCheck(id); return changeFiles(store.project(id)!, input, store.settings(), creds, files, askAny) })
+  handle(IPC.codeAsk,(event, id: string, input: CodeAskInput) => { projectRoot(event, id); capCheck(id); return askCode(store.project(id)!, input, store.settings(), creds, askAny) })
   handle(IPC.filesRead, (event, id: string, path: string) => files.read(projectRoot(event, id), path))
   handle(IPC.filesReadLarge, (event, id: string, path: string) => files.readLarge(projectRoot(event, id), path))
   handle(IPC.toolsDetect, () => {
@@ -506,6 +537,14 @@ function registerIpc() {
       languages: c.languages.map((l) => ({ id: l.id, name: l.name, server: l.servers.find((s) => findExecutable(s.command))?.name ?? null, install: install(l.install) })),
       debuggers: c.debuggers.map((d) => ({ id: d.id, name: d.name, found: Boolean(findExecutable(d.command)), install: install(d.install) }))
     }
+  })
+  // The owner pressed "Install it for me"; nothing is installed without that click.
+  handle(IPC.toolsInstallBuilder, async () => {
+    if (!findExecutable('npm')) return { ok: false, needsNode: true, detail: '' }
+    const r = await npm(['install', '-g', 'opencode-ai'], app.getPath('home'), 5 * 60_000)
+    await refreshProviders()
+    debouncedNotify()
+    return { ok: r.ok, needsNode: false, detail: r.ok ? '' : r.out.slice(-600) }
   })
   const history = new HistoryService(join(app.getPath('userData'), 'history'))
   handle(IPC.filesSave, async (event, id: string, file: TextFile) => {
@@ -527,9 +566,9 @@ function registerIpc() {
   handle(IPC.gitLineChanges, (event, id: string, path: string) => git.lineChanges(projectRoot(event, id), path))
   handle(IPC.gitBlame, (event, id: string, path: string, line: number) => git.blame(projectRoot(event, id), path, Number(line)))
   handle(IPC.gitAction, (event, id: string, action: GitAction, path?: string, value?: string) => git.action(projectRoot(event, id), action, path, value))
-  handle(IPC.graphifyStatus, (event, id: string) => graphify.status(projectRoot(event, id)))
-  handle(IPC.graphifyBuild, (event, id: string) => graphify.build(projectRoot(event, id)))
-  handle(IPC.graphifyQuery, (event, id: string, question: string) => graphify.query(projectRoot(event, id), String(question ?? '')))
+  handle(IPC.graphifyStatus, (event, id: string) => codeGraph.status(projectRoot(event, id)))
+  handle(IPC.graphifyBuild, (event, id: string) => codeGraph.build(projectRoot(event, id)))
+  handle(IPC.graphifyQuery, (event, id: string, question: string) => codeGraph.query(projectRoot(event, id), String(question ?? '')))
   handle(IPC.clientList, () => store.clients())
   handle(IPC.clientCreate, (_e, input: { name: string; url: string; niche: string; notes: string }) => { const c = store.createClient(input); debouncedNotify(); return c })
   handle(IPC.clientUpdate, (_e, id: string, patch: Partial<import('../shared/types').Client>) => { const c = store.updateClient(id, patch); debouncedNotify(); return c })
@@ -711,7 +750,7 @@ function registerIpc() {
   handle(IPC.registryEvaluate, (_e, id: string) => registry.evaluate(String(id)))
   handle(IPC.registryDecide, async (_e, id: string, approve: boolean) => { const r = await registry.decide(String(id), approve === true); if (r.installed) debouncedNotify(); return r })
   handle(IPC.moliStatus, async (_e, fresh?: boolean) => ({ version: await moliVersion(!!fresh), install: process.platform === 'win32' ? MOLI_INSTALL.windows : MOLI_INSTALL.unix, repo: MOLI_INSTALL.repo }))
-  handle(IPC.browserClose, () => browser.close())
+  handle(IPC.browserClose, () => { browser.close(); reviewBrowser.close() })
   handle(IPC.workflowStop, (_e, id: string) => { workflowRuns.get(id)?.abort() })
   handle(IPC.termShells, () => shells().map(({ id, label }) => ({ id, label })))
   handle(IPC.termOpen, (event, id: string, cols: number, rows: number, shell?: string, cwd?: string) => {
@@ -806,7 +845,7 @@ function registerIpc() {
     const diff = String(await github(root, { kind: 'diff', number }))
     const clipped = diff.length > 59_000 ? `${diff.slice(0, 59_000)}\n… (diff cut at 59,000 characters)` : diff
     return askCode(store.project(id)!, { path: `pull request #${Number(number)}`, code: clipped, mode: 'ask',
-      question: 'Review this pull request diff. List real problems first (bugs, security, data loss, missing tests), each with file and line, then smaller suggestions. Say plainly if it looks good.' }, store.settings(), creds)
+      question: 'Review this pull request diff. List real problems first (bugs, security, data loss, missing tests), each with file and line, then smaller suggestions. Say plainly if it looks good.' }, store.settings(), creds, askAny)
   })
   // Tests run the owner's project code with their permissions, like a terminal, only when they press Run.
   handle(IPC.testsRunners, (event, id: string) => detectRunners(projectRoot(event, id), catalog()).map((r) => ({ id: r.id, name: r.name })))
@@ -965,10 +1004,9 @@ function registerIpc() {
   })
 
   handle(IPC.createProject, async (event, input: { name: string; path: string; description: string; template?: TemplateId; clientId?: string | null }) => {
-    let path = input.path.trim()
-    if (!path) throw new Error('A project workspace path is required')
+    let path = input.path.trim() || freeFolder(join(app.getPath('home'), 'Ventriee Projects'), input.name, existsSync)
     if (isTooBroad(path, (['home', 'desktop', 'documents', 'downloads'] as const).map((name) => app.getPath(name)))) {
-      const own = join(path, input.name.trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/[. ]+$/, '').trim() || 'New project')
+      const own = join(path, folderName(input.name))
       const options = {
         type: 'warning' as const, buttons: ['Make a new folder', 'Use it anyway', 'Cancel'], defaultId: 0, cancelId: 2,
         message: 'This folder holds your other files',
@@ -980,7 +1018,9 @@ function registerIpc() {
       if (response === 0) path = own
     }
     if (!existsSync(path)) mkdirSync(path, { recursive: true })
+    const empty = !readdirSync(path).length
     const brief = applyTemplate(path, input.template ?? 'empty')
+    if (empty) await new WorktreeService(app.getPath('userData')).start(path).catch((error) => console.error('Git was not started for the new project:', (error as Error).message))
     const description = [input.description?.trim(), brief].filter(Boolean).join('\n\n')
     // A project made while an org workspace is active belongs to that org and sees its memory.
     const orgId = auth.session(event.sender.id)?.activeOrgId ?? null
@@ -1121,6 +1161,7 @@ function registerIpc() {
 
   handle(IPC.screenshots, (event, id: string) => recentScreenshots(projectRoot(event, id)))
   handle(IPC.attachmentSave, (event, id: string, name: string, data: Uint8Array) => saveAttachment(projectRoot(event, id), name, data))
+  handle(IPC.documentText, (_e, name: string, data: Uint8Array) => documentText(name, data))
   handle(IPC.clarifyBrief, async (_e, input: { projectId: string; brief: string }) => {
     await refreshProviders()
     return orchestrator.clarify(input.projectId, input.brief)
@@ -1238,14 +1279,6 @@ function registerIpc() {
     debouncedNotify()
     return doc
   }
-  const autopilotEnhance = async (projectId: string, promptId: string, choice: { engine: EngineKind; model: string; endpoint: string }) => {
-    const project = projectFor(projectId)
-    const s = store.settings()
-    const optimizer = s.optimizerModel ? { engine: s.optimizerEngine, model: s.optimizerModel, endpoint: s.optimizerEndpoint } : choice
-    const doc = await planning.enhancePrompt(project, promptId, optimizer)
-    debouncedNotify()
-    return doc
-  }
   const autopilotAssign = async (projectId: string, promptId: string) => {
     // The planner's own build path: it splits the brief, picks roles and models, forecasts
     // the cost and refuses over budget before anything is queued.
@@ -1262,21 +1295,27 @@ function registerIpc() {
     return first ? `${said}\n\nAsked earlier: ${first.content.slice(0, 600)}` : said
   }
 
-  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView> => {
+  handle(IPC.autopilotRun, async (_e, input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; confirmed?: boolean; answers?: Clarification[] }): Promise<AutopilotView> => {
     const project = projectFor(input.projectId)
     // A question is answered in the chat; it is not a build request, so nothing is planned.
-    const intent = guessIntent(input.text)
+    const answers = Array.isArray(input.answers) ? input.answers.slice(0, 5).map((a) => ({ question: String(a?.question ?? '').slice(0, 300), answer: String(a?.answer ?? '').slice(0, 300).trim() || 'You decide.' })) : null
+    const intent = answers || input.confirmed ? 'feature' : guessIntent(input.text)
     if (autopilotAction(intent) === 'skip') return { reason: 'skipped', line: '', questions: [], brief: '' }
     capCheck(project.id)
     await refreshProviders()
     // A report of something broken is planned for repair, not for a second build of it.
     const brief = autopilotAction(intent) === 'fix' ? `${autopilotBrief(project.id, input.text)}\n\nWhat to do: fix the reported problem in the existing project. Do not rebuild it.` : autopilotBrief(project.id, input.text)
+    // The brief is written from the conversation, so the answers have to be in it.
+    if (answers?.length) {
+      store.addChatMessage({ projectId: project.id, conversationId: store.conversation(project.id).id, role: 'owner', content: answers.map((a) => `${a.question}\n${a.answer}`).join('\n\n'), model: '', status: 'done' })
+      debouncedNotify()
+    }
     let taskCount = 0
     const result = await runAutopilot<PromptDoc>(
       {
-        clarify: () => autopilotClarify(project.id, brief),
+        // Someone in Simple mode asking for a change to what is already built gets the change, not another round of questions.
+        clarify: async () => answers || (store.settings().simpleMode && store.tasks(project.id).length) ? [] : autopilotClarify(project.id, brief),
         createPrompt: () => autopilotCreatePrompt(project.id, input),
-        enhance: (doc) => autopilotEnhance(project.id, doc.id, input),
         assign: async (doc) => {
           taskCount = (await autopilotAssign(project.id, doc.id)).taskCount
           return doc
@@ -1287,7 +1326,7 @@ function registerIpc() {
     )
     const line = autopilotLine(result)
     if (result.reason === 'questions') return { reason: 'questions', line, questions: result.questions, brief }
-    if (result.reason === 'error') return { reason: 'error', line, questions: [], brief }
+    if (result.reason === 'error') return { reason: 'error', line, detail: result.error, questions: [], brief }
     return { reason: 'done', line, questions: [], brief, taskCount }
   })
 
@@ -1392,7 +1431,7 @@ function registerIpc() {
     const active = projectOf(event)
     const local = store.searchMemory(query, active)
     if (local.length) return local
-    return memory.retrieve(active ?? '', query, 8)
+    return memory.retrieve(active ?? '', query, 8, true)
   })
 
   handle(IPC.importSkill, async (event) => {
@@ -1452,9 +1491,12 @@ function registerIpc() {
       patch = { ...patch, mcpServers: pub }
     }
     if (patch && 'accent' in patch) patch = { ...patch, accent: normaliseAccent(patch.accent) }
+    if (patch && 'uiScale' in patch) patch = { ...patch, uiScale: normaliseScale(patch.uiScale) }
     for (const key of ['dailyBudgetUsd', 'projectBudgetUsd'] as const) if (patch && key in patch) patch = { ...patch, [key]: Math.min(100_000, Math.max(0, Number(patch[key]) || 0)) }
     const before = store.settings().companyPack
     const next = store.saveSettings(patch)
+    if (patch && 'uiScale' in patch) applyScale()
+    if (patch?.planWhenFreeOut) orchestrator.wakeResting()
     // A preset (non-image) background means the copied custom image is no longer
     // wanted; drop it so the backgrounds folder does not grow.
     if ('background' in patch && !String(patch.background).startsWith('image:')) clearBackgroundFiles(app.getPath('userData'))
@@ -1630,11 +1672,9 @@ Current project state:
 
 Answer the owner's question directly.`
     const settings = store.settings()
-    const result = await runEngine(
+    const result = await askAny(
+      { engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint },
       {
-        engine: settings.plannerEngine,
-        model: settings.plannerModel,
-        endpoint: settings.plannerEndpoint,
         system,
         prompt: [...(Array.isArray(input.history) ? input.history.slice(-12) : []).map((m) => `${m.role === 'user' ? 'Owner' : 'You'}: ${String(m.text).slice(0, 4000)}`), `Owner: ${input.text}`].join('\n\n') + '\n\nReply to the Owner\'s last message.',
         cwd: project.path,
@@ -1642,11 +1682,10 @@ Answer the owner's question directly.`
         timeoutMs: 120_000,
         reasoning: 'auto',
         images: attachmentPaths(project.path, input.images)
-      },
-      creds
+      }
     )
-    if (!result.ok) throw new Error(result.error ?? 'Advisor request failed')
-    return { reply: result.text, model: settings.plannerModel || 'default' }
+    if (!result.ok) throw new Error(plainFailure(result.error))
+    return { reply: result.text, model: result.used.model || 'default' }
   })
 
   handle(IPC.modelsDiscover, async (_e, projectId: string | null) => {
@@ -1763,8 +1802,8 @@ function startWorkflow(id: string, input = '', depth = 0): { runId: string; done
       return r.results.map((x) => x.output).join('\n')
     },
     ai: async (prompt, system) => {
-      const r = await runEngine({ engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint, system: system || 'You are a step in an automated workflow. Answer with the result only.', prompt, cwd, maxTokens: 4000, timeoutMs: 5 * 60_000, signal: controller.signal }, creds)
-      if (!r.ok) throw new Error(r.error ?? 'The model did not answer')
+      const r = await askAny({ engine: settings.plannerEngine, model: settings.plannerModel, endpoint: settings.plannerEndpoint }, { system: system || 'You are a step in an automated workflow. Answer with the result only.', prompt, cwd, maxTokens: 4000, timeoutMs: 5 * 60_000, signal: controller.signal })
+      if (!r.ok) throw new Error(r.error)
       return r.text
     },
     agent: async (instruction) => {
@@ -1994,6 +2033,7 @@ function startScheduler() {
 
 function bootstrapData() {
   const userData = app.getPath('userData')
+  codeGraph = new CodeGraph(undefined, process.env.VENTRIEE_NO_DOWNLOADS ? undefined : new GraphifyTool(userData))
   mkdirSync(userData, { recursive: true })
   store = new Store(join(userData, 'ventriee.db'))
   creds = new Credentials(store.db)
@@ -2017,8 +2057,8 @@ function bootstrapData() {
   store.onChange = (kind, id) => { try { cloudSync.markDirty(kind, id) } catch (e) { errors?.record('cloud-sync', e instanceof Error ? e.message : String(e)) } }
   memory = new MemoryService(store, userData)
   skills = new SkillService(store, userData)
-  prepare = new PrepareService(store, skills, (queries) => searchCatalog(queries))
   const github = githubTokenSource()
+  prepare = new PrepareService(store, skills, async (queries) => (await Promise.all([searchSources(queries, github.fetcher), searchCatalog(queries)])).flat())
   registry = new ResourceRegistry(store.db, skills, github.fetcher, undefined, undefined, () => (github.signedIn() ? 2_100 : 7_000))
   // Hourly; the registry itself decides when discovery (daily) or a recheck batch is due.
   const registryTick = () => { if (store.settings().resourceIntel) void registry.tick().catch((e) => console.warn('[registry]', (e as Error).message)) }
@@ -2050,7 +2090,7 @@ function bootstrapData() {
     () => {
       const s = store.settings()
       try {
-        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
+        return routeModels({ role: 'orchestrator', models: lastModels, costPreference: s.costPreference, freeOnly: !s.allowPaidModels, privateOnly: !s.allowTrainingModels, profiles: s.modelProfiles, outcomes: store.modelOutcomeStats() })
           .map((c) => {
             const cfg = store.providers().find((p) => p.id === c.option.provider)
             return { engine: (cfg?.engine ?? c.option.provider) as EngineKind, model: c.option.model, endpoint: cfg?.baseUrl ?? '' }
@@ -2071,12 +2111,14 @@ function bootstrapData() {
   const worktrees = new WorktreeService(userData)
   // Agent and verification checks run hidden when the setting is on; the owner's own scripts stay visible.
   const agentBrowser = {
-    run: (script: string) => browser.run(script, '', { headless: store.settings().browserHeadless }),
-    logs: () => browser.logs(),
-    evaluate: (code: string) => browser.evaluate(code)
+    run: (script: string) => reviewBrowser.run(script, '', { headless: store.settings().browserHeadless }),
+    logs: () => reviewBrowser.logs(),
+    evaluate: (code: string) => reviewBrowser.evaluate(code),
+    turn: () => reviewBrowser.turn()
   }
   orchestrator = new Orchestrator({
     store,
+    codeGraph,
     memory,
     creds,
     emit: bus,
@@ -2087,16 +2129,20 @@ function bootstrapData() {
     worktrees,
     mcpConfig: (filter?: string[]) => writeMcpConfig(userData, joinMcpServers(store.settings().mcpServers, mcpSecrets.get()), filter),
     openStatic: (p) => preview.openStatic(p),
+    openForReview,
     prepBlock: (id) => {
       const p = store.project(id)
       const spec = prepare.get(id)?.spec
       const query = [p?.name, p?.description, spec?.category, ...(spec?.capabilities ?? [])].filter(Boolean).join(' ')
       return [prepare.planningBlock(id), registry.planningBlock(query)].filter(Boolean).join('\n\n')
     },
+    studyDesign: (idea) => studyReferences(idea, store.db),
+    findSkills: (id, instruction) => prepare.autoInstall(id, instruction),
     proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },
     browser: agentBrowser,
-    a11yAudit: (id) => {
+    a11yAudit: (id, reviewUrl) => {
+      if (reviewUrl) return runA11yAudit(agentBrowser, reviewUrl)
       const p = store.project(id)
       const s = p ? preview.stateForProject(p) : null
       const url = s?.status === 'ready' || s?.status === 'external' ? s.url : null

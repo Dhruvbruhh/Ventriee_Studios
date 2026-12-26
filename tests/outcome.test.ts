@@ -18,6 +18,14 @@ describe('outcome report (W49)', () => {
     expect(text).not.toContain('Skipped')
   })
 
+  it('names risky work whose review never ran, and only that', () => {
+    const text = outcomeReport({
+      ended: 'done', failed: [], skipped: [], where: '',
+      done: [{ ...t('Security'), verify: true, review: 'Evidence pass only — independent review did not run (x). 1 file(s) changed' }, { ...t('Fees'), verify: true, review: 'Reviewer Vera: pass' }, { ...t('Copy'), review: 'Evidence pass only — independent review did not run (y).' }]
+    })
+    expect(text).toContain('Not reviewed by a second model, because the review could not run: Security.')
+  })
+
   it('tells the owner what only they can supply, once each', () => {
     const needs = ownerNeeds('OWNER MUST: <what to get>\n- **OWNER MUST:** Add the mailbox password to .env\nOWNER MUST: Add the mailbox password to .env\nThe OWNER MUST: not be matched here')
     expect(needs).toEqual(['Add the mailbox password to .env'])

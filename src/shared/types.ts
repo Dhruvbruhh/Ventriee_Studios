@@ -256,7 +256,7 @@ export interface AnalyticsOverview {
   totalOutputTokens: number
   successRate: number
   byModel: UsageRow[]
-  byAgent: Array<{ name: string; sessions: number; costUsd: number; seconds: number }>
+  byAgent: UsageRow[]
   byProject: Array<{ id: string; name: string; sessions: number; costUsd: number }>
   daily: AnalyticsDayBucket[]
 }
@@ -274,6 +274,7 @@ export interface RunSummary {
   costReported: boolean
   byModel: UsageRow[]
   byAgent: UsageRow[]
+  byTask: UsageRow[]
   /** A pre-run snapshot exists, so the run can be undone. */
   checkpoint: boolean
 }
@@ -411,6 +412,8 @@ export interface AutopilotView {
   /** `skipped` means the message was a question, so nothing was planned. */
   reason: 'done' | 'questions' | 'error' | 'skipped'
   line: string
+  /** The engine's own error text, behind the plain line. */
+  detail?: string
   /** Questions the brief cannot answer; answering them resumes the run. */
   questions: Clarification[]
   /** The staged brief, kept so a resume plans the same text. */
@@ -434,7 +437,10 @@ export interface CostForecastView {
 /** A planner question and the owner's answer (the model's suggested default until edited). */
 export interface Clarification {
   question: string
+  /** The suggested answer, used when the owner lets the studio decide. */
   answer: string
+  /** Short answers the owner can tap instead of typing. */
+  options?: string[]
 }
 
 export type AgentStatus = 'idle' | 'working' | 'waiting' | 'paused' | 'error' | 'offline'
@@ -543,7 +549,7 @@ export interface Task {
   difficulty?: Difficulty | null
   /** The last reviewer's own certainty (0-1), when it stated one. R19 uses a low value to escalate the retry. */
   reviewConfidence?: number | null
-  /** Specialist skill ids the planner picked for this task, added to the worker's own. */
+  /** Skill ids the planner picked for this task; ['none'] when it said none fit, empty when it did not say. */
   skills?: string[]
   /** Someone who did not do this task must check it before it counts as done. */
   verify?: boolean
@@ -694,6 +700,8 @@ export interface AppSettings {
   requireDeployApproval: boolean
   reducedMotion: boolean
   plannerFallback: boolean
+  /** Let a build add skills from the built-in checked list by itself. */
+  autoSkills: boolean
   /** https Git address of a private team pack (a plugin) kept installed and current; '' for none. */
   companyPack: string
   /** Ask the owner clarifying questions before planning a vague brief. */
@@ -704,7 +712,7 @@ export interface AppSettings {
   browserHeadless: boolean
   /** Discover and recheck developer resources online in the background (GitHub, free-for-dev, Hugging Face, skills.sh). */
   resourceIntel: boolean
-  /** Give planners and workers a graphify code map of the project (needs `pip install graphifyy`). */
+  /** Give planners and workers a graphify code map of the project (Ventriee installs graphify itself). */
   codeGraph: boolean
   /** Write docs/01-Product-Vision.md ... 12-Client-Questions.md from the brief when a real build starts. */
   projectDocs: boolean
@@ -775,6 +783,8 @@ export interface AppSettings {
   theme: 'dark' | 'light' | 'system' | 'midnight' | `plugin:${string}`
   /** Custom accent colour as a #rrggbb hex; '' keeps the theme's own accent. */
   accent: string
+  /** How big everything is drawn: 1 is normal. One of UI_SCALES. */
+  uiScale: number
   /** Background scene: a preset id ('gradient', 'solid', 'ocean', 'sunset') or `image:<src>`. */
   background: string
   /** API keys for outbound services injected into agent environment. */
@@ -800,6 +810,8 @@ export interface AppSettings {
   leadEngine?: EngineKind | 'auto' | 'off'
   /** Model for a picked lead engine; empty uses that engine's own default. */
   leadModel?: string
+  /** When the free models reach their limit, let the owner's own Codex, Claude or Gemini plan build; undefined or false waits and asks. */
+  planWhenFreeOut?: boolean
   /** Engines that take the build tasks; undefined means OpenCode and local models. Empty means any model. */
   workerEngines?: EngineKind[]
 }

@@ -17,6 +17,7 @@ const BRIEFS: Brief[] = [
   { brief: 'Change the primary button colour to #2563eb across the app.', minTasks: 1, maxTasks: 3 },
   { brief: 'Rename the getUser function to fetchUser everywhere it is used.', minTasks: 1, maxTasks: 3 },
   { brief: 'Build a hotel booking website: rooms list, gallery, a three-step booking form with date picking, confirmation email, and an admin page to manage bookings.', minTasks: 4, maxTasks: 12, needsHigh: true, endsWith: ['reviewer', 'qa'] },
+  { brief: 'Build a hospital management system: beds, patient records, appointments, pharmacy stock, billing, laboratory, staff rosters, a patient portal and an admin dashboard, with role-based access, audit trails, an AI assistant for enquiries, and WhatsApp reminders.', minTasks: 7, maxTasks: 12, needsHigh: true },
   { brief: 'Add Stripe card payments to the existing store checkout, with webhooks to mark orders paid.', minTasks: 3, maxTasks: 12, needsHigh: true },
   { brief: 'Build a REST API for a todo app with users, auth, and Postgres, plus tests.', minTasks: 4, maxTasks: 12, needsHigh: true, endsWith: ['reviewer', 'qa'] }
 ]

@@ -109,12 +109,13 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
   const current = isJurisdiction(project?.jurisdiction) ? project.jurisdiction : ''
 
   return (
-    <Modal title="Compliance Review" subtitle={project ? `Risk screen of ${project.name}. Not legal advice; nothing is changed.` : 'Open a project to screen it.'} onClose={onClose} wide>
+    <Modal title="Compliance" subtitle={project ? `Risk screen of ${project.name}. Not legal advice; nothing is changed.` : 'Open a project to screen it.'} onClose={onClose} wide actions={project ? <>
+      <button className="btn" onClick={() => void audit()} disabled={auditing}>{auditing ? 'Auditing…' : 'Audit rendered page'}</button>
+      <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Screening…' : 'Screen again'}</button>
+    </> : null}>
       {!project ? <p className="dim text-sm">Select a project first.</p> : (
         <>
           <div className="resources-toolbar">
-            <button className="btn primary" onClick={() => void scan()} disabled={scanning}>{scanning ? 'Screening…' : 'Screen again'}</button>
-            <button className="btn" onClick={() => void audit()} disabled={auditing}>{auditing ? 'Auditing…' : 'Audit rendered page'}</button>
             <label className="dim text-xs" htmlFor="compliance-jurisdiction">Where you sell</label>
             <select
               id="compliance-jurisdiction"
@@ -139,7 +140,7 @@ export function CompliancePanel({ onClose }: { onClose: () => void }) {
           {report ? (
             <>
               <p className="dim text-xs section-note">
-                {report.files} files read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
+                {report.files} {report.files === 1 ? 'file' : 'files'} read{report.truncated ? ' (cap reached, report is partial)' : ''}. Areas checked: {report.areasChecked.join(', ')}.
               </p>
               {findings.length === 0 ? (
                 <p className="text-sm section-note">

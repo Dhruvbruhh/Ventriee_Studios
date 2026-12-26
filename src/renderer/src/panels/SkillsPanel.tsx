@@ -4,12 +4,7 @@ import { Modal, Switch } from '../shell'
 import AISchedule from '../components/kokonutui/ai-schedule'
 import { IconClock, IconEdit, IconExternal, IconPlus, IconRefresh, IconSearch, IconTrash } from '../icons'
 import type { SkillScanReport } from '../../../shared/types'
-
-const FEATURED_SKILLS = [
-  { name: 'ponytail', description: 'Lazy senior developer — minimal complete changes', url: 'https://github.com/anthropics/claude-code/tree/main/.claude/skills/ponytail' },
-  { name: 'antislop', description: 'Avoid clichéd and repetitive AI output', url: 'https://github.com/doomguy/antislop-sampler' },
-  { name: 'impeccable', description: 'Impeccable code quality and style standards', url: 'https://github.com/doomguy/impeccable' }
-]
+import { TRUSTED_SKILLS } from '../../../shared/trustedSkills'
 
 function ScanBadge({ scan }: { scan?: SkillScanReport | null }) {
   if (!scan) return <span className="badge">scanning…</span>
@@ -123,20 +118,27 @@ export function SkillsPanel({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </div>
-          <div className="section-label">Featured skills</div>
+          <div className="kv-row">
+            <div className="kv-row-main">
+              <div className="kv-row-title">Find skills by itself</div>
+              <div className="kv-row-sub">Before a build, Ventriee adds the skills below that the work needs. Each one is a fixed version and is scanned again before use.</div>
+            </div>
+            <Switch on={snapshot.settings.autoSkills} onClick={() => void guard(() => window.ventriee.saveSettings({ autoSkills: !snapshot.settings.autoSkills }))} label="Find skills by itself" />
+          </div>
+          <div className="section-label">Skills Ventriee knows</div>
           <div className="item-list">
-            {FEATURED_SKILLS.map((s) => {
-              const installed = snapshot.skills.some((sk) => sk.name === s.name)
+            {TRUSTED_SKILLS.map((s) => {
+              const installed = snapshot.skills.some((sk) => sk.id === s.skill || sk.path.split(/[\\/]/).pop() === s.skill)
               return (
-                <div key={s.name} className="item-row">
+                <div key={s.ref} className="item-row">
                   <div className="item-main">
-                    <div className="item-title"><b>{s.name}</b>{installed ? <span className="badge ok">Installed</span> : null}</div>
-                    <p className="item-desc">{s.description}</p>
+                    <div className="item-title"><b>{s.skill}</b>{installed ? <span className="badge ok">Installed</span> : null}</div>
+                    <p className="item-desc">{s.about}. From {s.owner}.</p>
                   </div>
                   <div className="item-actions">
                     <a className="btn" href={s.url} target="_blank" rel="noreferrer"><IconExternal /> View</a>
                     {!installed && (
-                      <button className="btn primary" onClick={() => void installFromUrl(s.url)}>
+                      <button className="btn" disabled={installing} onClick={() => void installFromUrl(s.url)}>
                         <IconPlus /> Install
                       </button>
                     )}
@@ -301,7 +303,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Automations"
+      title="Schedules"
       subtitle="A local scheduler. Nothing runs unless you create and enable it here."
       onClose={onClose}
       narrow
@@ -318,7 +320,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
                 instruction: instruction.trim(),
                 intervalMinutes: interval
               }),
-            'Automation scheduled'
+            'Schedule added'
           )
           if (created) {
             setName('')
@@ -342,7 +344,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="form-foot">
           <button type="submit" className="btn primary" disabled={!name.trim() || !instruction.trim() || !snapshot.activeProjectId}>
-            <IconPlus /> Add automation
+            <IconPlus /> Add schedule
           </button>
         </div>
       </form>
@@ -350,9 +352,9 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
       {snapshot.automations.length ? (
         <AISchedule
           className="space-below max-w-none"
-          prompt={`${snapshot.automations.length} automation${snapshot.automations.length === 1 ? '' : 's'} on a schedule`}
+          prompt={`${snapshot.automations.length} instruction${snapshot.automations.length === 1 ? '' : 's'} on a schedule`}
           message="This is when each one runs next."
-          title="Automation run"
+          title="Scheduled runs"
           duration="recurring"
           confirmation={(slot) => `${slot.note} · repeats on that schedule.`}
           with={{ name: 'the scheduler', initials: 'S' }}
@@ -392,7 +394,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
                 </p>
               </div>
               <div className="item-actions">
-                <button className="icon-btn" onClick={() => void guard(() => window.ventriee.deleteAutomation(auto.id), 'Automation removed')} aria-label={`Remove ${auto.name}`}>
+                <button className="icon-btn" onClick={() => void guard(() => window.ventriee.deleteAutomation(auto.id), 'Schedule removed')} aria-label={`Remove ${auto.name}`}>
                   <IconTrash />
                 </button>
                 <Switch on={auto.enabled} onClick={() => void guard(() => window.ventriee.toggleAutomation(auto.id))} label={`Toggle ${auto.name}`} />
@@ -401,7 +403,7 @@ export function AutomationsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       ) : (
-        <p className="settings-empty">No automations yet. Add one above to run an instruction on a schedule.</p>
+        <p className="settings-empty">Nothing scheduled yet. Add one above to run an instruction on a schedule.</p>
       )}
     </Modal>
   )

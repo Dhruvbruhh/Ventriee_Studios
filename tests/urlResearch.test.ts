@@ -3,7 +3,7 @@ import { extractUrls, htmlToText, researchBriefUrls } from '../src/main/orchestr
 
 describe('extractUrls', () => {
   it('finds http(s) URLs and strips trailing punctuation', () => {
-    expect(extractUrls('See https://example.com. Also http://a.dev/x?q=1, thanks')).toEqual([
+    expect(extractUrls('Runs on http://localhost:4310. See https://example.com. Also http://a.dev/x?q=1, thanks')).toEqual([
       'https://example.com',
       'http://a.dev/x?q=1'
     ])

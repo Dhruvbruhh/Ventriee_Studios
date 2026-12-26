@@ -323,10 +323,10 @@ export default function AICodeRun({
 
         <AutoHeight className="rounded-[22px] bg-black/[0.04] dark:bg-white/[0.06]">
           <div className="flex h-8 items-center gap-2 pr-1 pl-3 text-[12px] text-zinc-500 dark:text-zinc-400">
-            <span className="rounded-[5px] bg-sky-500/10 px-1 font-medium font-mono text-[10px] text-sky-700 leading-4 dark:bg-sky-400/15 dark:text-sky-300">
+            <span className="rounded-[5px] bg-sky-500/10 px-1 font-medium font-mono text-[12px] text-sky-700 leading-4 dark:bg-sky-400/15 dark:text-sky-300">
               py
             </span>
-            <span className="min-w-0 truncate font-mono text-[11.5px] text-zinc-600 dark:text-zinc-300">
+            <span className="min-w-0 truncate font-mono text-[12px] text-zinc-600 dark:text-zinc-300">
               {shown.filename}
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -355,7 +355,7 @@ export default function AICodeRun({
           </div>
 
           <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/[0.08]">
-            <pre className="relative overflow-x-auto py-2.5 font-mono text-[11.5px] leading-[20px]">
+            <pre className="relative overflow-x-auto py-2.5 font-mono text-[12px] leading-[20px]">
               {/* One marker that slides between lines, on transform only. */}
               <motion.span
                 animate={{
@@ -417,7 +417,7 @@ export default function AICodeRun({
                 >
                   <p
                     className={cn(
-                      "flex items-baseline gap-2 whitespace-pre-wrap px-3.5 pt-3 font-mono text-[11.5px]",
+                      "flex items-baseline gap-2 whitespace-pre-wrap px-3.5 pt-3 font-mono text-[12px]",
                       status === "error"
                         ? "pb-3 text-rose-600 dark:text-rose-400"
                         : "text-zinc-700 dark:text-zinc-300"
@@ -535,7 +535,7 @@ function Chart({ bars, max }: { bars: CodeRunBar[]; max: number }) {
             {i === last && (
               <motion.span
                 animate={{ opacity: 1, y: 0 }}
-                className="mb-1 self-center font-medium text-[11px] text-zinc-900 tabular-nums dark:text-zinc-100"
+                className="mb-1 self-center font-medium text-[12px] text-zinc-900 tabular-nums dark:text-zinc-100"
                 initial={{ opacity: 0, y: 4 }}
                 transition={{ duration: 0.3, ease: EASE_OUT, delay: 0.6 }}
               >
@@ -570,7 +570,7 @@ function Chart({ bars, max }: { bars: CodeRunBar[]; max: number }) {
       <figcaption className="mt-1.5 flex gap-1.5 sm:gap-2">
         {bars.map((bar) => (
           <span
-            className="min-w-0 flex-1 truncate text-center text-[10px] text-zinc-400 tabular-nums dark:text-zinc-500"
+            className="min-w-0 flex-1 truncate text-center text-[12px] text-zinc-400 tabular-nums dark:text-zinc-500"
             key={bar.label}
           >
             {bar.label}

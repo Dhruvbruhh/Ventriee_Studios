@@ -140,7 +140,7 @@ describe('the self-repair loop', () => {
       checks: 0,
       roles: () => ['backend'],
       stopped: () => false,
-      check: async () => { state.checks++; return outcome([['npm run typecheck', script[Math.min(n, script.length - 1)] === 'pass', 'error TS2322']]) },
+      check: async () => { state.checks++; return outcome([['npm run typecheck', script[Math.min(n, script.length - 1)] === 'pass', `error TS2322 in ${'abcdef'[n]}.ts`]]) },
       fix: async (tasks: RepairTask[]) => { state.queues.push(tasks); n++; return tasks.length }
     }
     return state
@@ -209,6 +209,20 @@ describe('the self-repair loop', () => {
     expect(report.ok).toBe(false)
     expect(report.why).toContain('database is locked')
     expect(report.summary).toContain('database is locked')
+  })
+
+  it('stops early when a repair leaves the failure exactly as it was', async () => {
+    const p = ports(['fail'])
+    p.check = async () => outcome([['npm run build', false, `'vite' is not recognized (took ${12 + p.queues.length}ms)`]])
+    const report = await selfRepair(p, 3)
+    expect(p.queues).toHaveLength(1)
+    expect(report.why).toContain('changed nothing')
+  })
+
+  it('keeps going while fewer tests fail each round', async () => {
+    const p = ports(['fail'])
+    p.check = async () => outcome([['npm run test', p.queues.length >= 2, `${5 - p.queues.length} tests failed`]])
+    expect(await selfRepair(p, 3)).toMatchObject({ ok: true, rounds: 2 })
   })
 
   it('treats a nonsense round count as the default instead of running forever', async () => {

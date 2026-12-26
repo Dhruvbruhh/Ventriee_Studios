@@ -8,7 +8,7 @@
 /** Dropped whole, in this order, until the prompt fits. */
 const DROP = ['Design research', 'Design kit', 'Talking to teammates', 'Teammates', 'Asking for another agent', 'Available skills']
 /** Then cut to share what is left, longest first. */
-const CUT = ['Context for this task', 'Prior deliverables', 'What the owner asked for', 'Unread messages addressed to you']
+const CUT = ['Context for this task', 'Project documents', 'Prior deliverables', 'What the owner asked for', 'Unread messages addressed to you']
 
 /** Characters a prompt may use: 40% of the window at about 4 characters a token. */
 export function promptCharBudget(contextWindowTokens: number): number {

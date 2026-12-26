@@ -17,7 +17,7 @@ const KIND_LABEL: Record<ArtifactKind, string> = {
   unknown: 'Artifact'
 }
 
-export function Preview() {
+export function Preview({ publish = true }: { publish?: boolean } = {}) {
   const snapshot = useStore((s) => s.snapshot)!
   const notify = useStore((s) => s.notify)
   const state = snapshot.preview
@@ -101,7 +101,7 @@ export function Preview() {
           <span className="preview-kind">{KIND_LABEL[state.kind]}</span>
         )}
         <div className="preview-tools">
-          {project ? <PutOnline projectId={project.id} compact /> : null}
+          {project && publish ? <PutOnline projectId={project.id} compact /> : null}
           {isServer && live ? (
             <>
               <select

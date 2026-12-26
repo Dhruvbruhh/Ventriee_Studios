@@ -489,7 +489,7 @@ export default function AIRedact({
             <div className="flex items-end gap-2 p-2">
               <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1">
                 {tokens.length === 0 && (
-                  <span className="px-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+                  <span className="px-1 text-[12px] text-zinc-400 dark:text-zinc-500">
                     Nothing to mask
                   </span>
                 )}
@@ -518,7 +518,7 @@ export default function AIRedact({
           </div>
           <p
             aria-live="polite"
-            className="flex h-7 items-center px-2 text-[11px] text-zinc-400 dark:text-zinc-500"
+            className="flex h-7 items-center px-2 text-[12px] text-zinc-400 dark:text-zinc-500"
           >
             {masking.length > 0
               ? `${masking.length} ${masking.length === 1 ? "item" : "items"} will be masked. Click one to send it as is.`
@@ -599,7 +599,7 @@ function TokenChip({
       aria-label={label}
       aria-pressed={!kept}
       className={cn(
-        "flex h-6 items-center gap-1 rounded-full px-1.5 font-mono text-[10.5px] ring-1 transition-colors duration-150",
+        "flex h-6 items-center gap-1 rounded-full px-1.5 font-mono text-[12px] ring-1 transition-colors duration-150",
         kept &&
           "text-zinc-400 ring-black/[0.06] hover:text-zinc-600 active:bg-zinc-900/[0.05] dark:text-zinc-500 dark:ring-white/[0.08] dark:active:bg-white/[0.06] dark:hover:text-zinc-300",
         !kept &&
@@ -667,7 +667,7 @@ function Segments({
           {masked || (hideSecrets && segment.kind === "secret") ? (
             <motion.span
               animate={{ opacity: 1, filter: "blur(0px)" }}
-              className="inline-flex translate-y-[-1px] items-center rounded-[5px] bg-zinc-900/[0.07] px-1 align-middle font-mono text-[11px] text-zinc-600 leading-5 dark:bg-white/10 dark:text-zinc-300"
+              className="inline-flex translate-y-[-1px] items-center rounded-[5px] bg-zinc-900/[0.07] px-1 align-middle font-mono text-[12px] text-zinc-600 leading-5 dark:bg-white/10 dark:text-zinc-300"
               exit={{
                 opacity: 0,
                 filter: "blur(2px)",

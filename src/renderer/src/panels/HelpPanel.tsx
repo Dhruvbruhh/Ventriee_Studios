@@ -25,7 +25,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Help Center"
+      title="Help"
       subtitle="Short, beginner-friendly guides for the studio's major features."
       onClose={onClose}
       nav={

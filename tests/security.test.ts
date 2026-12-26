@@ -77,8 +77,31 @@ describe('scanProject', () => {
     const paths = report.findings.map((f) => f.file)
     expect(paths).toContain('config.ts') // code pattern found in first-party file
     expect(paths).not.toContain('node_modules/evil.js') // dependencies are not first-party
-    expect(report.tools.map((t) => t.tool)).toContain('deps') // npm audit ran (no lockfile: likely no findings)
+    // npm itself must start: with no lockfile or network it still answers, in its own words.
+    expect(report.tools.find((t) => t.tool === 'deps')?.detail).not.toMatch(/ENOENT|EINVAL/)
     expect(report.limits.some((l) => l.includes('not proof'))).toBe(true)
+  })
+})
+
+describe('collectFiles', () => {
+  it('reads the source of an app whose local database holds more files than the cap', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { execFileSync } = await import('node:child_process')
+    const { collectFiles } = await import('../src/main/checks/securityScan')
+    const root = mkdtempSync(join(tmpdir(), 'ventriee-cap-'))
+    mkdirSync(join(root, 'data', 'base'), { recursive: true })
+    mkdirSync(join(root, 'src'))
+    for (let i = 0; i < 810; i++) writeFileSync(join(root, 'data', 'base', String(i)), i % 2 ? '' : 'row')
+    writeFileSync(join(root, 'src', 'app.ts'), 'export const a = 1')
+    writeFileSync(join(root, 'src', 'blob.dat'), 'a\0b')
+    writeFileSync(join(root, '.env'), 'KEY=value')
+    writeFileSync(join(root, '.gitignore'), 'data/\n.env\n')
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    const { files, truncated } = collectFiles(root)
+    expect(truncated).toBe(false)
+    expect(files.map((f) => f.path).sort()).toEqual(['.env', '.gitignore', 'src/app.ts'])
   })
 })
 

@@ -10,12 +10,12 @@ export const ACTIVITY_TOP_IDS = ['files', 'search', 'git', 'debug', 'extensions'
 export const ACTIVITY_BOTTOM_IDS = ['accounts', 'manage'] as const
 export const ACTIVITY_LABELS: Record<string, string> = {
   files: 'Explorer', search: 'Search', git: 'Source Control', debug: 'Run and Debug', extensions: 'Extensions', tests: 'Testing',
-  graph: 'Knowledge graph', agents: 'Agent changes', outline: 'Outline', history: 'Local history', github: 'GitHub', accounts: 'Accounts', manage: 'Manage',
+  graph: 'Code map', agents: 'Agent changes', outline: 'Outline', history: 'Local history', github: 'GitHub', accounts: 'Accounts', manage: 'Manage',
 }
 /** Caps view title shown at the head of the sidebar when its view is open. */
 export const VIEW_LABEL: Record<string, string> = {
   files: 'EXPLORER', search: 'SEARCH', git: 'SOURCE CONTROL', extensions: 'EXTENSIONS', tests: 'TESTS',
-  graph: 'GRAPH', agents: 'AGENT CHANGES', outline: 'OUTLINE', history: 'LOCAL HISTORY', github: 'GITHUB',
+  graph: 'CODE MAP', agents: 'AGENT CHANGES', outline: 'OUTLINE', history: 'LOCAL HISTORY', github: 'GITHUB',
 }
 
 /** The default keyboard shortcuts, VS Code style. `command` is a stable id, not UI text.

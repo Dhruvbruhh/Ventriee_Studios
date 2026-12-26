@@ -44,6 +44,24 @@ describe('project checks before merge', () => {
     expect(detectChecks(root).map((c) => c.label)).toEqual(['cargo check', 'go build'])
   })
 
+  it('runs a check again when the internet failed it, and only then', async () => {
+    const root = dir()
+    pkg(root, { build: 'next build' })
+    const answering = (outs: string[]) => {
+      let n = 0
+      return { count: () => n, exec: async () => { const out = outs[Math.min(n++, outs.length - 1)]; return { ok: !out, out } } }
+    }
+    const font = "TypeError: Cannot read properties of null (reading '1')\n    at C:\\site\\node_modules\\next\\dist\\compiled\\@next\\font\\dist\\google\\loader.js:122:78"
+    const blip = answering([font, ''])
+    expect((await runChecks(root, blip.exec)).ok).toBe(true)
+    const down = answering([font])
+    expect((await runChecks(root, down.exec)).ok).toBe(false)
+    expect(down.count()).toBe(3)
+    const broken = answering(['Type error: x is not a string'])
+    expect((await runChecks(root, broken.exec)).ok).toBe(false)
+    expect(broken.count()).toBe(1)
+  })
+
   it('runs each check in the given workspace and reports a pass', async () => {
     const root = dir()
     pkg(root, { typecheck: 'tsc --noEmit', build: 'vite build' })

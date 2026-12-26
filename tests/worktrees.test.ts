@@ -49,7 +49,7 @@ describe('task worktrees', { timeout: 60_000 }, () => {
   it.skipIf(process.platform !== 'win32')('gives a task a new folder when a left-over program still holds the old one', async () => {
     const { root, service } = repo()
     const old = await service.create('prj_1', root, 'tsk_1')
-    const holder = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: old.path })
+    const holder = spawn('cmd.exe', ['/k'], { cwd: old.path }) // a terminal may be the owner's, so it is not stopped like a server
     await new Promise((r) => holder.stdout.once('data', r))
     try {
       const next = await service.create('prj_1', root, 'tsk_1')
@@ -61,6 +61,17 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     } finally { holder.kill() }
   })
 
+  it('starts a repository in a new folder, and leaves an existing one alone', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ventriee-new-'))
+    writeFileSync(join(root, 'README.md'), 'hi\n')
+    const service = new WorktreeService(mkdtempSync(join(tmpdir(), 'ventriee-newdata-')))
+    await service.start(root)
+    expect(await service.unavailable(root)).toBeNull()
+    expect(git(root, 'ls-files').trim().split('\n')).toEqual(['.gitignore', 'README.md'])
+    await service.start(root)
+    expect(git(root, 'rev-list', '--count', 'HEAD').trim()).toBe('1')
+  })
+
   it('aborts a conflicting merge, lists the files and leaves the project as it was', async () => {
     const { root, service } = repo()
     const one = await service.create('prj_1', root, 'tsk_1')
@@ -69,6 +80,7 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     writeFileSync(join(two.path, 'a.txt'), 'from two\n')
     expect((await service.integrate(root, one, 'one')).ok).toBe(true)
     const second = await service.integrate(root, two, 'two')
+    expect([await service.landed(root, 'tsk_1'), await service.landed(root, 'tsk_2')]).toEqual([true, false])
     expect(second).toMatchObject({ ok: false, conflicts: ['a.txt'] })
     expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('from one\n')
     expect(git(root, 'status', '--porcelain')).toBe('')
@@ -76,6 +88,48 @@ describe('task worktrees', { timeout: 60_000 }, () => {
     // The rework starts fresh from the merged project.
     const again = await service.create('prj_1', root, 'tsk_2')
     expect(readFileSync(join(again.path, 'a.txt'), 'utf8')).toBe('from one\n')
+  })
+
+  it('gives the next attempt the work that was not merged, and forgets it once it is', async () => {
+    const { root, service } = repo()
+    const first = await service.create('prj_1', root, 'tsk_1')
+    expect(first.restored).toBeUndefined()
+    writeFileSync(join(first.path, 'a.txt'), 'a2\n')
+    mkdirSync(join(first.path, 'src'))
+    writeFileSync(join(first.path, 'src', 'new.ts'), 'one\n')
+    await service.save(root, first); await service.remove(root, first)
+    expect(branches(root)).toBe('')
+    // Other work landed in between.
+    writeFileSync(join(root, 'b.txt'), 'b2\n'); git(root, 'commit', '-qam', 'other')
+
+    const second = await service.create('prj_1', root, 'tsk_1')
+    expect(second.restored).toEqual({ conflicts: [] })
+    expect(readFileSync(join(second.path, 'src', 'new.ts'), 'utf8')).toBe('one\n')
+    expect(readFileSync(join(second.path, 'b.txt'), 'utf8')).toBe('b2\n')
+    // Listed file by file, so the attempt's checks still see all of the task's work.
+    expect(git(second.path, 'status', '--porcelain')).toContain('src/new.ts')
+    expect((await service.create('prj_1', root, 'tsk_2')).restored).toBeUndefined()
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: true, merged: true })
+    await service.save(root, second); await service.remove(root, second)
+    expect(readFileSync(join(root, 'src', 'new.ts'), 'utf8')).toBe('one\n')
+    expect((await service.create('prj_1', root, 'tsk_1')).restored).toBeUndefined()
+  })
+
+  it('hands a clash back with both versions, and never merges the markers', async () => {
+    const { root, service } = repo()
+    const first = await service.create('prj_1', root, 'tsk_1')
+    writeFileSync(join(first.path, 'a.txt'), 'mine\n')
+    writeFileSync(join(root, 'a.txt'), 'theirs\n'); git(root, 'commit', '-qam', 'other')
+    expect(await service.integrate(root, first, 'one')).toMatchObject({ ok: false, conflicts: ['a.txt'] })
+    await service.save(root, first); await service.remove(root, first)
+
+    const second = await service.create('prj_1', root, 'tsk_1')
+    expect(second.restored).toEqual({ conflicts: ['a.txt'] })
+    expect(readFileSync(join(second.path, 'a.txt'), 'utf8')).toMatch(/theirs[\s\S]*mine/)
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: false, conflicts: ['a.txt'] })
+    writeFileSync(join(second.path, 'a.txt'), 'theirs and mine\n')
+    expect(await service.integrate(root, second, 'one')).toMatchObject({ ok: true, merged: true })
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('theirs and mine\n')
   })
 
   it('never merges over uncommitted owner work: keeps the branch instead', async () => {

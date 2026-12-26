@@ -76,11 +76,11 @@ export function ClientsPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="Clients" subtitle="Track prospects through the agency pipeline." onClose={onClose}>
-      <div className="crm-toolbar">
-        <button className="btn primary" onClick={() => setEditing('new')}>+ Add client</button>
-        <button className="btn ghost" onClick={importLeads} disabled={!projectId} title={projectId ? `Add new rows from ${LEADS_FILE} in the open project` : 'Open a project first'}>Import leads</button>
-      </div>
+    <Modal title="Clients" subtitle="Track prospects through the agency pipeline." onClose={onClose} actions={<>
+      <button className="btn" onClick={importLeads} disabled={!projectId} title={projectId ? `Add new rows from ${LEADS_FILE} in the open project` : 'Open a project first'}>Import leads</button>
+      <button className="btn primary" onClick={() => setEditing('new')}>Add client</button>
+    </>}>
+      {clients.length ? null : <p className="settings-empty">No clients yet. Press Add client, or import a list of leads. Each one moves from left to right as the work goes on.</p>}
       <div className="crm-board">
         {COLUMNS.map((col) => (
           <div key={col.id} className="crm-col">

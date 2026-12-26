@@ -115,6 +115,10 @@ describe('visualQa', () => {
       },
       evaluate: async (code: string) => (code.includes('deadForm') ? JSON.stringify(pages[at]) : '[]')
     }
+    const early = await visualQa(browser as never, 'http://localhost:5173', '', true)
+    expect(early.problems).toHaveLength(4)
+    expect(early.problems.join()).not.toContain('gone.html')
+    visited.length = 0; at = '/'
     const { problems } = await visualQa(browser as never, 'http://localhost:5173', '')
     expect(problems).toHaveLength(5)
     expect(problems.filter((p) => p.includes('touches the edge'))).toEqual([expect.stringContaining('text on the home page')])

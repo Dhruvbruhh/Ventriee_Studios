@@ -59,7 +59,7 @@ export const IPC = {
   debugStart: 'debug:start', debugConfigs: 'debug:configs', debugVariables: 'debug:variables', debugThread: 'debug:thread', debugCommand: 'debug:command', debugEvaluate: 'debug:evaluate', debugBreakpoints: 'debug:breakpoints', debugStop: 'debug:stop', debugEvent: 'debug:event',
   extSearch: 'ext:search', extDetails: 'ext:details', extInstall: 'ext:install', extUninstall: 'ext:uninstall', extSetEnabled: 'ext:enabled', extList: 'ext:list', extUpdates: 'ext:updates', extContributions: 'ext:contributions', extIconTheme: 'ext:icon-theme',
   testsRunners: 'tests:runners', testsRun: 'tests:run', testsStop: 'tests:stop', testsEvent: 'tests:event',
-  tasksList: 'tasks:list', filesReadLarge: 'files:read-large', toolsDetect: 'tools:detect', errorReport: 'errors:report', errorLog: 'errors:log', errorClear: 'errors:clear', reportProblem: 'errors:issue', syncPush: 'sync:push', syncPull: 'sync:pull', github: 'github:run', githubReview: 'github:review', historyList: 'history:list', historyRead: 'history:read',
+  tasksList: 'tasks:list', filesReadLarge: 'files:read-large', toolsDetect: 'tools:detect', toolsInstallBuilder: 'tools:install-builder', errorReport: 'errors:report', errorLog: 'errors:log', errorClear: 'errors:clear', reportProblem: 'errors:issue', syncPush: 'sync:push', syncPull: 'sync:pull', github: 'github:run', githubReview: 'github:review', historyList: 'history:list', historyRead: 'history:read',
   notebookStart: 'notebook:start', notebookExecute: 'notebook:execute', notebookInterrupt: 'notebook:interrupt', notebookRestart: 'notebook:restart', notebookShutdown: 'notebook:shutdown', notebookEvent: 'notebook:event',
   toolCatalog: 'tools:catalog', lspEnsure: 'lsp:ensure', lspRequest: 'lsp:request', lspNotify: 'lsp:notify', lspEvent: 'lsp:event',
   authStatus: 'auth:status',
@@ -141,6 +141,7 @@ export const IPC = {
   costForecast: 'run:forecast',
   chatAdvisor: 'chat:advisor',
   attachmentSave: 'attachment:save',
+  documentText: 'attachment:text',
   screenshots: 'screenshots:list',
   modelsDiscover: 'models:discover',
   modelPrefs: 'models:prefs',
@@ -354,6 +355,7 @@ export interface VentrieeApi {
   onPatch(cb: (patch: Snapshot) => void): () => void
   onOutput(cb: (payload: { sessionId: string; agentId: string; taskId: string | null; chunk: string }) => void): () => void
   testEngine(engine: EngineKind, model: string, endpoint: string): Promise<{ ok: boolean; detail: string }>
+  /** An empty path means the studio makes a folder of its own for the project. */
   createProject(input: { name: string; path: string; description: string; template?: 'empty' | 'static' | 'react-vite' | 'express-api' | 'fastapi'; clientId?: string | null }): Promise<Project>
   pickFolder(): Promise<string | null>
   /** Pick an image file and return its data URL (or null when cancelled). */
@@ -380,7 +382,8 @@ export interface VentrieeApi {
   prepInstall(input: { projectId: string; refs: string[] }): Promise<PrepState>
   prepCheckResources(projectId: string): Promise<PrepState>
   /** Run the whole pre-build chain from the owner's last message, no click per step. */
-  autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string }): Promise<AutopilotView>
+  /** `confirmed`: the owner said build it, so the message is not judged again. `answers`: the questions were asked, so they are not asked twice. */
+  autopilotRun(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; confirmed?: boolean; answers?: Clarification[] }): Promise<AutopilotView>
   stopRun(projectId: string): Promise<void>
   /** Carry on with the unfinished tasks of the last run; returns how many are left. */
   resumeRun(projectId: string): Promise<number>
@@ -424,6 +427,8 @@ export interface VentrieeApi {
   }>
   openPath(path: string): Promise<void>
   openExternal(url: string): Promise<void>
+  /** Installs OpenCode with npm. `needsNode` means npm itself is missing. */
+  toolsInstallBuilder(): Promise<{ ok: boolean; needsNode: boolean; detail: string }>
   revealFile(path: string): Promise<void>
   /** `replaceFrom`: an owner message id; it and everything after it are replaced (edit / regenerate). */
   chatSend(input: { projectId: string; text: string; engine: EngineKind; model: string; endpoint: string; images?: string[]; replaceFrom?: string }): Promise<ChatMessage>
@@ -447,6 +452,7 @@ export interface VentrieeApi {
   chatAdvisor(input: { projectId: string; text: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; images?: string[] }): Promise<{ reply: string; model: string }>
   /** Saves a pasted or dropped image in the project; returns its project-relative path. */
   attachmentSave(projectId: string, name: string, data: Uint8Array): Promise<string>
+  documentText(name: string, data: Uint8Array): Promise<string>
   /** Screenshots agents took of the app (.ventriee/screens), newest first. */
   screenshots(projectId: string): Promise<Array<{ name: string; time: number; url: string }>>
   modelsDiscover(projectId: string | null): Promise<ModelOption[]>

@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { execCapture } from '../core/exec'
+import { npm } from '../core/exec'
 import {
   parseAudit, scanCodePatterns, scanSecrets, summarize,
   type ScannedFile, type SecurityFinding, type SecurityReport, type SecurityToolRun
@@ -8,7 +9,7 @@ import {
 
 /** Directories that never contain first-party source. */
 const SKIP_DIRS = new Set([
-  'node_modules', '.git', 'dist', 'out', 'build', 'coverage', '.next', '.vite',
+  'node_modules', 'graphify-out', '.git', 'dist', 'out', 'build', 'coverage', '.next', '.vite',
   '.turbo', '.cache', 'vendor', '.venv', '__pycache__', '.idea', '.vscode'
 ])
 
@@ -28,10 +29,21 @@ function looksTextual(name: string): boolean {
   return true
 }
 
+/** Folders Git ignores (a local database, build output), so they cannot use up the file cap. Empty outside Git. */
+function ignoredFolders(root: string): Set<string> {
+  try {
+    const out = execFileSync('git', ['ls-files', '-oi', '--exclude-standard', '--directory', '-z'], { cwd: root, encoding: 'utf8', timeout: 15_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
+    return new Set(out.split('\0').filter((path) => path.endsWith('/')).map((path) => path.slice(0, -1)))
+  } catch {
+    return new Set()
+  }
+}
+
 /** Walk first-party files, newest relevance unknown, deterministic order. */
 export function collectFiles(root: string): { files: ScannedFile[]; truncated: boolean } {
   const files: ScannedFile[] = []
   let truncated = false
+  const ignored = ignoredFolders(root)
   const walk = (dir: string, rel: string) => {
     if (files.length >= MAX_FILES) { truncated = true; return }
     let entries: string[]
@@ -52,10 +64,11 @@ export function collectFiles(root: string): { files: ScannedFile[]; truncated: b
         continue
       }
       if (stats.isDirectory()) {
-        walk(abs, relPath)
+        if (!ignored.has(relPath)) walk(abs, relPath)
       } else if (stats.isFile() && stats.size <= MAX_FILE_BYTES && looksTextual(entry)) {
         try {
-          files.push({ path: relPath, text: readFileSync(abs, 'utf8') })
+          const text = readFileSync(abs, 'utf8')
+          if (!text.includes('\0')) files.push({ path: relPath, text })
         } catch {
           /* unreadable files are skipped; a binary is not a finding */
         }
@@ -105,7 +118,7 @@ export async function scanProject(root: string): Promise<SecurityReport> {
 
   const pkg = existsSync(join(root, 'package.json'))
   if (pkg) {
-    const audit = await execCapture('npm', ['audit', '--json'], root, 120_000)
+    const audit = await npm(['audit', '--json'], root, 120_000)
     const jsonStart = audit.out.indexOf('{')
     if (audit.ok || jsonStart >= 0) {
       try {

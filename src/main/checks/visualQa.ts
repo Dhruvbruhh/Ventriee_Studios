@@ -21,6 +21,8 @@ export interface VisualQaBrowser {
   logs: () => { console: Array<{ at: number; level: string; text: string }>; url: string }
   /** Optional: read page-context JavaScript, used for the 3D canvas check when present. */
   evaluate?: (code: string) => Promise<string>
+  /** Optional: wait until nobody else uses the browser and get it clean; call the result to hand it on. */
+  turn?: () => Promise<() => void>
 }
 
 export interface VisualQaResult {
@@ -85,9 +87,11 @@ async function pageFacts(evaluate: (code: string) => Promise<string>): Promise<P
 /**
  * Screenshot the preview at desktop, tablet and phone widths, check for sideways scroll, and collect console errors.
  * Never throws: any failure becomes a problem line.
+ * `unfinished`: other tasks still add pages, so a link that answers 404 is not this one's fault yet.
  */
-export async function visualQa(browser: VisualQaBrowser, previewUrl: string, page: string): Promise<VisualQaResult> {
+export async function visualQa(browser: VisualQaBrowser, previewUrl: string, page: string, unfinished = false): Promise<VisualQaResult> {
   const problems: string[] = []
+  const later: string[] = []
   const shots: Array<{ name: string; image?: string }> = []
   // Another script had the browser at some point: what was read may be its page, so nothing here counts.
   let busy = false
@@ -112,7 +116,8 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
   try {
     // Console errors from the page itself (loader crashes, 404 assets, hydration failures).
     await step(`goto ${url}\nwait ${WAIT_MS}`)
-    for (const e of browser.logs().console.filter((l) => l.level === 'error').slice(-5)) {
+    // A signed-out page asking who is signed in gets a 401. That is the right answer, not a fault.
+    for (const e of browser.logs().console.filter((l) => l.level === 'error' && !/Failed to load resource.*status of 401\b/.test(l.text)).slice(-5)) {
       problems.push(`Console error: ${e.text.slice(0, 160)}`)
     }
 
@@ -170,7 +175,8 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
       for (const link of others.slice(0, MAX_PAGES)) {
         const name = new URL(link).pathname
         const opened = await step(`goto ${link}\nwait 600`)
-        if (!opened.ok) problems.push(`The link to ${name} does not open: ${(opened.error ?? 'unknown').slice(0, 120)}`)
+        if (!opened.ok && unfinished && /\bHTTP 404\b/.test(opened.error ?? '')) later.push(name)
+        else if (!opened.ok) problems.push(`The link to ${name} does not open: ${(opened.error ?? 'unknown').slice(0, 120)}`)
         else judge(await pageFacts(read), name)
       }
     }
@@ -186,6 +192,6 @@ export async function visualQa(browser: VisualQaBrowser, previewUrl: string, pag
     shots,
     summary: problems.length
       ? `${problems.length} visual problem(s): ${problems[0].slice(0, 120)}`
-      : `Rendered at desktop, 820px tablet and 390px mobile widths, no console errors or sideways scroll (${shots.length} screenshots)`
+      : `Rendered at desktop, 820px tablet and 390px mobile widths, no console errors or sideways scroll (${shots.length} screenshots)${later.length ? `. Not built yet: ${later.join(', ')}` : ''}`
   }
 }

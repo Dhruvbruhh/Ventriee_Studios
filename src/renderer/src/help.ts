@@ -59,11 +59,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       ] },
       { heading: 'When to use', points: [
         'Start a new project for a new idea or a new client, so contexts stay separate.',
-        'Switch projects from the sidebar list anytime.',
+        'Switch projects from the project button at the top of the sidebar.',
       ] },
       { heading: 'How to configure', points: [
         'Sidebar → New project, or the folder button to create another.',
-        'Use the Project button (bottom of the sidebar) for per-project settings.',
+        'Use Project details in the sidebar for per-project settings.',
         'New session (plus button on the project) starts another chat in that project.',
       ] },
       { heading: 'Which agents use it', points: [
@@ -189,7 +189,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'browser',
     title: 'Browser',
-    summary: 'Browser automation drives a separate, sandboxed browser window with simple steps: test local apps, check layouts, capture screenshots.',
+    summary: 'Browser tests drive a separate, sandboxed browser window with simple steps: test local apps, check layouts, capture screenshots.',
     sections: [
       { heading: 'What is it', points: [
         'A panel that scripts a real browser against your project (local apps or any URL).',
@@ -199,7 +199,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Verifying a UI after workers build it, checking responsive layouts, taking screenshots for review.',
       ] },
       { heading: 'How to configure', points: [
-        'Open Browser in the sidebar, add steps, and run them against the project.',
+        'Open Browser tests (under Automate) in the sidebar, add steps, and run them against the project.',
       ] },
       { heading: 'Which agents use it', points: [
         'The browser agent carries out the step list you build.',
@@ -223,7 +223,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Long or heavy jobs, machines with better GPUs, or build/CI-style servers.',
       ] },
       { heading: 'How to configure', points: [
-        'Open Remote agents in the sidebar, configure the SSH host, and connect.',
+        'Open Remote agents (under Automate) in the sidebar, configure the SSH host, and connect.',
         'Make sure the remote machine has the engine and tools the task needs.',
       ] },
       { heading: 'Which agents use it', points: [
@@ -354,7 +354,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Repeatable multi-step processes: lint → test → build, scheduled health checks, release gates.',
       ] },
       { heading: 'How to configure', points: [
-        'Open Workflows in the sidebar, add nodes and link them, then run now or schedule.',
+        'Open Workflows (under Automate) in the sidebar, add nodes and link them, then run now or schedule.',
       ] },
       { heading: 'Which agents use it', points: [
         'Steps can invoke agents and run commands on this machine.',
@@ -368,7 +368,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'settings',
     title: 'Settings',
-    summary: 'The Studio settings modal holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub and Appearance.',
+    summary: 'The Settings page holds every switch: Subscriptions, Engines, Workers, Run policy, MCP tools, Data, Connectors, GitHub and Appearance.',
     sections: [
       { heading: 'What is it', points: [
         'One place to connect engines, manage keys, set run policy, and tune the app.',
@@ -424,10 +424,10 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'setup-guide',
     title: 'Setup guide',
-    summary: 'A first-run walkthrough in three steps: the Groq key, a coding tool, and hosting. You can reopen it any time from Settings → Engines.',
+    summary: 'A first-run walkthrough: the free Groq key, a coding tool, and (in the developer view) hosting. You can reopen it any time from Settings → Engines.',
     sections: [
       { heading: 'What is it', points: [
-        'On first launch a modal leads you through: 1. Groq key (required, checked against Groq), 2. Builder (a coding tool), 3. Hosting.',
+        'On first launch a modal leads you through: 1. Groq key (required, checked against Groq), 2. Builder (a coding tool; press Install it for me), 3. Hosting. Simple mode asks for hosting only when you press Put it online.',
         'Closing it before a Groq key is saved brings it back on the next launch.',
       ] },
       { heading: 'When to use', points: [

@@ -169,8 +169,15 @@ export interface SkillMatchInput {
   skills: SkillRecord[]
   /** Ids forced onto every worker (MANDATORY_SKILLS). Not scored, not dropped. */
   mandatory?: readonly string[]
-  /** Ids the owner bound to this worker or the planner named for this task. */
+  /** Ids the owner or the role template bound to this worker. */
   bound?: Iterable<string>
+  /**
+   * The planner's own pick for this task, best first; it read the brief, so it decides and
+   * nothing is scored. Empty when it did not say: the scorer decides then.
+   */
+  chosen?: readonly string[]
+  /** The planner said that no installed skill fits this task. */
+  noneFit?: boolean
   limit?: number
   /** The ranker. Defaults to BM25. */
   scorer?: SkillScorer
@@ -233,6 +240,9 @@ export function matchSkills(input: SkillMatchInput): SkillMatch {
     }
     candidates.push(skill)
   }
+
+  const chosen = (input.chosen ?? []).flatMap((id) => candidates.filter((s) => s.id === id))
+  if (chosen.length || input.noneFit) return { picked: [...always, ...chosen].slice(0, limit), unmatched: [], blocked, scorer: 'the planner' }
 
   // The scorer decides both relevance (a score above 0) and order, so a ranker that
   // knows synonyms can match where BM25 cannot. A ranker that throws must not cost

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -29,7 +29,10 @@ vi.mock('../src/main/engines/engines', () => ({
     // First attempt copies a block; the retry delivers the clean version, so the test
     // proves the gate blocks once and then lets repaired work through.
     calls++
-    if (calls === 1 && firstDeliver) writeFileSync(join(opts.cwd, 'delivered.ts'), firstDeliver)
+    const delivered = join(opts.cwd, 'delivered.ts')
+    if (calls === 1 && firstDeliver) writeFileSync(delivered, firstDeliver)
+    // The retry finds its own first attempt in the folder and repairs it there.
+    else if (existsSync(delivered)) writeFileSync(delivered, readFileSync(delivered, 'utf8').replace(/^function orphanHelper.*\n/, ''))
     else writeFileSync(join(opts.cwd, 'totals.ts'), calls === 1
       ? `${BLOATED}\nmid()\n${BLOATED}\n`
       : 'export const total = (items: number[]) => items.reduce((sum, p) => sum + p, 0)\n')
@@ -81,12 +84,13 @@ describe('lean-code gate in the orchestrator', { timeout: 90_000 }, () => {
   it('blocks a dead helper the whole project never calls, using the real project tree', async () => {
     calls = 0
     firstDeliver = 'function orphanHelper(value: number) { return value * 3 }\nexport const keep = 1\n'
-    const { tasks, log, messages } = await runOne({ difficulty: 'low' })
+    const { root, tasks, log, messages } = await runOne({ difficulty: 'low' })
     firstDeliver = null
     expect(log.some((m) => m.includes('nothing in the project uses it'))).toBe(true)
     expect(messages.find((m) => m.type === 'request')?.content).toContain('nothing in the project uses it')
-    // Nothing was merged: the orphan file never reached the project folder.
-    expect(() => readFileSync(join(root, 'delivered.ts'), 'utf8')).toThrow()
+    // The retry continued from the first attempt's file, so only the helper is gone.
+    expect(log.some((m) => m.includes('continues from its last attempt'))).toBe(true)
+    expect(readFileSync(join(root, 'delivered.ts'), 'utf8')).toBe('export const keep = 1\n')
     expect(tasks[0].status).toBe('done')
   })
 })

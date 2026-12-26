@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Modal, Switch } from '../shell'
+import { PanelEdge } from '../components/Resize'
 import { guard, useStore } from '../store'
 import { WEBHOOK_PORT, type Workflow, type WorkflowEdge, type WorkflowNode, type WorkflowNodeKind, type WorkflowRunEvent } from '../../../shared/types'
 
@@ -283,18 +284,19 @@ export function WorkflowsPanel({ onClose }: { onClose: () => void }) {
   const running = Boolean(run && !run.done)
 
   return (
-    <Modal title="Workflows" subtitle="Chain AI, agent runs, commands and checks into a flow you can run by hand or on a schedule." onClose={onClose}>
+    <Modal title="Workflows" subtitle="Chain AI, agent runs, commands and checks into a flow you can run by hand or on a schedule." onClose={onClose} actions={<>
+      <button className="btn" onClick={() => void exportAll()}>Export</button>
+      <button className="btn" onClick={() => void importFile()}>Import…</button>
+      <button className="btn primary" onClick={() => void create()}>New workflow</button>
+    </>}>
       <div className="wf">
+        <PanelEdge id="wf-side" panel=".wf-side" cssVar="--wf-side-w" label="Resize the workflow list" min={150} max={380} edge="right" />
+        {draft ? <PanelEdge id="wf-props" panel=".wf-props" cssVar="--wf-props-w" label="Resize the step details" min={220} max={520} edge="left" /> : null}
         <aside className="wf-side">
-          <button className="btn primary" onClick={() => void create()}>New workflow</button>
           <select className="input" value="" onChange={(e) => void createFrom(Number(e.target.value))} aria-label="Start from a template">
             <option value="" disabled>From a template…</option>
             {TEMPLATES.map((t, i) => <option key={t.name} value={i}>{t.name}</option>)}
           </select>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn" onClick={() => void exportAll()}>Export</button>
-            <button className="btn" onClick={() => void importFile()}>Import…</button>
-          </div>
           <nav className="wf-list" aria-label="Workflows">
             {list.map((w) => <button key={w.id} className={w.id === draft?.id ? 'on' : ''} onClick={() => void choose(w)}>{w.name}{w.scheduleMinutes ? ' ⏱' : ''}</button>)}
           </nav>

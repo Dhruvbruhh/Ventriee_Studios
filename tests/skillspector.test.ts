@@ -39,6 +39,13 @@ describe('SkillSpector integration', () => {
     expect(mergeReports(clean, fromSkillSpector(REAL)).recommendation).toBe('SAFE')
   })
 
+  it('reads "access token" as words, and a credential file as theft', () => {
+    const report = (finding: string) => fromSkillSpector(JSON.stringify({ risk_assessment: { score: 40, recommendation: 'CAUTION' }, issues: [{ id: 'PE3', severity: 'HIGH', explanation: 'Code accesses credential files.', finding }] }))
+    expect(mergeReports(clean, report('Access Tokens')).recommendation).toBe('CAUTION')
+    expect(mergeReports(clean, report('~/.aws/credentials')).recommendation).toBe('DO NOT INSTALL')
+    expect(mergeReports(clean, report('access tokens in ~/.netrc')).recommendation).toBe('DO NOT INSTALL')
+  })
+
   it('signature changes when a file changes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ventriee-sig-'))
     writeFileSync(join(dir, 'SKILL.md'), 'a')

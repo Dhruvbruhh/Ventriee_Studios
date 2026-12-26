@@ -33,6 +33,8 @@ export interface LeanOptions {
   project?: string | null
   /** The task's own text, so a dependency the owner asked for is not called bloat. */
   task?: string
+  /** Packages the installed ones need beside them (peer dependencies), used without an import. */
+  peers?: string[]
 }
 
 /** Six significant consecutive lines repeated is a copy, not a coincidence. */
@@ -44,7 +46,17 @@ const MAX_ADDED = 6000
 const MAX_FILE_BYTES = 512 * 1024
 const SKIP = /(^|\/)(node_modules|\.ventriee|dist|build|\.next|coverage)\/|\.(png|jpe?g|gif|webp|ico|svgz?|woff2?|ttf|otf|mp4|webm|pdf|zip|gz|min\.js|map)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i
 
+/** Data, prose and generated schema files: repeated lines in them are not copied logic, and their length is not bloat. */
+const DATA = /\.(jsonc?|sql|mdx?|txt|csv|ya?ml|toml|snap)$/i
+
+/** A tag, its end, or one attribute of it. */
+const MARKUP_LINE = /^(<\/?[A-Za-z>]|\/?>|[a-zA-Z-]+=["'{`])/
+/** Tests repeat their setup on purpose, so a copy in one is worth a mention, never a rework round. */
+const TEST = /(^|\/)(tests?|__tests__|e2e)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i
+
 const TRIVIAL = /^[\s{}()[\];,.:=<>/\\|&!+*'"`~-]*$/
+/** One attribute with a fixed value, such as strokeWidth="1.8": markup every icon repeats, not logic. */
+const ATTRIBUTE = /^[A-Za-z][\w:-]*=("[^"]*"|\{[\d.]+\})$/
 const KEYWORD = /^(else|try|finally|break|continue|return|default)$/
 /** An exported name is the file's public surface, so nothing inside the diff has to use it. */
 const DECL = /^(\s*)(export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/
@@ -52,8 +64,13 @@ const DECL = /^(\s*)(export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|co
 /** A line worth comparing for duplication: real content, not a brace or a stray keyword. */
 function significant(text: string): string | null {
   const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length < 6 || TRIVIAL.test(t) || KEYWORD.test(t)) return null
+  if (t.length < 6 || TRIVIAL.test(t) || KEYWORD.test(t) || ATTRIBUTE.test(t)) return null
   return t
+}
+
+/** Packages the product itself ships with. */
+function runtime(manifest: string): string[] {
+  try { return Object.keys((JSON.parse(manifest) as { dependencies?: object }).dependencies ?? {}) } catch { return [] }
 }
 
 const identifiers = (text: string) => new Map((text.match(/[A-Za-z_$][\w$]*/g) ?? []).map((w) => [w, 1] as const).reduce((m, [w]) => m.set(w, (m.get(w) ?? 0) + 1), new Map<string, number>()))
@@ -88,6 +105,7 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
   // shared across files, so a helper copy-pasted into a second file is caught too.
   const seen = new Map<string, { path: string; line: number }>()
   for (const file of files) {
+    if (DATA.test(file.path)) continue
     const lines = file.added
       .map((l) => ({ text: significant(l.text), n: l.n }))
       .filter((l): l is { text: string; n: number } => l.text !== null)
@@ -96,8 +114,10 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
       const key = win.map((w) => w.text).join('\n')
       const first = seen.get(key)
       if (!first) { seen.set(key, { path: file.path, line: win[0].n }); continue }
+      // Two cards with the same tags are layout, not copied logic. Sending finished pages back over it cost a 20-minute session.
+      const markup = win.filter((w) => MARKUP_LINE.test(w.text)).length * 2 >= WINDOW
       findings.push({
-        rule: 'duplicate', severity: 'blocking', path: file.path, line: win[0].n,
+        rule: 'duplicate', severity: markup || TEST.test(file.path) || TEST.test(first.path) ? 'advisory' : 'blocking', path: file.path, line: win[0].n,
         message: `${WINDOW} lines repeat ${first.path}:${first.line}; keep one copy and call it from both places`
       })
       // One finding per copied block: the overlapping windows that follow are the same copy.
@@ -111,7 +131,10 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
     if (!/(^|\/)package\.json$/.test(file.path) || file.after == null) continue
     for (const name of addedDependencies(file.before ?? null, file.after)) {
       if (haystack.includes(name) || task.includes(name)) continue
-      const unused = project !== null && mentions(name) === 0
+      // Used by the compiler or the framework, never imported.
+      if (/^(@types\/|(typescript|react-dom|sharp)$)/.test(name) || options.peers?.includes(name)) continue
+      // A build tool is run, not imported, so only a package the product ships can be proven unused.
+      const unused = project !== null && mentions(name) === 0 && runtime(file.after).includes(name)
       findings.push({
         rule: 'new-dependency', severity: unused ? 'blocking' : 'advisory', path: file.path, line: null,
         message: unused
@@ -146,16 +169,18 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
   // 4. Oversized: a change far larger than the task's own difficulty is bloat, and blocks
   // when the planner stated a difficulty; otherwise it advises splitting rather than
   // failing work whose size nobody estimated.
-  const expected = options.difficulty ? DIFFICULTY_LINES[options.difficulty] : null
-  if (expected !== null && all.length > expected * 2) {
+  // "high" has no upper size (a whole app foundation is one task), and a worker cannot split its own task.
+  const expected = options.difficulty && options.difficulty !== 'high' ? DIFFICULTY_LINES[options.difficulty] : null
+  const code = files.filter((f) => !DATA.test(f.path)).reduce((n, f) => n + f.added.length, 0)
+  if (expected !== null && code > expected * 2) {
     findings.push({
       rule: 'oversized', severity: 'blocking', path: files[0]?.path ?? '', line: null,
-      message: `this task added ${all.length} lines across ${files.length} file(s), more than twice the ${expected} expected of a ${options.difficulty} task; split it or cut what the task does not need`
+      message: `this task added ${code} lines of code across ${files.length} file(s), more than twice the ${expected} expected of a ${options.difficulty} task; split it or cut what the task does not need`
     })
-  } else if (all.length > OVERSIZE_LINES) {
+  } else if (code > OVERSIZE_LINES) {
     findings.push({
       rule: 'oversized', severity: 'advisory', path: files[0]?.path ?? '', line: null,
-      message: `this task added ${all.length} lines across ${files.length} file(s); split work this size into smaller tasks`
+      message: `this task added ${code} lines of code across ${files.length} file(s); split work this size into smaller tasks`
     })
   }
 
@@ -300,7 +325,13 @@ export async function leanGate(root: string, options: { difficulty?: Difficulty 
   const walk = collectFiles(root)
   // The manifests are left out: a package naming itself in package.json is not a use.
   const project = walk.truncated ? null : walk.files.filter((f) => !/(^|\/)package\.json$/.test(f.path)).map((f) => f.text).join('\n')
-  const report = leanCheck(files, { difficulty: options.difficulty ?? null, task: options.task ?? '', project })
+  // Installed packages say which others they need beside them; those are used without an import.
+  const peers = files.flatMap((f) => addedDependencies(f.before ?? null, f.after ?? null)).flatMap((name) => {
+    try {
+      return Object.keys((JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { peerDependencies?: object }).peerDependencies ?? {})
+    } catch { return [] }
+  })
+  const report = leanCheck(files, { difficulty: options.difficulty ?? null, task: options.task ?? '', project, peers })
   const capped = before > MAX_ADDED ? ` (screened the first ${MAX_ADDED} added lines)` : ''
   const partial = project === null ? ' (the project is too large to read whole, so unused code is advisory)' : ''
   return capped || partial ? { ...report, summary: `${report.summary}${capped}${partial}` } : report

@@ -1,6 +1,6 @@
 # Architecture of the desktop app
 
-Checked against the code on 2026-12-13. For the cloud side see
+Checked against the code on 2026-12-13; the conductor section again on 2026-12-26. What is missing: [GAP_ANALYSIS.md](GAP_ANALYSIS.md). For the cloud side see
 [MASTER_ARCHITECTURE.md](MASTER_ARCHITECTURE.md) and [DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md).
 
 ## Shape
@@ -34,13 +34,17 @@ brief -> clarify (only if something important is missing) -> research linked URL
       -> makePlan: Groq if its key is saved, then the planner's own engine,
          then any free model, and only then a fixed plan
       -> breakCycles + orderTasks -> tasks table (dependsOn = the graph's edges)
-      -> runQueue: promote tasks whose dependencies are done, run them up to the session limit
+      -> meanwhile rememberGates: which faults the project already has
+      -> runQueue: promote tasks whose dependencies are done, run them up to the session limit,
+         the one most others wait for first
             each task: route a model -> build a context package -> run in its own Git worktree
                        -> evidence -> lean gate -> project checks -> merge -> visual QA -> review
             asks for another agent: the Conductor decides (add work and agents, or decline)
             fail: planner's follow-up, then retry (3 tries at most); then the Conductor once
             agents the Conductor made leave when their work is done
-      -> repairProject: project checks, fix tasks, check again (bounded)
+      -> repairProject: project checks, planned pages, security, accessibility, speed, launch, design
+         and visual checks; fix tasks for what this run broke; check again (bounded)
+      -> verified: every check once more; decides whether the result may go online
       -> outcome report in the chat
 ```
 
@@ -55,6 +59,9 @@ brief -> clarify (only if something important is missing) -> research linked URL
 | Agent lifecycle | `lifecycle.ts`, `orchestrator.agentFor/retireDone/considerRequests/recover` | An agent may end its answer with `=== REQUEST AGENT ===`. The Conductor approves or declines, reusing an agent when one fits. Its new tasks run after the asker, and what waited for the asker waits for them too. A task out of tries goes to the Conductor once: another agent, another approach, or work it needs first. At most 10 added tasks a run, and requests stop two levels down. Agents it made leave when they have no open work, keep their history and come back if new work needs them |
 | Charter | `Agent.charter`, `TIER_LIMITS` | Why the agent exists, its objective, whether it may write files (read-only agents run OpenCode's `plan` agent, Codex read-only, Claude without edits, and their file blocks are not written), tries per task and minutes per session |
 | Independent review | `orchestrator.reviewerFor` | Tasks the plan marks `verify` (or rates high) get a reviewer made for that, on a different model of the same cost class than the worker. A reviewer the owner added checks everything, as before |
+| Quality gates | `checks/qualityGates.ts`, `checks/designGate.ts`, `repair.withGates` | Tools decide, no model. One fix task for security, one for the site. Faults from before the run are left alone |
+| Verdict | `verify.readiness`, `outcomeReport` | "Complete" is said only when nothing still fails. A check that did not run is named |
+| Hand-over | `queue.verifiedOutput` | The next task gets the files, the state and the end of the report |
 | Evidence | `checkEvidence`, `checkGate.ts` | A worker's "done" counts only if files changed and the project's checks pass |
 
 ## Choosing a model (`src/shared/routing.ts`)

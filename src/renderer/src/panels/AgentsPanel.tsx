@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Modal } from '../shell'
+import { Modal, Switch } from '../shell'
 import { cleanError, guard, useStore } from '../store'
 import { ENGINE_LABELS, type EngineKind } from '../../../shared/types'
 import type { AgentCatalogue, AgentTemplate, Department } from '../../../shared/agents'
@@ -109,12 +109,11 @@ export function AgentsPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title="Agents" subtitle="Every agent type the planner can schedule. Enabled agents are hired into a project when a task needs them." onClose={onClose} wide>
-      <div className="resources-toolbar flex gap-8">
-        <button className="btn primary" onClick={() => setEditing({ draft: blank(departments[0].id), create: true })}>New agent</button>
-        <button className="btn" onClick={() => setDept({ id: null, name: '' })}>New department</button>
-        <button className="btn" onClick={() => void importFile()}>Import…</button>
-      </div>
+    <Modal title="Agents" subtitle="Every agent type the planner can schedule. Enabled agents are hired into a project when a task needs them." onClose={onClose} wide actions={<>
+      <button className="btn" onClick={() => void importFile()}>Import…</button>
+      <button className="btn" onClick={() => setDept({ id: null, name: '' })}>New department</button>
+      <button className="btn primary" onClick={() => setEditing({ draft: blank(departments[0].id), create: true })}>New agent</button>
+    </>}>
       <p className="hint">Manifests are data only: importing never runs code. Imported agents arrive switched off so you can review them first.</p>
       {error ? <p className="text-sm">{error}</p> : null}
       {dept ? (
@@ -137,26 +136,26 @@ export function AgentsPanel({ onClose }: { onClose: () => void }) {
               <button className="btn tiny" onClick={() => void saveDepartments(departments.filter((x) => x.id !== d.id), `Removed ${d.name}`)} disabled={!!members.length || departments.length < 2} title={members.length ? 'Move its agents to another department first' : undefined}>Delete</button>
             </div>
             {!members.length ? <p className="settings-empty">No agents in this department.</p> : members.map((t) => (
-              <article key={t.role} className="mk-card wide" style={{ opacity: t.enabled ? 1 : 0.6 }}>
+              <article key={t.role} className={`mk-card wide agent-card${t.enabled ? '' : ' off'}`}>
                 <div className="mk-head">
-                  <b style={{ color: t.color }}>{t.name}</b>
-                  <span className="dim">{t.title} · <span className="mono">{t.role}</span></span>
-                  {t.builtin ? <span className="badge">built-in</span> : <span className="badge accent">custom</span>}
-                  {!t.enabled ? <span className="badge err">off</span> : null}
+                  <span className="agent-dot" style={{ background: t.color }} aria-hidden />
+                  <b>{t.name}</b>
+                  <span className="dim">{t.title}</span>
+                  {t.builtin ? null : <span className="badge accent">custom</span>}
                   {t.writesCode ? <span className="badge">writes code</span> : null}
                   {t.requiresApproval ? <span className="badge">needs approval</span> : null}
+                  <Switch on={t.enabled} onClick={() => void toggle(t)} label={`Use ${t.name}`} />
                 </div>
                 {t.description ? <p>{t.description}</p> : null}
                 <div className="dim text-xs">{t.engine ? `${ENGINE_LABELS[t.engine]}${t.model ? ` / ${t.model}` : ''}` : 'Studio default engine'} · {t.skills.length} skills · {t.mcpServers.length ? `${t.mcpServers.length} MCP servers` : 'all enabled MCP servers'} · {t.budgetUsd ? `$${t.budgetUsd} budget` : 'no budget cap'}</div>
                 <div className="mk-foot">
-                  <label className="dim text-sm">Department{' '}
-                    <select className="input" value={t.department} aria-label={`Department of ${t.name}`} onChange={(e) => void guard(() => window.ventriee.agentTemplateSave({ ...draftOf(t), department: e.target.value }, false), `Moved ${t.name}`).then(() => load())}>
+                  <label className="agent-dept dim text-sm">Department
+                    <select className="select" value={t.department} aria-label={`Department of ${t.name}`} onChange={(e) => void guard(() => window.ventriee.agentTemplateSave({ ...draftOf(t), department: e.target.value }, false), `Moved ${t.name}`).then(() => load())}>
                       {departments.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
                   </label>
                   <button className="btn tiny" onClick={() => setEditing({ draft: draftOf(t), create: false })}>Edit</button>
                   <button className="btn tiny" onClick={() => duplicate(t)}>Duplicate</button>
-                  <button className="btn tiny" onClick={() => void toggle(t)}>{t.enabled ? 'Disable' : 'Enable'}</button>
                   <button className="btn tiny" onClick={() => void exportOf({ role: t.role })}>Export</button>
                   <button className="btn tiny" onClick={() => void remove(t)}>{t.builtin ? 'Reset' : 'Delete'}</button>
                 </div>

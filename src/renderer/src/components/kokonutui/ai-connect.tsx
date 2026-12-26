@@ -361,7 +361,7 @@ function CallBand({
         </motion.span>
       </AnimatePresence>
       {step !== "skipped" && step !== "failed" && target && (
-        <span className="min-w-0 truncate font-mono text-[11.5px] text-zinc-400 dark:text-zinc-500">
+        <span className="min-w-0 truncate font-mono text-[12px] text-zinc-400 dark:text-zinc-500">
           {target}
         </span>
       )}
@@ -494,7 +494,7 @@ function AccessCard({
               {scope.label}
             </span>
             {scope.denied && (
-              <span className="ml-auto shrink-0 text-[11px]">Not asked</span>
+              <span className="ml-auto shrink-0 text-[12px]">Not asked</span>
             )}
           </li>
         ))}

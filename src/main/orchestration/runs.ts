@@ -1,11 +1,11 @@
-import type { Agent, Job, RunSummary, SessionRecord } from '../../shared/types'
+import type { Agent, Job, RunSummary, SessionRecord, Task } from '../../shared/types'
 
 /**
  * Per-run usage. Sessions carry no run id, so each session belongs to the run whose
  * time window it started in (from that run's start to the next run's start).
  * Cost is only what the engine reported; engines that report none show as unreported.
  */
-export function summarizeRuns(jobs: Job[], sessions: SessionRecord[], agents: Agent[]): RunSummary[] {
+export function summarizeRuns(jobs: Job[], sessions: SessionRecord[], agents: Agent[], tasks: Array<Pick<Task, 'id' | 'title'>> = []): RunSummary[] {
   const ordered = [...jobs].sort((a, b) => a.createdAt - b.createdAt)
   return ordered.map((job, i) => {
     const end = ordered[i + 1]?.createdAt ?? Infinity
@@ -30,6 +30,7 @@ export function summarizeRuns(jobs: Job[], sessions: SessionRecord[], agents: Ag
       costReported: own.some((s) => s.costUsd > 0),
       byModel: group((s) => `${s.engine}${s.model ? ` · ${s.model}` : ''}`),
       byAgent: group((s) => agents.find((a) => a.id === s.agentId)?.name ?? 'Unknown worker'),
+      byTask: group((s) => tasks.find((t) => t.id === s.taskId)?.title ?? 'Planning and review'),
       checkpoint: false
     }
   }).reverse()

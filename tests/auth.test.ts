@@ -116,12 +116,14 @@ describe('Supabase main-process authentication', () => {
     const service = auth()
     const result = await service.signIn(1, { email: user.email, password: 'example-password' })
     expect(result.session?.activeOrgId).toBeNull()
+    const token = service.accessToken()
     const calls = request.mock.calls.length
     expect(service.setWorkspace(1, 'org-uuid').activeOrgId).toBe('org-uuid')
     expect(service.session(1)?.activeOrgId).toBe('org-uuid')
     expect(service.setWorkspace(1, null).activeOrgId).toBeNull()
     expect(request.mock.calls.length).toBe(calls) // switching is local, no network
-    expect(service.accessToken()).toBe(jwt())
+    expect(token).toBeTruthy()
+    expect(service.accessToken()).toBe(token)
   })
   it('cannot switch workspace or read a token without a session', () => {
     const service = auth()

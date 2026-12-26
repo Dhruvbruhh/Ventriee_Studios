@@ -8,7 +8,12 @@ export type ChatIntent = 'prototype' | 'feature' | 'fix' | 'question'
  * - fix: reproduction and acceptance first; never redesign.
  * - question: just answer; no interrogation, no plan card.
  */
-export function protocolFor(intent: ChatIntent): string {
+export function protocolFor(intent: ChatIntent, autopilot = false): string {
+  // Autopilot asks its own questions as buttons and then builds, so the reply must not ask a second set or point at a button.
+  if (autopilot && intent !== 'question') return `The studio starts planning and building from this message by itself. Next it may show the owner a few questions with answers to tap.
+- Reply in two or three short sentences: say in plain words what you understood they want, and that you are starting.
+- Ask no questions, list no steps, and do not mention any button.
+- The owner may never have built software before: no technical words. Write in the language they write in.`
   switch (intent) {
     case 'prototype':
       return `The owner wants something NEW (a prototype or product). Work in two steps:
@@ -50,10 +55,29 @@ export function parseIntent(reply: string): ChatIntent {
   return 'feature'
 }
 
+const THING = String.raw`(?:web\s?-?(?:sit|ste)\w*|web\s?(?:page|app)s?|(?:land\w*\s)?pages?|sites?|apps?|applications?|software|systems?|stores?|shops?|portals?|games?|bots?|chatbots?|dashboards?|platforms?|tools?)`
+/** Words that show a sentence is about something that already exists, or about learning, not an order for something new. */
+const NOT_NEW = String.raw`(?:the|this|that|it|my|our|your|help|know|understand|learn|fix\w*)\b`
+const ORDERS = [
+  // "can u make website for my shop", "i need a app for my gym"
+  new RegExp(String.raw`\b(?:buil?d|make?|creat\w*|crate|design|develop|want|need)\b(?:\s+(?!${NOT_NEW})[\w'-]+){0,5}?\s+${THING}\b`, 'i'),
+  // "website for my gym", "online store where people order cakes"
+  new RegExp(String.raw`^\W*(?!${NOT_NEW})(?:[\w'-]+\s+){0,3}?${THING}\s+(?:for|where|with|ke\s+li\w+)\s`, 'i'),
+  // Hinglish: "mera gym ka website banao", "mujhe app chahiye"
+  new RegExp(String.raw`\b${THING}\b.{0,60}\b(?:bana|banao|banado|banaao|banwa\w*|banana|chah?iy?e|chaiye|chaahiye)\b`, 'i'),
+  /\b(?:bana\s?o|bana\s?do|banwa\s?do)\b/i,
+  /(?:वेबसाइट|साइट|ऐप|एप).*(?:बना|चाहिए)/
+]
+const ASKING = /^\W*(?:how (?:much|long|does|do you|is|are)|what|why|when|which|who|where|does|is|are)\b|\b(?:kaise|kyu|kyun|kyon|kitn[aei])\b/i
+
+/** Whether this is someone ordering something new, however roughly they typed it. */
+export const ordersNew = (text: string) => !ASKING.test(text) && ORDERS.some((re) => re.test(text))
+
 /** Cheap local fallback when the model call fails or the setting is off. */
 export function guessIntent(text: string): ChatIntent {
-  // Commissioning beats asking: "Can you build me an app?" is a prototype ask.
-  if (/\b(broken|fail\w*|error\w*|crash\w*|bug|wrong|doesn'?t work|not working|fix)\b/i.test(text)) return 'fix'
+  // Commissioning beats asking: "Can you build me an app?" is a prototype ask, and so is an app about broken street lights.
+  if (ordersNew(text)) return 'prototype'
+  if (/\b(broken|fail\w*|error\w*|crash\w*|bug|wrong|doesn'?t work|not working|fix(?:ed|ing)?|kharab|nahi chal\w*|kaam nahi)\b/i.test(text)) return 'fix'
   if (/\b(new app|prototype|mvp|from scratch)\b/i.test(text) || /\b(build|create|make)\s+(me\s+|us\s+)?(a|an|the|my|our|new)\b/i.test(text)) return 'prototype'
   if (/^\s*(how|what|why|when|which|can you explain|is it possible|does )/i.test(text.trim()) || text.trim().endsWith('?')) return 'question'
   // Talk about the reply itself, greetings and thanks are chat, not a build order.

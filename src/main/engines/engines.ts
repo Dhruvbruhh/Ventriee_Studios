@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -44,6 +46,8 @@ export interface EngineRunInput {
   /** Kill the session when it goes silent for this long. Defaults to a quarter of timeoutMs. */
   stallMs?: number
   signal?: AbortSignal
+  /** Stop a Codex or Claude Code run after this many tool steps. Every step sends the whole conversation again, so steps are what a run costs. */
+  maxSteps?: number
   onChunk?: (chunk: string) => void
   /** Path to an MCP servers JSON file; only Claude Code accepts one per run. */
   mcpConfig?: string
@@ -198,6 +202,39 @@ export function providerModel(engine: EngineKind, endpoint: string, key: string 
  * stopped. `--standalone` ties the work to our process. Older versions lack the flag and do not need it.
  */
 let standalone: Promise<boolean> | null = null
+/**
+ * The owner's own Codex skills and plugins are described to it on every call: about 6,000 tokens of
+ * 28,000 for a one-word answer (measured, Codex 0.164). Ventriee sends the skills a task needs itself.
+ * Set for this call only; a version that does not know one of these ignores it.
+ */
+const CODEX_LEAN = ['skills.include_instructions', 'features.plugins', 'features.apps', 'features.multi_agent', 'features.image_generation'].flatMap((key) => ['--config', `${key}=false`])
+/**
+ * The same for OpenCode: every installed skill and sub-agent is listed again on every step, about
+ * 18,000 of 25,000 tokens on a computer with many (measured, OpenCode 2.1.4). Permission rules in
+ * the project's config still apply on top.
+ */
+const OPENCODE_LEAN = JSON.stringify({ permission: { skill: 'deny', task: 'deny' } })
+
+/** One line of `opencode run --format json` as the text a person would read, adding its tokens to `used`. */
+export function openCodeLine(line: string, used: { input: number; output: number }): string {
+  let ev: { type?: string; part?: { text?: string; tool?: string; state?: { input?: Record<string, unknown>; error?: string }; tokens?: { input?: number; output?: number; reasoning?: number; cache?: { read?: number; write?: number } } }; error?: { message?: string; type?: string } }
+  try { ev = JSON.parse(line) } catch { return `${line}\n` }
+  if (!ev || typeof ev !== 'object') return `${line}\n`
+  const part = ev.part
+  if (ev.type === 'text') return `${part?.text ?? ''}\n\n`
+  if (ev.type === 'error') return `Error: ${ev.error?.message ?? ev.error?.type ?? line}\n`
+  if (ev.type === 'tool_use') {
+    const what = part?.state?.input ?? {}
+    const on = what.path ?? what.filePath ?? what.command ?? what.pattern ?? what.url ?? ''
+    return `> ${part?.tool ?? 'tool'} ${String(on).split('\n')[0].slice(0, 160)}${part?.state?.error ? ` (${part.state.error})` : ''}\n`
+  }
+  if (ev.type === 'step_finish' && part?.tokens) {
+    const t = part.tokens
+    used.input += (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
+    used.output += (t.output ?? 0) + (t.reasoning ?? 0)
+  }
+  return ''
+}
 const openCodeStandalone = () => standalone ??= runCli({ executable: 'opencode', args: ['run', '--help'], cwd: process.cwd(), timeoutMs: 15_000 })
   .then((r) => {
     if (!r.ok) standalone = null // ask again next time
@@ -222,6 +259,9 @@ export function claudeAccounts(): string[] {
 export const claudeAccountSpent = (output: string) => /usage limit|hit your limit|limit reached|out of (extra )?usage|not logged in|\/login|credit balance/i.test(output)
 let claudeTurn = 0
 
+/** OpenCode opens with colour codes and a "> plan · model" line, which are not part of its answer. */
+export const withoutBanner = (output: string) => output.replace(/^(?:\x1b\[[0-9;]*m|\s)*> \w[\w-]* · [^\r\n]*(?:\x1b\[[0-9;]*m|\s)*/, '')
+
 /**
  * CLI adapters differ per tool: each has its own non-interactive entrypoint and flags.
  * The prompt always goes over stdin. Passing a multi-line brief as an argument means
@@ -229,10 +269,14 @@ let claudeTurn = 0
  * leaves the session waiting on stdin forever.
  */
 export function buildCliInvocation(input: EngineRunInput): { bin: string; args: string[]; stdin?: string } {
+  // No CLI takes separate instructions in the same way, so they lead the prompt. Left out, an agent never learns its role or its answer format.
+  if (input.system.trim()) input = { ...input, prompt: `${input.system.trim()}\n\n${input.prompt}` }
   const model = input.model.trim()
   switch (input.engine) {
     case 'cli-opencode': {
-      const args = ['run', '--format', 'default']
+      // JSON reports the tokens used. Plain text streams word by word, which the chat and the planner show live.
+      // shortcut: OpenCode 2.1.4 quits before reporting its last step, so a count is one step short, drop this note when it does.
+      const args = ['run', '--format', input.writes ? 'json' : 'default']
       const use = model || openCodeDefault()
       if (use) args.push('--model', use)
       // Planning and review only read. OpenCode's own `plan` agent refuses to change files.
@@ -243,6 +287,7 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
       const args = ['-p', '--output-format', 'json']
       if (model) args.push('--model', model)
       if (input.mcpConfig) args.push('--mcp-config', input.mcpConfig)
+      if (input.maxSteps) args.push('--max-turns', String(input.maxSteps))
       // Nobody can answer a permission prompt in -p mode, so without this every edit is refused.
       if (input.writes) args.push('--permission-mode', 'acceptEdits')
       // A planning or review run only reads, as Codex (read-only sandbox) and OpenCode (plan agent) do.
@@ -252,7 +297,7 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
     }
     case 'cli-codex': {
       // `codex exec` is read-only unless told otherwise; workspace-write still keeps it inside cwd.
-      const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', input.writes ? 'workspace-write' : 'read-only']
+      const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', input.writes ? 'workspace-write' : 'read-only', ...CODEX_LEAN]
       // Codex takes its thinking budget as a config override, not a flag.
       // 'none' is OpenAI's own "do not think" value; the flag is the same, so no special case.
       const effort = input.reasoning && input.reasoning !== 'auto' ? input.reasoning : ''
@@ -325,6 +370,16 @@ export function parseClaudeJson(raw: string) {
   return null
 }
 
+/** Finished tool steps (commands, edits, tool calls) in Codex's JSON output so far. */
+export function codexSteps(raw: string): number {
+  return raw.split(/\r?\n/).filter((line) => {
+    try {
+      const ev = JSON.parse(line) as { type?: string; item?: { type?: string } }
+      return ev.type === 'item.completed' && !['agent_message', 'reasoning', 'todo_list', 'error'].includes(ev.item?.type ?? '')
+    } catch { return false }
+  }).length
+}
+
 function parseCodexJson(raw: string) {
   const lines = raw.split(/\r?\n/).filter(Boolean)
   let text = ''
@@ -365,7 +420,37 @@ export function resolveKey(creds: Credentials, engine: EngineKind, providerId?: 
   return creds.get(engine) ?? ''
 }
 
+/** The host a run could not look up. That is this computer's connection, not the model. */
+export const lostHost = (error: string | undefined) => /getaddrinfo (?:ENOTFOUND|EAI_AGAIN) ([\w.-]+\w)/.exec(error ?? '')?.[1] ?? null
+
+/** Wait until a host can be looked up again. False when it stays away for `forMs`, or the run is stopped. */
+export async function hostBack(host: string, signal?: AbortSignal, forMs = 10 * 60_000, everyMs = 5000): Promise<boolean> {
+  for (const end = Date.now() + forMs; Date.now() < end;) {
+    await sleep(everyMs, undefined, { signal }).catch(() => undefined)
+    if (signal?.aborted) return false
+    if (await lookup(host).then(() => true, () => false)) return true
+  }
+  return false
+}
+
+/**
+ * Run a model. When the internet connection drops, wait for it and run again: failing here made
+ * routing drop every free model and move the work to the owner's paid plan.
+ */
 export async function runEngine(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
+  let result = await runEngineOnce(input, creds)
+  for (let again = 0; again < 2 && !result.ok && !input.signal?.aborted; again++) {
+    // A custom endpoint nobody can look up is most likely a typing mistake.
+    const host = input.engine.endsWith('-custom') ? null : lostHost(result.error)
+    if (!host) break
+    input.onChunk?.(`\nCannot reach ${host}. Waiting for the internet connection.\n`)
+    if (!await hostBack(host, input.signal)) break
+    result = await runEngineOnce(input, creds)
+  }
+  return result
+}
+
+async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise<EngineRunOutput> {
   let model = modelFor(input.engine, input.model)
   if (!model && (input.engine === 'cli-ollama' || (!isCliEngine(input.engine) && input.engine !== 'api-custom'))) {
     try { model = await providerModel(input.engine, input.endpoint.trim(), resolveKey(creds, input.engine, input.providerId)) } catch (error) { return fail((error as Error).message, '') }
@@ -386,6 +471,17 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
     // Claude runs on the account whose turn it is; one that is spent hands the task to the next.
     const accounts = input.engine === 'cli-claude' ? claudeAccounts() : ['']
     let result!: Awaited<ReturnType<typeof runCli>>
+    const maxSteps = input.engine === 'cli-codex' ? input.maxSteps : undefined
+    const steps = new AbortController()
+    let seen = ''
+    const used = { input: 0, output: 0 }
+    const env = input.engine === 'cli-opencode' ? { OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT ?? OPENCODE_LEAN, ...input.env } : input.env
+    const onChunk = maxSteps ? (chunk: string) => {
+      input.onChunk?.(chunk)
+      seen += chunk
+      if (chunk.includes('\n') && codexSteps(seen) >= maxSteps) steps.abort()
+    } : input.onChunk
+    const signal = maxSteps ? AbortSignal.any([steps.signal, ...(input.signal ? [input.signal] : [])]) : input.signal
     try {
       const start = claudeTurn
       for (let i = 0; i < accounts.length; i++) {
@@ -400,16 +496,19 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
           // instead of burning the whole session window. Claude's JSON mode prints only when it
           // is done, so silence proves nothing there: only the time limit applies.
           stallMs: input.engine === 'cli-claude' ? input.timeoutMs : input.stallMs ?? Math.max(60_000, Math.round(input.timeoutMs / 4)),
-          signal: input.signal,
-          onChunk: input.onChunk,
+          signal,
+          onChunk,
+          mapLine: input.engine === 'cli-opencode' && input.writes ? (line) => openCodeLine(line, used) : undefined,
           input: stdin,
-          env: dir ? { ...input.env, CLAUDE_CONFIG_DIR: dir } : input.env
+          env: dir ? { ...env, CLAUDE_CONFIG_DIR: dir } : env
         })
         const spent = (!result.ok || /"is_error":\s*true/.test(result.output)) && claudeAccountSpent(`${result.output}\n${result.error ?? ''}`)
         if (!spent || input.signal?.aborted) { if (accounts.length > 1) claudeTurn = at; break }
         if (accounts.length > 1) claudeTurn = (at + 1) % accounts.length
       }
     } finally { releaseGuard() }
+    // Killing the .cmd host on Windows can still report exit code 0.
+    if (steps.signal.aborted || (input.engine === 'cli-claude' && /"subtype":\s*"error_max_turns"/.test(result.output))) result = { ...result, ok: false, error: `Session reached its ${input.maxSteps} step limit` }
     let text = result.output
     let inTok = 0
     let outTok = 0
@@ -431,6 +530,10 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       inTok = parsed.inTok
       outTok = parsed.outTok
       externalId = parsed.externalId
+    } else if (input.engine === 'cli-opencode') {
+      text = withoutBanner(result.output)
+      inTok = used.input
+      outTok = used.output
     }
 
     return {
@@ -441,7 +544,7 @@ export async function runEngine(input: EngineRunInput, creds: Credentials): Prom
       costUsd: cost,
       externalId,
       command,
-      error: result.error ?? (result.ok ? undefined : exitError(result.code, text || result.output))
+      error: (result.error ?? (result.ok ? undefined : exitError(result.code, text || result.output)))?.replace(/\x1b\[[0-9;]*m/g, '')
     }
   }
 

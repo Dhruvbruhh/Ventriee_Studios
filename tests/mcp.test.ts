@@ -31,6 +31,8 @@ describe('MCP servers', () => {
     const args = (engine: 'cli-codex' | 'cli-claude' | 'cli-opencode', writes?: boolean) => buildCliInvocation({ ...base, engine, writes }).args.join(' ')
     expect(args('cli-codex', true)).toContain('--sandbox workspace-write')
     expect(args('cli-codex')).toContain('--sandbox read-only')
+    // The owner's own Codex skills and plugins cost thousands of tokens a call and are not for this work.
+    expect(args('cli-codex')).toContain('--config skills.include_instructions=false --config features.plugins=false')
     expect(args('cli-claude', true)).toContain('--permission-mode acceptEdits')
     expect(args('cli-claude')).not.toContain('--permission-mode')
     expect(args('cli-opencode')).toContain('--agent plan')

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
+import { PanelEdge, ResizeHandle, sizeVar, useDragSize } from '../components/Resize'
 import { IconBell, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconEdit, IconFlow, IconFolder, IconGithub, IconGlobe, IconList, IconPlay, IconPuzzle, IconRefresh, IconSearch, IconSettings, IconSpark, IconTrash, IconUsers } from '../icons'
 import { monaco, languageFor, editorLanguages } from './monaco'
 import { SourceControl } from './SourceControl'
@@ -993,6 +993,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
     { label: 'View: Extensions', keys: scKeys('extensions'), run: () => setSidebar('extensions') },
     { label: 'View: Tests', run: () => setSidebar('tests') },
     { label: 'View: Outline', run: () => setSidebar('outline') },
+    { label: 'View: Code map', run: () => setSidebar('graph') },
     { label: 'View: Local history', run: () => setSidebar('history') },
     { label: 'View: GitHub pull requests and issues', run: () => setSidebar('github') },
     { label: 'Go to symbol in workspace', keys: 'Ctrl+T', run: () => { setSymbolQuery(''); setSymbolPick(true) } },
@@ -1049,8 +1050,8 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
   const sep = navigator.platform.startsWith('Win') ? '\\' : '/'
   const absOf = (p: string) => project.path.replace(/[\\/]+$/, '') + sep + p.replace(/\//g, sep)
   const gridCols = sidebar
-    ? hasRight ? '48px var(--code-side-w, 260px) minmax(0, 1fr) minmax(280px, 340px)' : '48px var(--code-side-w, 260px) minmax(0, 1fr)'
-    : hasRight ? '48px minmax(0, 1fr) minmax(280px, 340px)' : '48px minmax(0, 1fr)'
+    ? hasRight ? '48px var(--code-side-w, 260px) minmax(0, 1fr) var(--code-right-w)' : '48px var(--code-side-w, 260px) minmax(0, 1fr)'
+    : hasRight ? '48px minmax(0, 1fr) var(--code-right-w)' : '48px minmax(0, 1fr)'
   const onActivity = (id: string) => {
     if (id === 'debug') { setPanel('debug'); setSidebar(null); return }
     if (id === 'manage' || id === 'accounts') { setCommand(''); setPalette(true); return }
@@ -1115,7 +1116,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
         : sidebar === 'github' ? <GitHubPanel projectId={project.id} />
         : sidebar === 'tests' ? <TestsPanel tests={tests} onOpen={(path, line) => void openAt(path, line, 1)} onFix={(r) => void fixTest(r)} />
         : sidebar === 'agents' ? <AgentChanges projectId={project.id} onDiff={(path) => void openDiff(path, false)} onOpen={(path) => void open(path)} />
-        : sidebar === 'graph' ? <GraphPanel projectId={project.id} />
+        : sidebar === 'graph' ? <GraphPanel projectId={project.id} path={project.path} />
         : <SourceControl projectId={project.id} refreshKey={revision} onDiff={(path, staged) => void openDiff(path, staged)} onOpen={(path) => void open(path)} />}
     </aside> : null}
     {sidebar ? <ResizeHandle axis="x" label="Resize the file sidebar" size={sideW} dragging={sideDragging} onPointerDown={sideDown} onNudge={sideNudge} onReset={sideReset} /> : null}
@@ -1243,6 +1244,7 @@ export default function CodeWorkspace({ project, visible, onNavigate }: { projec
           </div> : null}
         </span></footer>
     </section>
+    {hasRight ? <PanelEdge id="code-right" panel=".code-workspace > :is(.code-ask, .code-preview)" cssVar="--code-right-w" label="Resize the right panel" min={260} max={1000} edge="left" /> : null}
     {ask ? <aside className="code-ask" aria-label="Ask agent" style={{ gridColumn: hasRight ? (sidebar ? 4 : 3) : undefined }}>
       <div className="code-section-head"><strong>ASK AGENT</strong><button className="tab-close" aria-label="Close Ask agent" onClick={() => setAsk(false)}><IconClose width={12} height={12} aria-hidden /></button></div>
       <p className="tree-note">{tab && active ? `About ${selection ? `lines ${selection[0]}–${selection[1]} of` : 'all of'} ${active}. Select code to narrow it.` : 'Open a file first.'} Answers come from the planner model in Settings; nothing is saved until you save.</p>

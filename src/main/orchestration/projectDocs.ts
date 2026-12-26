@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { briefSections, isUnanswered } from './brief'
 import type { Clarification } from '../../shared/types'
@@ -49,6 +49,47 @@ export function projectDocFiles(brief: string, clarifications: Clarification[] =
     files[doc.file] = `# ${doc.title}\n\n${body}\n`
   }
   return files
+}
+
+/** The docs that parts built at the same time must agree on; a worker that cannot open files is shown these. */
+const SHARED = ['04-User-Roles-Permissions.md', '07-Database-ERD.md', '08-Technical-Architecture.md']
+const SHARED_CHARS = 3000
+
+/** Points a worker at the docs set, or shows the shared part of it to one that cannot open files; '' without docs. */
+export function projectDocsBlock(projectPath: string, canOpenFiles: boolean): string {
+  const here = PROJECT_DOCS.filter((d) => existsSync(join(projectPath, 'docs', d.file)))
+  if (!here.some((d) => SHARED.includes(d.file))) return ''
+  const body = canOpenFiles
+    ? `Read the ones your task touches before you start, so your part fits what the others build:\n${here.map((d) => `- docs/${d.file}: ${d.title}`).join('\n')}`
+    : here.filter((d) => SHARED.includes(d.file)).map((d) => {
+        const text = readFileSync(join(projectPath, 'docs', d.file), 'utf8').replace(/^#+ /gm, '### ').trim()
+        return text.length > SHARED_CHARS ? `${text.slice(0, SHARED_CHARS)}\n[Cut here.]` : text
+      }).join('\n\n')
+  return `## Project documents\n${body}\n\nUse their names for tables, routes, roles and screens. The owner's own words win over them, and so does working code that is already there.\n\n`
+}
+
+type Step = { key: string; title: string; dependsOnKeys: string[] }
+
+/**
+ * What the plan adds to the docs set: the build order, and an AGENTS.md, which every agent is
+ * given in full (core/rules.ts). Returns the files written; ones that exist are left alone.
+ */
+export function writeBuildGuide(projectPath: string, name: string, summary: string, steps: Step[]): string[] {
+  const title = new Map(steps.map((s) => [s.key, s.title]))
+  const order = steps.map((s, i) => {
+    const after = s.dependsOnKeys.flatMap((k) => title.get(k) ?? [])
+    return `${i + 1}. ${s.title}${after.length ? `\n   - After: ${after.join('; ')}` : ''}`
+  })
+  const files: Record<string, string> = {
+    'docs/13-Build-Order.md': `# Build Order\n\nParts that do not wait for each other are built at the same time.\n\n${order.join('\n')}\n`,
+    'AGENTS.md': `# ${name}\n\n${summary}\n\n## Before you change anything\n- The product is described in docs/, files 01 to 13. Read the ones your work touches.\n- Tables: docs/07-Database-ERD.md. Roles: docs/04-User-Roles-Permissions.md. Routes and stack: docs/08-Technical-Architecture.md. Order of work: docs/13-Build-Order.md.\n- A line that starts with "Assumed:" was not in the owner's brief. The owner may change it.\n- Commands to run, build and test are in package.json or the README once the first part is built.\n`
+  }
+  return Object.entries(files).flatMap(([file, text]) => {
+    const path = join(projectPath, file)
+    if (existsSync(path)) return []
+    writeFileSync(path, text, 'utf8')
+    return [file]
+  })
 }
 
 /** Write the docs set into <project>/docs; returns the relative paths written. */

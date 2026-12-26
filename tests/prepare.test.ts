@@ -73,7 +73,9 @@ describe('skills.sh adapter', { timeout: 30_000 }, () => {
     expect(cf.notes.join()).toMatch(/vendor/)
     expect(tiny.ok).toBe(false)
     expect(ws.ok).toBe(true)
-    expect(cf.score).toBeGreaterThan(ws.score)
+    // On the built-in checked list, so it outranks a vendor skill that is not.
+    expect(ws.score).toBeGreaterThan(cf.score)
+    expect(ws.notes.join()).toMatch(/Checked by Ventriee/)
     expect(vetCandidate({ ...ws, owner: 'evil.sh' }).ok).toBe(false)
   })
 

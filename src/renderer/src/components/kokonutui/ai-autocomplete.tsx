@@ -243,7 +243,7 @@ export function AIAutocomplete({
                   >
                     {last ? word.trimEnd() : word}
                     {last && (
-                      <kbd className="ml-1.5 inline-flex h-5 translate-y-[-1px] items-center rounded border border-zinc-200 px-1 align-middle font-sans text-[10px] text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+                      <kbd className="ml-1.5 inline-flex h-5 translate-y-[-1px] items-center rounded border border-zinc-200 px-1 align-middle font-sans text-[12px] text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
                         Tab
                       </kbd>
                     )}
@@ -316,7 +316,7 @@ function AcceptBar({
         tabIndex={-1}
         type="button"
       >
-        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[10px] dark:border-zinc-800">
+        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[12px] dark:border-zinc-800">
           Tab
         </kbd>
         Accept
@@ -328,13 +328,13 @@ function AcceptBar({
         tabIndex={-1}
         type="button"
       >
-        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[10px] dark:border-zinc-800">
+        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[12px] dark:border-zinc-800">
           →
         </kbd>
         Word
       </button>
       <span className="ml-1 hidden sm:inline">
-        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[10px] dark:border-zinc-800">
+        <kbd className="rounded border border-zinc-200 px-1 font-sans text-[12px] dark:border-zinc-800">
           Esc
         </kbd>{" "}
         Dismiss

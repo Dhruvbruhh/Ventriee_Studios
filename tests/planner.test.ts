@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists } from '../src/main/orchestration/planner'
+import { applyHeuristicRoles, classifyBrief, designFirst, foundationFirst, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -100,6 +100,24 @@ describe('parsePlanAnswer', () => {
     expect(parsePlanAnswer('I would start by reading the brief.', ['frontend'])).toBeNull()
   })
 
+  it('reads a plan with a missing closing bracket, but never half a plan', () => {
+    const task = (key: string) => `{"key":"${key}","title":"Task ${key}","description":"a } in \\"text\\"","role":"frontend","covers":[1]}`
+    // Seen live: the bracket after "requirements" was left out, so everything else sat inside "analysis".
+    const missing = `{"analysis":{"requirements":["Sign-in"],"summary":"Beds","tasks":[${task('a')},${task('b')}],"ideSuggestions":[]}`
+    expect(parsePlanAnswer(missing, ['frontend'])).toMatchObject({ summary: 'Beds', tasks: [{ title: 'Task a' }, { title: 'Task b' }] })
+    expect(parsePlanAnswer(`{"tasks":[${task('a')},{"key":"b","title":"Task b","covers":[2]]}`, ['frontend'])?.tasks).toHaveLength(2)
+    expect(parsePlanAnswer(`{"tasks":[${task('a')},${task('b')}`, ['frontend'])).toBeNull()
+  })
+
+  it('points out a task that was handed most of a long brief', () => {
+    const plan = (covers: number[]) => parsePlanAnswer(JSON.stringify({
+      analysis: { requirements: Array.from({ length: 12 }, (_, i) => `r${i}`) },
+      tasks: [{ title: 'Everything', role: 'frontend', covers }, { title: 'Rest', role: 'frontend', covers: [11, 12] }]
+    }), ['frontend'])
+    expect(plan([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])?.crowded).toBe('Everything')
+    expect(plan([1, 2, 3, 4, 5, 6])?.crowded).toBeUndefined()
+  })
+
   it('drops dependencies on tasks that do not exist', () => {
     const answer = JSON.stringify({
       summary: 's',
@@ -114,6 +132,30 @@ describe('specialist skills', () => {
   it('keeps up to 3 string skill ids from the plan', () => {
     const answer = '{"tasks":[{"title":"SEO pass","role":"seo","skills":["marketing-seo-specialist",7,"a","b","c"]}]}'
     expect(parsePlanAnswer(answer, ['seo'])?.tasks[0].skills).toEqual(['marketing-seo-specialist', 'a', 'b'])
+  })
+
+  it('keeps installed ids, an explicit none, and nothing for an unusable answer', () => {
+    const skills = (v: unknown) => parsePlanAnswer(JSON.stringify({ tasks: [{ title: 'A', role: 'seo', skills: v }] }), ['seo'], ['gsap', 'fonts'])?.tasks[0].skills
+    expect(skills(['made-up', 'gsap', 'none'])).toEqual(['gsap'])
+    expect(skills(['none'])).toEqual(['none'])
+    expect(skills(['made-up'])).toBeUndefined()
+    expect(skills([])).toBeUndefined()
+  })
+
+  it('gives the last task what the planner listed from the brief but gave to no task', () => {
+    const plan = (requirements: unknown, ...covers: unknown[]) => parsePlanAnswer(JSON.stringify({ analysis: { requirements }, tasks: covers.map((c, i) => ({ title: `Task ${i}`, role: 'seo', covers: c })) }), ['seo'])?.uncovered
+    expect(plan(['Bed board', 'Pharmacy', 'Lab', 7], [1], ['3', 9])).toEqual(['Pharmacy'])
+    expect(plan(['Bed board', 'Pharmacy'], [1, 2])).toBeUndefined()
+    expect(plan(['Bed board'], undefined)).toBeUndefined()
+    expect(plan('all of it', [1])).toBeUndefined()
+    const tasks = parsePlanAnswer('{"analysis":{"requirements":["Beds","Migration plan"]},"tasks":[{"title":"A","role":"seo","covers":[1]},{"title":"B","role":"seo","covers":[]}]}', ['seo'])!.tasks
+    expect(tasks.map((t) => t.description.includes('- Migration plan'))).toEqual([false, true])
+  })
+
+  it('offers the planner skills that share no word with the brief, matching ones first', () => {
+    const skills = [{ id: 'gsap', description: 'Tweens and timelines.' }, { id: 'fonts', description: 'Pick fonts for a website.' }]
+    expect(skillMenu('Website where words fly in', skills).map((s) => s.id)).toEqual(['fonts', 'gsap'])
+    expect(skillMenu('Website where words fly in', skills, 1).map((s) => s.id)).toEqual(['fonts'])
   })
 
   it('ranks installed skills by overlap with the brief', () => {
@@ -204,5 +246,46 @@ describe('role fallback with a small team', () => {
     const { normalizeRole } = await import('../src/main/orchestration/planner')
     expect(normalizeRole('frontend', ['orchestrator', 'assistant'])).toBe('assistant')
     expect(normalizeRole('qa engineer', ['orchestrator', 'assistant'])).toBe('assistant')
+  })
+})
+
+describe('designFirst', () => {
+  const task = (key: string, role: string, dependsOnKeys: string[] = []) => ({ key, title: key, description: '', acceptance: '', role, phase: 'build' as const, dependsOnKeys })
+  const plan = (tasks: ReturnType<typeof task>[]) => ({ summary: '', tasks, source: 'model' as const, skipped: [] as string[], team: [] as Array<{ role: string; name: string; title: string; instructions: string; skills: string[]; tier: 'low'; writesCode: boolean }> })
+
+  it('puts a designer in front of a website plan that has none', () => {
+    const p = plan([task('base', 'foundation'), task('pages', 'frontend', ['base'])])
+    expect(designFirst(p, 'website for my gym')).toBe(true)
+    expect(p.tasks.map((t) => [t.role, t.dependsOnKeys])).toEqual([['designer', []], ['foundation', ['design-system']], ['frontend', ['base']]])
+    expect(p.tasks[0]!.description).toContain('under 1,800 words')
+    expect(p.team.map((m) => m.role)).toEqual(['designer'])
+  })
+
+  it('uses the designer the plan made, under the name the checks know', () => {
+    const p = plan([task('base', 'foundation'), task('look', 'visual-design')])
+    p.team.push({ role: 'visual-design', name: 'Vi', title: 'Visual designer', instructions: 'x', skills: [], tier: 'low', writesCode: true })
+    expect(designFirst(p, 'website for my gym')).toBe(false)
+    expect(p.tasks.map((t) => [t.role, t.dependsOnKeys])).toEqual([['foundation', ['look']], ['designer', []]])
+    expect(p.team[0]!.role).toBe('designer')
+  })
+
+  it('adds nobody to work without a face', () => {
+    expect(designFirst(plan([task('a', 'backend')]), 'a script to rename files')).toBe(false)
+  })
+})
+
+describe('foundationFirst', () => {
+  const task = (key: string, title: string, role: string, dependsOnKeys: string[] = []) => ({ key, title, description: '', acceptance: '', role, phase: 'build' as const, dependsOnKeys })
+  const plan = (tasks: ReturnType<typeof task>[]) => ({ summary: '', tasks, source: 'model' as const, skipped: [] })
+
+  it('makes the other coding tasks wait for the one that sets the project up', () => {
+    const p = plan([task('t1', 'Contact API', 'api'), task('t2', 'Create the runnable foundation and page', 'web'), task('t3', 'Research rivals', 'research'), task('t4', 'Check it', 'web', ['t1', 't2'])])
+    expect(foundationFirst(p, (role) => role !== 'research')?.key).toBe('t2')
+    expect(p.tasks.map((t) => t.dependsOnKeys)).toEqual([['t2'], [], [], ['t1', 't2']])
+  })
+
+  it('leaves a plan with one coding start alone', () => {
+    const p = plan([task('t1', 'Foundation', 'web'), task('t2', 'API', 'api', ['t1'])])
+    expect(foundationFirst(p, () => true)).toBeNull()
   })
 })

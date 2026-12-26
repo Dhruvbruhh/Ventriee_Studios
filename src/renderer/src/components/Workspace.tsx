@@ -7,6 +7,7 @@ import { AddProviderDialog } from './AddProviderDialog'
 import { BuildPanel } from './BuildPanel'
 import { RichText } from './RichText'
 import { Preview } from './Preview'
+import { PanelEdge } from './Resize'
 import './studio.css'
 import { useAttachments } from './Attachments'
 import { AIAutocomplete } from './kokonutui/ai-autocomplete'
@@ -145,23 +146,6 @@ export function Workspace() {
     <div className={`studio${autopilot ? ' solo' : ''}`}>
       <aside className="studio-team">
         <div className="studio-col">
-          <h3 className="studio-heading">Team</h3>
-          {teamAgents.length ? (
-            <div className="team-list">
-              {teamAgents.map((a) => (
-                <div key={a.id} className="team-row">
-                  <span className={`team-dot ${agentDot(a.status)}`} aria-hidden />
-                  <div className="team-meta">
-                    <span className="team-name">{a.name}</span>
-                    <span className="team-role">{a.role}</span>
-                    {a.status === 'working' ? (() => { const t = snapshot.tasks.find((x) => x.agentId === a.id && x.status === 'running'); return t ? <span className="team-task">{t.title}</span> : null })() : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : <p className="col-empty">No agents on this project yet.</p>}
-        </div>
-        <div className="studio-col">
           <div className="studio-heading-row">
             <h3 className="studio-heading">Sessions</h3>
             <button className="icon-btn sm" onClick={() => void guard(() => window.ventriee.chatSessionNew(project.id))} title="New session" aria-label="New session"><IconPlus width={12} height={12} /></button>
@@ -180,7 +164,25 @@ export function Workspace() {
             </div>
           ) : <p className="col-empty">No sessions yet. Start one to begin.</p>}
         </div>
+        <div className="studio-col">
+          <h3 className="studio-heading">Team</h3>
+          {teamAgents.length ? (
+            <div className="team-list">
+              {teamAgents.map((a) => (
+                <div key={a.id} className="team-row">
+                  <span className={`team-dot ${agentDot(a.status)}`} aria-hidden />
+                  <div className="team-meta">
+                    <span className="team-name">{a.name}</span>
+                    <span className="team-role">{a.role}</span>
+                    {a.status === 'working' ? (() => { const t = snapshot.tasks.find((x) => x.agentId === a.id && x.status === 'running'); return t ? <span className="team-task">{t.title}</span> : null })() : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <p className="col-empty">No agents on this project yet.</p>}
+        </div>
       </aside>
+      <PanelEdge id="chat-team" panel=".studio-team" cssVar="--chat-team-w" label="Resize the session list" min={160} max={420} edge="right" />
 
       <div className="studio-center">
         <div className="plan-main">
@@ -202,7 +204,7 @@ export function Workspace() {
             </button>
           </div>
           <ChatThread chat={chat} stream={chatStream} busy={sending} editingId={editingId} onEdit={startEdit} onRegenerate={regenerate} onBranch={(m) => void branch(m)} />
-          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} /> : null}
+          {auto.view ? <AutopilotStatus view={auto.view} onAnswer={(a) => auto.answer(a, planner)} onDismiss={auto.clear} onRetry={() => auto.retry(planner)} /> : null}
           <ChatComposer
             editing={Boolean(editingId)}
             onCancelEdit={cancelEdit}
@@ -227,6 +229,7 @@ export function Workspace() {
         )}
       </div>
 
+      <PanelEdge id="chat-preview" panel=".studio-preview" cssVar="--chat-preview-w" label="Resize the preview" min={260} max={1100} edge="left" />
       <aside className="studio-preview">
         <Preview />
       </aside>
@@ -336,7 +339,7 @@ function ChatThread({ chat, stream, busy, editingId, onEdit, onRegenerate, onBra
           return (
             <article key={m.id} className={`msg ${m.role}${m.id === editingId ? ' editing' : ''}`}>
               <div className="msg-head">
-                <span className="msg-who">{m.role === 'owner' ? 'You' : 'Ada'}</span>
+                <span className="msg-who">{m.role === 'owner' ? 'You' : 'Ventriee'}</span>
                 {m.role === 'assistant' && m.model ? <span className="msg-model">{m.model}</span> : null}
                 <span className="msg-time">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 {idle && m.role === 'owner' ? (
@@ -437,7 +440,7 @@ function ChatComposer({
 }) {
   const draft = useStore((s) => s.chatDraft)
   const setDraft = useStore((s) => s.setChatDraft)
-  const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined))
+  const attach = useAttachments(useStore((s) => s.snapshot?.activeProjectId ?? undefined), (text) => setDraft(draft ? `${draft}\n\n${text}` : text))
   const submit = () => { if (!draft.trim()) return; send(draft, attach.paths); attach.clear() }
 
   return (

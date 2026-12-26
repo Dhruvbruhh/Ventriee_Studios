@@ -27,7 +27,7 @@ if (!session) {
 const project = await evaluate(`window.ventriee.createProject({ name: 'R30 check', path: ${JSON.stringify(workspace)}, description: 'Visual check of the chat page, Build, Compliance and Media.' })`)
 await evaluate(`window.ventriee.selectProject(${JSON.stringify(project.id)})`)
 await sleep(1500)
-await evaluate(`window.ventriee.saveSettings({ autopilot: true, onboardingSeen: true })`)
+await evaluate(`window.ventriee.saveSettings({ autopilot: true, onboardingSeen: true, simpleMode: false })`)
 await sleep(900)
 
 const chat = await evaluate(`({

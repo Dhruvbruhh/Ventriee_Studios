@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { stripVTControlCharacters } from 'node:util'
 import { dirname, extname, join, normalize, relative, resolve } from 'node:path'
-import { profileProject, type ArtifactProfile } from './artifact'
+import { profileProject, SERVERS, type ArtifactProfile } from './artifact'
+import { npm } from '../core/exec'
 import { isInside } from '../core/paths'
 import type { PreviewState, Project } from '../../shared/types'
 
@@ -17,13 +19,71 @@ const PORT_PATTERNS = [
 const NOT_THE_APP = /debugger|inspector|devtools|chrome:\/\/|:(9229|9222)\b/i
 
 /** The app's address in one line of dev-server output, or null when the line names none. */
-export function serverUrl(line: string): string | null {
+export function serverUrl(printed: string): string | null {
+  // Vite colours the port on its own, which hides it from every pattern below.
+  const line = stripVTControlCharacters(printed)
   if (NOT_THE_APP.test(line)) return null
   for (const pattern of PORT_PATTERNS) {
     const match = pattern.exec(line)
     if (match) return /https?:\/\/(?:localhost|127\.0\.0\.1):\d{2,5}/i.exec(line)?.[0] ?? `http://localhost:${match[1]}`
   }
   return null
+}
+
+export interface ReviewServer { url: string; close: () => Promise<void> }
+/** The app was started and ended with an error: a fault in the work, unlike an app that has nothing to show. */
+export interface ReviewCrash { crash: string }
+
+/**
+ * Run the app from a task's worktree for as long as a review looks at it, or say why it cannot be
+ * shown. The checks already ran this project's scripts there; the owner's own preview still waits
+ * for their first Start.
+ */
+export async function openForReview(root: string, timeoutMs = 60_000): Promise<ReviewServer | ReviewCrash | string> {
+  const { kind, runCommand } = profileProject(root)
+  let pkg: { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {}
+  try { pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) } catch { /* no manifest: nothing to run */ }
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+  if ((kind !== 'web' && kind !== 'node') || !runCommand) return 'the project has no page to serve'
+  if (['electron', 'expo', 'react-native'].some((name) => name in deps)) return 'it opens in its own window, not in a browser'
+  // With its own API server, the dev script often serves the pages alone and every request on them fails.
+  const command = pkg.scripts?.start && SERVERS.some((name) => name in deps) ? 'npm run start' : runCommand
+  // The copy has no local database (Git ignores it), so nobody could sign in: load the project's own demo data.
+  // A failure shows in the review itself; an app that needs no data still opens.
+  const seed = ['seed', 'db:seed'].find((name) => pkg.scripts?.[name])
+  if (seed) await npm(['run', seed], root, 60_000)
+  const port = await freePort()
+  // Vite's colour library reads FORCE_COLOR=0 as "on", so NO_COLOR has to be there as well.
+  const child = shellRun(command, root, { ...process.env, PORT: String(port), BROWSER: 'none', CI: '0', NO_COLOR: '1', FORCE_COLOR: '0' }, true)
+  let ended = false
+  let failed = false
+  let log = ''
+  let url: string | null = null
+  const over = new Promise<void>((done) => { const end = () => { ended = true; done() }; child.on('close', (code) => { failed = Boolean(code); end() }); child.on('error', (error) => { log += error.message; end() }) })
+  const read = (chunk: Buffer) => {
+    log = (log + String(chunk)).slice(-4000)
+    if (!url) for (const line of log.split(/\r?\n/)) if ((url = serverUrl(line))) break
+  }
+  child.stdout?.on('data', read)
+  child.stderr?.on('data', read)
+  const close = async () => {
+    if (ended) return
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => undefined)
+    else try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+    await Promise.race([over, new Promise((done) => setTimeout(done, 5000))])
+  }
+  for (const until = Date.now() + timeoutMs; Date.now() < until && !ended;) {
+    await new Promise((done) => setTimeout(done, 500))
+    for (const at of [url, `http://127.0.0.1:${port}`]) {
+      if (at && !ended && await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) return { url: at, close }
+    }
+  }
+  const why = ended ? `"${command}" stopped by itself` : `"${command}" did not answer within ${Math.round(timeoutMs / 1000)} seconds`
+  await close()
+  // The error itself stands above its stack trace, which would fill the message on its own.
+  const said = stripVTControlCharacters(log).split('\n').map((line) => line.trim()).filter((line) => line && !/^at /.test(line)).slice(-8).join(' ').slice(-600)
+  const message = `${why}: ${said || 'no output'}`
+  return failed ? { crash: message } : message
 }
 
 interface Running {
@@ -289,7 +349,7 @@ export class PreviewService {
       ...(port ? { PORT: String(port) } : {}),
       BROWSER: 'none',
       CI: '0',
-      FORCE_COLOR: '0'
+      NO_COLOR: '1', FORCE_COLOR: '0'
     })
     const entry: Running = { child, command: profile.runCommand, url: null, server: null }
     this.running.set(project.id, entry)
@@ -373,7 +433,7 @@ export class PreviewService {
     const child = shellRun(command, project.path, {
       ...process.env,
       CI: '1',
-      FORCE_COLOR: '0',
+      NO_COLOR: '1', FORCE_COLOR: '0',
       npm_config_yes: 'true'
     })
     child.stdout?.on('data', (chunk: Buffer) => this.pushLog(project.id, chunk))
@@ -431,7 +491,7 @@ export class PreviewService {
     const child = shellRun(command, project.path, {
       ...process.env,
       PYTHONUNBUFFERED: '1',
-      FORCE_COLOR: '0'
+      NO_COLOR: '1', FORCE_COLOR: '0'
     })
     const running: Running = { child, command, url: null, server: null }
     this.running.set(project.id, running)
@@ -577,11 +637,11 @@ function mimeFor(file: string): string {
 }
 
 /** Run a shell command line verbatim. On Windows /s /c with an outer quote pair keeps inner quotes intact. */
-function shellRun(command: string, cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
+function shellRun(command: string, cwd: string, env: NodeJS.ProcessEnv, detached = false): ChildProcess {
   if (process.platform === 'win32') {
     return spawn('cmd.exe', ['/d', '/s', '/c', `"${command}"`], { cwd, env, windowsHide: true, windowsVerbatimArguments: true })
   }
-  return spawn('sh', ['-c', command], { cwd, env })
+  return spawn('sh', ['-c', command], { cwd, env, detached })
 }
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {

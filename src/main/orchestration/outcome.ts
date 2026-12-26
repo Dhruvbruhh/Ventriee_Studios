@@ -3,6 +3,9 @@
 export interface OutcomeTask {
   title: string
   status: string
+  /** Marked for a second model's review, and what came of it. */
+  verify?: boolean
+  review?: string
 }
 
 export interface OutcomeInput {
@@ -18,6 +21,10 @@ export interface OutcomeInput {
   forecast?: string | null
   /** R18: what the post-delivery check-and-repair pass found. */
   repair?: string | null
+  /** Checks that fail after every repair round. A run with any of these is not called complete. */
+  stillFailing?: string[]
+  /** False when the last check of the finished project found something that blocks it. */
+  ready?: boolean
   /** R21: the read-only background checks, summarised for the chat rather than a new screen. */
   checks?: string | null
 }
@@ -47,6 +54,10 @@ export function outcomeReport(input: OutcomeInput): string {
     lines.push('Run stopped before every task was done.')
   } else if (input.ended === 'paused') {
     lines.push('Run paused: every remaining task belongs to a paused worker.')
+  } else if (input.stillFailing?.length) {
+    lines.push(`Every task was done, but the finished project still fails ${input.stillFailing.length} check${input.stillFailing.length === 1 ? '' : 's'}, so it is not finished.`)
+  } else if (input.ready === false) {
+    lines.push('Every task was done, but the last check of the finished project found a problem. It is named at the end.')
   } else {
     lines.push('Run complete. Every task passed its evidence check.')
   }
@@ -55,6 +66,8 @@ export function outcomeReport(input: OutcomeInput): string {
     const titles = input.done.slice(0, CAP).map((t) => t.title).join('; ')
     lines.push(`\nWhat was built (${input.done.length}): ${titles}${input.done.length > CAP ? `; +${input.done.length - CAP} more` : ''}`)
   }
+  const unread = input.done.filter((t) => t.verify && /^Evidence pass only/.test(t.review ?? ''))
+  if (unread.length) lines.push(`\nNot reviewed by a second model, because the review could not run: ${unread.map((t) => t.title).join('; ')}. The automatic checks passed. Ask me to review ${unread.length === 1 ? 'it' : 'them'} again before real use.`)
   if (input.where) lines.push(`\nSee it: ${input.where}`)
   if (input.needs?.length) lines.push(`\nNeeds you before it fully works:\n${input.needs.map((need) => `- ${need}`).join('\n')}`)
   if (input.skipped.length) lines.push(`\nSkipped: ${input.skipped.join('; ')}`)

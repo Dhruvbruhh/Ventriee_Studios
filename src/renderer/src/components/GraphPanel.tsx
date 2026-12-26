@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { guard, cleanError } from '../store'
 
-/** Knowledge-graph panel: build a graphify index for the project and query it. */
-export function GraphPanel({ projectId }: { projectId: string }) {
+/** The parts graphify names, closest first: "NODE sendMail() [src=src/mail.ts loc=L2 community=x]". */
+export const mapHits = (out: string) =>
+  [...out.matchAll(/^NODE (.+?) \[src=(.*?) loc=L?(\d*)/gm)].map(([, name, file, line]) => ({ name, where: line ? `${file}:${line}` : file }))
+
+/** The code map of the project: make it, look at it, ask it where something is. */
+export function GraphPanel({ projectId, path }: { projectId: string; path: string }) {
   const [status, setStatus] = useState<{ installed: boolean; indexed: boolean; nodes: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [question, setQuestion] = useState('')
-  const [answer, setAnswer] = useState('')
+  const [found, setFound] = useState<ReturnType<typeof mapHits> | null>(null)
   const [error, setError] = useState('')
 
   const refresh = useCallback(async () => {
@@ -16,8 +20,8 @@ export function GraphPanel({ projectId }: { projectId: string }) {
   useEffect(() => { void refresh() }, [refresh])
 
   const build = async () => {
-    setBusy(true); setAnswer('')
-    const result = await guard(() => window.ventriee.graphifyBuild(projectId), 'Knowledge graph built')
+    setBusy(true); setFound(null)
+    const result = await guard(() => window.ventriee.graphifyBuild(projectId))
     setBusy(false)
     if (result?.ok === false) setError(result.out)
     await refresh()
@@ -26,34 +30,29 @@ export function GraphPanel({ projectId }: { projectId: string }) {
   const ask = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!question.trim() || busy) return
-    setBusy(true); setError(''); setAnswer('')
+    setBusy(true); setError(''); setFound(null)
     const result = await guard(() => window.ventriee.graphifyQuery(projectId, question.trim()))
     setBusy(false)
-    if (result) { setAnswer(result.out || 'No answer'); if (result.ok === false) setError(result.out) }
+    if (result) { if (result.ok) setFound(mapHits(result.out)); else setError(result.out) }
   }
 
   return (
     <div className="graph-panel">
-      <div className="code-section-head">
-        <strong>KNOWLEDGE GRAPH</strong>
-        <button className="btn tiny" onClick={() => void refresh()} disabled={busy}>Refresh</button>
-      </div>
       {error ? <p className="editor-error" role="alert">{error}</p> : null}
-      {!status ? <p className="code-empty" role="status">Checking graphify…</p> : !status.installed ? (
-        <p className="code-empty">graphify is not installed. Run <code>pip install graphifyy</code>, then rebuild.</p>
-      ) : !status.indexed ? (
+      {!status ? <p className="code-empty" role="status">Looking for the map…</p> : !status.indexed ? (
         <div className="code-empty">
-          <p>No knowledge graph for this project yet. Indexes code locally (no API key); large projects take a few minutes.</p>
-          <button className="btn primary" disabled={busy} onClick={() => void build()}>{busy ? 'Building…' : 'Build knowledge graph'}</button>
+          <p>No map of this project yet. It is made on this computer and nothing is sent anywhere. Ventriee also makes it by itself during a build.{status.installed ? '' : ' The first time sets up graphify (about 210 MB).'}</p>
+          <button className="btn primary" disabled={busy} onClick={() => void build()}>{busy ? 'Making the map…' : 'Make the map'}</button>
         </div>
       ) : (
         <>
-          <p className="dim">{status.nodes} concepts indexed. <button className="btn tiny" disabled={busy} onClick={() => void build()}>{busy ? 'Rebuilding…' : 'Rebuild'}</button></p>
+          <p className="graph-row dim">{status.nodes} parts mapped. <button className="btn tiny" onClick={() => void guard(() => window.ventriee.openPath(`${path}/graphify-out/graph.html`))}>See the map</button> <button className="btn tiny" disabled={busy} onClick={() => void build()}>{busy ? 'Rebuilding…' : 'Rebuild'}</button></p>
           <form onSubmit={ask} className="graph-query">
-            <input className="input" aria-label="Ask the knowledge graph" placeholder="What connects auth to the database?" value={question} onChange={(e) => setQuestion(e.target.value)} />
+            <input className="input" aria-label="Ask the code map" placeholder="Where is the contact form?" value={question} onChange={(e) => setQuestion(e.target.value)} />
             <button className="btn primary" disabled={busy || !question.trim()}>Ask</button>
           </form>
-          {answer ? <pre className="graph-answer">{answer}</pre> : null}
+          {found?.length ? <ul className="graph-found">{found.map((f) => <li key={`${f.name} ${f.where}`}><strong>{f.name}</strong><span>{f.where}</span></li>)}</ul>
+            : found ? <p className="graph-row dim">Nothing on the map matches that. Try the name of a page, a button or a file.</p> : null}
         </>
       )}
     </div>

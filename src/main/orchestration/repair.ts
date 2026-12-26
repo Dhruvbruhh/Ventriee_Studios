@@ -1,4 +1,5 @@
 import type { CheckOutcome } from '../checks/checkGate'
+import { SECURITY_GATE, SITE_GATE, type GateProblems } from '../checks/qualityGates'
 
 /**
  * R18: self-repair of a delivered project.
@@ -7,8 +8,8 @@ import type { CheckOutcome } from '../checks/checkGate'
  * folder itself, not in a worktree. Everything that fails becomes a fix task
  * carrying the command and its output as evidence, is dispatched through the
  * normal queue (so it is budget-gated and retry-limited like any other task),
- * and the checks are run again. The loop stops when the checks pass, when the
- * round limit is reached, or when the owner stops the run, and never reports a
+ * and the checks are run again. The loop stops when the checks pass, when a round
+ * leaves the failure exactly as it was, when the round limit is reached, or when the owner stops the run, and never reports a
  * pass it did not observe.
  */
 
@@ -63,6 +64,9 @@ const EVIDENCE_CAP = 2000
 
 /** Which gate a failing check belongs to, from the label the project gave it. */
 export function gateOf(label: string): string {
+  if (label === PAGES_CHECK) return 'pages'
+  if (label === SECURITY_GATE) return 'security'
+  if (label === SITE_GATE) return 'site'
   if (/visual/i.test(label)) return 'visual'
   if (/test/i.test(label)) return 'tests'
   if (/build/i.test(label)) return 'build'
@@ -87,6 +91,28 @@ export function withVisual(outcome: CheckOutcome, problems: readonly string[]): 
   }
 }
 
+export const PAGES_CHECK = 'planned pages'
+
+/** Pages the plan names that nobody built join the same loop; see checks/plannedPages.ts. */
+export function withPages(outcome: CheckOutcome, missing: readonly string[]): CheckOutcome {
+  if (!missing.length) return outcome
+  return {
+    ...outcome,
+    ran: true,
+    ok: false,
+    runs: [...outcome.runs, { label: PAGES_CHECK, ok: false, detail: missing.join('\n') }],
+    reason: outcome.ok ? `the plan names ${missing.length} page${missing.length === 1 ? '' : 's'} that nobody built` : outcome.reason
+  }
+}
+
+/** Security and site faults join the same loop: one task each, so five faults do not cost five agents. */
+export function withGates(outcome: CheckOutcome, found: GateProblems): CheckOutcome {
+  const runs = ([[SECURITY_GATE, found.security], [SITE_GATE, found.site]] as const)
+    .filter(([, problems]) => problems.length).map(([label, problems]) => ({ label, ok: false, detail: problems.join('\n') }))
+  if (!runs.length) return outcome
+  return { ...outcome, ran: true, ok: false, runs: [...outcome.runs, ...runs], reason: outcome.ok ? `${runs.map((r) => r.label).join(' and ')} failed` : outcome.reason }
+}
+
 /** The failing checks, each with its own evidence. A passing check yields nothing. */
 export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
   return outcome.runs
@@ -102,12 +128,24 @@ export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
     })
 }
 
-const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', a11y: 'frontend' }
+const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', site: 'frontend', security: 'security', pages: 'frontend' }
+
+const GATE_TEXT: Record<string, { found: string; done: string }> = {
+  security: {
+    found: 'A read-only scan of the finished project found these security faults:',
+    done: 'Every fault listed is fixed at its cause, nothing else was rewritten, and the project still builds. A key that was in the code is read from the environment, and the answer has an "OWNER MUST:" line asking for that key to be replaced.'
+  },
+  site: {
+    found: 'Ventriee checked the finished pages and found these faults:',
+    done: 'Every fault listed is fixed, the pages otherwise look the same, and the project still builds. Text and images come from the brief: nothing about the business is made up.'
+  }
+}
 
 /** The best real worker for a failure: the mapped role, else the general agent, else whatever exists. */
 export function repairRole(label: string, available: string[]): string {
   const wanted = GATE_ROLE[gateOf(label)]
   if (wanted && available.includes(wanted)) return wanted
+  if (wanted === 'security' && available.includes('backend')) return 'backend'
   if (available.includes('assistant')) return 'assistant'
   return available[0] ?? 'assistant'
 }
@@ -118,12 +156,26 @@ export function repairRole(label: string, available: string[]): string {
  * repair rather than an invitation to redesign the project.
  */
 export function tasksFromFindings(findings: RepairFinding[], remaining: number, available: string[]): RepairTask[] {
-  return findings.map((finding, i) => ({
+  return findings.map((finding, i) => finding.label === PAGES_CHECK ? {
+    key: `fix${i + 1}`,
+    title: 'Build the pages the plan names',
+    description: [
+      'docs/03-Sitemap.md names these pages and no code serves them:',
+      finding.evidence,
+      '',
+      'Build each one completely: its route, what each role may see and do there (docs/04-User-Roles-Permissions.md), its saved data, a link in the menu, and a test. Follow the structure of the pages that are there.',
+      'When a page already exists under another address, or the owner ruled it out, build nothing for it and correct that line of docs/03-Sitemap.md.'
+    ].join('\n'),
+    acceptance: 'Every page listed opens for the roles allowed to use it, refuses the others, does what the project documents say, and is covered by a test. The project\'s own checks pass.',
+    role: repairRole(finding.label, available),
+    phase: 'fix'
+  } : ({
     key: `fix${i + 1}`,
     title: `Fix: ${finding.label} fails`,
     description: [
       gateOf(finding.label) === 'visual'
         ? 'The app renders with problems. Its visual QA output:'
+        : GATE_TEXT[gateOf(finding.label)] ? GATE_TEXT[gateOf(finding.label)]!.found
         : `The project's own check \`${finding.label}\` fails in the project folder. Its output:`,
       '```',
       finding.evidence,
@@ -134,6 +186,7 @@ export function tasksFromFindings(findings: RepairFinding[], remaining: number, 
     ].join('\n'),
     acceptance: gateOf(finding.label) === 'visual'
       ? `The page renders at desktop and phone widths with no console error and no empty body, and the problems above are gone.`
+      : GATE_TEXT[gateOf(finding.label)] ? GATE_TEXT[gateOf(finding.label)]!.done
       : `\`${finding.label}\` runs clean in the project folder, the same error no longer appears, and nothing unrelated was rewritten.`,
     role: repairRole(finding.label, available),
     phase: 'fix'
@@ -190,8 +243,13 @@ export async function selfRepair(ports: RepairPorts, rounds = 3): Promise<Repair
     used++
     const next = await check()
     if (!next) { why = 'the checks could not run again'; break }
+    // Timings differ on every run; any other number may be progress (5 failing tests, then 2).
+    const text = (o: CheckOutcome) => JSON.stringify(findingsFromChecks(o)).replace(/\d+(\.\d+)?\s?m?s\b/g, '')
+    const same = text(next) === text(current)
     current = next
     if (current.ok) { why = ''; break }
+    // The fix task had its own retries. The very same output means another round would buy the same nothing.
+    if (same && round < limit) { why = 'the last repair changed nothing about the failure'; break }
   }
 
   const stillFailing = current.runs.filter((run) => !run.ok).map((run) => `${run.label}: ${(run.detail.trim().split('\n').find(Boolean) ?? 'no output').slice(0, 160)}`)

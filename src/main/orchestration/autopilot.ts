@@ -1,14 +1,14 @@
 import type { Clarification } from '../../shared/types'
+import { plainFailure } from '../../shared/failover'
 import type { ChatIntent } from './intent'
 
 /** The stages autopilot runs, in order. Each is one call into a function the caller injects. */
-export type AutopilotStage = 'clarify' | 'prompt' | 'enhance' | 'assign'
+export type AutopilotStage = 'clarify' | 'prompt' | 'assign'
 
 export interface AutopilotDeps<T> {
   /** Questions the brief cannot answer safely. Questions stop the run; none continues it. */
   clarify: (brief: string) => Promise<Clarification[]>
   createPrompt: (brief: string) => Promise<T>
-  enhance: (created: T) => Promise<T>
   assign: (prompt: T) => Promise<T>
   /** Called once after every stage that finished, so the chat can show one progress line. */
   report: (stage: AutopilotStage) => void
@@ -21,7 +21,7 @@ export type AutopilotResult<T> =
 
 export interface AutopilotInput {
   brief: string
-  /** A prompt doc already created by hand: the run enhances it instead of creating a second one. */
+  /** A prompt doc already created by hand: the run plans from it instead of creating a second one. */
   prompt?: unknown
 }
 
@@ -38,7 +38,9 @@ export function autopilotAction(intent: ChatIntent): 'skip' | 'fix' | 'build' {
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
- * Run the whole pre-build chain without a click per step: clarify, prompt, enhance, assign.
+ * Run the whole pre-build chain without a click per step: clarify, prompt, assign.
+ * The brief is not rewritten in between: the lead model plans from it next, and a second long
+ * answer cost up to eight minutes, added scope nobody asked for and could stop the build.
  * Stops only for questions the brief cannot answer, or for a failure the caller must explain.
  * Never throws: a stopped run is a result, not an exception.
  */
@@ -70,21 +72,24 @@ export async function runAutopilot<T>(deps: AutopilotDeps<T>, input: AutopilotIn
     prompt = input.prompt as T
   }
 
-  const enhanced = await step('enhance', () => deps.enhance(prompt))
-  if (!enhanced.ok) return enhanced.result
-
-  const assigned = await step('assign', () => deps.assign(enhanced.value))
+  const assigned = await step('assign', () => deps.assign(prompt))
   if (!assigned.ok) return assigned.result
 
   return { reason: 'done', stages, value: assigned.value }
 }
 
+const DOING: Record<AutopilotStage, string> = {
+  clarify: 'reading your idea',
+  prompt: 'writing the plan',
+  assign: 'splitting the plan into steps'
+}
+
 /** One calm line per outcome, for the chat. No markdown and no jargon. */
 export function autopilotLine(result: AutopilotResult<unknown>): string {
-  if (result.reason === 'done') return 'Ready: the brief, prompt, plan and team are set. Starting the build.'
+  if (result.reason === 'done') return 'The plan is ready. Starting the build.'
   if (result.reason === 'questions') {
     const count = result.questions.length
-    return `${count} question${count === 1 ? '' : 's'} before building. Answer ${count === 1 ? 'it' : 'them'} in the chat and the run continues.`
+    return `${count} question${count === 1 ? '' : 's'} before building. Tap an answer, or let me decide.`
   }
-  return `Stopped at ${result.stoppedAt}: ${result.error}`
+  return `I stopped while ${DOING[result.stoppedAt]}. ${plainFailure(result.error)}`
 }

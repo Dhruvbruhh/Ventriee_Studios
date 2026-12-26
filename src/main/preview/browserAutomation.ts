@@ -1,10 +1,11 @@
 import { BrowserWindow, dialog, session } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BROWSER_BUSY, isLocalHost, parseSteps, type BrowserStep } from './browserSteps'
+import { BROWSER_BUSY, isLocalHost, parseSteps, showsText, type BrowserStep } from './browserSteps'
 import type { BrowserLog, BrowserRunResult, BrowserStepResult } from '../../shared/types'
 
-const PARTITION = 'persist:ventriee-automation'
+/** A page that is still drawing gets this long before a step says something is missing. */
+const APPEAR_MS = 5000
 const LOG_LIMIT = 300
 
 /** A separate, sandboxed browser window whose tabs scripts drive while the owner watches. */
@@ -19,7 +20,28 @@ export class BrowserAutomation {
   /** Set per run: hidden windows, local addresses only. */
   private headless = false
 
-  constructor(private shotDir: () => string, private downloadDir: () => string, private onEvent: (r: BrowserStepResult) => void) {}
+  constructor(private shotDir: () => string, private downloadDir: () => string, private onEvent: (r: BrowserStepResult) => void, private partition = 'persist:ventriee-automation') {}
+
+  private queue: Promise<void> = Promise.resolve()
+
+  /**
+   * Wait for the browser and get it clean: no tabs, logs, window size or sign-in left by the last user.
+   * A review is several scripts long, so without a turn two reviews would read each other's pages.
+   * Returns the call that hands it on.
+   */
+  async turn(): Promise<() => void> {
+    let release!: () => void
+    const mine = new Promise<void>((done) => { release = done })
+    const before = this.queue
+    this.queue = before.then(() => mine)
+    await before
+    for (const t of this.tabs.splice(0)) if (!t.isDestroyed()) t.destroy()
+    this.active = 0
+    this.consoleLog = []
+    this.networkLog = []
+    await session.fromPartition(this.partition).clearStorageData().catch(() => undefined)
+    return release
+  }
 
   logs() {
     const win = this.tabs[this.active]
@@ -46,7 +68,7 @@ export class BrowserAutomation {
   private window(): BrowserWindow {
     const cur = this.activeWin()
     if (cur) return cur
-    const ses = session.fromPartition(PARTITION)
+    const ses = session.fromPartition(this.partition)
     if (!this.hooked) {
       this.hooked = true
       ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -61,7 +83,7 @@ export class BrowserAutomation {
     }
     const win = new BrowserWindow({
       width: 1280, height: 820, title: 'Ventriee browser', autoHideMenuBar: true, show: false,
-      webPreferences: { partition: PARTITION, backgroundThrottling: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
+      webPreferences: { partition: this.partition, backgroundThrottling: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
     })
     // target=_blank / window.open become a new tab instead of navigating the current one.
     win.webContents.setWindowOpenHandler(({ url }) => {
@@ -108,6 +130,16 @@ export class BrowserAutomation {
     return this.window().webContents.executeJavaScript(code, true) as Promise<T>
   }
 
+  /** Ask the page until the answer is good or time is up; the last answer decides. */
+  private async settled<T>(code: string, good: (value: T) => boolean): Promise<T> {
+    for (const until = Date.now() + APPEAR_MS; ;) {
+      // A click can load a new page under the question; ask again on the new one.
+      const value = await this.js<T>(code).catch((error) => { if (Date.now() > until) throw error; return undefined as T })
+      if ((value !== undefined && good(value)) || Date.now() > until) return value
+      await new Promise((r) => setTimeout(r, 150))
+    }
+  }
+
   /** Run page-context JavaScript and return its value as JSON (read-only audits use this). */
   async evaluate(code: string): Promise<string> {
     const value = await this.js<unknown>(`JSON.stringify(${code})`)
@@ -148,14 +180,14 @@ export class BrowserAutomation {
       }
       case 'click': {
         await this.approve(host(), approved, 'click')
-        const ok = await this.js<boolean>(`(() => { const el = document.querySelector(${sel(s.selector)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true })()`)
-        if (!ok) throw new Error(`Nothing matches ${s.selector}`)
+        const found = await this.settled<string>(`(() => { const el = document.querySelector(${sel(s.selector)}); if (!el) return ''; if (el.disabled) return 'disabled'; el.scrollIntoView({ block: 'center' }); el.click(); return 'ok' })()`, (v) => v === 'ok')
+        if (found !== 'ok') throw new Error(found ? `${s.selector} is disabled` : `Nothing matches ${s.selector}`)
         await new Promise((r) => setTimeout(r, 300))
         return { output: `Clicked ${s.selector}` }
       }
       case 'type': {
         await this.approve(host(), approved, 'type')
-        const ok = await this.js<boolean>(`(() => { const el = document.querySelector(${sel(s.selector)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll'); return true })()`)
+        const ok = await this.settled<boolean>(`(() => { const el = document.querySelector(${sel(s.selector)}); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.focus(); if (el.select) el.select(); else document.execCommand('selectAll'); return true })()`, Boolean)
         if (!ok) throw new Error(`Nothing matches ${s.selector}`)
         await wc.insertText(s.text)
         return { output: `Typed ${s.text.length} characters into ${s.selector}` }
@@ -227,10 +259,17 @@ export class BrowserAutomation {
         return { output: `Switched to tab ${n} (${t.webContents.getURL() || 'empty'})` }
       }
       case 'expect': {
-        const text = await this.js<string | null>(`(() => { const el = document.querySelector(${sel(s.selector)}); return el ? el.innerText : null })()`)
-        if (text === null) throw new Error(`Expected ${s.selector} to exist, but nothing matches`)
-        if (!text.toLowerCase().includes(s.text.toLowerCase())) throw new Error(`Expected ${s.selector} to contain "${s.text}", found "${text.trim().slice(0, 200)}"`)
+        const text = await this.settled<string[]>(`[...document.querySelectorAll(${sel(s.selector)})].slice(0, 300).map((el) => el.innerText ?? '')`, (v) => v.some((t) => showsText(t, s.text)))
+        if (!text?.length) throw new Error(`Expected ${s.selector} to exist, but nothing matches`)
+        // Any match will do: "a contains Book now" means one of the links, and the first is often "Skip to content".
+        if (!text.some((t) => showsText(t, s.text))) throw new Error(`Expected ${s.selector} to contain "${s.text}", found ${text.map((t) => t.trim()).filter(Boolean).slice(0, 5).map((t) => `"${t.slice(0, 80)}"`).join(', ') || 'no text'}`)
         return { output: `${s.selector} contains "${s.text}"` }
+      }
+      case 'absent': {
+        // What is left in a hidden dialog or a form field still reached the browser, so those count too.
+        const found = await this.settled<boolean>(`(() => { const t = ${sel(s.text)}.toLowerCase(); return document.body.textContent.toLowerCase().includes(t) || [...document.querySelectorAll('input,textarea')].some((e) => e.value.toLowerCase().includes(t)) })()`, (v) => !v)
+        if (found) throw new Error(`"${s.text}" must not be on the page, but it is`)
+        return { output: `"${s.text}" is not on the page` }
       }
       case 'overflow': {
         // Sideways scroll on a phone or tablet is a layout bug: name the widest offenders.

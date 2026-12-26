@@ -413,7 +413,7 @@ function ApprovalCard({
           {call.tool}
         </span>
         {call.destructive && (
-          <span className="ml-auto rounded-full bg-red-50 px-2 py-0.5 font-medium text-[11px] text-red-600 dark:bg-red-500/10 dark:text-red-400">
+          <span className="ml-auto rounded-full bg-red-50 px-2 py-0.5 font-medium text-[12px] text-red-600 dark:bg-red-500/10 dark:text-red-400">
             Destructive
           </span>
         )}

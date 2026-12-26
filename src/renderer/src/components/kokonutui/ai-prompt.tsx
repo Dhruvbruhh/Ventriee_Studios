@@ -299,7 +299,7 @@ function AttachmentChip({
         <span className="block truncate text-black text-xs dark:text-white">
           {file.name}
         </span>
-        <span className="block text-[10px] text-black/50 tabular-nums dark:text-white/50">
+        <span className="block text-[12px] text-black/50 tabular-nums dark:text-white/50">
           {formatSize(file.size)}
         </span>
       </span>
@@ -335,7 +335,7 @@ function MatchedLabel({ label, query }: { label: string; query: string }) {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-black/5 px-1 font-sans text-[10px] text-black/60 dark:bg-white/10 dark:text-white/60">
+    <kbd className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-black/5 px-1 font-sans text-[12px] text-black/60 dark:bg-white/10 dark:text-white/60">
       {children}
     </kbd>
   );
@@ -398,7 +398,7 @@ function CommandMenu({
           </div>
         ))}
       </div>
-      <div className="mt-1 flex items-center gap-3 border-black/5 border-t px-2 pt-1.5 pb-1 text-[11px] text-black/40 dark:border-white/5 dark:text-white/40">
+      <div className="mt-1 flex items-center gap-3 border-black/5 border-t px-2 pt-1.5 pb-1 text-[12px] text-black/40 dark:border-white/5 dark:text-white/40">
         <span className="flex items-center gap-1">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd>
@@ -640,7 +640,7 @@ function ModelMenu({
         side="top"
         sideOffset={8}
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-normal text-[11px] text-black/40 dark:text-white/40">
+        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-normal text-[12px] text-black/40 dark:text-white/40">
           Model
         </DropdownMenuLabel>
         {models.map((model) => (
@@ -657,7 +657,7 @@ function ModelMenu({
                 {model.name}
               </span>
               {model.description && (
-                <span className="block truncate text-[11px] text-black/45 dark:text-white/45">
+                <span className="block truncate text-[12px] text-black/45 dark:text-white/45">
                   {model.description}
                 </span>
               )}
@@ -708,7 +708,7 @@ function EffortMenu({
         side="top"
         sideOffset={8}
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-normal text-[11px] text-black/40 dark:text-white/40">
+        <DropdownMenuLabel className="px-2 pt-1.5 pb-1 font-normal text-[12px] text-black/40 dark:text-white/40">
           Effort
         </DropdownMenuLabel>
         {/* Highest first, so the list reads like the bars: up is more. */}
@@ -727,7 +727,7 @@ function EffortMenu({
                     {effort}
                   </span>
                   {EFFORT_HINTS[effort] && (
-                    <span className="block truncate text-[11px] text-black/45 dark:text-white/45">
+                    <span className="block truncate text-[12px] text-black/45 dark:text-white/45">
                       {EFFORT_HINTS[effort]}
                     </span>
                   )}

@@ -37,7 +37,7 @@ auth.buildFor()
 let app = await open()
 const call = (expr) => app.evaluate(`window.ventriee.${expr}`)
 await call(`authSignIn(${JSON.stringify(account)})`)
-await call(`saveSettings({ onboardingSeen: true, clarifyBrief: false, projectDocs: false, promptImprove: false, requireDeployApproval: false, maxConcurrentSessions: 3, orchestratorEngine: 'cli-opencode', orchestratorModel: 'opencode/muse-ember-1.1-free', plannerEngine: 'cli-opencode', plannerModel: 'opencode/muse-ember-1.1-free', modelProfiles: { 'cli-claude::': { availability: 'unavailable' }, 'cli-codex::': { availability: 'unavailable' }, 'cli-gemini::': { availability: 'unavailable' } } })`)
+await call(`saveSettings({ onboardingSeen: true, simpleMode: false, clarifyBrief: false, projectDocs: false, promptImprove: false, requireDeployApproval: false, maxConcurrentSessions: 3, orchestratorEngine: 'cli-opencode', orchestratorModel: 'opencode/muse-ember-1.1-free', plannerEngine: 'cli-opencode', plannerModel: 'opencode/muse-ember-1.1-free', modelProfiles: { 'cli-claude::': { availability: 'unavailable' }, 'cli-codex::': { availability: 'unavailable' }, 'cli-gemini::': { availability: 'unavailable' } } })`)
 const settings = (await call('snapshot()')).settings
 check('paid models are off by default', settings.allowPaidModels === false && settings.allowTrainingModels === false)
 const project = await call(`createProject({ name: 'Textkit', path: ${JSON.stringify(workspace)}, description: 'Small CommonJS text library.' })`)

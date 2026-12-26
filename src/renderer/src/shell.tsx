@@ -1,3 +1,4 @@
+import { PanelEdge } from './components/Resize'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useStore } from './store'
 import { IconCheck, IconClose } from './icons'
@@ -59,7 +60,7 @@ export function Modal({
             </div>
           </header>
           {tabs}
-          {nav ? <div className="modal-split">{nav}<div className="modal-body page-body">{children}</div></div> : <div className="modal-body page-body">{children}</div>}
+          {nav ? <div className="modal-split">{nav}<PanelEdge id="page-nav" panel=".page .modal-split > :first-child" cssVar="--page-nav-w" label="Resize the section list" min={150} max={420} edge="right" /><div className="modal-body page-body">{children}</div></div> : <div className="modal-body page-body">{children}</div>}
         </section>
       </PageMode.Provider>
     )
@@ -193,12 +194,12 @@ export function FindingCard({
   onChange: (severity: string) => void
 }) {
   return (
-    <div className="seg" role="group" aria-label="Filter by severity">
+    total ? <div className="seg" role="group" aria-label="Filter by severity">
       <button className={value === 'all' ? 'on' : ''} onClick={() => onChange('all')}>All {total}</button>
       {SEVERITY_ORDER.filter((s) => summary[s] > 0).map((s) => (
         <button key={s} className={value === s ? `on sev-${s}` : `sev-${s}`} onClick={() => onChange(s)}>{s} {summary[s]}</button>
       ))}
-    </div>
+    </div> : null
   )
 }
 
@@ -213,14 +214,14 @@ export function Toast() {
   const recent = (toast ? toasts.slice(-4) : []).reverse().map((t, i) => ({
     id: `${t.at}-${i}`,
     app: t.kind === 'error' ? 'Ventriee error' : 'Ventriee',
-    title: t.text.split('\n')[0],
+    title: t.kind === 'error' ? 'Something went wrong' : 'Ventriee',
     body: t.text,
     time: new Date(t.at).toLocaleTimeString()
   }))
   return (
-    <div ref={box} className="toast" role="status">
+    <div ref={box} className={`toast${toast?.kind === 'error' ? ' error' : ''}`} role="status">
       {/* Keyed on the newest notice: the stack reads its list only when it mounts. */}
-      {recent.length ? <NotificationStack key={recent[0].id} notifications={recent} className="!max-w-xs" onDismiss={dismiss} /> : null}
+      {recent.length ? <NotificationStack key={recent[0].id} notifications={recent} className="!w-80 !max-w-[80vw]" onDismiss={dismiss} /> : null}
     </div>
   )
 }

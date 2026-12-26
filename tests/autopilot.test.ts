@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { autopilotAction, autopilotLine, runAutopilot, type AutopilotDeps, type AutopilotStage } from '../src/main/orchestration/autopilot'
 import { guessIntent } from '../src/main/orchestration/intent'
 
-type Prompt = { id: string; enhanced?: boolean; assigned?: boolean }
+type Prompt = { id: string; assigned?: boolean }
 
 /** Records the order of every injected call, so the sequencing itself is what gets checked. */
 function deps(over: Partial<AutopilotDeps<Prompt>> = {}) {
@@ -16,10 +16,6 @@ function deps(over: Partial<AutopilotDeps<Prompt>> = {}) {
       calls.push(`create:${brief}`)
       return { id: 'p1' }
     },
-    enhance: async (p) => {
-      calls.push('enhance')
-      return { ...p, enhanced: true }
-    },
     assign: async (p) => {
       calls.push('assign')
       return { ...p, assigned: true }
@@ -31,17 +27,15 @@ function deps(over: Partial<AutopilotDeps<Prompt>> = {}) {
 }
 
 describe('runAutopilot order', () => {
-  it('runs clarify, prompt, enhance, assign and reports each stage once', async () => {
+  it('runs clarify, prompt, assign and reports each stage once', async () => {
     const { calls, deps: d } = deps()
     const result = await runAutopilot(d, { brief: 'a gym site' })
-    expect(result).toMatchObject({ reason: 'done', stages: ['clarify', 'prompt', 'enhance', 'assign'] })
+    expect(result).toMatchObject({ reason: 'done', stages: ['clarify', 'prompt', 'assign'] })
     expect(calls).toEqual([
       'clarify',
       'report:clarify',
       'create:a gym site',
       'report:prompt',
-      'enhance',
-      'report:enhance',
       'assign',
       'report:assign'
     ])
@@ -50,7 +44,7 @@ describe('runAutopilot order', () => {
   it('returns the value the last stage produced, carrying earlier work forward', async () => {
     const { deps: d } = deps()
     const result = await runAutopilot(d, { brief: 'x' })
-    expect(result.reason === 'done' && result.value).toEqual({ id: 'p1', enhanced: true, assigned: true })
+    expect(result.reason === 'done' && result.value).toEqual({ id: 'p1', assigned: true })
   })
 })
 
@@ -73,13 +67,13 @@ describe('runAutopilot stops', () => {
 
   it('stopped stage errors carry the stage that failed and the stages that already ran', async () => {
     const { calls, deps: d } = deps({
-      enhance: async () => {
+      assign: async () => {
         throw new Error('model refused')
       }
     })
     const result = await runAutopilot(d, { brief: 'x' })
-    expect(result).toEqual({ reason: 'error', stages: ['clarify', 'prompt'], stoppedAt: 'enhance', error: 'model refused' })
-    expect(calls).not.toContain('assign')
+    expect(result).toEqual({ reason: 'error', stages: ['clarify', 'prompt'], stoppedAt: 'assign', error: 'model refused' })
+    expect(calls).not.toContain('report:assign')
   })
 
   it('never throws: a non-Error rejection becomes text', async () => {
@@ -102,11 +96,11 @@ describe('runAutopilot stops', () => {
 })
 
 describe('runAutopilot with an existing prompt', () => {
-  it('enhances the prompt the owner already made instead of creating a second one', async () => {
+  it('plans from the prompt the owner already made instead of creating a second one', async () => {
     const { calls, deps: d } = deps()
     const result = await runAutopilot(d, { brief: 'a gym site', prompt: { id: 'handmade' } })
-    expect(calls).toEqual(['clarify', 'report:clarify', 'enhance', 'report:enhance', 'assign', 'report:assign'])
-    expect(result).toMatchObject({ reason: 'done', stages: ['clarify', 'prompt', 'enhance', 'assign'] })
+    expect(calls).toEqual(['clarify', 'report:clarify', 'assign', 'report:assign'])
+    expect(result).toMatchObject({ reason: 'done', stages: ['clarify', 'prompt', 'assign'] })
     expect(result.reason === 'done' && result.value.id).toBe('handmade')
   })
 })
@@ -153,6 +147,8 @@ describe('autopilotLine', () => {
   })
 
   it('names the stage and the reason on a stop', () => {
-    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'assign', error: 'no workers' })).toBe('Stopped at assign: no workers')
+    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'assign', error: 'no workers' })).toBe('I stopped while splitting the plan into steps. Something went wrong: no workers')
+    // A code nobody outside software knows becomes what to do next.
+    expect(autopilotLine({ reason: 'error', stages: [], stoppedAt: 'prompt', error: 'HTTP 429 too many requests' })).toBe('I stopped while writing the plan. The AI is getting too many requests right now. Wait a few minutes, then try again.')
   })
 })

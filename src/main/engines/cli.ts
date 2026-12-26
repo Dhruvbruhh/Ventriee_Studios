@@ -11,6 +11,8 @@ export interface RunCliOptions {
   /** Kill the process tree when it produces no output for this long. */
   stallMs?: number
   onChunk?: (chunk: string) => void
+  /** Rewrites each finished stdout line before anything reads it; '' drops the line. */
+  mapLine?: (line: string) => string
   signal?: AbortSignal
   input?: string
 }
@@ -103,8 +105,9 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
 
     const push = (buf: Buffer | string) => {
       const text = buf.toString()
-      output += text
       armStall()
+      if (!text) return
+      output += text
       opts.onChunk?.(text)
       // No PTY: a question here can never be answered. Fail now, with the text
       // that asked it, instead of burning the whole session timeout.
@@ -114,7 +117,15 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
       }
     }
 
-    child.stdout.on('data', push)
+    // Decoded as a stream, so a letter split over two chunks arrives whole.
+    child.stdout.setEncoding('utf8')
+    let rest = ''
+    const mapLine = opts.mapLine
+    child.stdout.on('data', mapLine ? (chunk: string) => {
+      const lines = (rest + chunk).split(/\r?\n/)
+      rest = lines.pop() ?? ''
+      push(lines.map(mapLine).join(''))
+    } : push)
     child.stderr.on('data', push)
     child.on('error', (error) => {
       if (settled) return
@@ -126,6 +137,7 @@ export async function runCli(opts: RunCliOptions): Promise<CliResult> {
     })
     child.on('close', (code) => {
       if (settled) return
+      if (mapLine && rest) output += mapLine(rest)
       settled = true
       clearTimeout(timeout)
       if (stall) clearTimeout(stall)

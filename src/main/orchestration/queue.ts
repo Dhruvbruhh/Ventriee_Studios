@@ -53,3 +53,35 @@ export function promotable(tasks: Task[]): Task[] {
       })
   )
 }
+
+/**
+ * Independent tasks, the one most others wait for first: with two free hands, starting a page
+ * nobody needs leaves five tasks waiting on the database. Equal ones keep the plan's order.
+ */
+export function mostNeededFirst(pending: Task[], all: Task[]): Task[] {
+  const waiting = new Map<string, Set<string>>()
+  const behind = (id: string): Set<string> => {
+    const known = waiting.get(id)
+    if (known) return known
+    const found = new Set<string>()
+    waiting.set(id, found)
+    for (const t of all) if (t.status !== 'done' && t.dependsOn.includes(id)) { found.add(t.id); for (const next of behind(t.id)) found.add(next) }
+    return found
+  }
+  return [...pending].sort((a, b) => behind(b.id).size - behind(a.id).size)
+}
+
+/**
+ * What a finished task hands to the ones that waited for it: which files to open, whether it was
+ * reviewed, and the end of its report, where a worker sums up. The start is often just its thinking.
+ */
+export function verifiedOutput(task: Task): string {
+  const files = (task.changedFiles ?? []).filter((f) => !f.removed).map((f) => f.path)
+  const report = (task.output ?? '').trim()
+  const end = report.length > 500 ? `…${report.slice(-500).replace(/^\S*\s/, '')}` : report
+  return [
+    `- ${task.title} (${task.status === 'done' ? 'done and checked' : task.status})`,
+    files.length ? `  Files: ${files.slice(0, 12).join(', ')}${files.length > 12 ? ` and ${files.length - 12} more` : ''}` : '',
+    end ? `  Report: ${end}` : ''
+  ].filter(Boolean).join('\n')
+}

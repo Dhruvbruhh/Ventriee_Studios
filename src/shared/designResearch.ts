@@ -51,23 +51,12 @@ export function designReferences(idea: string): DesignReferences {
   return { niche: hit?.[0] ?? 'general', urls: urls.slice(0, 6) }
 }
 
-/** Award sites listed on a rendered Awwwards gallery page ("[![Name](thumb)](…/sites/slug)"), deduplicated, capped. */
-export function galleryEntries(markdown: string, max = 12): Array<{ name: string; url: string }> {
-  const out = new Map<string, string>()
-  for (const m of markdown.matchAll(/\[!\[([^\]]{1,80})\]\([^)]*\)\]\((https:\/\/www\.awwwards\.com\/sites\/[a-z0-9-]+)\/?\)/gi)) {
-    if (!out.has(m[2])) out.set(m[2], m[1].trim())
-    if (out.size >= max) break
-  }
-  return [...out].map(([url, name]) => ({ name, url }))
-}
-
-export const DESIGN_SYSTEM_PATH = 'docs/ventriee/design-system.md'
+export const DESIGN_SYSTEM_PATH = 'docs/design-system.md'
 
 /** Prompt block: designers research and write the system, frontend follows it. '' for other roles. */
 export function designResearchBlock(role: string, idea: string): string {
   if (role === 'designer') {
     const ref = designReferences(idea)
-    // shortcut: without Moli installed, workers without web access (API engines) only get the URLs, not the pages.
     return `## Design research (do this before any visual decision)
 Niche: ${ref.niche}. Study award-level references for it:
 ${ref.urls.map((u) => `- ${u}`).join('\n')}
@@ -77,6 +66,6 @@ ${ref.urls.map((u) => `- ${u}`).join('\n')}
 4. Make the direction distinctive for this brand, not a template.
 `
   }
-  if (role === 'frontend') return `## Design system\nIf ${DESIGN_SYSTEM_PATH} exists, read it first and use its tokens and components exactly. Report any gap instead of inventing new values.\n`
+  if (role === 'frontend') return `## Design system\nIf ${DESIGN_SYSTEM_PATH} (older projects: docs/ventriee/design-system.md) exists, read it first and use its tokens and components exactly. Report any gap instead of inventing new values.\n`
   return ''
 }

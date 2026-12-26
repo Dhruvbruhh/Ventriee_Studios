@@ -39,6 +39,20 @@ describe('lean-code gate: duplication', () => {
     expect(report.findings[0]).toMatchObject({ rule: 'duplicate', path: 'src/b.ts' })
   })
 
+  it('mentions repeated lines in a test file without blocking the step', () => {
+    const same = leanCheck([file('src/lib/validation.test.ts', [...BLOCK, 'done()', ...BLOCK])])
+    expect(same.findings).toMatchObject([{ rule: 'duplicate', severity: 'advisory' }])
+    expect(same.ok).toBe(true)
+    expect(leanCheck([file('src/a.test.ts', BLOCK), file('src/a.ts', BLOCK)]).ok).toBe(true)
+    expect(leanCheck([file('src/latest.ts', [...BLOCK, 'done()', ...BLOCK])]).ok).toBe(false)
+  })
+
+  it('mentions repeated markup, and still blocks logic copied inside a component', () => {
+    const card = ['<div className="card">', '<h3 className="title">{item.name}</h3>', '<p className="text">{item.text}</p>', '<Link href="/contact" className="btn">', 'Book a free trial', '</Link>']
+    expect(leanCheck([file('src/a.tsx', card), file('src/b.tsx', card)])).toMatchObject({ ok: true, findings: [{ rule: 'duplicate', severity: 'advisory' }] })
+    expect(leanCheck([file('src/a.tsx', BLOCK), file('src/b.tsx', BLOCK)]).ok).toBe(false)
+  })
+
   it('does not flag a five-line run, braces, or a coincidental keyword', () => {
     const short = BLOCK.slice(0, 5)
     expect(leanCheck([file('a.ts', [...short, '}', 'return', ...short])]).findings.filter((f) => f.rule === 'duplicate')).toEqual([])
@@ -261,6 +275,17 @@ describe('lean-code gate: bloat is proven, not guessed (R25)', () => {
     expect(report.findings.find((f) => f.rule === 'new-dependency')).toMatchObject({ severity: 'blocking' })
   })
 
+  it('never orders out a package the framework, a build tool or another package needs', () => {
+    const manifest = JSON.stringify({ dependencies: { next: '15', 'react-dom': '19', 'peer-lib': '1', lodash: '4' }, devDependencies: { postcss: '8', eslint: '9' } })
+    const report = leanCheck([pkgFile('{}', manifest)], { project: "import Link from 'next/link'", peers: ['peer-lib'] })
+    expect(report.findings.filter((f) => f.severity === 'blocking').map((f) => f.message.split('"')[1])).toEqual(['lodash'])
+  })
+
+  it('does not call the same icon attributes in two files copied logic', () => {
+    const icon = ['width="18"', 'height={18}', 'viewBox="0 0 24 24"', 'fill="none"', 'stroke="currentColor"', 'strokeWidth="1.8"', 'strokeLinecap="round"', 'aria-hidden="true"']
+    expect(leanCheck([file('src/A.tsx', icon), file('src/B.tsx', icon)]).findings).toEqual([])
+  })
+
   it('does not block a dependency a file in the project imports, or one the task names', () => {
     const imported = leanCheck(
       [pkgFile('{}', '{"dependencies":{"zod":"^3.0.0"}}'), file('src/schema.ts', ["import { z } from 'zod'"])],
@@ -270,6 +295,14 @@ describe('lean-code gate: bloat is proven, not guessed (R25)', () => {
 
     const asked = leanCheck([pkgFile('{}', '{"dependencies":{"gsap":"^3.0.0"}}')], { project: '{"dependencies":{"gsap":"^3.0.0"}}', task: 'animate the hero with gsap' })
     expect(asked.findings.filter((f) => f.rule === 'new-dependency')).toEqual([])
+  })
+
+  it('lets a large foundation and its generated schema through', () => {
+    const table = ['"id": {', '"name": "id",', '"type": "text",', '"primaryKey": true,', '"notNull": true,', '"default": "none",', '"autoincrement": false', '},']
+    const code = Array.from({ length: DIFFICULTY_LINES.high * 2 + 1 }, (_, i) => `export const v${i} = compute(${i})`)
+    const report = leanCheck([file('migrations/meta/0000_snapshot.json', [...table, ...table, ...table]), file('src/app.ts', code)], { difficulty: 'high', project: code.join('\n') })
+    expect(report.ok).toBe(true)
+    expect(report.findings.map((f) => f.rule)).toEqual(['oversized'])
   })
 
   it('blocks a change far larger than the difficulty the planner stated', () => {

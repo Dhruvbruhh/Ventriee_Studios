@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join, resolve, sep } from 'node:path'
-import { isInside, isTooBroad, removeTree } from '../src/main/core/paths'
+import { folderName, freeFolder, isInside, isTooBroad, removeTree } from '../src/main/core/paths'
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
@@ -82,4 +82,12 @@ it('deletes a folder with read-only files', () => {
   removeTree(dir)
   expect(existsSync(dir)).toBe(false)
   removeTree(dir) // already gone is fine
+})
+
+it('gives a project its own new folder, never one that is already used', () => {
+  const root = resolve('/people/me/Ventriee Projects')
+  const used = [join(root, 'Gym website'), join(root, 'Gym website 2')]
+  expect(freeFolder(root, 'Gym website', (p) => used.includes(p))).toBe(join(root, 'Gym website 3'))
+  expect(folderName('a/b?.')).toBe('a b')
+  expect(folderName('..')).toBe('New project')
 })

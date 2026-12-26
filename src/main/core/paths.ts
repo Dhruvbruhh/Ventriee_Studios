@@ -32,6 +32,17 @@ export function isTooBroad(path: string, personal: string[]): boolean {
   return dirname(resolve(path)) === resolve(path) || personal.some((dir) => isInside(path, dir))
 }
 
+/** A folder name Windows accepts, from whatever the project is called. */
+export const folderName = (name: string) => name.trim().replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/[. ]+$/, '').trim() || 'New project'
+
+/** An unused folder for a project under `root`, so a second "Gym website" never lands in the first one. */
+export function freeFolder(root: string, name: string, taken: (path: string) => boolean): string {
+  const own = join(root, folderName(name))
+  let path = own
+  for (let n = 2; taken(path); n++) path = `${own} ${n}`
+  return path
+}
+
 /** Delete a folder even when it holds read-only files, as every Git clone does; on Windows rmSync alone refuses. */
 export function removeTree(dir: string) {
   try { rmSync(dir, { recursive: true, force: true }) } catch {

@@ -39,7 +39,7 @@ describe('R30 the chat page under autopilot', () => {
   })
 
   it('keeps that column reachable as its own page from the sidebar', () => {
-    expect(nav).toMatch(/\{ panel: 'build', label: 'Build'/)
+    expect(nav).toMatch(/\{ panel: 'build', label: 'Build plan'/)
     expect(app).toContain("<BuildPage onClose={() => setPanel('none')} />")
   })
 })

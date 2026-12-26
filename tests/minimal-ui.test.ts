@@ -40,7 +40,22 @@ describe('R21 the navigation stays minimal', () => {
   })
 
   it('renders the sidebar and the palette from the one list, so a new page cannot be forgotten', () => {
-    expect(source).toMatch(/CATEGORIES\.map\(\(c\) => \(\s*<div key=\{c\.name\} className="sidebar-group">/)
-    expect(source).toMatch(/CATEGORIES\.flatMap\(\(c\) => c\.groups\.flatMap\(\(g\) => g\.pages\.map/)
+    expect(source).toMatch(/CATEGORIES\.filter\(\(c\) => !c\.foot\)\.map/)
+    expect(source).toMatch(/CATEGORIES\.filter\(\(c\) => c\.foot\)\.flatMap\(\(c\) => c\.pages\)\.map\(row\)/)
+    expect(source).toMatch(/CATEGORIES\.flatMap\(\(c\) => c\.pages\.map/)
+  })
+
+  it('lists every page the app can open', () => {
+    const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+    const block = /const pages: Record[\s\S]*?\n  \}/.exec(app)![0]
+    expect([...block.matchAll(/^    (\w+): </gm)].map((m) => m[1]).sort()).toEqual(pageIds().sort())
+  })
+
+  it('names a page the same in the menu and in its own header', () => {
+    const files: Record<string, string> = { build: 'BuildPage', runs: 'RunsPanel', media: 'MediaPanel', security: 'SecurityPanel', compliance: 'CompliancePanel', agents: 'AgentsPanel', skills: 'SkillsPanel', memory: 'MemoryPanel', resources: 'ResourcesPanel', workflows: 'WorkflowsPanel', automations: 'SkillsPanel', browser: 'BrowserPanel', remote: 'RemotePanel', clients: 'ClientsPanel', analytics: 'AnalyticsPanel', marketplace: 'MarketplacePanel', help: 'HelpPanel', settings: 'SettingsPanel' }
+    for (const [panel, label] of [...source.matchAll(/panel: '(\w+)', label: '([^']+)'/g)].map((m) => [m[1], m[2]])) {
+      // Project details is headed by the project's own name.
+      if (panel !== 'project') expect(readFileSync(`src/renderer/src/panels/${files[panel]}.tsx`, 'utf8'), panel).toContain(`title="${label}"`)
+    }
   })
 })

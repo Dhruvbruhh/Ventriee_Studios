@@ -119,8 +119,26 @@ const CATEGORY_RULES: Array<[string, RegExp]> = [
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/** How much of a brief the requirements are read from. */
+export const IDEA_CHARS = 12_000
+
+const HEADING = /^(?:\d+\.\s+)?[A-Z][\w-]*(?: (?:&|[A-Z][\w-]*)){0,5}$/
+
+/** The modules a structured brief names: "Bed Management: monitor wards", or that name on a line above its sentence, as a PDF gives it. */
+function namedModules(text: string): string[] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+  return lines.flatMap((line, i) => {
+    const labelled = /^(?:[-*\u2022]\s*)?([A-Z][^:.]{2,60}):\s+\S/.exec(line)
+    if (labelled) return [clean(labelled[1])]
+    const next = lines[i + 1] ?? ''
+    return HEADING.test(line) && /^[A-Z]/.test(next) && (next.match(/(?<= )[a-z]+/g) ?? []).length >= 2 ? [line.replace(/^\d+\.\s+/, '')] : []
+  })
+}
+
 /** Split "a member app, trainer dashboard, payments and AI coach" into features. */
 export function extractFeatures(idea: string): string[] {
+  const named = namedModules(idea)
+  if (named.length >= 3) return [...new Set(named)].slice(0, 30)
   const body = idea.replace(/^.*?\b(with|including|that has|featuring|having)\b/i, '')
   const parts = body
     .split(/,|;|\n|\band\b|\bplus\b|\+/i)
@@ -130,12 +148,14 @@ export function extractFeatures(idea: string): string[] {
 }
 
 export function analyzeIdea(raw: string): ProjectSpec {
-  const idea = clean(raw).slice(0, 4000)
+  const idea = clean(raw).slice(0, IDEA_CHARS)
   const has = (re: RegExp) => re.test(idea)
   // "Plain HTML, one page" means no server, whatever the business is (a gym site is not gym SaaS).
   const staticSite = has(/\b(plain html|vanilla (js|javascript)|static (site|page|website)|one-?page|single[- ]page (site|website)|no backend|html,? css)\b/i) &&
     !has(/\b(log ?in|sign ?up|accounts?|checkout|database|dashboard|backend|api)\b/i)
   const capabilities = CAPABILITY_RULES.filter(([, re]) => has(re)).map(([c]) => c).filter((c) => !staticSite || (c !== 'multiTenant' && c !== 'auth'))
+  // "Messaging" next to WhatsApp or SMS means sending through them, not a chat to build.
+  if (capabilities.includes('chat') && has(/\b(whatsapp|sms)\b/i) && !has(/\b(chat|inbox|dm|messenger|direct messages?)\b/i)) capabilities.splice(capabilities.indexOf('chat'), 1)
   if (capabilities.includes('subscriptions') && !capabilities.includes('payments')) capabilities.push('payments')
   if (capabilities.includes('payroll') && !capabilities.includes('admin')) capabilities.push('admin')
   if (!staticSite && (capabilities.includes('payments') || capabilities.includes('community') || capabilities.includes('multiTenant')) && !capabilities.includes('auth')) capabilities.push('auth')
@@ -146,7 +166,7 @@ export function analyzeIdea(raw: string): ProjectSpec {
   if (!platforms.some((p) => p !== 'api')) platforms = ['web', ...platforms]
 
   const category = CATEGORY_RULES.find(([, re]) => has(re))?.[0] ?? (platforms.includes('mobile') ? 'mobile app' : 'web application')
-  const scale: Scale = has(/\b(enterprise|millions?|large scale|high traffic|global)\b/i)
+  const scale: Scale = has(/\b(enterprise(?! (ai|plan|tier|edition)\b)|millions?|large scale|high traffic|global)\b/i)
     ? 'large'
     : has(/\b(saas|startup|launch|customers|franchise|multi-?tenant)\b/i) || capabilities.includes('multiTenant')
       ? 'growth'
@@ -172,14 +192,18 @@ export function analyzeIdea(raw: string): ProjectSpec {
   const budget: ProjectSpec['constraints']['budget'] = has(/\b(free|no cost|zero cost|open source only|cheap|low budget)\b/i) ? 'free' : has(/\b(budget|cost-?effective|affordable)\b/i) ? 'low' : 'any'
   const constraints = {
     budget,
-    localFirst: has(/\b(local-?first|offline|self-?host\w*|on-?prem\w*|private)\b/i),
+    localFirst: has(/\b(local-?first|offline|self-?host\w*|on-?prem\w*|private(?![- ](rooms?|wards?|hospitals?|clinics?|schools?|events?|dining|lessons?|class(es)?|messages?|chats?)))\b/i),
     noVendorLockIn: has(/\b(no (vendor )?lock-?in|portable|self-?host\w*|open source)\b/i),
     staticSite
   }
 
+  const integrations = INTEGRATIONS.filter(([, re]) => has(re)).map(([n]) => n)
+  const india = has(/\b(india|inr|upi|rupees?|indian (privacy|laws?|tax(es)?|regulat\w*|customers?|market|healthcare))\b|\u20b9/i)
+  if (india && capabilities.includes('payments') && !integrations.some((n) => ['Stripe', 'PayPal', 'Razorpay'].includes(n))) integrations.push('Razorpay')
+
   const questions: ProjectSpec['questions'] = []
   if (platforms.includes('mobile') && !has(/\b(ios|android|both)\b/i)) questions.push({ id: 'mobileTargets', question: 'Should the mobile app ship on iOS, Android, or both?', default: 'Both, from one codebase' })
-  if (capabilities.includes('payments') && !INTEGRATIONS.slice(0, 3).some(([, re]) => has(re))) questions.push({ id: 'paymentRegion', question: 'Which country or region will most payments come from?', default: 'International cards (Stripe)' })
+  if (capabilities.includes('payments') && !integrations.some((n) => ['Stripe', 'PayPal', 'Razorpay'].includes(n))) questions.push({ id: 'paymentRegion', question: 'Which country or region will most payments come from?', default: 'International cards (Stripe)' })
   if (capabilities.includes('ai') && !has(/\b(local|ollama|openai|claude|gemini|cloud)\b/i)) questions.push({ id: 'aiHosting', question: 'Should AI features run on a local model or a hosted API?', default: 'Hosted API behind one adapter, local model for development' })
   if (scale !== 'prototype' && !has(/\b(host|deploy|cloud|vercel|aws|server)\b/i)) questions.push({ id: 'hosting', question: 'Where will it be hosted: a managed platform, your own server, or undecided?', default: 'Undecided: pick the cheapest managed option that fits' })
 
@@ -190,11 +214,11 @@ export function analyzeIdea(raw: string): ProjectSpec {
     audience: AUDIENCE_RULES.filter(([, re]) => has(re)).map(([a]) => a),
     platforms: [...new Set(platforms)],
     capabilities: [...new Set(capabilities)],
-    features: extractFeatures(idea),
+    features: extractFeatures(raw),
     scale,
     security,
     performance,
-    integrations: INTEGRATIONS.filter(([, re]) => has(re)).map(([n]) => n),
+    integrations,
     constraints,
     questions: questions.slice(0, 4)
   }

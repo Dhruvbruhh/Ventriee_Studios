@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,7 @@ describe('worker pool', () => {
 })
 
 /** A fake Freebuff: shows its prompt, then on the typed line "works" and shows the prompt again. */
-function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void } = {}) {
+function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void; redraw?: string } = {}) {
   const typed: string[] = []
   const spawn: SpawnPty = (_file, _args, o) => {
     let data: (d: string) => void = () => undefined
@@ -55,6 +55,7 @@ function fakeFreebuff(opts: { signedIn?: boolean; work?: (cwd: string) => void }
         // the session timer keeps redrawing after the work is done
         for (let i = 1; i < 8; i++) setTimeout(() => data(`\x1b[22;1H 1h 2m left \u2502 ${i}s`), 200 + i * 100)
         setTimeout(() => data('\n\u256d\u2500\u2500\u256e Enter a coding task or / for commands'), 300)
+        if (opts.redraw) setTimeout(() => data(opts.redraw!), 320)
       },
       kill: () => undefined
     }
@@ -78,7 +79,40 @@ describe('Freebuff worker', { timeout: 20_000 }, () => {
     expect(r.text).toContain('Created hello.txt')
     expect(r.text).not.toMatch(/[\u2500-\u257F]|Enter a coding task/)
     expect(readdirSync(join(cwd, '.ventriee'))).toEqual([])
-    expect(readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')).toContain('.ventriee/freebuff-task-*.md')
+    expect(readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')).toContain('.ventriee/freebuff-task-*')
+  })
+
+  it('finishes when a long answer is redrawn after the prompt, and takes the answer from its file', async () => {
+    const cwd = dir()
+    const fb = fakeFreebuff({ redraw: 'x'.repeat(5000) })
+    const spawn: SpawnPty = (f, a, o) => {
+      const pty = fb.spawn(f, a, o)
+      return { ...pty, write: (d) => { const at = /to (\S+answer\.md)/.exec(d)?.[1]; if (at) writeFileSync(join(cwd, at), 'Every letter is here.\n'); pty.write(d) } }
+    }
+    const started = Date.now()
+    const r = await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 300 }, spawn)
+    expect(r).toMatchObject({ ok: true, text: 'Every letter is here.' })
+    expect(Date.now() - started).toBeLessThan(10_000)
+    expect(readdirSync(join(cwd, '.ventriee'))).toEqual([])
+  })
+
+  it('waits through a pause for thought until the answer file is there', async () => {
+    const cwd = dir()
+    let show = (_: string) => {}
+    let close = () => {}
+    const spawn: SpawnPty = () => {
+      setTimeout(() => show('Enter a coding task'), 10)
+      return {
+        onData: (cb) => { show = cb }, onExit: (cb) => { close = () => cb({ exitCode: 0 }) }, kill: () => close(),
+        write: (d) => {
+          const file = /\.ventriee\/freebuff-task-[\d-]+\.answer\.md/.exec(d)?.[0]
+          if (!file) return
+          show('thinking... Add to the current task')
+          setTimeout(() => { writeFileSync(join(cwd, file), 'Built the app.'); show('working Add to the current task') }, 1500)
+        }
+      }
+    }
+    expect(await runFreebuff({ prompt: 'x', cwd, timeoutMs: 15_000, settleMs: 300 }, spawn)).toEqual({ ok: true, text: 'Built the app.' })
   })
 
   it('runs two Freebuff jobs in one folder one after the other, each with its own brief', async () => {

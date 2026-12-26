@@ -21,8 +21,12 @@ export interface Failure {
   label: string
 }
 
+/** Said of a free allowance or a plan that comes back by itself. */
+export const LIMIT_REACHED = 'it reached its limit for now'
+
 // Order matters: a 429 body often mentions "quota", and quota wins only when it is not a rate limit.
 const RULES: Array<[FailureKind, RegExp, string]> = [
+  ['quota', /usage limit|hit your limit/i, LIMIT_REACHED],
   ['context', /context (length|window)|maximum context|prompt is too long|too many tokens|reduce the length|context_length_exceeded/i, 'the prompt was larger than its context window'],
   ['quota', /insufficient_quota|quota|credit|billing|payment required|\b402\b|exceeded your current/i, 'its account is out of quota or credit'],
   ['rate_limit', /\b429\b|rate.?limit|too many requests|slow down/i, 'it was rate limited'],
@@ -40,6 +44,22 @@ export function classifyFailure(error: string | undefined | null): Failure {
   }
   for (const [kind, re, label] of RULES) if (re.test(text)) return { kind, label }
   return { kind: 'unknown', label: 'the engine reported an error' }
+}
+
+const PLAIN: Record<Exclude<FailureKind, 'unknown'>, string> = {
+  quota: 'The AI has reached its limit for now. Wait about 30 minutes, then try again.',
+  rate_limit: 'The AI is getting too many requests right now. Wait a few minutes, then try again.',
+  auth: 'The AI service did not accept your key. Open the setup guide and paste a new one.',
+  outage: 'I could not reach the AI. Check your internet, then try again.',
+  timeout: 'The AI took too long to answer. Try again.',
+  context: 'That was too much for the AI to read at once. Try again with a shorter message.',
+  model_missing: 'The AI model you were using is not available any more. Pick another one in Settings.'
+}
+
+/** What went wrong and what to do next, for someone who has never seen an error code. An unknown error keeps its own words. */
+export function plainFailure(error: string | undefined | null): string {
+  const { kind } = classifyFailure(error)
+  return kind === 'unknown' ? `Something went wrong: ${(error ?? '').trim() || 'no reason was given'}` : PLAIN[kind]
 }
 
 /** Complete `=== FILE: path === ... === END FILE ===` blocks in a (possibly cut off) answer. */

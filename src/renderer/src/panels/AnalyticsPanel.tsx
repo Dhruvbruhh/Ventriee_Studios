@@ -73,11 +73,11 @@ export function AnalyticsPanel({ onClose }: { onClose: () => void }) {
   }, [range])
 
   return (
-    <Modal title="Usage & Analytics" subtitle="Tokens, cost, and execution stats across all projects." onClose={onClose}>
+    <Modal title="Usage" subtitle="Tokens, cost, and execution stats across all projects." onClose={onClose}>
       <div className="analytics-toolbar">
         <div className="analytics-range-tabs" role="tablist">
           {RANGES.map((r) => (
-            <button key={r.id} className={`analytics-range-tab${range === r.id ? ' on' : ''}`} role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}>
+            <button key={r.id} className={`${range === r.id ? ' on' : ''}`} role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}>
               {r.label}
             </button>
           ))}
@@ -130,6 +130,8 @@ export function AnalyticsPanel({ onClose }: { onClose: () => void }) {
             cols={[
               { key: 'name', label: 'Worker' },
               { key: 'sessions', label: 'Sessions', fmt: (v) => fmt(v as number) },
+              { key: 'inputTokens', label: 'Tokens in', fmt: (v) => fmt(v as number) },
+              { key: 'outputTokens', label: 'Tokens out', fmt: (v) => fmt(v as number) },
               { key: 'costUsd', label: 'Cost', fmt: (v) => money(v as number) },
               { key: 'seconds', label: 'Time', fmt: (v) => fmt(v as number) + 's' },
             ]}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { guard, useStore } from '../store'
 import { Modal, Switch } from '../shell'
 import { ENGINE_LABELS, type Agent, type AppSettings, type EngineKind, type Difficulty, type ModelProfile } from '../../../shared/types'
-import { ACCENT_PRESETS } from '../../../shared/accent'
+import { ACCENT_NAMES, ACCENT_PRESETS, normaliseScale, UI_SCALES } from '../../../shared/accent'
 import { BACKGROUND_PRESETS, normaliseBackground } from '../../../shared/background'
 import { effectiveProfile, MIN_OUTCOME_SAMPLES, routeModels, type RouteChoice } from '../../../shared/routing'
 import type { RemoteStatus } from '../../../shared/ipc'
@@ -56,7 +56,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('subscriptions')
   return (
     <Modal
-      title="Studio settings"
+      title="Settings"
       subtitle="Engines, workers and run policy. Keys are stored in the OS keychain."
       onClose={onClose}
       nav={
@@ -1179,14 +1179,14 @@ function RunPolicy() {
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Code map (graphify)</div>
-          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Needs Python and <code>pip install graphifyy</code>; without it this does nothing.</div>
+          <div className="kv-row-sub">Builds a map of the project's files and symbols with no model calls and shows planners and workers the part related to their task. Ventriee sets up graphify by itself the first time a build needs it (about 210 MB, on this computer only).</div>
         </div>
         <Switch on={settings.codeGraph !== false} onClick={() => void update({ codeGraph: settings.codeGraph === false })} label="Code map" />
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
           <div className="kv-row-title">Project docs</div>
-          <div className="kv-row-sub">When a full build starts, write the brief into docs/ as 12 files (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions). Small edits are skipped and existing files are never overwritten.</div>
+          <div className="kv-row-sub">Before the first big build, turn the brief into 12 files in docs/ (vision, PRD, sitemap, roles, flows, features, ERD, architecture, security, integrations, design system, client questions), a build order and an AGENTS.md, and commit them, so all agents work from the same tables, roles and routes. Takes one extra planner call. Small builds are skipped and existing files are never overwritten.</div>
         </div>
         <Switch on={settings.projectDocs !== false} onClick={() => void update({ projectDocs: settings.projectDocs === false })} label="Project docs" />
       </div>
@@ -1214,6 +1214,13 @@ function RunPolicy() {
           <div className="kv-row-sub">Build tasks go to OpenCode and models running on this computer first. When none of them is available, any model may take the task. Off lets automatic routing use every model.</div>
         </div>
         <Switch on={settings.workerEngines === undefined || settings.workerEngines.length > 0} onClick={() => void update({ workerEngines: settings.workerEngines === undefined || settings.workerEngines.length > 0 ? [] : undefined })} label="Workers do the building" />
+      </div>
+      <div className="kv-row">
+        <div className="kv-row-main">
+          <div className="kv-row-title">Build with my own plan when free models run out</div>
+          <div className="kv-row-sub">Off: the build waits until the free limit is back. On: it goes on at once with your Codex, Claude or Gemini sign-in, which uses up some of that plan. Planning and reviews may use it either way.</div>
+        </div>
+        <Switch on={settings.planWhenFreeOut === true} onClick={() => void update({ planWhenFreeOut: settings.planWhenFreeOut !== true })} label="Build with my own plan when free models run out" />
       </div>
       <div className="kv-row">
         <div className="kv-row-main">
@@ -1415,6 +1422,7 @@ function GithubTab() {
 function AppearanceTab() {
   const theme = useStore((s) => s.snapshot!.settings.theme)
   const accent = useStore((s) => s.snapshot!.settings.accent) ?? ''
+  const scale = useStore((s) => normaliseScale(s.snapshot!.settings.uiScale))
   const background = useStore((s) => normaliseBackground(s.snapshot!.settings.background))
   const [bgUrl, setBgUrl] = useState('')
   const [pluginThemes, setPluginThemes] = useState<Array<[AppSettings['theme'], string]>>([])
@@ -1426,11 +1434,16 @@ function AppearanceTab() {
   const applyImage = () => { const v = bgUrl.trim(); if (v) pickBg(`image:${v}`) }
   return <>
     <PaneHead title="Appearance">The studio's colours. The code editor keeps its own theme (Code → editor theme).</PaneHead>
-    <div className="vx-modes" role="radiogroup" aria-label="Theme" style={{ maxWidth: 360 }}>
+    <div className="vx-modes" role="radiogroup" aria-label="Theme">
       {options.map(([id, label]) => (
         <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => pick(id)}>{label}</button>
       ))}
     </div>
+    <div className="section-label space-above">Size of text and buttons</div>
+    <div className="vx-modes" role="radiogroup" aria-label="Size of text and buttons">
+      {UI_SCALES.map((n) => <button key={n} role="radio" aria-checked={scale === n} className={scale === n ? 'on' : ''} onClick={() => void guard(() => window.ventriee.saveSettings({ uiScale: n }))}>{Math.round(n * 100)}%</button>)}
+    </div>
+    <p className="hint">Also Ctrl and +, Ctrl and -, and Ctrl and 0 for normal. Drag the edge of any panel to change its width; double-click the edge to reset it.</p>
     <div className="section-label space-above">Background</div>
     <div className="mk-chips" role="group" aria-label="Background">
       {BACKGROUND_PRESETS.map((p) => <button key={p.id} className="vx-chip" aria-pressed={background === p.id} onClick={() => pickBg(p.id)}>{background === p.id ? '✓ ' : ''}{p.label}</button>)}
@@ -1442,7 +1455,7 @@ function AppearanceTab() {
     </div> : null}
     <div className="section-label space-above">Accent colour</div>
     <div className="mk-chips" role="group" aria-label="Accent colour">
-      {ACCENT_PRESETS.map((hex) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{hex}</button>)}
+      {ACCENT_PRESETS.map((hex, i) => <button key={hex} className="vx-chip" aria-pressed={accent === hex} title={hex} onClick={() => pickAccent(hex)}><span aria-hidden style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: hex, marginRight: 6, verticalAlign: -2 }} />{accent === hex ? '✓ ' : ''}{ACCENT_NAMES[i]}</button>)}
       <label className="vx-chip" title="Pick any colour">
         <input type="color" aria-label="Custom accent colour" value={accent || ACCENT_PRESETS[0]} onChange={(e) => pickAccent(e.target.value)} style={{ width: 16, height: 16, padding: 0, border: 'none', background: 'none', marginRight: 6, verticalAlign: -3 }} />
         Custom

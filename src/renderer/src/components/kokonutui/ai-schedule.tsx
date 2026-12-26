@@ -335,7 +335,7 @@ function Footnote({ error }: { error?: string }) {
   }
   return (
     <motion.span
-      className="flex min-w-0 flex-1 items-center gap-3 text-[11.5px] text-zinc-500 dark:text-zinc-400"
+      className="flex min-w-0 flex-1 items-center gap-3 text-[12px] text-zinc-500 dark:text-zinc-400"
       exit={{ opacity: 0, filter: "blur(3px)" }}
       key="legend"
       transition={{ duration: 0.2 }}
@@ -421,7 +421,7 @@ function SlotRow({
           {booked ? (
             <motion.span
               animate={{ opacity: 1, x: 0 }}
-              className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-2.5 font-medium text-[11.5px] text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+              className="flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-2.5 font-medium text-[12px] text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
               initial={{ opacity: 0, x: 6 }}
               key="call"
               transition={{ duration: 0.3, ease: EASE_OUT, delay: 0.15 }}
@@ -475,7 +475,7 @@ function DayLanes({ slot, guest }: { slot: ScheduleSlot; guest: string }) {
   const width = (a: number, b: number) => `${((b - a) / DAY_HOURS) * 100}%`;
   const lane = (label: string, spans: Span[]) => (
     <span className="flex h-3 items-center gap-2">
-      <span className="w-10 shrink-0 truncate text-[10.5px] text-zinc-400 dark:text-zinc-500">
+      <span className="w-10 shrink-0 truncate text-[12px] text-zinc-400 dark:text-zinc-500">
         {label}
       </span>
       <span className="relative h-1.5 flex-1 rounded-full bg-zinc-100 dark:bg-white/[0.06]">
@@ -505,7 +505,7 @@ function DayLanes({ slot, guest }: { slot: ScheduleSlot; guest: string }) {
           />
         </span>
       </span>
-      <span className="relative ml-12 h-3 text-[10px] text-zinc-400 tabular-nums leading-3 dark:text-zinc-500">
+      <span className="relative ml-12 h-3 text-[12px] text-zinc-400 tabular-nums leading-3 dark:text-zinc-500">
         {[9, 12, 15].map((h) => (
           <span
             className="absolute top-0 -translate-x-1/2"

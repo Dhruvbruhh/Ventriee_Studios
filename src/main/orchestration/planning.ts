@@ -1,7 +1,7 @@
 import type { Store } from '../core/store'
 import type { Credentials } from '../core/credentials'
 import type { MemoryService } from '../knowledge/memory'
-import { runEngine, modelFor, defaultEndpoint, testEngine } from '../engines/engines'
+import { runEngine, modelFor, defaultEndpoint, testEngine, withoutBanner } from '../engines/engines'
 import { ENGINE_LABELS, KEYED_API_ENGINES, LOCAL_API_ENGINES } from '../../shared/types'
 import type {
   ChatMessage,
@@ -14,9 +14,22 @@ import type {
 import { redact } from '../core/redact'
 import { ensureSections, SECTIONS } from './brief'
 import { classifyIntent, protocolFor } from './intent'
-import { classifyFailure } from '../../shared/failover'
+import { classifyFailure, LIMIT_REACHED } from '../../shared/failover'
 
 type Choice = { engine: EngineKind; model: string; endpoint: string }
+const modelKey = (c: Choice) => `${c.engine} ${c.endpoint} ${c.model}`
+const SPENT_FOR_MS = 10 * 60_000
+/** The model runs on this computer, so what it is asked never leaves it. */
+const onThisComputer = (c: Choice) => c.engine === 'cli-ollama' || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(`${c.endpoint || defaultEndpoint(c.engine)}/`)
+
+/** What of a running answer the owner may see: no colour codes, no tool banner, no error a next model may still fix, no JSON. */
+export function liveText(engine: EngineKind, raw: string): string {
+  if (engine === 'cli-codex' || engine === 'cli-claude') return ''
+  const plain = raw.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b[^a-zA-Z]*$/, '')
+  if (engine !== 'cli-opencode') return plain
+  const text = withoutBanner(plain)
+  return /^\s*(?:>[^\n]*|Error:[\s\S]*)?$/.test(text) ? '' : text
+}
 
 /**
  * Planner chat is deliberately separate from worker execution: nothing here
@@ -37,17 +50,24 @@ Rules:
 - Keep replies short and dense. No filler, no restating their message back to them.
 - Markdown is fine; use it sparingly (short lists, bold labels).`
 
-const PROMPT_SYSTEM = `You are a senior technical planner writing a development brief for an engineering team.
+/** Also used by the orchestrator, to turn a big brief into the project docs. */
+export const PROMPT_SYSTEM = `You are a senior technical planner writing a development brief for an engineering team.
 
 Produce a single structured Markdown document with exactly these sections, in this order:
 ${SECTIONS.map((s) => `## ${s}`).join('\n')}
 
 Rules:
+- Write Objective and Features in plain words a shop owner understands: the owner reads those two. Technical detail goes in the later sections.
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
+- A fact only the owner knows (phone, email, street address, opening hours, prices, staff) is never made up to look real: a visitor would call it. Use a sample nobody can mistake or reach, such as 00000 00000 or hello@example.com, and list it as something the owner must give.
+- Small means little machinery, never thin content. A site for a business has what its visitors come to look for, asked for or not: for a gym what it offers, class times, membership options, the place and hours, common questions and how to join. An answer to a question says what matters most; it does not remove the rest. Whatever only the owner knows is a clearly marked sample.
+- For looks, give the mood, the audience and anything the owner said. Leave exact colours, fonts and layouts to the designer, who decides them next.
+- No sign-in, admin area, database or server of its own unless they asked for one or a requested feature cannot work without it, and then say which. A message, booking or join form on a small business site opens a ready-written WhatsApp message or email to the owner, unless they asked to keep the entries.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
 - Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
-- No preamble, no closing remarks. Output the document only.`
+- Your reply is the document: the app saves it. Never create or look for a file to put it in.
+- No preamble, no closing remarks. Start with "## ${SECTIONS[0]}".`
 
 const ENHANCE_SYSTEM = `You are reviewing a development brief before an engineering team starts work.
 
@@ -82,6 +102,55 @@ export class PlanningService {
   /** The engine/model/endpoint triple every call in this class sends, one endpoint default included. */
   private engine(choice: { engine: EngineKind; model: string; endpoint: string }) {
     return { engine: choice.engine, model: choice.model, endpoint: choice.endpoint || defaultEndpoint(choice.engine) }
+  }
+
+  /** Models whose limit was reached, and when: asking them again straight away only makes the owner wait. */
+  private spent = new Map<string, number>()
+
+  /**
+   * One planner question: the owner's pick first, then up to two routed alternatives when it fails.
+   * Writing the plan needs this as much as the chat does, or the build stops where the chat went on.
+   * A question put to a model on this computer is never passed on to one online.
+   */
+  async ask(
+    choice: Choice,
+    input: Omit<Parameters<typeof runEngine>[0], 'engine' | 'model' | 'endpoint' | 'onChunk'>,
+    onText?: (text: string, added: string) => void
+  ): Promise<{ ok: boolean; text: string; error: string; used: Choice; tried: Array<{ choice: Choice; why: string }> }> {
+    const account = (c: Choice) => `${c.engine} ${c.endpoint || defaultEndpoint(c.engine)}`
+    const rested = (c: Choice) => Date.now() - (this.spent.get(modelKey(c)) ?? 0) > SPENT_FOR_MS
+    const tried: Array<{ choice: Choice; why: string }> = []
+    // An empty account or a rejected key fails every model behind the same endpoint.
+    const dead = new Set<string>()
+    const other = () => this.alternatives(choice).find((c) => (!onThisComputer(choice) || onThisComputer(c)) && rested(c) && !dead.has(account(c)) && ![choice, ...tried.map((t) => t.choice)].some((t) => modelKey(t) === modelKey(c)))
+    let used = choice
+    if (!rested(choice)) {
+      dead.add(account(choice))
+      const next = other()
+      if (next) { tried.push({ choice, why: LIMIT_REACHED }); used = next }
+    }
+    for (let calls = 1; ; calls++) {
+      let raw = '', shown = ''
+      const result = await runEngine({
+        ...input,
+        ...this.engine(used),
+        onChunk: onText && ((chunk) => {
+          const text = liveText(used.engine, raw += chunk)
+          if (text === shown) return
+          const added = text.startsWith(shown) ? text.slice(shown.length) : text
+          onText(shown = text, added)
+        })
+      }, this.creds)
+      const text = result.text.trim() ? result.text : shown
+      if (result.ok && text.trim()) return { ok: true, text, error: '', used, tried }
+      const error = result.error ?? 'the model returned nothing', failure = classifyFailure(error)
+      tried.push({ choice: used, why: failure.label })
+      if (failure.kind === 'quota') this.spent.set(modelKey(used), Date.now())
+      if (failure.kind === 'quota' || failure.kind === 'auth') dead.add(account(used))
+      const next = calls < 3 && !input.signal?.aborted ? other() : undefined
+      if (!next) return { ok: false, text: '', error, used, tried }
+      used = next
+    }
   }
 
   private secrets(): string[] {
@@ -153,66 +222,41 @@ export class PlanningService {
           noShell: true,
           timeoutMs: 30_000
         }, this.creds)
+        if (!r.ok && classifyFailure(r.error).kind === 'quota') this.spent.set(modelKey(choice), Date.now())
         return r.ok ? r.text : null
       }, text)
-      protocol = protocolFor(intent)
+      protocol = protocolFor(intent, this.store.settings().autopilot !== false)
     }
 
-    let text2 = ''
-    // The owner's pick first; on a hard failure up to two routed alternatives, said out loud in the reply.
-    const tried: Array<{ choice: Choice; why: string }> = []
-    const queue: Choice[] = [choice]
-    let used = choice
-    let result!: Awaited<ReturnType<typeof runEngine>>
-    while (queue.length) {
-      used = queue.shift()!
-      text2 = ''
-      result = await runEngine(
-      {
-        ...this.engine(used),
-        system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
-        prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
-        images,
-        cwd: project.path,
-        noShell: true,
-        maxTokens: 3000,
-        timeoutMs: 6 * 60_000,
-        stallMs: 120_000,
-        onChunk: (chunk) => {
-          text2 += chunk
-          this.store.updateChatMessage(assistant.id, { content: redact(text2, this.secrets()) })
-          this.emitChunk({ projectId: project.id, messageId: assistant.id, chunk })
-        }
-      },
-      this.creds
-      )
-      if (result.ok || tried.length >= 2) break
-      const failure = classifyFailure(result.error)
-      tried.push({ choice: used, why: failure.label })
-      if (!queue.length) {
-        // An empty account or a rejected key fails every model behind the same endpoint.
-        const sameAccount = (c: Choice) => (failure.kind === 'quota' || failure.kind === 'auth') && c.engine === used.engine && c.endpoint === used.endpoint
-        const seen = (c: Choice) => [choice, ...tried.map((t) => t.choice)].some((x) => x.engine === c.engine && x.model === c.model)
-        queue.push(...this.alternatives(used).filter((c) => !seen(c) && !sameAccount(c)).slice(0, 2))
-      }
-    }
+    const { ok, text: answer, error, used, tried } = await this.ask(choice, {
+      system: this.systemPrompt(project, protocol ? `${CHAT_SYSTEM}\n\n${protocol}` : undefined),
+      prompt: `${context}${transcript}\n\nReply to the Owner's last message.`,
+      images,
+      cwd: project.path,
+      noShell: true,
+      maxTokens: 3000,
+      timeoutMs: 6 * 60_000,
+      stallMs: 120_000
+    }, (text, chunk) => {
+      this.store.updateChatMessage(assistant.id, { content: redact(text, this.secrets()) })
+      this.emitChunk({ projectId: project.id, messageId: assistant.id, chunk })
+    })
     // A CLI run with no model named has no model name: say which engine it was.
     const name = (c: { engine: EngineKind; model: string }) => modelFor(c.engine, c.model) || ENGINE_LABELS[c.engine]
-    const note = tried.length && result.ok
-      ? `_${tried.map((t) => `${name(t.choice)} failed because ${t.why}`).join('; ')}; answered by ${name(used)}._\n\n`
-      : ''
+    // A beginner does not know the engines, so Simple mode leaves this out.
+    const note = tried.length && ok && !this.store.settings().simpleMode ? `_${name(used)} answered, because ${tried.map((t) => `${name(t.choice)} could not: ${t.why}`).join('; ')}._\n\n` : ''
 
-    const final = redact(result.ok ? note + (result.text || text2) : `Conversation failed: ${result.error ?? 'unknown error'}`, this.secrets())
+    const final = redact(ok ? note + answer : `Conversation failed: ${error}`, this.secrets())
     this.store.updateChatMessage(assistant.id, {
       content: final,
-      status: result.ok ? 'done' : 'error',
+      status: ok ? 'done' : 'error',
       model: modelFor(used.engine, used.model)
     })
     this.store.touchConversation(conversation.id)
     this.notify()
     return {
       owner,
-      assistant: { ...assistant, content: final, status: result.ok ? 'done' : 'error' }
+      assistant: { ...assistant, content: final, status: ok ? 'done' : 'error' }
     }
   }
 
@@ -229,21 +273,16 @@ export class PlanningService {
       .join('\n\n')
     if (!transcript.trim()) throw new Error('Talk through the idea first: the prompt is built from the conversation.')
 
-    const result = await runEngine(
+    const result = await this.ask(choice,
       {
-        ...this.engine(choice),
         system: this.systemPrompt(project, PROMPT_SYSTEM),
         prompt: `Conversation so far:\n\n${transcript}\n\nWrite the development brief.`,
         cwd: project.path,
         maxTokens: 4000,
         timeoutMs: 8 * 60_000,
         stallMs: 150_000
-      },
-      this.creds
-    )
-    if (!result.ok || !result.text.trim()) {
-      throw new Error(`Prompt generation failed: ${result.error ?? 'the model returned nothing'}`)
-    }
+      })
+    if (!result.ok) throw new Error(`Prompt generation failed: ${result.error}`)
     const doc = this.store.addPrompt({
       projectId: project.id,
       conversationId: conversation.id,
@@ -271,21 +310,16 @@ export class PlanningService {
       .map((m) => `${m.role === 'owner' ? 'Owner' : 'Planner'}: ${m.content}`)
       .join('\n\n')
 
-    const result = await runEngine(
+    const result = await this.ask(choice,
       {
-        ...this.engine(choice),
         system: this.systemPrompt(project, ENHANCE_SYSTEM),
         prompt: `Brief to improve:\n\n${base.body}\n\nConversation context, for decisions the brief left loose:\n\n${notes}`,
         cwd: project.path,
         maxTokens: 4500,
         timeoutMs: 8 * 60_000,
         stallMs: 150_000
-      },
-      this.creds
-    )
-    if (!result.ok || !result.text.trim()) {
-      throw new Error(`Enhancement failed: ${result.error ?? 'the model returned nothing'}`)
-    }
+      })
+    if (!result.ok) throw new Error(`Enhancement failed: ${result.error}`)
     const doc = this.store.addPrompt({
       projectId: project.id,
       conversationId: conversation.id,

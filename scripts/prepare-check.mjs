@@ -110,13 +110,14 @@ try {
   // 1. Idea in chat, plan created
   await ev(`window.ventriee.chatSend({ projectId: ${JSON.stringify(project.id)}, text: ${JSON.stringify(IDEA)}, images: [], ...${JSON.stringify(llm)} })`)
   await ev(`window.ventriee.promptCreate({ projectId: ${JSON.stringify(project.id)}, ...${JSON.stringify(llm)} })`)
-  check('idea accepted and plan created', await waitFor(`document.body.innerText.includes("Here's the plan")`, 20_000))
+  check('idea accepted and plan created', await waitFor(`document.body.innerText.includes("Here's what you'll get")`, 20_000))
+  await clickText('button', 'See the full plan and choose the technology')
 
   // 2. Requirements + stack recommendation rendered
   check('requirements analyzed in the UI', await waitFor(`document.body.innerText.includes('Recommended stack')`, 20_000))
   const ui = await ev(`document.querySelector('.prep')?.innerText ?? ''`)
   check('stack table shows mobile, payments, ai layers', /mobile/.test(ui) && /payments/.test(ui) && /\bai\b/.test(ui), ui.split('\n').filter((l) => /^(mobile|payments|ai)\b/.test(l)).join(' | '))
-  check('build is blocked until approval', await ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Approve & build'))?.disabled === true`))
+  check('build is blocked until approval', await ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Build it'))?.disabled === true`))
   await app.screenshot('prep-1-recommendation.png')
 
   // 3. Owner swaps a layer, then approves
@@ -142,8 +143,8 @@ try {
   check('documentation registry checked', await waitFor(`[...document.querySelectorAll('.prep-resources li')].some((li) => li.textContent.includes(' ok'))`, 60_000))
   await app.screenshot('prep-2-approved-skills.png')
 
-  // 5. Approve & build: graph with dynamic specialists, run in parallel
-  await clickText('button', 'Approve & build')
+  // 5. Build it: graph with dynamic specialists, run in parallel
+  await clickText('button', 'Build it')
   check('graph persisted with tasks', await waitFor(`window.ventriee.snapshot().then((s) => s.tasks.length >= 6)`, 60_000))
   const snap = await ev(`window.ventriee.snapshot()`)
   const titles = snap.agents.map((a) => a.title)

@@ -23,7 +23,7 @@ describe('code workspace initial UI', () => {
   })
   it('renders the VS Code activity bar and caps sidebar title', () => {
     const html = renderToStaticMarkup(createElement(CodeWorkspace, { project, visible: true }))
-    for (const label of ['Explorer', 'Search', 'Source Control', 'Run and Debug', 'Extensions', 'Testing', 'Knowledge graph', 'Agent changes', 'Outline', 'Local history', 'GitHub', 'Accounts', 'Manage']) expect(html).toContain(`aria-label="${label}"`)
+    for (const label of ['Explorer', 'Search', 'Source Control', 'Run and Debug', 'Extensions', 'Testing', 'Code map', 'Agent changes', 'Outline', 'Local history', 'GitHub', 'Accounts', 'Manage']) expect(html).toContain(`aria-label="${label}"`)
     expect(html).toContain('EXPLORER')
   })
 })

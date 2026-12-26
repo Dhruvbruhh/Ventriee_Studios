@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -16,6 +16,8 @@ vi.mock('../src/main/engines/engines', () => ({
     // The only thing wrong with the project is a file its own test script rejects.
     const broken = `${opts.cwd}/broken.txt`
     if (fs.existsSync(broken)) fs.rmSync(broken)
+    const page = `${opts.cwd}/index.html`
+    if (fs.existsSync(page)) fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('<img src="a.png">', '<img src="a.png" alt="The gym floor" width="10" height="10">'))
     return { ok: true, text: 'Removed broken.txt and confirmed the project test script passes.', inputTokens: 0, outputTokens: 0, costUsd: 0, externalId: null, command: 'fake' }
   },
   plannerFollowUp: async () => null
@@ -90,5 +92,21 @@ describe('self-repair on the delivered project', { timeout: 90_000 }, () => {
     expect(report!.ok).toBe(false)
     expect(report!.stillFailing.join('\n')).toContain('npm run test')
     expect(report!.summary).toContain('Still failing')
+  })
+
+  it('repairs a fault the build brought in and leaves an older one alone', async () => {
+    const { store, orchestrator, project, job, root } = makeProject()
+    rmSync(join(root, 'broken.txt'))
+    writeFileSync(join(root, 'index.html'), '<html lang="en"><head><title>Gym</title></head><body><h1>Gym</h1><img src="a.png"></body></html>')
+    writeFileSync(join(root, 'old.html'), '<html><head><title>Old</title></head><body><h1>Old</h1></body></html>')
+    git(root, 'add', '-A'); git(root, 'commit', '--quiet', '-m', 'site')
+    store.db.kvSet(`gatesBefore:${project.id}`, JSON.stringify(['accessibility: old.html: <html> without lang']))
+    const report = await orchestrator.repairProject(job, project)
+    expect(report!.fixed).toEqual(['site quality checks'])
+    expect(report!.ok).toBe(true)
+    const fix = store.tasks(project.id).find((t) => t.phase === 'fix')!
+    expect(fix.description).toContain('index.html: <img> without alt')
+    expect(fix.description).not.toContain('old.html')
+    expect(readFileSync(join(root, 'index.html'), 'utf8')).toContain('The gym floor')
   })
 })

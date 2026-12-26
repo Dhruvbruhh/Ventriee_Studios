@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLocalHost, parseSteps } from '../src/main/preview/browserSteps'
+import { isLocalHost, parseSteps, showsText } from '../src/main/preview/browserSteps'
 
 describe('parseSteps', () => {
   it('parses a test flow and fills {{input}}', () => {
@@ -11,13 +11,14 @@ describe('parseSteps', () => {
       press enter
       waitfor .dashboard
       expect h1 contains Welcome
+      absent Asha Rao
       screenshot after login
     `, 'a@b.test')
     expect(errors).toEqual([])
-    expect(steps.map((s) => s.action)).toEqual(['goto', 'viewport', 'type', 'press', 'waitfor', 'expect', 'screenshot'])
+    expect(steps.map((s) => s.action)).toEqual(['goto', 'viewport', 'type', 'press', 'waitfor', 'expect', 'absent', 'screenshot'])
     expect(steps[2]).toMatchObject({ selector: 'input[name=email]', text: 'a@b.test' })
     expect(steps[3]).toMatchObject({ key: 'Enter' })
-    expect(steps[6]).toMatchObject({ name: 'after-login' })
+    expect(steps[7]).toMatchObject({ name: 'after-login' })
   })
 
   it('parses tab steps and bounds the tab number', () => {
@@ -57,5 +58,12 @@ describe('overflow step', () => {
     const { steps, errors } = parseSteps('viewport 390x844\noverflow', '')
     expect(errors).toEqual([])
     expect(steps.map((s) => s.action)).toEqual(['viewport', 'overflow'])
+  })
+})
+
+describe('showsText', () => {
+  it('finds a name the page sets in capitals over two lines', () => {
+    expect(showsText('IRON\nHOUSE', 'Iron House')).toBe(true)
+    expect(showsText('IRON GYM', 'Iron House')).toBe(false)
   })
 })
