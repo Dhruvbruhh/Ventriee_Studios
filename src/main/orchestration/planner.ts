@@ -678,6 +678,19 @@ export function parsePlanAnswer(raw: string, validRoles: string[], skillIds?: st
   }
 }
 
+/**
+ * In a folder with no code yet, one task sets the project up and the others that write code wait
+ * for it. Started together, each makes its own package.json and config, and they clash on merging.
+ * Returns the task that goes first, or null when nothing had to change.
+ */
+export function foundationFirst(plan: Plan, writes: (role: string) => boolean): PlannedTask | null {
+  const starts = plan.tasks.filter((t) => !t.dependsOnKeys.length && writes(t.role))
+  if (starts.length < 2) return null
+  const base = starts.find((t) => /\b(foundation|scaffold\w*|skeleton|runnable|set ?up the (project|app|repo)|package\.json)\b/i.test(`${t.title} ${t.description}`)) ?? starts[0]
+  for (const t of starts) if (t !== base) t.dependsOnKeys = [base.key]
+  return base
+}
+
 /** Topological order with a stable tie-break so the UI never flickers. */
 export function orderTasks<T extends { key: string; dependsOnKeys: string[] }>(tasks: T[]): T[] {
   const remaining = [...tasks]
@@ -768,7 +781,7 @@ Rules:
 - When one general agent can do the whole brief, plan one task with role "assistant" and leave "team" out.
 - Otherwise design one agent in "team" for each capability you listed, and give every task to the agent made for it. A plan with two or more tasks never uses "assistant". Each agent gets a role key that names its job (for example "orders-api"), a title, a one-line objective, and instructions written for this project: what it always does, what it never does, the facts it needs. At most 8. When a known role is the capability you need, use its key, and still describe it in "team" for this project.
 - tier: how strong a model the agent needs. writesCode: false for agents that only research or check; they cannot change files, so their answer is their deliverable. tries: 1 or 2 when repeating is pointless, otherwise leave it out.
-- dependsOn lists only tasks whose files or answer this task cannot start without. Everything else runs at the same time: when the brief already fixes an interface, both sides of it start together. Two tasks that run at the same time never change the same file.
+- dependsOn lists only tasks whose files or answer this task cannot start without. Everything else runs at the same time: when the brief already fixes an interface, both sides of it start together. When the workspace has no code yet, one task sets the project up (manifest, config, app shell) and every other task that writes code depends on it. Two tasks that run at the same time never change the same file.
 - Agents also see the owner's brief, but each description still names the exact files, routes, fields and names from the brief that are its part. Never rename, drop or reinvent anything the owner specified.
 - Pass on the look the owner asked for in their words. Never add a colour, theme, style or feature of your own: what they left open is the agent's to decide.
 - Missing photos or text never mean planning placeholders: the agent makes finished drawings, patterns or type layouts that suit the client, good enough to publish.

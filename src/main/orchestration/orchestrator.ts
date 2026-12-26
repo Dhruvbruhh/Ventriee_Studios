@@ -23,7 +23,7 @@ import { forecastPlan, type BudgetHeadroom, type PlanForecast } from './costEsti
 import { onlyChecks, outcomeReport, ownerNeeds } from './outcome'
 import { profileProject } from '../preview/artifact'
 import { runBackgroundChecks } from '../checks/backgroundChecks'
-import { applyHeuristicRoles, heuristicPlan, orderTasks, dropTasks, NO_SKILL, parsePlanAnswer, pickSpecialists, planningPromptText, skillMenu, type Plan } from './planner'
+import { applyHeuristicRoles, foundationFirst, heuristicPlan, orderTasks, dropTasks, NO_SKILL, parsePlanAnswer, pickSpecialists, planningPromptText, skillMenu, type Plan } from './planner'
 import { reasoningFor, type TeamMember } from './team'
 import { decisionPrompt, MAX_ADDED_TASKS, MAX_DEPTH, MAX_TRIES, parseAgentRequests, parseDecision, REQUEST_HELP, REVIEWER, TIER_LIMITS, type AgentRequest, type Decision } from './lifecycle'
 import { breakCycles, failureSignature, promotable } from './queue'
@@ -247,6 +247,10 @@ const ROLE_PHASE: Record<string, string> = {
 const phaseForRole = (role: string): string => ROLE_PHASE[role] ?? 'build'
 
 /** Longest one plan call may take. */
+/** Anything in the folder beyond notes and hidden files. A folder that cannot be read counts as code, so its plan stays as made. */
+function hasCode(root: string): boolean {
+  try { return readdirSync(root).some((n) => !/^\.|^(docs|node_modules)$|\.(md|txt|pdf)$/i.test(n)) } catch { return true }
+}
 const PLAN_TIMEOUT_MS = 4 * 60 * 1000
 
 /** One line naming the specialists the plan hired, so a team change is never silent. */
@@ -707,6 +711,8 @@ export class Orchestrator {
     const accept = (parsed: Plan, engine: string) => {
       this.log(project.id, orchestrator.id, null, 'plan', `Plan created by ${engine} with ${parsed.tasks.length} tasks`)
       if (parsed.uncovered) this.log(project.id, orchestrator.id, null, 'plan', `In the brief but in no task, so the last task gets them: ${parsed.uncovered.join('; ')}`)
+      const first = hasCode(project.path) ? null : foundationFirst(parsed, (role) => parsed.team?.find((m) => m.role === role)?.writesCode ?? this.writesCode(role, project.id))
+      if (first) this.log(project.id, orchestrator.id, null, 'plan', `"${first.title}" goes first: it sets up the project the other tasks build on`)
       if (groqFailure) this.noteGroqFailure(project.id, groqFailure)
       for (const s of parsed.ideSuggestions ?? []) {
         try {

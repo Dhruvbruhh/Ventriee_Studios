@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyHeuristicRoles, classifyBrief, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
+import { applyHeuristicRoles, classifyBrief, foundationFirst, heuristicPlan, orderTasks, parsePlanAnswer, pickSpecialists, skillMenu } from '../src/main/orchestration/planner'
 
 const roles = (plan: ReturnType<typeof heuristicPlan>) => plan.tasks.map((t) => t.role)
 
@@ -246,5 +246,21 @@ describe('role fallback with a small team', () => {
     const { normalizeRole } = await import('../src/main/orchestration/planner')
     expect(normalizeRole('frontend', ['orchestrator', 'assistant'])).toBe('assistant')
     expect(normalizeRole('qa engineer', ['orchestrator', 'assistant'])).toBe('assistant')
+  })
+})
+
+describe('foundationFirst', () => {
+  const task = (key: string, title: string, role: string, dependsOnKeys: string[] = []) => ({ key, title, description: '', acceptance: '', role, phase: 'build' as const, dependsOnKeys })
+  const plan = (tasks: ReturnType<typeof task>[]) => ({ summary: '', tasks, source: 'model' as const, skipped: [] })
+
+  it('makes the other coding tasks wait for the one that sets the project up', () => {
+    const p = plan([task('t1', 'Contact API', 'api'), task('t2', 'Create the runnable foundation and page', 'web'), task('t3', 'Research rivals', 'research'), task('t4', 'Check it', 'web', ['t1', 't2'])])
+    expect(foundationFirst(p, (role) => role !== 'research')?.key).toBe('t2')
+    expect(p.tasks.map((t) => t.dependsOnKeys)).toEqual([['t2'], [], [], ['t1', 't2']])
+  })
+
+  it('leaves a plan with one coding start alone', () => {
+    const p = plan([task('t1', 'Foundation', 'web'), task('t2', 'API', 'api', ['t1'])])
+    expect(foundationFirst(p, () => true)).toBeNull()
   })
 })
