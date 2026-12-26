@@ -256,7 +256,7 @@ export interface AnalyticsOverview {
   totalOutputTokens: number
   successRate: number
   byModel: UsageRow[]
-  byAgent: Array<{ name: string; sessions: number; costUsd: number; seconds: number }>
+  byAgent: UsageRow[]
   byProject: Array<{ id: string; name: string; sessions: number; costUsd: number }>
   daily: AnalyticsDayBucket[]
 }
@@ -274,6 +274,7 @@ export interface RunSummary {
   costReported: boolean
   byModel: UsageRow[]
   byAgent: UsageRow[]
+  byTask: UsageRow[]
   /** A pre-run snapshot exists, so the run can be undone. */
   checkpoint: boolean
 }

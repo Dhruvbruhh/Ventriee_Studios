@@ -9,7 +9,7 @@ import {
 
 /** Directories that never contain first-party source. */
 const SKIP_DIRS = new Set([
-  'node_modules', '.git', 'dist', 'out', 'build', 'coverage', '.next', '.vite',
+  'node_modules', 'graphify-out', '.git', 'dist', 'out', 'build', 'coverage', '.next', '.vite',
   '.turbo', '.cache', 'vendor', '.venv', '__pycache__', '.idea', '.vscode'
 ])
 

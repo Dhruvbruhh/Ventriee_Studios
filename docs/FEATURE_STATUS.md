@@ -1,6 +1,6 @@
 # Ventriee — Feature Status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-26
 
 ## Legend
 - ✅ Implemented & wired
@@ -93,10 +93,13 @@ Last updated: 2026-12-22
 | Multi-agent orchestration | ✅ | orchestrator.ts pipeline |
 | Outcome report | ✅ | When a run finishes, the owner gets one dense message: the verdict (complete / failed with the unfinished task titles / paused), what was built (done task titles, capped), where to see it (the live preview URL when one is running, otherwise the project folder), and what was skipped (`src/main/orchestration/outcome.ts`) |
 | Independent verification | ✅ | When a run ends with done work, `src/main/checks/verify.ts` runs tool checks the agents cannot mark themselves: security scan, static accessibility (alt text, labels, lang, title), performance (images over 500 KB, render-blocking scripts, images without size), the project's own lint/typecheck and `npm test`. Writes `docs/ventriee/verification.md` and adds one line to the outcome report. No tokens used |
+| Quality gates are repaired, not only reported | ✅ | `checks/qualityGates.ts`: security, accessibility, speed, launch basics and the design system join the repair loop after a build, as at most two fix tasks, and are checked again. Faults from before the run are left alone. The final message says whether the result may go online and what was not checked |
+| Design system is enforced | ✅ | `checks/designGate.ts`: a designer whose `docs/design-system.md` leaves out colours, fonts, spacing, states, phone rules or reduced motion gets it back once; colours and fonts outside it are repaired |
+| Reference sites are studied without extra tools | ✅ | `orchestration/referenceStudy.ts` reads three sites from the niche's Awwwards page (fonts, colours, type size, corners, motion) from their public HTML and CSS, once a week per niche. Their code is not run and their text is not passed on. Follows the "research URLs" setting |
 | Niche design research | ✅ | `src/shared/designResearch.ts` maps the idea to its Awwwards category (slugs checked against the live site), a godly.website search and app galleries for mobile. Designers study 3 to 5 references, record one pattern from each, and write `docs/ventriee/design-system.md` (tokens, type, spacing, motion, components); frontend workers must follow it. API-engine workers get the URLs only |
 | Static-site detection | ✅ | "Plain HTML, one page, no backend" ideas stay static: no inferred accounts, tenants, API or database. New `plain-html` frontend option with static hosting |
 | Headless agent browser | ✅ | Settings → Headless agent browser (on by default): agent checks and the verification `browser` check (phone/tablet/desktop renders, sideways scroll, console errors) run in a hidden Electron window; the owner's own scripts stay visible. Hidden runs never click or type on non-local sites |
-| Moli research browser (optional) | ✅ | When [Moli](https://github.com/lexmount/moli) is installed (PATH, or the Windows installer's `%LOCALAPPDATA%\Moli\bin`), reference-URL research is rendered to Markdown by it (`src/main/moli.ts`), and designers get the niche's current Awwwards sites as a short name + link list (about 150 tokens instead of a 30 KB page), so engines without web access see real references. Plain fetch otherwise. Settings shows the version or the install command; the app never installs it |
+| Moli research browser (optional) | ✅ | When [Moli](https://github.com/lexmount/moli) is installed, addresses in the brief are rendered to Markdown by it (`src/main/preview/moli.ts`) before planning |
 | Launch-polish check | ✅ | Verification area `launch` (warns, never fails): meta description, Open Graph tags, favicon, framework-default title, custom 404, lorem ipsum, one h1 per page, robots.txt, sitemap.xml, source maps in dist/build/out |
 | Resource library additions (2026-12-22) | ✅ | Catalogue: Lenis, Anime.js, React Bits, Magic UI, Aceternity UI, daisyUI, Fontshare, Haikei (links and npm versions checked). Design research adds format galleries (Mobbin, Page Flows, Appllama for mobile; One Page Love, landing.love, Land-book for one-pagers; Refero, Lapa Ninja for SaaS; Dark Mode Design, minimal.gallery by style). Design kit names the AI-slop tells and the launch basics. Security workers get a manual hardening and 20-point login checklist. greensock is a trusted skills.sh owner |
 | Resource intelligence registry | ✅ | `src/shared/resourceIntel.ts` + `src/main/knowledge/resourceRegistry.ts`. Daily discovery: free-for-dev and awesome-mcp-servers lists, GitHub topic search (new repos gaining stars and established active ones), the brief's seed repos (ECC, free-for-dev), Hugging Face trending text models, skills.sh. Hourly recheck batch (25): broken links, archived or stale repos, licence, latest release; free-for-dev entries that vanish are marked delisted. Each entry scored 0-100 (popularity, activity, health, licence), versioned with a change history, with live alternatives for stale ones. Planners get at most 5 matching lines per brief. Proposals for the IDE itself (well-scored new tools, the Conductor's `ideSuggestions`, the owner's own) are checked in a throwaway shallow clone (licence, install scripts, dependency count, static scan; nothing runs) and need the owner's approval; approved skills.sh skills install through the scanned skill installer, anything else is recorded for the owner to install. Settings, Resource discovery switch; Resources, Discovered online and Proposals views. UI not checked in the running app (needs sign-in) |
@@ -243,7 +246,7 @@ Last updated: 2026-12-22
 ## Phase 15 — Usage Analytics
 | Feature | Status | Notes |
 |---|---|---|
-| Per-run cost / tokens | ✅ | RunsPanel |
+| Per-run cost / tokens | ✅ | RunsPanel: by model, by worker and by task |
 | Today's spend | ✅ | spendToday IPC |
 | Dedicated analytics dashboard | ✅ | AnalyticsPanel.tsx (sidebar → Analytics) |
 | Cross-project aggregation | ✅ | By model and by project |

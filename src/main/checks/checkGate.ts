@@ -95,7 +95,7 @@ export function detectChecks(root: string, scope: 'merge' | 'repair' = 'merge', 
   if (pkg) {
     let scripts: Record<string, unknown> = {}
     try { scripts = (JSON.parse(pkg) as { scripts?: Record<string, unknown> }).scripts ?? {} } catch { scripts = {} }
-    const names = scope === 'repair' ? ['typecheck', 'build', 'test'] : ['typecheck', 'build']
+    const names = scope === 'repair' ? ['typecheck', 'build', 'test', 'lint'] : ['typecheck', 'build']
     for (const name of names) {
       if (typeof scripts[name] === 'string' && (scripts[name] as string).trim()) out.push({ label: `npm run ${name}`, command: 'npm', args: ['run', name] })
     }

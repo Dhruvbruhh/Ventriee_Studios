@@ -1,4 +1,5 @@
 import type { CheckOutcome } from '../checks/checkGate'
+import { SECURITY_GATE, SITE_GATE, type GateProblems } from '../checks/qualityGates'
 
 /**
  * R18: self-repair of a delivered project.
@@ -64,6 +65,8 @@ const EVIDENCE_CAP = 2000
 /** Which gate a failing check belongs to, from the label the project gave it. */
 export function gateOf(label: string): string {
   if (label === PAGES_CHECK) return 'pages'
+  if (label === SECURITY_GATE) return 'security'
+  if (label === SITE_GATE) return 'site'
   if (/visual/i.test(label)) return 'visual'
   if (/test/i.test(label)) return 'tests'
   if (/build/i.test(label)) return 'build'
@@ -102,6 +105,14 @@ export function withPages(outcome: CheckOutcome, missing: readonly string[]): Ch
   }
 }
 
+/** Security and site faults join the same loop: one task each, so five faults do not cost five agents. */
+export function withGates(outcome: CheckOutcome, found: GateProblems): CheckOutcome {
+  const runs = ([[SECURITY_GATE, found.security], [SITE_GATE, found.site]] as const)
+    .filter(([, problems]) => problems.length).map(([label, problems]) => ({ label, ok: false, detail: problems.join('\n') }))
+  if (!runs.length) return outcome
+  return { ...outcome, ran: true, ok: false, runs: [...outcome.runs, ...runs], reason: outcome.ok ? `${runs.map((r) => r.label).join(' and ')} failed` : outcome.reason }
+}
+
 /** The failing checks, each with its own evidence. A passing check yields nothing. */
 export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
   return outcome.runs
@@ -117,12 +128,24 @@ export function findingsFromChecks(outcome: CheckOutcome): RepairFinding[] {
     })
 }
 
-const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', a11y: 'frontend', pages: 'frontend' }
+const GATE_ROLE: Record<string, string> = { typecheck: 'backend', tests: 'backend', build: 'backend', visual: 'frontend', site: 'frontend', security: 'security', pages: 'frontend' }
+
+const GATE_TEXT: Record<string, { found: string; done: string }> = {
+  security: {
+    found: 'A read-only scan of the finished project found these security faults:',
+    done: 'Every fault listed is fixed at its cause, nothing else was rewritten, and the project still builds. A key that was in the code is read from the environment, and the answer has an "OWNER MUST:" line asking for that key to be replaced.'
+  },
+  site: {
+    found: 'Ventriee checked the finished pages and found these faults:',
+    done: 'Every fault listed is fixed, the pages otherwise look the same, and the project still builds. Text and images come from the brief: nothing about the business is made up.'
+  }
+}
 
 /** The best real worker for a failure: the mapped role, else the general agent, else whatever exists. */
 export function repairRole(label: string, available: string[]): string {
   const wanted = GATE_ROLE[gateOf(label)]
   if (wanted && available.includes(wanted)) return wanted
+  if (wanted === 'security' && available.includes('backend')) return 'backend'
   if (available.includes('assistant')) return 'assistant'
   return available[0] ?? 'assistant'
 }
@@ -152,6 +175,7 @@ export function tasksFromFindings(findings: RepairFinding[], remaining: number, 
     description: [
       gateOf(finding.label) === 'visual'
         ? 'The app renders with problems. Its visual QA output:'
+        : GATE_TEXT[gateOf(finding.label)] ? GATE_TEXT[gateOf(finding.label)]!.found
         : `The project's own check \`${finding.label}\` fails in the project folder. Its output:`,
       '```',
       finding.evidence,
@@ -162,6 +186,7 @@ export function tasksFromFindings(findings: RepairFinding[], remaining: number, 
     ].join('\n'),
     acceptance: gateOf(finding.label) === 'visual'
       ? `The page renders at desktop and phone widths with no console error and no empty body, and the problems above are gone.`
+      : GATE_TEXT[gateOf(finding.label)] ? GATE_TEXT[gateOf(finding.label)]!.done
       : `\`${finding.label}\` runs clean in the project folder, the same error no longer appears, and nothing unrelated was rewritten.`,
     role: repairRole(finding.label, available),
     phase: 'fix'

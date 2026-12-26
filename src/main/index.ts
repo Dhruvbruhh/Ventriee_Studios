@@ -77,6 +77,7 @@ import { RemoteJobs, E2BProvider } from './cloud/remote'
 import { ciDigest, fileMatches, prDigest, runWorkflow, triggerOf } from './orchestration/workflows'
 import { BrowserAutomation } from './preview/browserAutomation'
 import { moliVersion, MOLI_INSTALL } from './preview/moli'
+import { studyReferences } from './orchestration/referenceStudy'
 import { ResourceRegistry, githubTokenSource } from './knowledge/resourceRegistry'
 import { searchCatalog, searchSources } from './extensions/skillsDiscovery'
 import { readReviews, saveReview } from './extensions/mcpReviews'
@@ -506,7 +507,7 @@ function registerIpc() {
   handle(IPC.updateInstall, () => updater.install())
   handle(IPC.runsList, async (event, id: string) => {
     const root = projectRoot(event, id)
-    const runs = summarizeRuns(store.jobs(id), store.sessions(id, 5000), store.agents(id))
+    const runs = summarizeRuns(store.jobs(id), store.sessions(id, 5000), store.agents(id), store.tasks(id))
     for (const run of runs) run.checkpoint = await checkpoints.has(id, root, run.jobId).catch(() => false)
     return runs
   })
@@ -2144,6 +2145,7 @@ function bootstrapData() {
       const query = [p?.name, p?.description, spec?.category, ...(spec?.capabilities ?? [])].filter(Boolean).join(' ')
       return [prepare.planningBlock(id), registry.planningBlock(query)].filter(Boolean).join('\n\n')
     },
+    studyDesign: (idea) => studyReferences(idea, store.db),
     findSkills: (id, instruction) => prepare.autoInstall(id, instruction),
     proposeTool: (url, reason) => { registry.propose(url, reason, 'conductor') },
     previewUrl: (id) => { const p = store.project(id); const s = p ? preview.stateForProject(p) : null; return s?.status === 'ready' || s?.status === 'external' ? s.url : null },

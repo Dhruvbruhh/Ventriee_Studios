@@ -9,11 +9,12 @@ import { npm } from '../core/exec'
 import { squeezeOutput } from '../orchestration/squeeze'
 import { collectFiles, scanProject } from './securityScan'
 import type { ScannedFile } from '../../shared/security'
+import { designIssues, readDesignSystem } from './designGate'
 import { visualQa, type VisualQaBrowser } from './visualQa'
 
 export type CheckStatus = 'pass' | 'warn' | 'fail' | 'skipped'
 export interface Check {
-  area: 'security' | 'accessibility' | 'performance' | 'launch' | 'quality' | 'functional' | 'browser'
+  area: 'security' | 'accessibility' | 'performance' | 'launch' | 'design' | 'quality' | 'functional' | 'browser'
   status: CheckStatus
   summary: string
   issues: string[]
@@ -25,16 +26,42 @@ const MAX_ISSUES = 15
 
 const status = (issues: string[], failOn = 1): CheckStatus => (issues.length >= failOn ? 'fail' : issues.length ? 'warn' : 'pass')
 
+/**
+ * Whole tags by name with where they start. A plain /<input[^>]*>/ stops at the arrow in
+ * onChange={(e) => ...} and then reports the label that follows as missing.
+ */
+function tags(file: ScannedFile, name: string): Array<{ tag: string; at: number }> {
+  const out: Array<{ tag: string; at: number }> = []
+  // In a component file <Input> is somebody's component, not the <input> element.
+  for (const m of file.text.matchAll(new RegExp(`<(?:${name})\\b`, /\.html?$/i.test(file.path) ? 'gi' : 'g'))) {
+    let depth = 0
+    let quote = ''
+    let end = m.index + m[0].length
+    for (; end < file.text.length; end++) {
+      const c = file.text[end]!
+      if (quote) { if (c === quote) quote = '' } else if (c === '"' || c === "'" || c === '`') quote = c
+      else if (c === '{') depth++
+      else if (c === '}') depth--
+      else if (c === '>' && depth <= 0) break
+    }
+    out.push({ tag: file.text.slice(m.index, end + 1), at: m.index })
+  }
+  return out
+}
+
 /** Static WCAG basics that need no browser: alt text, page language, title, labelled controls. */
 export function accessibilityCheck(files: ScannedFile[]): Check {
   const issues: string[] = []
   const markup = files.filter((f) => MARKUP.test(f.path))
   for (const f of markup) {
-    for (const img of f.text.match(/<img\b[^>]*>/gi) ?? []) if (!/\balt\s*=/i.test(img)) issues.push(`${f.path}: <img> without alt`)
-    for (const tag of f.text.match(/<(input|select|textarea)\b[^>]*>/gi) ?? []) {
-      if (/type\s*=\s*["'](hidden|submit|button)["']/i.test(tag)) continue
-      const id = /\bid\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
-      const labelled = /aria-label(ledby)?\s*=/i.test(tag) || (id && new RegExp(`(for|htmlFor)\\s*=\\s*["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(f.text))
+    // {...props}: what it is called with cannot be read here, so nothing is claimed about it.
+    for (const { tag } of tags(f, 'img')) if (!/\balt\b/i.test(tag) && !tag.includes('{...')) issues.push(`${f.path}: <img> without alt`)
+    for (const { tag, at } of tags(f, 'input|select|textarea')) {
+      if (tag.includes('{...') || /type\s*=\s*["'](hidden|submit|button|reset|image)["']/i.test(tag)) continue
+      const id = /\bid\s*=\s*["'{]\s*([^"'}]+?)\s*["'}]/i.exec(tag)?.[1]
+      const before = f.text.slice(0, at)
+      const inLabel = /<label\b(?:(?!<\/label)[\s\S])*$/i.test(before.slice(-3000))
+      const labelled = inLabel || /aria-label(ledby)?\s*=|\btitle\s*=/i.test(tag) || (id && new RegExp(`(for|htmlFor)\\s*=\\s*["'{]\\s*${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*["'}]`).test(f.text))
       if (!labelled) issues.push(`${f.path}: form control without a label${id ? ` (#${id})` : ''}`)
     }
     if (/\.html?$/i.test(f.path) && /<html\b/i.test(f.text)) {
@@ -113,10 +140,12 @@ export function launchCheck(files: ScannedFile[], hasFile: (rel: string) => bool
   const markup = files.filter((f) => MARKUP.test(f.path))
   if (!markup.length) return { area: 'launch', status: 'skipped', summary: 'No web pages found', issues: [] }
   const all = files.map((f) => f.text).join('\n')
+  /** Where frameworks serve such a file from; Next.js projects often keep app/ under src/. */
+  const shipped = (name: string) => ['', 'public/', 'static/', 'app/', 'src/app/'].some((dir) => hasFile(dir + name))
   const issues: string[] = []
   if (!/<meta[^>]+name\s*=\s*["']description["']|description\s*:\s*["'`]/i.test(all)) issues.push('No meta description')
   if (!/og:title|openGraph\s*:/i.test(all)) issues.push('No Open Graph tags (link previews will be blank)')
-  if (!/rel\s*=\s*["'](shortcut )?icon["']|icons\s*:/i.test(all) && !['favicon.ico', 'public/favicon.ico', 'app/favicon.ico', 'public/favicon.svg', 'favicon.svg', 'app/icon.png', 'app/icon.svg'].some(hasFile)) issues.push('No favicon')
+  if (!/rel\s*=\s*["'](shortcut )?icon["']|icons\s*:/i.test(all) && !['favicon.ico', 'favicon.svg', 'favicon.png', 'icon.png', 'icon.svg', 'icon.tsx'].some(shipped)) issues.push('No favicon')
   if (DEFAULT_TITLE.test(all)) issues.push('Page title is still the framework default')
   if (!files.some((f) => NOT_FOUND.test(f.path))) issues.push('No custom 404 page')
   if (/lorem ipsum/i.test(all)) issues.push('Placeholder lorem ipsum text left in')
@@ -124,8 +153,8 @@ export function launchCheck(files: ScannedFile[], hasFile: (rel: string) => bool
     const h1 = (f.text.match(/<h1\b/gi) ?? []).length
     if (h1 !== 1 && /<body\b/i.test(f.text)) issues.push(`${f.path}: ${h1} <h1> elements (use exactly one)`)
   }
-  if (!['robots.txt', 'public/robots.txt', 'app/robots.ts', 'static/robots.txt'].some(hasFile)) issues.push('No robots.txt')
-  if (!['sitemap.xml', 'public/sitemap.xml', 'app/sitemap.ts', 'static/sitemap.xml'].some(hasFile)) issues.push('No sitemap.xml')
+  if (!['robots.txt', 'robots.ts', 'robots.js'].some(shipped)) issues.push('No robots.txt')
+  if (!['sitemap.xml', 'sitemap.ts', 'sitemap.js'].some(shipped)) issues.push('No sitemap.xml')
   if (builtMaps.length) issues.push(`Source maps in the build output (${builtMaps.slice(0, 3).join(', ')}): remove them from production`)
   return { area: 'launch', status: issues.length ? 'warn' : 'pass', summary: `${issues.length} launch basics missing`, issues: issues.slice(0, MAX_ISSUES) }
 }
@@ -166,24 +195,43 @@ export async function browserCheck(browser: VisualQaBrowser, previewUrl: string)
   return { area: 'browser', status: r.ok ? 'pass' : 'fail', summary: r.summary, issues: r.problems.slice(0, MAX_ISSUES) }
 }
 
-export async function verifyProject(root: string, live: { browser?: VisualQaBrowser; previewUrl?: string | null } = {}): Promise<Check[]> {
-  const { files } = collectFiles(root)
+/** Images the pages use. collectFiles skips binaries, so they are found through the markup. */
+export function imageAssets(root: string, files: ScannedFile[]): Array<{ path: string; bytes: number }> {
   const assets: Array<{ path: string; bytes: number }> = []
-  // collectFiles skips binaries, so images are sized from markup references instead.
   for (const f of files.filter((x) => MARKUP.test(x.path))) {
     for (const m of f.text.matchAll(/\bsrc\s*=\s*["']([^"':]+\.(?:png|jpe?g|gif|webp|avif))["']/gi)) {
-      const p = join(dirname(join(root, f.path)), m[1])
-      if (existsSync(p)) assets.push({ path: relative(root, p), bytes: statSync(p).size })
+      // "/hero.jpg" is served from public/ in most frameworks, and from the root in a plain site.
+      const at = (m[1]!.startsWith('/') ? [join(root, 'public', m[1]!), join(root, m[1]!)] : [join(dirname(join(root, f.path)), m[1]!)]).find((p) => existsSync(p))
+      if (at && !assets.some((a) => a.path === relative(root, at))) assets.push({ path: relative(root, at), bytes: statSync(at).size })
     }
   }
+  return assets
+}
+
+/** Whether the result may go online, from the checks that ran. A check that did not run is named, never counted as a pass. */
+export function readiness(checks: Check[]): { ready: boolean; line: string } {
+  const blocking = checks.filter((c) => c.status === 'fail')
+  if (blocking.length) return { ready: false, line: `Not ready to go online: ${blocking.map((c) => `${c.area} (${(c.issues[0] ?? c.summary).slice(0, 160)})`).join('; ')}.` }
+  const untested = checks.filter((c) => (c.area === 'functional' && c.status !== 'pass') || (c.area !== 'functional' && c.status === 'skipped')).map((c) => c.area)
+  return { ready: true, line: `Nothing the automatic checks look at stops this from going online.${untested.length ? ` Not checked: ${untested.join(', ')}.` : ''}` }
+}
+
+export async function verifyProject(root: string, live: { browser?: VisualQaBrowser; previewUrl?: string | null } = {}): Promise<Check[]> {
+  const { files } = collectFiles(root)
+  const assets = imageAssets(root, files)
   const safe = async (area: Check['area'], run: () => Promise<Check> | Check): Promise<Check> => {
     try { return await run() } catch (error) { return { area, status: 'skipped', summary: `Check failed to run: ${(error as Error).message}`, issues: [] } }
   }
+  const design = readDesignSystem(root)
   const checks = [
     await safe('security', () => securityCheck(root)),
     await safe('accessibility', () => accessibilityCheck(files)),
     await safe('performance', () => performanceCheck(files, assets)),
     await safe('launch', () => launchCheck(files, (rel) => existsSync(join(root, rel)), builtSourceMaps(root))),
+    ...(design ? [await safe('design', () => {
+      const issues = designIssues(design, files)
+      return { area: 'design', status: issues.length ? 'warn' : 'pass', summary: `${issues.length} departures from the design system`, issues }
+    })] : []),
     await safe('quality', () => qualityCheck(root)),
     await safe('functional', () => functionalCheck(root)),
     ...(live.browser && live.previewUrl ? [await safe('browser', () => browserCheck(live.browser!, live.previewUrl!))] : [])

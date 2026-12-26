@@ -89,7 +89,7 @@ export function RunsPanel({ onClose }: { onClose: () => void }) {
               bars={run.byAgent.map((a) => ({ label: a.name.slice(0, 6), value: a.sessions }))}
               duration={run.endedAt ? Math.max(0.1, (run.endedAt - run.startedAt) / 1000) : undefined}
             />
-            {run.byModel.length ? <><Usage title="By model" rows={run.byModel} /><Usage title="By worker" rows={run.byAgent} /></> : <p className="hint">No worker sessions recorded for this run.</p>}
+            {run.byModel.length ? <><Usage title="By model" rows={run.byModel} /><Usage title="By worker" rows={run.byAgent} /><Usage title="By task" rows={run.byTask} /></> : <p className="hint">No worker sessions recorded for this run.</p>}
             {run.status === 'running' && snapshot.running && project ? <button className="btn danger space-below" onClick={() => void guard(() => window.ventriee.stopRun(project.id), 'Run stopped')}>Stop run</button> : null}
             <div className="run-undo">
               {!run.checkpoint ? <p className="hint">No checkpoint for this run (it started before checkpoints existed, or saving one failed; the Activity log says why), so it cannot be undone here.</p>
