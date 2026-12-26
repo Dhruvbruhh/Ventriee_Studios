@@ -47,6 +47,9 @@ const SKIP = /(^|\/)(node_modules|\.ventriee|dist|build|\.next|coverage)\/|\.(pn
 /** Data, prose and generated schema files: repeated lines in them are not copied logic, and their length is not bloat. */
 const DATA = /\.(jsonc?|sql|mdx?|txt|csv|ya?ml|toml|snap)$/i
 
+/** Tests repeat their setup on purpose, so a copy in one is worth a mention, never a rework round. */
+const TEST = /(^|\/)(tests?|__tests__|e2e)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i
+
 const TRIVIAL = /^[\s{}()[\];,.:=<>/\\|&!+*'"`~-]*$/
 const KEYWORD = /^(else|try|finally|break|continue|return|default)$/
 /** An exported name is the file's public surface, so nothing inside the diff has to use it. */
@@ -101,7 +104,7 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
       const first = seen.get(key)
       if (!first) { seen.set(key, { path: file.path, line: win[0].n }); continue }
       findings.push({
-        rule: 'duplicate', severity: 'blocking', path: file.path, line: win[0].n,
+        rule: 'duplicate', severity: TEST.test(file.path) || TEST.test(first.path) ? 'advisory' : 'blocking', path: file.path, line: win[0].n,
         message: `${WINDOW} lines repeat ${first.path}:${first.line}; keep one copy and call it from both places`
       })
       // One finding per copied block: the overlapping windows that follow are the same copy.

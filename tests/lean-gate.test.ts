@@ -39,6 +39,14 @@ describe('lean-code gate: duplication', () => {
     expect(report.findings[0]).toMatchObject({ rule: 'duplicate', path: 'src/b.ts' })
   })
 
+  it('mentions repeated lines in a test file without blocking the step', () => {
+    const same = leanCheck([file('src/lib/validation.test.ts', [...BLOCK, 'done()', ...BLOCK])])
+    expect(same.findings).toMatchObject([{ rule: 'duplicate', severity: 'advisory' }])
+    expect(same.ok).toBe(true)
+    expect(leanCheck([file('src/a.test.ts', BLOCK), file('src/a.ts', BLOCK)]).ok).toBe(true)
+    expect(leanCheck([file('src/latest.ts', [...BLOCK, 'done()', ...BLOCK])]).ok).toBe(false)
+  })
+
   it('does not flag a five-line run, braces, or a coincidental keyword', () => {
     const short = BLOCK.slice(0, 5)
     expect(leanCheck([file('a.ts', [...short, '}', 'return', ...short])]).findings.filter((f) => f.rule === 'duplicate')).toEqual([])
