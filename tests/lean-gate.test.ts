@@ -47,6 +47,12 @@ describe('lean-code gate: duplication', () => {
     expect(leanCheck([file('src/latest.ts', [...BLOCK, 'done()', ...BLOCK])]).ok).toBe(false)
   })
 
+  it('mentions repeated markup, and still blocks logic copied inside a component', () => {
+    const card = ['<div className="card">', '<h3 className="title">{item.name}</h3>', '<p className="text">{item.text}</p>', '<Link href="/contact" className="btn">', 'Book a free trial', '</Link>']
+    expect(leanCheck([file('src/a.tsx', card), file('src/b.tsx', card)])).toMatchObject({ ok: true, findings: [{ rule: 'duplicate', severity: 'advisory' }] })
+    expect(leanCheck([file('src/a.tsx', BLOCK), file('src/b.tsx', BLOCK)]).ok).toBe(false)
+  })
+
   it('does not flag a five-line run, braces, or a coincidental keyword', () => {
     const short = BLOCK.slice(0, 5)
     expect(leanCheck([file('a.ts', [...short, '}', 'return', ...short])]).findings.filter((f) => f.rule === 'duplicate')).toEqual([])

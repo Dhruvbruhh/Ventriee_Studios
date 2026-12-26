@@ -49,6 +49,8 @@ const SKIP = /(^|\/)(node_modules|\.ventriee|dist|build|\.next|coverage)\/|\.(pn
 /** Data, prose and generated schema files: repeated lines in them are not copied logic, and their length is not bloat. */
 const DATA = /\.(jsonc?|sql|mdx?|txt|csv|ya?ml|toml|snap)$/i
 
+/** A tag, its end, or one attribute of it. */
+const MARKUP_LINE = /^(<\/?[A-Za-z>]|\/?>|[a-zA-Z-]+=["'{`])/
 /** Tests repeat their setup on purpose, so a copy in one is worth a mention, never a rework round. */
 const TEST = /(^|\/)(tests?|__tests__|e2e)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i
 
@@ -112,8 +114,10 @@ export function leanCheck(files: LeanFile[], options: LeanOptions = {}): LeanRep
       const key = win.map((w) => w.text).join('\n')
       const first = seen.get(key)
       if (!first) { seen.set(key, { path: file.path, line: win[0].n }); continue }
+      // Two cards with the same tags are layout, not copied logic. Sending finished pages back over it cost a 20-minute session.
+      const markup = win.filter((w) => MARKUP_LINE.test(w.text)).length * 2 >= WINDOW
       findings.push({
-        rule: 'duplicate', severity: TEST.test(file.path) || TEST.test(first.path) ? 'advisory' : 'blocking', path: file.path, line: win[0].n,
+        rule: 'duplicate', severity: markup || TEST.test(file.path) || TEST.test(first.path) ? 'advisory' : 'blocking', path: file.path, line: win[0].n,
         message: `${WINDOW} lines repeat ${first.path}:${first.line}; keep one copy and call it from both places`
       })
       // One finding per copied block: the overlapping windows that follow are the same copy.
