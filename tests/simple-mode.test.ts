@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentSteps, plainSummary, projectName, simplePhase, waitingForAi } from '../src/renderer/src/components/SimpleMode'
+import { currentSteps, leftForOwner, plainSummary, projectName, simplePhase, waitingForAi } from '../src/renderer/src/components/SimpleMode'
 import { QuestionsForm } from '../src/renderer/src/components/Clarify'
 import { Store } from '../src/main/core/store'
 import { createElement } from 'react'
@@ -7,7 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PromptDoc, RunEvent, Task } from '../src/shared/types'
+import { outcomeReport } from '../src/main/orchestration/outcome'
+import type { Message, PromptDoc, RunEvent, Task } from '../src/shared/types'
 
 const prompt = { id: 'p1' } as PromptDoc
 const task = (status: Task['status']): Task => ({ id: `t-${status}-${Math.random()}`, status } as Task)
@@ -89,5 +90,20 @@ describe('Simple mode for someone who cannot prompt', () => {
     const html = renderToStaticMarkup(createElement(QuestionsForm, { idPrefix: 'q', answersTitle: '', cancelLabel: 'Not now', questions: [{ question: 'Who is it for?', answer: 'Members', options: ['Members', 'Trainers'] }], onDone: () => {}, onCancel: () => {} }))
     expect(html).toMatch(/aria-pressed="false"[^>]*>Members</)
     expect(html).toMatch(/aria-pressed="true"[^>]*>You decide</)
+  })
+})
+
+describe('leftForOwner', () => {
+  const note = (content: string, createdAt: number) => ({ recipient: 'owner', type: 'note', content, createdAt } as Message)
+  const report = (needs: string[]) => outcomeReport({ ended: 'done', failed: [], done: [], skipped: [], needs, where: 'open it', repair: 'Self-repair: fixed.' })
+
+  it('shows what the finish report asks of the owner, without code marks', () => {
+    expect(leftForOwner([note(report(['Your **phone number**: the one shown is a sample', 'Your `opening hours`']), 1), note('The app closed in the middle of a run.', 2)]))
+      .toEqual(['Your phone number: the one shown is a sample', 'Your opening hours'])
+  })
+
+  it('goes by the latest report', () => {
+    expect(leftForOwner([note(report(['Your phone number']), 1), note(report([]), 2)])).toEqual([])
+    expect(leftForOwner([])).toEqual([])
   })
 })

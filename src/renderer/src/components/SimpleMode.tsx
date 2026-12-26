@@ -20,7 +20,7 @@ import { IconCheck, IconSend, IconSpark } from '../icons'
 import { STACK_PRESETS, normalizeStack, stackToAnswer, type StackPick } from '../../../shared/stacks'
 import { plainFailure } from '../../../shared/failover'
 import { FRONTIER_CLI } from '../../../shared/team'
-import type { ChatMessage, Clarification, EngineKind, PrepState, Project, PromptDoc, RunEvent, Task } from '../../../shared/types'
+import type { ChatMessage, Clarification, EngineKind, Message, PrepState, Project, PromptDoc, RunEvent, Task } from '../../../shared/types'
 import { PrepareCard } from './PrepareCard'
 
 /**
@@ -70,6 +70,14 @@ export function plainSummary(brief: string): { goal: string; features: string[] 
 export function currentSteps(tasks: Task[], plannedAt: number): Task[] {
   const now = tasks.filter((t) => t.createdAt >= plannedAt || t.status !== 'done')
   return now.length ? now : tasks
+}
+
+/** What only the owner can supply, out of the last finish report: made-up contact details must not go online unseen. */
+export function leftForOwner(messages: Message[]): string[] {
+  const report = messages.filter((m) => m.recipient === 'owner' && m.type === 'note' && /^Run (complete|finished|stopped|paused)/.test(m.content))
+    .sort((a, b) => a.createdAt - b.createdAt).at(-1)?.content ?? ''
+  const list = /^Needs you before it fully works:\n((?:- .*(?:\n|$))+)/m.exec(report)?.[1] ?? ''
+  return list.split('\n').filter(Boolean).map((l) => l.slice(2).replace(/\*\*|`/g, '').trim())
 }
 
 /** Whether the run is only waiting for a model with allowance left: said within the last half hour, and nothing is working. */
@@ -270,7 +278,7 @@ function ChatThread({ chat }: { chat: ChatMessage[] }) {
   const end = useRef<HTMLDivElement>(null)
   const last = chat[chat.length - 1]
   const live = last ? stream[last.id] ?? '' : ''
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, live.length])
+  useEffect(() => { if (chat.length) end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, live.length])
 
   return (
     <div className="simple-chat">
@@ -365,6 +373,9 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
   // An empty preview panel only raises questions, so it appears with the first thing to look at.
   const hasPreview = useStore((s) => { const p = s.snapshot!.preview; return p.kind !== 'unknown' || Boolean(p.url || p.artifactUrl) })
 
+  const messages = useStore((s) => s.snapshot!.messages)
+  const needs = done ? leftForOwner(messages) : []
+
   const steps: AgentStep[] = tasks.map((t) => ({
     id: t.id,
     label: t.title,
@@ -400,6 +411,12 @@ function BuildView({ projectId, tasks, events, running, done, brief, onNewIdea, 
             <span style={{ transform: `scaleX(${total ? doneCount / total : 0})` }} />
           </div>
         </div>
+
+        {needs.length ? <section className="simple-plan">
+          <h2 className="simple-plan-head">Before you share it</h2>
+          <p>Some details on it are only samples, or need something from you. Type the real ones in the box below and I put them in.</p>
+          <ul className="simple-features">{needs.map((need) => <li key={need}>{need}</li>)}</ul>
+        </section> : null}
 
         {brief ? <section className="simple-plan"><Summary brief={brief} title={done ? 'What you asked for' : undefined} /></section> : null}
 

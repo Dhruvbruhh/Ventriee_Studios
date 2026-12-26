@@ -60,6 +60,7 @@ Rules:
 - Write Objective and Features in plain words a shop owner understands: the owner reads those two. Technical detail goes in the later sections.
 - For a small change, Sitemap, User Roles and Permissions, User Flows and Integrations may each just say "Not applicable."
 - Only state decisions the conversation supports. Where the owner left something open, choose a sensible default and mark it clearly as a default.
+- A fact only the owner knows (phone, email, street address, opening hours, prices, staff) is never made up to look real: a visitor would call it. Use a sample nobody can mistake or reach, such as 00000 00000 or hello@example.com, and list it as something the owner must give.
 - Be specific: names, versions, endpoints, table columns, status codes. No hedging.
 - Workers with write access build from this brief. Never mention your own tools, permissions or build status, and never ask for write access.
 - Your reply is the document: the app saves it. Never create or look for a file to put it in.

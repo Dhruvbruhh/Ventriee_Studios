@@ -2489,7 +2489,8 @@ ${writes ? `
 - A form, button or message must do what it says. Never tell a person something was sent, saved, booked or paid unless it really was.
 - With no server to send to, open a ready-written WhatsApp message or email to the owner's own number or address, and word the button that way.
 - When a key or an account is missing, use that message or say openly that it could not be sent. Quietly keeping it in a file is not sending. A server that could not deliver answers with an error, never with success and a note, so the page can take that other way.
-- What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report:
+- A phone number, email, address, opening time or price the owner did not give is never made up to look real. Show an obvious sample that reaches nobody (00000 00000, hello@example.com) and ask for the real one below.
+- What the owner still has to supply never goes on a page visitors see. Leave out what a teammate will do. Put each item on its own line of your final answer, in plain words, and the owner gets it in the final report. The owner is not a programmer and answers in the chat, so name the thing (your phone number), never a file or a setting:
 OWNER MUST: <what to get, where it goes, and what does not work until then>
 ${told.length ? `The owner has already been told the following. Do not say any of it again in other words:\n${told.map((need) => `- ${need}`).join('\n')}\n` : ''}
 ## Nothing internal in what gets published
