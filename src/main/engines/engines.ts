@@ -208,6 +208,33 @@ let standalone: Promise<boolean> | null = null
  * Set for this call only; a version that does not know one of these ignores it.
  */
 const CODEX_LEAN = ['skills.include_instructions', 'features.plugins', 'features.apps', 'features.multi_agent', 'features.image_generation'].flatMap((key) => ['--config', `${key}=false`])
+/**
+ * The same for OpenCode: every installed skill and sub-agent is listed again on every step, about
+ * 18,000 of 25,000 tokens on a computer with many (measured, OpenCode 2.1.4). Permission rules in
+ * the project's config still apply on top.
+ */
+const OPENCODE_LEAN = JSON.stringify({ permission: { skill: 'deny', task: 'deny' } })
+
+/** One line of `opencode run --format json` as the text a person would read, adding its tokens to `used`. */
+export function openCodeLine(line: string, used: { input: number; output: number }): string {
+  let ev: { type?: string; part?: { text?: string; tool?: string; state?: { input?: Record<string, unknown>; error?: string }; tokens?: { input?: number; output?: number; reasoning?: number; cache?: { read?: number; write?: number } } }; error?: { message?: string; type?: string } }
+  try { ev = JSON.parse(line) } catch { return `${line}\n` }
+  if (!ev || typeof ev !== 'object') return `${line}\n`
+  const part = ev.part
+  if (ev.type === 'text') return `${part?.text ?? ''}\n\n`
+  if (ev.type === 'error') return `Error: ${ev.error?.message ?? ev.error?.type ?? line}\n`
+  if (ev.type === 'tool_use') {
+    const what = part?.state?.input ?? {}
+    const on = what.path ?? what.filePath ?? what.command ?? what.pattern ?? what.url ?? ''
+    return `> ${part?.tool ?? 'tool'} ${String(on).split('\n')[0].slice(0, 160)}${part?.state?.error ? ` (${part.state.error})` : ''}\n`
+  }
+  if (ev.type === 'step_finish' && part?.tokens) {
+    const t = part.tokens
+    used.input += (t.input ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0)
+    used.output += (t.output ?? 0) + (t.reasoning ?? 0)
+  }
+  return ''
+}
 const openCodeStandalone = () => standalone ??= runCli({ executable: 'opencode', args: ['run', '--help'], cwd: process.cwd(), timeoutMs: 15_000 })
   .then((r) => {
     if (!r.ok) standalone = null // ask again next time
@@ -247,7 +274,9 @@ export function buildCliInvocation(input: EngineRunInput): { bin: string; args: 
   const model = input.model.trim()
   switch (input.engine) {
     case 'cli-opencode': {
-      const args = ['run', '--format', 'default']
+      // JSON reports the tokens used. Plain text streams word by word, which the chat and the planner show live.
+      // shortcut: OpenCode 2.1.4 quits before reporting its last step, so a count is one step short, drop this note when it does.
+      const args = ['run', '--format', input.writes ? 'json' : 'default']
       const use = model || openCodeDefault()
       if (use) args.push('--model', use)
       // Planning and review only read. OpenCode's own `plan` agent refuses to change files.
@@ -445,6 +474,8 @@ async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise
     const maxSteps = input.engine === 'cli-codex' ? input.maxSteps : undefined
     const steps = new AbortController()
     let seen = ''
+    const used = { input: 0, output: 0 }
+    const env = input.engine === 'cli-opencode' ? { OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT ?? OPENCODE_LEAN, ...input.env } : input.env
     const onChunk = maxSteps ? (chunk: string) => {
       input.onChunk?.(chunk)
       seen += chunk
@@ -467,8 +498,9 @@ async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise
           stallMs: input.engine === 'cli-claude' ? input.timeoutMs : input.stallMs ?? Math.max(60_000, Math.round(input.timeoutMs / 4)),
           signal,
           onChunk,
+          mapLine: input.engine === 'cli-opencode' && input.writes ? (line) => openCodeLine(line, used) : undefined,
           input: stdin,
-          env: dir ? { ...input.env, CLAUDE_CONFIG_DIR: dir } : input.env
+          env: dir ? { ...env, CLAUDE_CONFIG_DIR: dir } : env
         })
         const spent = (!result.ok || /"is_error":\s*true/.test(result.output)) && claudeAccountSpent(`${result.output}\n${result.error ?? ''}`)
         if (!spent || input.signal?.aborted) { if (accounts.length > 1) claudeTurn = at; break }
@@ -498,7 +530,11 @@ async function runEngineOnce(input: EngineRunInput, creds: Credentials): Promise
       inTok = parsed.inTok
       outTok = parsed.outTok
       externalId = parsed.externalId
-    } else if (input.engine === 'cli-opencode') text = withoutBanner(result.output)
+    } else if (input.engine === 'cli-opencode') {
+      text = withoutBanner(result.output)
+      inTok = used.input
+      outTok = used.output
+    }
 
     return {
       ok: result.ok,

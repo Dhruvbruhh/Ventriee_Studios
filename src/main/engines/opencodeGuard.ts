@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { openCodePermission } from '../../shared/commandGuard'
 
 /**
- * OpenCode reads its permission rules only from config files (OpenCode 2.1.4 ignores the
- * inline env config), so a writing run gets `.opencode/opencode.json` in the project for
+ * OpenCode's command rules are kept in a config file, because a run handed to its background
+ * service never sees our environment. So a writing run gets `.opencode/opencode.json` in the project for
  * its duration. An existing file is merged and put back afterwards. Runs in one folder
  * share one hold.
  */
