@@ -15,7 +15,7 @@ Rules:
 - 0 to ${MAX_QUESTIONS} short questions. If the brief is clear enough to plan, return no questions.
 - Ask about their business and what people should be able to do. Never ask about technology, hosting, databases, frameworks or integrations: choose those yourself.
 - Plain everyday words a shopkeeper would use, in the language the owner writes in.
-- Each question has 2 to 4 short answers to tap (at most six words each) and a default, which is one of them.
+- Each question has 2 to 4 short answers to tap (at most six words each) and a default, which is one of them. The default is what most owners of such a business would want in full, never the narrowest answer: someone who taps through still gets a complete result.
 - Reply with JSON only.
 
 JSON shape:

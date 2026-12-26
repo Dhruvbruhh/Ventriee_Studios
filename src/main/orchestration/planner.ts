@@ -724,7 +724,11 @@ export function designFirst(plan: Plan, brief: string): boolean {
   }
   if (plan.source !== 'model' || !classifyBrief(brief).visual) return false
   const key = 'design-system'
-  for (const t of plan.tasks) if (!t.dependsOnKeys.length) t.dependsOnKeys = [key]
+  for (const t of plan.tasks) {
+    if (!t.dependsOnKeys.length) t.dependsOnKeys = [key]
+    // Written before the look was decided, so a task may still name colours or fonts of its own.
+    t.description += `\nWhere this text and ${DESIGN_SYSTEM_PATH} differ about colours, fonts or layout, follow ${DESIGN_SYSTEM_PATH}.`
+  }
   plan.tasks.unshift({
     key,
     title: 'Decide the look and write the design system',
