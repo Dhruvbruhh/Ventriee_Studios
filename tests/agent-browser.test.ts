@@ -40,7 +40,10 @@ describe('agent browser checks', () => {
     expect(vetScript('goto https://example.com', PREVIEW).errors[0]).toMatch(/only http:\/\/localhost:5173/)
     expect(vetScript('goto http://localhost:9999/', PREVIEW).errors).toHaveLength(1)
     expect(vetScript('tab new', PREVIEW).errors[0]).toMatch(/tabs/)
-    expect(vetScript(Array.from({ length: 30 }, () => 'overflow').join('\n'), PREVIEW).errors.join()).toMatch(/limit is 25/)
+    const long = vetScript(['goto /', ...Array.from({ length: 29 }, () => 'overflow')].join('\n'), PREVIEW)
+    expect(long.errors).toEqual([]) // a check that is too long is no fault in the work
+    expect(long.script.split('\n')).toHaveLength(25)
+    expect(long.unread).toEqual(['the last 5 steps, past the limit of 25'])
   })
 
   it('runs the vetted script and reports each step', async () => {
@@ -70,7 +73,7 @@ describe('agent browser checks', () => {
     const block = (steps: string) => `=== BROWSER ===\n${steps}\n=== END BROWSER ===`
     const some = await runAgentBrowser(browser, PREVIEW, block('goto /exams\nexpect h1 "Exams"\ntype #pw Secret123!\nclick .open'))
     expect(browser.scripts).toEqual(['goto http://localhost:5173/exams\nclick .open'])
-    expect(some).toMatchObject({ ran: true, ok: true, digest: expect.stringMatching(/left out, could not be read: line 2: use: expect.*line 3: use: type/) })
+    expect(some).toMatchObject({ ran: true, ok: true, digest: expect.stringMatching(/left out, not checked: line 2: use: expect.*line 3: use: type/) })
     expect(some?.digest).not.toContain('Secret123!')
     const none = await runAgentBrowser(browser, PREVIEW, block('dance'))
     expect(none).toMatchObject({ ran: false, ok: true, digest: expect.stringMatching(/no step could be read.*unknown step/) })

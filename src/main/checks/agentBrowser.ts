@@ -32,7 +32,7 @@ export function extractBrowserChecks(text: string): string | null {
 
 /**
  * Pin a worker's script to the preview origin: relative gotos resolve there, other sites and tabs are refused.
- * A step that cannot be read is left out and listed in `unread`: a slip in the check is no fault in the work.
+ * A step that cannot be read, or is past the limit, is left out and listed in `unread`: a slip in the check is no fault in the work.
  */
 export function vetScript(script: string, previewUrl: string): { script: string; errors: string[]; unread: string[] } {
   const origin = new URL(previewUrl).origin
@@ -57,7 +57,8 @@ export function vetScript(script: string, previewUrl: string): { script: string;
     if (why) unread.push(why.replace('Line 1', `line ${i + 1}`))
     else lines.push(text)
   }
-  if (lines.length > MAX_STEPS) errors.push(`${lines.length} steps; the limit is ${MAX_STEPS}`)
+  const over = lines.splice(MAX_STEPS).length
+  if (over) unread.push(`the last ${over} step${over === 1 ? '' : 's'}, past the limit of ${MAX_STEPS}`)
   if (lines.length && !lines[0].startsWith('goto ')) lines.unshift(`goto ${previewUrl}`)
   return { script: lines.join('\n'), errors, unread }
 }
@@ -82,6 +83,6 @@ export async function runAgentBrowser(browser: VisualQaBrowser, previewUrl: stri
   if (!run.ok && UNREACHABLE.test(run.error ?? '')) return { ran: false, ok: true, digest: `skipped, the preview at ${previewUrl} did not answer` }
   const lines = run.results.map((r, i) => `${r.ok ? 'ok' : 'FAILED'} ${(script.split('\n')[i] ?? '').replace(/^(type .*pass.*?=>).*/i, '$1 ***')}: ${r.output.replace(/\s+/g, ' ').slice(0, 200)}`)
   if (!run.ok && run.error && !run.results.length) lines.push(run.error)
-  if (unread.length) lines.push(`left out, could not be read: ${unread.join('; ')}`)
+  if (unread.length) lines.push(`left out, not checked: ${unread.join('; ')}`)
   return { ran: true, ok: run.ok, digest: lines.join('\n') }
 }
