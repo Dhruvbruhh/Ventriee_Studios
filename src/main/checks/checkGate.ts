@@ -106,6 +106,12 @@ export function detectChecks(root: string, scope: 'merge' | 'repair' = 'merge', 
 }
 
 /**
+ * A failure that came from the internet, not the project. Google Fonts, for one, now and then answers
+ * with an address Next.js cannot read, and the same build passes a moment later.
+ */
+const OUTSIDE = /@next[\\/]font[\\/][^\n]*google|from Google Fonts|\b(ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|socket hang up/
+
+/**
  * Run the project's own checks in a workspace before its work is merged. A failing
  * check stops the sequence at that command: later checks would repeat the same broken
  * state and cost the owner time. Never throws; a check that could not run at all is
@@ -120,11 +126,14 @@ export async function runChecks(root: string, exec: CheckExec = execCaptureTool,
   const runs: CheckRun[] = []
   for (const check of checks) {
     let result: { ok: boolean; out: string }
-    try {
-      result = await exec(check.command, check.args, root, timeoutMs)
-    } catch (error) {
-      result = { ok: false, out: (error as Error).message }
-    }
+    let tries = 0
+    do {
+      try {
+        result = await exec(check.command, check.args, root, timeoutMs)
+      } catch (error) {
+        result = { ok: false, out: (error as Error).message }
+      }
+    } while (!result.ok && ++tries < 3 && OUTSIDE.test(result.out))
     runs.push({ label: check.label, ok: result.ok, detail: squeezeOutput(result.out, 1500) })
     if (!result.ok) break
   }
