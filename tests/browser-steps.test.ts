@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLocalHost, parseSteps } from '../src/main/preview/browserSteps'
+import { isLocalHost, parseSteps, showsText } from '../src/main/preview/browserSteps'
 
 describe('parseSteps', () => {
   it('parses a test flow and fills {{input}}', () => {
@@ -58,5 +58,12 @@ describe('overflow step', () => {
     const { steps, errors } = parseSteps('viewport 390x844\noverflow', '')
     expect(errors).toEqual([])
     expect(steps.map((s) => s.action)).toEqual(['viewport', 'overflow'])
+  })
+})
+
+describe('showsText', () => {
+  it('finds a name the page sets in capitals over two lines', () => {
+    expect(showsText('IRON\nHOUSE', 'Iron House')).toBe(true)
+    expect(showsText('IRON GYM', 'Iron House')).toBe(false)
   })
 })

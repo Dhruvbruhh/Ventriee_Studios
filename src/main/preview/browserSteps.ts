@@ -99,3 +99,9 @@ export function isLocalHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, '')
   return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost')
 }
+
+/** Same words on the page, whatever the letter case or line breaks: a heading styled over two lines still says it. */
+export const showsText = (page: string, wanted: string): boolean => {
+  const plain = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
+  return plain(page).includes(plain(wanted))
+}

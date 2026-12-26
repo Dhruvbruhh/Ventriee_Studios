@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, session } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BROWSER_BUSY, isLocalHost, parseSteps, type BrowserStep } from './browserSteps'
+import { BROWSER_BUSY, isLocalHost, parseSteps, showsText, type BrowserStep } from './browserSteps'
 import type { BrowserLog, BrowserRunResult, BrowserStepResult } from '../../shared/types'
 
 /** A page that is still drawing gets this long before a step says something is missing. */
@@ -259,9 +259,9 @@ export class BrowserAutomation {
         return { output: `Switched to tab ${n} (${t.webContents.getURL() || 'empty'})` }
       }
       case 'expect': {
-        const text = await this.settled<string | null>(`(() => { const el = document.querySelector(${sel(s.selector)}); return el ? el.innerText : null })()`, (v) => v !== null && v.toLowerCase().includes(s.text.toLowerCase()))
+        const text = await this.settled<string | null>(`(() => { const el = document.querySelector(${sel(s.selector)}); return el ? el.innerText : null })()`, (v) => v !== null && showsText(v, s.text))
         if (text == null) throw new Error(`Expected ${s.selector} to exist, but nothing matches`)
-        if (!text.toLowerCase().includes(s.text.toLowerCase())) throw new Error(`Expected ${s.selector} to contain "${s.text}", found "${text.trim().slice(0, 200)}"`)
+        if (!showsText(text, s.text)) throw new Error(`Expected ${s.selector} to contain "${s.text}", found "${text.trim().slice(0, 200)}"`)
         return { output: `${s.selector} contains "${s.text}"` }
       }
       case 'absent': {
